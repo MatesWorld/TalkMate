@@ -1,9 +1,9 @@
 name: "ios screens proof"
-# The React Native screens, on clean GitHub-hosted Macs. One job builds them into the app, opens
-# the proof page in a simulator and rehearses updates against a local server with a throwaway key.
-# Two more picture every screen, on an iPhone and on an iPad, beside its Swift one. The app starts
-# empty, so the pictures hold only what a new install or contract/examples.json shows. No secret is
-# used, and nothing is signed for Apple or published. Started by hand: it takes three Macs.
+# The React Native screens, on clean GitHub-hosted Macs. One job builds them into the app and opens
+# the proof page in a simulator. Another rehearses updates against a local server with a throwaway
+# key. Two more picture every screen, on an iPhone and on an iPad, beside its Swift one. The app
+# starts empty, so the pictures hold only what a new install or contract/examples.json shows. No
+# secret is used, and nothing is signed for Apple or published. Started by hand: it takes four Macs.
 on:
   workflow_dispatch:
     inputs:
@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   prove:
-    # Room for a first build of everything, the proof's own limit below, and keeping what it made.
-    timeout-minutes: 150
+    # Room for a first build of everything, the two limits below, and keeping what they made.
+    timeout-minutes: 120
     runs-on: xcode-27
     env:
       # The standard hosted Mac has three processors.
@@ -37,19 +37,17 @@ jobs:
       - uses: ./.github/actions/prepare-ios
 
       # A job that runs out of time keeps nothing: no summary, no log, no app for the pictures. So
-      # the script stops itself first and says what it was doing, and the step's own limit is for a
-      # script that cannot. Either way the step fails, and the steps after it still run.
-      - name: Prove the screens
-        timeout-minutes: 90
+      # the script stops itself first and says what it was doing, and each step's own limit is for
+      # a script that cannot. Either way the step fails, and the steps after it still run.
+      - name: Build the app
+        timeout-minutes: 40
         env:
-          PROVE_SCREENS_ONLY: ${{ inputs.only }}
+          PROVE_SCREENS_PART: app
           PROVE_SCREENS_APP_ZIP: ${{ runner.temp }}/TalkMate.app.zip
-          # A hosted Mac is slower to open the app than ours.
-          PROVE_SCREENS_SECONDS: "60"
-          PROVE_SCREENS_MINUTES: "80"
+          PROVE_SCREENS_MINUTES: "35"
         run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
 
-      # Also when a later check failed, so the pictures are still taken.
+      # Before the proof page, so that the app is kept whatever happens to this Mac after it.
       - name: Hand the app to the picture jobs
         id: app
         if: ${{ !cancelled() }}
@@ -60,6 +58,19 @@ jobs:
           compression-level: 0
           retention-days: 1
           if-no-files-found: ignore
+
+      # The app is built already, so this builds nothing again. Not when only some screens were
+      # asked for: those are for the pictures.
+      - name: Prove the page
+        if: ${{ !inputs.only }}
+        timeout-minutes: 40
+        env:
+          PROVE_SCREENS_PART: page
+          PROVE_SCREENS_APP_ZIP: ${{ runner.temp }}/TalkMate.app.zip
+          # A hosted Mac is slower to open the app than ours.
+          PROVE_SCREENS_SECONDS: "60"
+          PROVE_SCREENS_MINUTES: "35"
+        run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
 
       - name: Show each log's errors and its end
         if: failure()
@@ -82,6 +93,59 @@ jobs:
           if-no-files-found: warn
 
       # Last, and with a limit: on a Mac that is out of memory or disk this can take minutes.
+      - name: Report disk use
+        if: always()
+        timeout-minutes: 3
+        run: |
+          df -h .
+          if [ -s "$RUNNER_TEMP/ios-free-kib" ]; then
+            awk 'NR==1 || $1 < min {min=$1} END {printf "Minimum free space: %.1f GiB\n", min/1048576}' "$RUNNER_TEMP/ios-free-kib"
+          fi
+          du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
+
+  # A Mac of its own: the test framework is a second build of the screens, and a hosted Mac
+  # given the whole run stopped answering before it had finished.
+  updates:
+    if: ${{ !inputs.only }}
+    timeout-minutes: 150
+    runs-on: xcode-27
+    env:
+      TALKMATE_CI_JOBS: "3"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/prepare-ios
+
+      - name: Rehearse updates
+        timeout-minutes: 90
+        env:
+          PROVE_SCREENS_PART: updates
+          PROVE_SCREENS_SECONDS: "60"
+          PROVE_SCREENS_MINUTES: "80"
+        run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
+
+      - name: Show each log's errors and its end
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP"/screens-proof/*/*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$(basename "$log")"
+            grep -E "(error|fatal error):" "$log" | sort -u | head -n 60 || true
+            tail -n 60 "$log"
+            echo "::endgroup::"
+          done
+
+      - name: Keep the summary and its screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-proof-updates
+          path: ${{ runner.temp }}/screens-proof
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Report disk use
         if: always()
         timeout-minutes: 3

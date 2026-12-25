@@ -17,6 +17,14 @@ This guide describes the code in this repository. The [privacy policy](https://g
 
 A paired computer can use an online provider that its owner chose. It then forwards the audio or text there. Each provider's own terms and retention rules apply.
 
+### ChatGPT on iPhone and iPad
+
+If you choose ChatGPT for AI Text Cleanup, TalkMate asks for permission before connecting. Sign-in opens with OpenAI in the system browser. TalkMate keeps the connection in the device’s Keychain so the app and keyboard can use it. Your credentials don’t sync to your other devices.
+
+Your device sends the transcript and cleanup details directly to OpenAI. This connection doesn’t send audio or give TalkMate access to your ChatGPT conversations. Your speech model is a separate choice. Choose on-device speech if you want to keep audio on your device.
+
+Cleanup uses your eligible ChatGPT plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage) or disconnect in TalkMate. A failed cleanup leaves you with the original transcript and never switches to paid API credits on its own.
+
 ### Text and pictures from your screen
 
 - **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings › Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.

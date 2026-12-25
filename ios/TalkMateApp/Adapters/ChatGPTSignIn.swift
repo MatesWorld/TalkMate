@@ -132,7 +132,7 @@ extension ChatGPT {
 
 /// Runs one sign-in at a time, from the browser to the saved session.
 @MainActor
-final class ChatGPTConnector: NSObject, ASWebAuthenticationPresentationContextProviding {
+final class ChatGPTConnector {
     static let shared = ChatGPTConnector()
 
     private var browser: ASWebAuthenticationSession?
@@ -181,6 +181,12 @@ final class ChatGPTConnector: NSObject, ASWebAuthenticationPresentationContextPr
     /// user to close it.
     private func answer(to signIn: ChatGPTSignIn,
                         on listener: ChatGPTCallbackListener) async -> Result<ChatGPTSignIn.Grant, ChatGPTSignInFailure> {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.first(where: { $0.activationState == .foregroundActive && $0.keyWindow != nil })?.keyWindow
+        else { return .failure(.failed) }
+        let presentation = BrowserPresentation(window)
+        // ASWebAuthenticationSession holds its presentation provider weakly.
+        defer { withExtendedLifetime(presentation) {} }
         // The system may stop the listener while TalkMate is behind another app, such as one
         // that gives a sign-in code.
         let active = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
@@ -202,7 +208,7 @@ final class ChatGPTConnector: NSObject, ASWebAuthenticationPresentationContextPr
             let browser = ASWebAuthenticationSession(url: signIn.address, callback: .customScheme(Self.unusedScheme)) { @Sendable _, _ in
                 once.give(.failure(.cancelled))
             }
-            browser.presentationContextProvider = self
+            browser.presentationContextProvider = presentation
             self.browser = browser
             if !browser.start() { once.give(.failure(.failed)) }
         }
@@ -215,10 +221,13 @@ final class ChatGPTConnector: NSObject, ASWebAuthenticationPresentationContextPr
     /// registered or sent.
     private static let unusedScheme = "talkmate-chatgpt-sign-in"
 
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        return scene?.keyWindow ?? scene?.windows.first ?? ASPresentationAnchor()
+    @MainActor
+    private final class BrowserPresentation: NSObject, ASWebAuthenticationPresentationContextProviding {
+        private let window: UIWindow
+
+        init(_ window: UIWindow) { self.window = window }
+
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
     }
 }
 

@@ -46,14 +46,27 @@ extension ChatGPT {
         return session != nil ? .connected : .signInAgain
     }
 
-    /// Keeps what a sign-in gave. False when the Keychain did not take it, and then nothing of
-    /// it stays.
-    fileprivate static func keep(_ session: ChatGPTSession, for identity: ChatGPTIdentity) -> Bool {
+    /// A previous renewal must finish before we replace the account it belonged to.
+    fileprivate static func storeSignIn(_ session: ChatGPTSession, for identity: ChatGPTIdentity) async -> Bool {
+        await blocking {
+            var stored = false
+            do {
+                try exclusively { stored = keep(session, for: identity) }
+            } catch { return false }
+            return stored
+        }
+    }
+
+    private static func keep(_ session: ChatGPTSession, for identity: ChatGPTIdentity) -> Bool {
         let before = account
         guard let data = try? JSONEncoder().encode(Account(clientID: session.clientID, identity: identity)),
               accountItem.write(data) else { return false }
-        guard keep(session) else {
-            if before == nil { accountItem.remove() }
+        guard keep(session, signingIn: true) else {
+            if let before, let original = try? JSONEncoder().encode(before) {
+                accountItem.write(original)
+            } else {
+                accountItem.remove()
+            }
             return false
         }
         clearFailure()
@@ -91,7 +104,7 @@ extension ChatGPT {
     /// unless `now`, and a read that failed waits ten minutes. It sends none of the user's words,
     /// and a failure keeps the list there was.
     static func readModels(now: Bool = false) async {
-        guard connected else { return }
+        guard let client = session?.clientID else { return }
         let defaults = UserDefaults.standard
         if !now {
             if let asked = defaults.object(forKey: modelsAskedKey) as? Date, Date().timeIntervalSince(asked) < 10 * 60 { return }
@@ -101,7 +114,7 @@ extension ChatGPT {
         let read = await blocking {
             try? ChatGPT.client(BlockingRequests(deadline: Date().addingTimeInterval(20))).models()
         }
-        guard let read, !read.isEmpty else { return }
+        guard session?.clientID == client, let read, !read.isEmpty else { return }
         UserDefaults.standard.set(Date(), forKey: modelsReadKey)
         let list = ChatGPTModels(read)
         guard list != ChatGPTModels.load(from: KeyboardPreferences.store) else { return }
@@ -154,7 +167,7 @@ final class ChatGPTConnector: NSObject, ASWebAuthenticationPresentationContextPr
         } catch {
             throw error is URLError ? ChatGPTSignInFailure.offline : ChatGPTSignInFailure.failed
         }
-        guard ChatGPT.keep(session, for: identity) else { throw ChatGPTSignInFailure.failed }
+        guard await ChatGPT.storeSignIn(session, for: identity) else { throw ChatGPTSignInFailure.failed }
         // The picker fills in once they are read. Until then cleanup uses the standard model.
         Task { await ChatGPT.readModels(now: true) }
     }

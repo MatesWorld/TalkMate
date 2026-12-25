@@ -37,9 +37,9 @@ enum ChatGPT {
 
         /// False when it could not be kept. What was there before then stays.
         @discardableResult
-        func write(_ data: Data) -> Bool {
+        func write(_ data: Data, allowInsert: Bool = true) -> Bool {
             let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-            guard status == errSecItemNotFound else { return status == errSecSuccess }
+            guard status == errSecItemNotFound, allowInsert else { return status == errSecSuccess }
             var attributes = query
             attributes[kSecValueData as String] = data
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -59,14 +59,15 @@ enum ChatGPT {
 
     /// Keeps `session` in place of the one before, or ends it with nil. False when it could not be kept.
     @discardableResult
-    static func keep(_ session: ChatGPTSession?) -> Bool {
+    static func keep(_ session: ChatGPTSession?, signingIn: Bool = false) -> Bool {
         defer { NotificationCenter.default.post(name: APIKeys.changed, object: nil) }
         guard let session else {
             sessionItem.remove()
             return true
         }
         guard let data = try? JSONEncoder().encode(session) else { return false }
-        return sessionItem.write(data)
+        // A renewal cannot recreate a Keychain item that Disconnect removed.
+        return sessionItem.write(data, allowInsert: signingIn)
     }
 
     /// Whether a dictation can be cleaned with the plan now.
@@ -111,9 +112,6 @@ enum ChatGPT {
     private static func note(_ failure: ChatGPTFailure) {
         lastFailure = failure
         pausedUntil = failure.pause.map { Date().addingTimeInterval($0) }
-        // OpenAI no longer takes this session. Only signing in again helps, so it is not tried
-        // with every dictation until then.
-        if failure == .signIn, session != nil { keep(nil) }
     }
 
     // MARK: Cleanup
@@ -122,14 +120,15 @@ enum ChatGPT {
     /// the same moment would end it. The lock is a folder in the App Group, which only one of
     /// them can make. One left behind by a process that was stopped is taken over.
     static func exclusively(_ work: () throws -> Void) throws {
-        guard let root = try? SharedContainer.root() else { return try work() }
+        guard let root = try? SharedContainer.root() else { throw ChatGPTFailure.unavailable }
         let lock = root.appendingPathComponent("chatgpt-renewal.lock", isDirectory: true)
         let files = FileManager.default
         let patience = Date().addingTimeInterval(8)
         while (try? files.createDirectory(at: lock, withIntermediateDirectories: false)) == nil {
             let made = (try? files.attributesOfItem(atPath: lock.path))?[.creationDate] as? Date
             if let made, Date().timeIntervalSince(made) > 30 {
-                try? files.removeItem(at: lock)
+                guard Date() < patience else { throw ChatGPTFailure.unavailable }
+                do { try files.removeItem(at: lock) } catch { throw ChatGPTFailure.unavailable }
                 continue
             }
             guard Date() < patience else { throw ChatGPTFailure.unavailable }

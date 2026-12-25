@@ -92,6 +92,7 @@ private final class Plan {
     var time = now
     /// What another process does to the session while this one waits for the lock.
     var whileWaiting: (() -> Void)?
+    var duringRenewal: (() -> Void)?
 
     init(_ saved: ChatGPTSession?) { self.saved = saved }
 
@@ -103,6 +104,7 @@ private final class Plan {
             },
             renew: { [self] request in
                 renewals.append(request)
+                duringRenewal?()
                 return try renewalAnswers.isEmpty ? (Data(), 500) : renewalAnswers.removeFirst().get()
             },
             load: { [self] in saved },
@@ -529,6 +531,29 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(gone.renewals.isEmpty && gone.sent.isEmpty)
 }
 
+@Test func aLateRenewalCannotRestoreADisconnectedAccountOrClearANewSession() {
+    for status in [200, 400] {
+        let plan = Plan(session(expiresIn: 10))
+        let replacement = status == 200 ? nil : session(access: "signed-in-again")
+        plan.duringRenewal = { [weak plan] in plan?.saved = replacement }
+        let body = status == 200 ? tokens(access: "late") : json(["error": "invalid_grant"])
+        plan.renewalAnswers = [.success((body, status))]
+        #expect(throws: CancellationError.self) {
+            try plan.client.respond(model: "gpt-mini", instructions: "i", input: "private")
+        }
+        #expect(plan.saved == replacement && plan.sent.isEmpty && plan.kept.isEmpty)
+    }
+}
+
+@Test func aRenewalWithoutPlanPermissionNeverSendsText() {
+    let plan = Plan(session(expiresIn: 10))
+    plan.renewalAnswers = [.success((tokens(access: "new", scope: "openid profile"), 200))]
+    #expect(throws: ChatGPTFailure.signIn) {
+        try plan.client.respond(model: "gpt-mini", instructions: "i", input: "private")
+    }
+    #expect(plan.saved == nil && plan.sent.isEmpty)
+}
+
 @Test func aRefreshTokenThatNoLongerWorksEndsTheSessionAndSendsNoText() {
     for code in ["invalid_grant", "refresh_token_reused", "refresh_token_expired"] {
         let plan = Plan(session(expiresIn: -10))
@@ -583,6 +608,7 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     twice.renewalAnswers = [.success((tokens(access: "access-2", refresh: "refresh-2"), 200))]
     #expect(throws: ChatGPTFailure.signIn) { try twice.client.respond(model: "gpt-mini", instructions: "i", input: "t") }
     #expect(twice.sent.count == 2 && twice.renewals.count == 1)
+    #expect(twice.saved == nil)
 
     // A token turned down whose renewal cannot be had is not used again.
     let down = Plan(session())

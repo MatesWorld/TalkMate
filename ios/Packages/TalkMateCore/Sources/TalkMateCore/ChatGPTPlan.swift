@@ -362,7 +362,9 @@ public struct ChatGPTClient {
     /// A session whose access token works now, renewed first when it is about to end. `refused`
     /// is a session OpenAI just turned down, which is renewed whatever its age.
     public func session(inPlaceOf refused: ChatGPTSession? = nil) throws -> ChatGPTSession {
-        guard let saved = load() else { throw ChatGPTFailure.signIn }
+        guard let saved = load(), saved.usesPlan else { throw ChatGPTFailure.signIn }
+        // Never retry an earlier dictation with a different account's plan.
+        if let refused, refused.clientID != saved.clientID { throw CancellationError() }
         if refused == nil, !saved.needsRenewal(at: now()) { return saved }
         var result: Result<ChatGPTSession, any Error> = .failure(ChatGPTFailure.unavailable)
         try exclusively {
@@ -371,6 +373,7 @@ public struct ChatGPTClient {
                 result = .failure(ChatGPTFailure.signIn)
                 return
             }
+            guard current.clientID == saved.clientID, current.usesPlan else { throw CancellationError() }
             if current.accessToken != (refused ?? saved).accessToken, !current.needsRenewal(at: now()) {
                 result = .success(current)
                 return
@@ -386,13 +389,16 @@ public struct ChatGPTClient {
         let answer: (Data, Int)
         do { answer = try renew(current.renewal) } catch {
             if error is CancellationError { throw error }
+            guard load() == current else { throw CancellationError() }
             if let fallback { return fallback }
             throw ChatGPTFailure.unavailable
         }
+        // Disconnect can happen while the keyboard is waiting for a reply.
+        // An old response must neither restore nor clear a later session.
+        guard load() == current else { throw CancellationError() }
+        let session: ChatGPTSession
         do {
-            let session = try ChatGPTSession.read(status: answer.1, body: answer.0, clientID: current.clientID, renewing: current, now: now()).session
-            save(session)
-            return session
+            session = try ChatGPTSession.read(status: answer.1, body: answer.0, clientID: current.clientID, renewing: current, now: now()).session
         } catch {
             if (error as? TokenRefusal)?.endsSession == true {
                 save(nil)
@@ -401,6 +407,13 @@ public struct ChatGPTClient {
             if let fallback { return fallback }
             throw ChatGPTFailure.unavailable
         }
+        guard session.usesPlan else {
+            save(nil)
+            throw ChatGPTFailure.signIn
+        }
+        save(session)
+        guard load()?.accessToken == session.accessToken else { throw ChatGPTFailure.unavailable }
+        return session
     }
 
     /// The model's answer to `input` under `instructions`. A token OpenAI turns down is renewed
@@ -420,6 +433,11 @@ public struct ChatGPTClient {
                     current = try session(inPlaceOf: current)
                 } else if reasoning, rejection.unsupported?.hasPrefix("reasoning") == true {
                     reasoning = false
+                } else if rejection.unauthorized {
+                    try exclusively {
+                        if load() == current { save(nil) }
+                    }
+                    throw ChatGPTFailure.signIn
                 } else {
                     throw rejection.failure
                 }

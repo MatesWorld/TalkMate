@@ -77,7 +77,7 @@ final class SettingsHandler {
             stepsLeft: [coordinator.stillNeedsModels, !KeyboardPreferences.isSetUp].count { $0 },
             computer: ComputerStore.computer.map { Wire.ComputerInUse(name: $0.name, inUse: ComputerUse.isOn(in: KeyboardPreferences.store)) },
             devices: coordinator.network.computers.map(\.name),
-            savedKeys: APIProvider.allCases.filter(APIKeys.saved.contains).map(\.name))
+            savedKeys: (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(APIKeys.saved.contains).map(\.name))
     }
 }
 

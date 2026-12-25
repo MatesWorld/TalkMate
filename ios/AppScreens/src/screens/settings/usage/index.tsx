@@ -17,6 +17,7 @@ import type { Usage as UsageValue, UsageTotals } from '../../../../contract/brid
 import { useBridge, useSnapshot } from '../../../bridge';
 import { card, palette, sans, useTextSize, wash } from '../../../theme';
 import { Divider, Icon, Press, ProgressBar, SegmentedChoice, Txt, UndoBanner } from '../../../ui';
+import { PlanUsage } from '../ChatGPTCard';
 import { LabeledRow } from '../shared';
 import { formatCount, formatMetric, formatShare, metrics, metricValue, noTotals, periodLabel } from './format';
 import type { Metric } from './format';
@@ -110,6 +111,9 @@ export function Usage() {
   const insets = useSafeAreaInsets();
   const { accessibility } = useTextSize();
   const saved = useSnapshot('prefs.get', { params: { keys: prefKeys } });
+  // A connected ChatGPT plan is limited at OpenAI, so the page leads there.
+  const api = useSnapshot('api.get', { changed: 'api.changed' });
+  const plan = api.data?.chatgpt?.status === 'connected' ? api.data.chatgpt : null;
   // What was chosen on this visit. A choice the app could not keep still holds until the page closes.
   const [chosen, setChosen] = useState<Partial<UsagePrefs>>({});
   const prefs = useMemo(() => ({ ...readPrefs(saved.data?.values ?? {}), ...chosen }), [saved.data, chosen]);
@@ -204,6 +208,7 @@ export function Usage() {
                 Only completed cloud requests from TalkMate and its keyboard on this device are included. API costs use
                 standard USD rates and exclude subscriptions and unpriced models.
               </Txt>
+              {plan ? <PlanUsage plan={plan} /> : null}
             </>
           ) : !failed ? (
             <View style={styles.loading}>

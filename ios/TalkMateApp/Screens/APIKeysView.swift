@@ -3,7 +3,8 @@ import TalkMateCore
 
 /// Settings › API keys: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
 /// says what uses each. The model pickers choose what a key is used for. The keys live in this
-/// device's Keychain and are never shown again once saved.
+/// device's Keychain and are never shown again once saved. A build that offers it also connects
+/// and disconnects the user's ChatGPT plan here.
 struct APIKeysView: View {
     /// The providers with a key saved, and what this device uses them for, read once the page shows.
     @State private var keys: Set<APIProvider> = []
@@ -16,6 +17,7 @@ struct APIKeysView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 footnote("Choose what uses a saved key in Speech model and in AI Text Cleanup.")
+                if ChatGPT.offered { ChatGPTAccountCard() }
                 SettingsCard("Keys") {
                     ForEach(APIProvider.allCases) { provider in
                         HStack(spacing: 12) {
@@ -96,6 +98,10 @@ private struct CostAndPrivacyView: View {
                 Text("Retry and Re-transcribe can incur new charges. Automatic recovery of unfinished recordings uses no API credits.")
                 Text("TalkMate keeps each key in this \(device)’s Keychain and sends it only to its provider.")
                 Text("If a request fails, this \(device) uses its own models. TalkMate never switches to another paid provider.")
+                if ChatGPT.offered {
+                    Text("A connected ChatGPT plan is used for AI Text Cleanup only. It sends the text of a dictation, the text around the cursor, and your vocabulary, shortcuts and writing style to OpenAI under your ChatGPT account. Recordings are never sent to ChatGPT. Cleanup counts towards your plan’s usage, and OpenAI’s data policy applies.")
+                    Text("TalkMate keeps the ChatGPT sign-in in this \(device)’s Keychain and sends it only to OpenAI. Disconnecting removes it from this \(device).")
+                }
             }
             .font(.sans(.subheadline)).foregroundStyle(Palette.secondary)
             .fixedSize(horizontal: false, vertical: true)

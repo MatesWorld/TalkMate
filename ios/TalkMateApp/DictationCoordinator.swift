@@ -613,10 +613,9 @@ final class DictationCoordinator: ObservableObject {
         if place == .computer, let computer, let done = try await ComputerLink.shared.clean(raw, settings: settings, context: nil, on: computer) {
             (cleaned, outcome) = done
         }
-        if place == .personalAPI, let provider = api.cleanup {
+        if place == .personalAPI, let cloud = api.cloudCleanup {
             do {
-                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: nil, with: provider,
-                                                                 model: api.cleanupModel(for: provider).id)
+                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: nil, with: cloud, choice: api)
             } catch {
                 try Task.checkCancellation()
                 (cleaned, outcome) = (raw, .raw)

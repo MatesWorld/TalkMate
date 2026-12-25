@@ -551,14 +551,34 @@ public enum Wire {
         }
     }
 
+    public enum ChatGPTStatus: String, Value { case notConnected, connected, signInAgain }
+
+    public struct ChatGPT: Value {
+        public var status: ChatGPTStatus
+        @Null public var account: String?
+        public var selected: Bool
+        public var model: String
+        public var models: [Option]
+        @Null public var lastFailure: String?
+        public var limitReached: Bool
+        public init(status: ChatGPTStatus, account: String?, selected: Bool, model: String, models: [Option], lastFailure: String?,
+                    limitReached: Bool) {
+            (self.status, self.account, self.selected, self.model) = (status, account, selected, model)
+            (self.models, self.lastFailure, self.limitReached) = (models, lastFailure, limitReached)
+        }
+    }
+
     public struct API: Value {
         public var choice: APIChoice
         public var saved: [APIProvider]
         @Null public var lastFailure: String?
         public var providers: [Provider]
         @Null public var computer: String?
-        public init(choice: APIChoice, saved: [APIProvider], lastFailure: String?, providers: [Provider], computer: String?) {
+        @Null public var chatgpt: ChatGPT?
+        public init(choice: APIChoice, saved: [APIProvider], lastFailure: String?, providers: [Provider], computer: String?,
+                    chatgpt: ChatGPT?) {
             (self.choice, self.saved, self.lastFailure, self.providers, self.computer) = (choice, saved, lastFailure, providers, computer)
+            self.chatgpt = chatgpt
         }
     }
 
@@ -573,6 +593,8 @@ public enum Wire {
         public var live: Bool?
         public var geminiMode: GeminiMode?
         public var cleanupModel: CleanupModelChoice?
+        public var chatgpt: Bool?
+        public var chatgptModel: String?
     }
 
     public struct APIChange: Value {

@@ -974,7 +974,25 @@
               ]
             }
           ],
-          "computer": "Sam’s MacBook"
+          "computer": "Sam’s MacBook",
+          "chatgpt": {
+            "status": "connected",
+            "account": "sam@example.com",
+            "selected": false,
+            "model": "gpt-mini",
+            "models": [
+              {
+                "id": "gpt-mini",
+                "title": "GPT mini"
+              },
+              {
+                "id": "gpt-nano",
+                "title": "GPT nano"
+              }
+            ],
+            "lastFailure": null,
+            "limitReached": false
+          }
         }
       }
     ],
@@ -994,6 +1012,20 @@
               "provider": "openai",
               "id": "gpt-nano"
             }
+          }
+        }
+      },
+      {
+        "params": {
+          "patch": {
+            "chatgpt": true
+          }
+        }
+      },
+      {
+        "params": {
+          "patch": {
+            "chatgptModel": "gpt-nano"
           }
         }
       }
@@ -1018,6 +1050,12 @@
           "provider": "openai"
         }
       }
+    ],
+    "api.connectChatGPT": [
+      {}
+    ],
+    "api.disconnectChatGPT": [
+      {}
     ],
     "keyboard.get": [
       {
@@ -2099,7 +2137,8 @@
             ]
           }
         ],
-        "computer": "Sam’s MacBook"
+        "computer": "Sam’s MacBook",
+        "chatgpt": null
       }
     ],
     "keyboard.changed": [

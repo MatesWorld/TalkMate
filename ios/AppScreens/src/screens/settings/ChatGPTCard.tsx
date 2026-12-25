@@ -44,6 +44,8 @@ export function ChatGPTCard({ plan }: { plan: ChatGPT }) {
           feel="plain"
           dim={0.6}
           onPress={() => run(bridge.call('api.connectChatGPT'))}
+          // No sign-in starts while a disconnect is finishing.
+          disabled={plan.signOut === 'ending'}
           accessibilityLabel={action.label}
           style={[styles.row, styles.wraps]}
         >

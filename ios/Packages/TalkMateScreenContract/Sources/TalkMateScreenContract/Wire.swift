@@ -552,18 +552,20 @@ public enum Wire {
     }
 
     public enum ChatGPTStatus: String, Value { case notConnected, connected, signInAgain }
+    public enum ChatGPTSignOut: String, Value { case ending, unconfirmed }
 
     public struct ChatGPT: Value {
         public var status: ChatGPTStatus
+        @Null public var signOut: ChatGPTSignOut?
         @Null public var account: String?
         public var selected: Bool
         public var model: String
         public var models: [Option]
         @Null public var lastFailure: String?
         public var limitReached: Bool
-        public init(status: ChatGPTStatus, account: String?, selected: Bool, model: String, models: [Option], lastFailure: String?,
-                    limitReached: Bool) {
-            (self.status, self.account, self.selected, self.model) = (status, account, selected, model)
+        public init(status: ChatGPTStatus, signOut: ChatGPTSignOut?, account: String?, selected: Bool, model: String, models: [Option],
+                    lastFailure: String?, limitReached: Bool) {
+            (self.status, self.signOut, self.account, self.selected, self.model) = (status, signOut, account, selected, model)
             (self.models, self.lastFailure, self.limitReached) = (models, lastFailure, limitReached)
         }
     }

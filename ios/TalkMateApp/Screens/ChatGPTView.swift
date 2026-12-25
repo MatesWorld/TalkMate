@@ -2,15 +2,18 @@ import SwiftUI
 import TalkMateCore
 
 /// Connect ChatGPT: says what AI Text Cleanup with a ChatGPT plan sends, and where, before
-/// anything is sent. Only Continue with ChatGPT opens OpenAI's sign-in. Once the user is signed
-/// in, the plan cleans up and the sheet says so. A sign-in that is closed, declined or fails
-/// changes nothing.
+/// anything is sent. Only Continue with ChatGPT opens OpenAI's sign-in, to the account this
+/// device was connected to before when there is one, and Use a different account leaves that
+/// one aside. Once the user is signed in, the plan cleans up. The first time, the sheet says
+/// so; after that it closes. A sign-in that is closed, declined or fails changes nothing.
 struct ChatGPTConnectView: View {
     let close: () -> Void
     @State private var step = Step.asking
     @State private var problem: String?
     /// The address the plan belongs to, once signed in.
     @State private var email: String?
+    /// The account this device was connected to before, which Continue signs in to again.
+    @State private var known = ChatGPT.registration
 
     private enum Step { case asking, signingIn, connected }
 
@@ -44,10 +47,10 @@ struct ChatGPTConnectView: View {
             fact("What is sent", "The text of each dictation, the text around the cursor, and your vocabulary, shortcuts and writing style. It goes from this \(device) straight to OpenAI, under your ChatGPT account.")
             fact("What is not sent", "Your voice. Recordings never go to ChatGPT, and nothing goes through TalkMate’s servers.")
             fact("Your plan", "Cleanup counts towards your ChatGPT plan’s usage. If ChatGPT can’t clean up, this \(device) does it instead. TalkMate never switches to paid API credits.")
-            fact("Your sign-in", "You sign in on OpenAI’s page. TalkMate keeps the sign-in in this \(device)’s Keychain and never syncs it. You can disconnect at any time in Settings.")
+            fact("Your sign-in", "You sign in on OpenAI’s page. TalkMate keeps the sign-in in this \(device)’s Keychain and never syncs it. You can disconnect at any time in Settings, which removes it.")
         }
         VStack(alignment: .leading, spacing: 10) {
-            Button(action: connect) {
+            Button { connect() } label: {
                 Text(step == .signingIn ? "Waiting for ChatGPT…" : "Continue with ChatGPT").frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -55,6 +58,17 @@ struct ChatGPTConnectView: View {
             if let problem {
                 Text(problem).font(.sans(.footnote)).foregroundStyle(Palette.error)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let known {
+                Text(known.identity.email.map { "Continue signs in to \($0) again." }
+                     ?? "Continue signs in to the ChatGPT account you connected before.")
+                    .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { connect(differentAccount: true) } label: {
+                    Text("Use a different account").font(.sans(.subheadline, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(step == .signingIn)
+                .accessibilityLabel("Use a different ChatGPT account")
             }
         }
     }
@@ -90,23 +104,36 @@ struct ChatGPTConnectView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func connect() {
+    private func connect(differentAccount: Bool = false) {
         guard step == .asking else { return }
         (step, problem) = (.signingIn, nil)
         Task {
             do {
-                try await ChatGPTConnector.shared.connect()
+                try await ChatGPTConnector.shared.connect(differentAccount: differentAccount)
                 // Only now, signed in, does anything about cleanup change.
                 PersonalAPI.change { $0.chatGPT = true }
+                // OpenAI asks that the plan's use is confirmed the first time only.
+                guard !ChatGPT.welcomed else {
+                    AccessibilityNotification.Announcement("ChatGPT connected").post()
+                    return close()
+                }
+                ChatGPT.welcomed = true
                 email = ChatGPT.account?.identity.email
                 step = .connected
                 AccessibilityNotification.Announcement("You’re using your ChatGPT plan").post()
             } catch {
                 step = .asking
-                problem = (error as? ChatGPTSignInFailure ?? .failed).message
+                problem = words(for: error as? ChatGPTSignInFailure ?? .failed, differentAccount: differentAccount)
                 if let problem { AccessibilityNotification.Announcement(problem).post() }
             }
         }
+    }
+
+    /// What a failed sign-in says. One to the account this device knows also names the other
+    /// way in, which starts afresh at OpenAI.
+    private func words(for failure: ChatGPTSignInFailure, differentAccount: Bool) -> String? {
+        guard failure == .failed, known != nil, !differentAccount else { return failure.message }
+        return "Couldn’t connect ChatGPT. Try again, or choose Use a different account."
     }
 }
 
@@ -123,7 +150,7 @@ struct ChatGPTCard: View {
         let selected = api.chatGPT
         VStack(spacing: 0) {
             Button {
-                if status == .connected { change { $0.chatGPT = true } } else { connecting = true }
+                if status == .connected { change { $0.chatGPT = true } } else if ChatGPT.signOut != .ending { connecting = true }
             } label: {
                 // Large text moves the button under the name, where both stay whole.
                 ViewThatFits(in: .horizontal) {
@@ -213,12 +240,14 @@ struct ChatGPTUsageRow: View {
 }
 
 /// ChatGPT on Settings › API keys: whose plan is connected, and the way to connect, sign in
-/// again or disconnect. Shown only in a build that offers the connection.
+/// again or disconnect. A disconnect OpenAI did not confirm says so, with the way to ChatGPT's
+/// own settings. Shown only in a build that offers the connection.
 struct ChatGPTAccountCard: View {
     @State private var status = ChatGPT.status
     @State private var email = ChatGPT.account?.identity.email
     @State private var inUse = PersonalAPI.choice.chatGPT
     @State private var failure = ChatGPT.lastFailure
+    @State private var signOut = ChatGPT.signOut
     @State private var connecting = false
     @State private var disconnecting = false
 
@@ -234,8 +263,11 @@ struct ChatGPTAccountCard: View {
                     Spacer(minLength: 8)
                     switch status {
                     case .notConnected:
-                        Button("Connect") { connecting = true }.buttonStyle(CompactButtonStyle(quiet: true))
-                            .accessibilityLabel("Connect ChatGPT")
+                        // No sign-in starts while a disconnect is finishing.
+                        if signOut != .ending {
+                            Button("Connect") { connecting = true }.buttonStyle(CompactButtonStyle(quiet: true))
+                                .accessibilityLabel("Connect ChatGPT")
+                        }
                     case .signInAgain:
                         Button("Sign in again") { connecting = true }.buttonStyle(CompactButtonStyle(quiet: true))
                             .accessibilityLabel("Sign in to ChatGPT again")
@@ -256,6 +288,7 @@ struct ChatGPTAccountCard: View {
                 Text("Last request: \(failure.message)").font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if signOut == .unconfirmed { unconfirmed }
         }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: APIKeys.changed).receive(on: RunLoop.main)) { _ in refresh() }
@@ -267,9 +300,32 @@ struct ChatGPTAccountCard: View {
         }
     }
 
+    /// Said when this device signed out but OpenAI did not confirm it, with the way to end the
+    /// connection at OpenAI.
+    private var unconfirmed: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("TalkMate signed out on this \(UIDevice.current.model), but couldn’t confirm it with OpenAI. To be sure, disconnect TalkMate in ChatGPT’s settings.")
+                .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 20) {
+                Link(destination: ChatGPTPlan.usagePage) {
+                    HStack(spacing: 6) {
+                        Text("Open ChatGPT settings")
+                        Icon(.open, size: 13)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                Button("Dismiss") { ChatGPT.dismissSignOut() }
+                    .foregroundStyle(Palette.muted).frame(minHeight: 44)
+            }
+            .font(.sans(.footnote, .medium))
+        }
+        .padding(.horizontal, 4)
+    }
+
     private var summary: String {
         switch status {
-        case .notConnected: "AI Text Cleanup with the plan you already have"
+        case .notConnected: signOut == .ending ? "Disconnecting…" : "AI Text Cleanup with the plan you already have"
         case .signInAgain: "Sign in again to keep using your plan"
         case .connected: (email.map { "Connected as " + $0 } ?? "Connected") + (inUse ? " · Used for cleanup" : " · Not in use")
         }
@@ -280,5 +336,6 @@ struct ChatGPTAccountCard: View {
         email = ChatGPT.account?.identity.email
         inUse = PersonalAPI.choice.chatGPT
         failure = ChatGPT.lastFailure
+        signOut = ChatGPT.signOut
     }
 }

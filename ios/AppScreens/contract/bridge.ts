@@ -303,6 +303,12 @@ export const APIChoice = z.object({
 export const ChatGPT = z.object({
   /** `signInAgain`: the sign-in ended or was revoked, and the account waits to be signed in to again. */
   status: z.enum(['notConnected', 'connected', 'signInAgain']),
+  /**
+   * After Disconnect, which signs out on this device at once. `ending`: OpenAI is being asked to
+   * end the session, and no sign-in starts until it is done. `unconfirmed`: OpenAI did not confirm
+   * it, and the user can end it in ChatGPT's own settings.
+   */
+  signOut: z.enum(['ending', 'unconfirmed']).nullable(),
   /** The connected account's address, when OpenAI gave one. */
   account: z.string().nullable(),
   /** Whether the plan cleans up now: connected, and chosen in place of every provider. */
@@ -612,8 +618,14 @@ export const methods = {
    * in, the plan cleans up. Closed or failed, nothing changes.
    */
   'api.connectChatGPT': { params: none, result: none },
-  /** Signs out of ChatGPT on this device. Cleanup goes back to this device's own model. */
+  /**
+   * Signs out of ChatGPT on this device, whether or not OpenAI can be reached. Cleanup goes back
+   * to this device's own model. Answers once OpenAI was asked to end the session; `signOut` says
+   * how that went.
+   */
   'api.disconnectChatGPT': { params: none, result: none },
+  /** Puts away what an unconfirmed disconnect said. */
+  'api.dismissChatGPTSignOut': { params: none, result: none },
 
   'keyboard.get': { params: none, result: Keyboard },
   'keyboard.set': { params: z.object({ id: z.string(), on: z.boolean() }), result: none },

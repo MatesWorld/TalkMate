@@ -100,7 +100,7 @@ private struct CostAndPrivacyView: View {
                 Text("If a request fails, this \(device) uses its own models. TalkMate never switches to another paid provider.")
                 if ChatGPT.offered {
                     Text("A connected ChatGPT plan is used for AI Text Cleanup only. It sends the text of a dictation, the text around the cursor, and your vocabulary, shortcuts and writing style to OpenAI under your ChatGPT account. Recordings are never sent to ChatGPT. Cleanup counts towards your plan’s usage, and OpenAI’s data policy applies.")
-                    Text("TalkMate keeps the ChatGPT sign-in in this \(device)’s Keychain and sends it only to OpenAI. Disconnecting removes it from this \(device).")
+                    Text("TalkMate keeps the ChatGPT sign-in in this \(device)’s Keychain and sends it only to OpenAI. Disconnecting removes it from this \(device) and asks OpenAI to end it. TalkMate then keeps only the IDs OpenAI gave this connection, to connect the same account again.")
                 }
             }
             .font(.sans(.subheadline)).foregroundStyle(Palette.secondary)

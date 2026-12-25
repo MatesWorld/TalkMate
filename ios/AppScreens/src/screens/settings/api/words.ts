@@ -32,13 +32,24 @@ export function planAction(status: Plan['status']): { title: string; label: stri
 }
 
 /** The line under ChatGPT: who is connected and whether the plan cleans up. Gemini Smart cleans up by itself. */
-export function planLine(api: { choice: Pick<API['choice'], 'usesSmart'>; chatgpt: Pick<Plan, 'status' | 'account' | 'selected'> }): string {
+export function planLine(api: {
+  choice: Pick<API['choice'], 'usesSmart'>;
+  chatgpt: Pick<Plan, 'status' | 'signOut' | 'account' | 'selected'>;
+}): string {
   const plan = api.chatgpt;
+  if (plan.signOut === 'ending') return 'Disconnecting…';
   if (plan.status === 'notConnected') return 'AI Text Cleanup with the plan you already have';
   if (plan.status === 'signInAgain') return 'Sign in again to keep using your plan';
   const who = plan.account ? `Connected as ${plan.account}` : 'Connected';
   return `${who} · ${plan.selected && !api.choice.usesSmart ? 'Used for cleanup' : 'Not in use'}`;
 }
+
+/**
+ * Said when this device signed out but OpenAI did not confirm it. The user ends the connection
+ * in ChatGPT's own settings, which `planUsagePage` opens.
+ */
+export const planSignOutNote = (device: string) =>
+  `TalkMate signed out on this ${device}, but couldn’t confirm it with OpenAI. To be sure, disconnect TalkMate in ChatGPT’s settings.`;
 
 /** What stands beside Manage usage. */
 export const planUsageWords = (plan: Pick<Plan, 'limitReached'>) =>
@@ -54,7 +65,7 @@ export function costAndPrivacy(device: string, plan: boolean): string[] {
     ...(plan
       ? [
           'A connected ChatGPT plan is used for AI Text Cleanup only. It sends the text of a dictation, the text around the cursor, and your vocabulary, shortcuts and writing style to OpenAI under your ChatGPT account. Recordings are never sent to ChatGPT. Cleanup counts towards your plan’s usage, and OpenAI’s data policy applies.',
-          `TalkMate keeps the ChatGPT sign-in in this ${device}’s Keychain and sends it only to OpenAI. Disconnecting removes it from this ${device}.`,
+          `TalkMate keeps the ChatGPT sign-in in this ${device}’s Keychain and sends it only to OpenAI. Disconnecting removes it from this ${device} and asks OpenAI to end it. TalkMate then keeps only the IDs OpenAI gave this connection, to connect the same account again.`,
         ]
       : []),
   ];

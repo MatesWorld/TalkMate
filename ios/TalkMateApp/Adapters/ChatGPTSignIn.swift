@@ -10,19 +10,21 @@ import UIKit
 // TalkMate listens for that one answer while the browser is open. No other device can reach it.
 
 extension ChatGPT {
-    /// The account this device is connected to: the client OpenAI issued for it, and who it is.
-    /// Kept in TalkMate's own Keychain, which the keyboard cannot read.
-    struct Account: Codable, Equatable {
-        let clientID: String
-        let identity: ChatGPTIdentity
-    }
-
     private static let accountItem = Item(account: "chatgpt.account")
     private static let hostItem = Item(account: "chatgpt.host")
 
-    static var account: Account? {
+    /// The client OpenAI issued this device, and whose account it is for. Kept in TalkMate's own
+    /// Keychain, which the keyboard cannot read. It stays after Disconnect, without the address,
+    /// so that signing in to the same account again registers nothing new at OpenAI.
+    static var registration: ChatGPTRegistration? {
         guard offered, let data = accountItem.read() else { return nil }
-        return try? JSONDecoder().decode(Account.self, from: data)
+        return try? JSONDecoder().decode(ChatGPTRegistration.self, from: data)
+    }
+
+    /// The account this device is connected to, or waits to be signed in to again. Nil once the
+    /// user disconnected.
+    static var account: ChatGPTRegistration? {
+        registration.flatMap { $0.signedOut ? nil : $0 }
     }
 
     /// This installation's name at OpenAI, made once and sent with every sign-in. It says nothing
@@ -58,43 +60,118 @@ extension ChatGPT {
     }
 
     private static func keep(_ session: ChatGPTSession, for identity: ChatGPTIdentity) -> Bool {
-        let before = account
-        guard let data = try? JSONEncoder().encode(Account(clientID: session.clientID, identity: identity)),
+        let before = accountItem.read()
+        guard let data = try? JSONEncoder().encode(ChatGPTRegistration(clientID: session.clientID, identity: identity)),
               accountItem.write(data) else { return false }
         guard keep(session, signingIn: true) else {
-            if let before, let original = try? JSONEncoder().encode(before) {
-                accountItem.write(original)
-            } else {
-                accountItem.remove()
-            }
+            if let before { accountItem.write(before) } else { accountItem.remove() }
             return false
         }
         clearFailure()
+        // Connected again, an earlier disconnect has nothing left to say.
+        UserDefaults.standard.removeObject(forKey: unconfirmedKey)
         return true
     }
 
-    /// Signs out: forgets the session, the account and its models on this device, then ends the
-    /// session at OpenAI where it can be reached. AI Text Cleanup goes back to this device's own
-    /// model. Nothing else changes: dictations, notes, keys and sync stay as they are.
-    static func disconnect() async {
-        let ended = session
-        // Forgotten here first, so it is gone even when OpenAI cannot be reached.
-        accountItem.remove()
-        KeyboardPreferences.store?.removeObject(forKey: ChatGPTModels.key)
-        [modelsReadKey, modelsAskedKey].forEach(UserDefaults.standard.removeObject(forKey:))
-        clearFailure()
-        keep(nil)
+    // MARK: The first sign-in
+
+    private static let welcomedKey = "chatgpt.welcomed"
+
+    /// Whether Connect ChatGPT has said, once, that the plan is now in use. Later sign-ins do
+    /// not say it again.
+    static var welcomed: Bool {
+        get { UserDefaults.standard.bool(forKey: welcomedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: welcomedKey) }
+    }
+
+    // MARK: Disconnect
+
+    /// What a disconnect has left to say.
+    enum SignOut: Equatable {
+        /// OpenAI is being asked to end the session. No sign-in starts until it is done.
+        case ending
+        /// This device is signed out, but OpenAI did not confirm that the session ended there.
+        /// The user can end it in ChatGPT's own settings.
+        case unconfirmed
+    }
+
+    private static let unconfirmedKey = "chatgpt.signOutUnconfirmed"
+    @MainActor private static var ending = false
+
+    @MainActor static var signOut: SignOut? {
+        guard offered else { return nil }
+        if ending { return .ending }
+        return account == nil && UserDefaults.standard.bool(forKey: unconfirmedKey) ? .unconfirmed : nil
+    }
+
+    /// Puts away what an unconfirmed disconnect said.
+    @MainActor static func dismissSignOut() {
+        UserDefaults.standard.removeObject(forKey: unconfirmedKey)
+        NotificationCenter.default.post(name: APIKeys.changed, object: nil)
+    }
+
+    /// Signs out. Requests stop first, and AI Text Cleanup goes back to this device's own model.
+    /// The tokens then leave this device whether or not OpenAI can be reached, and OpenAI is
+    /// asked to end the session, a few times if it has to be. The issued client stays for the
+    /// next sign-in. Nothing else changes: dictations, notes, keys and sync stay as they are.
+    @MainActor static func disconnect() async {
+        guard !ending, account != nil || session != nil else { return }
+        ending = true
         PersonalAPI.change { choice in
             choice.chatGPT = false
             choice.chatGPTModel = nil
         }
-        guard let ended else { return }
-        await blocking {
-            let calls = BlockingRequests(deadline: Date().addingTimeInterval(15))
-            guard let (document, status) = try? calls.send(PersonalAPI.urlRequest(ChatGPTPlan.discovery)), status == 200,
-                  let request = ended.revocation(discovery: document) else { return }
-            _ = try? calls.send(PersonalAPI.urlRequest(request))
+        // Noted before OpenAI is asked, so that a TalkMate closed half way still says so.
+        UserDefaults.standard.set(true, forKey: unconfirmedKey)
+        if let kept = registration?.afterSignOut {
+            // A record that cannot be kept signed out is not kept at all.
+            let saved = (try? JSONEncoder().encode(kept)).map { accountItem.write($0) } ?? false
+            if !saved { accountItem.remove() }
         }
+        await endSession()
+    }
+
+    /// Finishes a disconnect that TalkMate was closed in the middle of: tokens with no account
+    /// to go with them leave this device, and OpenAI is asked again to end their session.
+    @MainActor static func finishDisconnect() async {
+        guard offered, !ending, account == nil, session != nil else { return }
+        ending = true
+        await endSession()
+    }
+
+    @MainActor private static func endSession() async {
+        NotificationCenter.default.post(name: APIKeys.changed, object: nil)
+        let confirmed = await blocking { removeSession() }
+        ending = false
+        if confirmed { UserDefaults.standard.removeObject(forKey: unconfirmedKey) }
+        NotificationCenter.default.post(name: APIKeys.changed, object: nil)
+    }
+
+    /// Takes the tokens off this device, then asks OpenAI to end the session they were for.
+    /// False when a session may live on at OpenAI.
+    private static func removeSession() -> Bool {
+        // A renewal under way in the keyboard finishes first, so the token ended is the one
+        // that still works. A renewal that answers later can neither use nor restore it.
+        var ended: ChatGPTSession?
+        let alone = (try? exclusively {
+            ended = session
+            keep(nil)
+        }) != nil
+        if !alone {
+            // The tokens go all the same. What a renewal still under way was given is not known
+            // here, so nothing is confirmed.
+            ended = session
+            keep(nil)
+        }
+        // With the tokens gone, nothing reads the account's models again.
+        KeyboardPreferences.store?.removeObject(forKey: ChatGPTModels.key)
+        [modelsReadKey, modelsAskedKey].forEach(UserDefaults.standard.removeObject(forKey:))
+        clearFailure()
+        guard let ended else { return true }
+        let confirmed = ChatGPTSignOut.end(ended, send: { request in
+            try BlockingRequests(deadline: Date().addingTimeInterval(8)).send(PersonalAPI.urlRequest(request))
+        }, wait: { Thread.sleep(forTimeInterval: $0) })
+        return confirmed && alone
     }
 
     private static let modelsReadKey = "chatgpt.modelsRead"
@@ -140,17 +217,19 @@ final class ChatGPTConnector {
 
     /// Signs in and keeps the session. Throws `ChatGPTSignInFailure`. Until it returns, nothing
     /// is saved: a sign-in that is closed, declined or fails leaves everything as it was, the
-    /// chosen models included.
-    func connect() async throws {
-        guard ChatGPT.offered, !connecting else { throw ChatGPTSignInFailure.failed }
+    /// chosen models and the account this device knows included. `differentAccount` leaves that
+    /// account aside, and the one that signs in takes its place.
+    func connect(differentAccount: Bool = false) async throws {
+        guard ChatGPT.offered, !connecting, ChatGPT.signOut != .ending else { throw ChatGPTSignInFailure.failed }
         connecting = true
         defer { connecting = false }
 
         let listener = ChatGPTCallbackListener()
         defer { listener.stop() }
         guard let port = await listener.start() else { throw ChatGPTSignInFailure.failed }
-        // An account that is there signs in again to the client OpenAI issued for it.
-        let account = ChatGPT.account
+        // The account this device knows signs in again with the client OpenAI issued for it,
+        // after a disconnect too. A different account registers a client of its own.
+        let account = differentAccount ? nil : ChatGPT.registration
         let signIn = ChatGPTSignIn(port: port, hostID: ChatGPT.hostID, clientID: account?.clientID)
         let grant = try await answer(to: signIn, on: listener).get()
 

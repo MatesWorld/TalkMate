@@ -8,12 +8,12 @@ import type { API } from '../../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../../bridge';
 import { useNav } from '../../../nav';
 import { corner, palette, sans } from '../../../theme';
-import { CompactButton, LinkRow, LoadState, Press, Screen, SettingsCard, Txt } from '../../../ui';
+import { CompactButton, Icon, LinkRow, LoadState, Press, Screen, SettingsCard, Txt } from '../../../ui';
 import { PlanUsage } from '../ChatGPTCard';
 import { confirm, useDevice } from '../shared';
 import { Column, Footnote, useChange } from '../parts';
 import type { SettingsRoutes } from '../routes';
-import { costAndPrivacy, keyLine, planAction, planLine } from './words';
+import { costAndPrivacy, keyLine, planAction, planLine, planSignOutNote, planUsagePage } from './words';
 
 // One provider in a model picker, and Gemini's Smart or Verbatim.
 export { GeminiModePicker, ProviderCard } from '../ProviderCard';
@@ -63,7 +63,8 @@ export function APIKeys() {
                     {planLine({ choice: api.data.choice, chatgpt })}
                   </Txt>
                 </View>
-                {connect ? (
+                {/* No sign-in starts while a disconnect is finishing. */}
+                {chatgpt.signOut === 'ending' ? null : connect ? (
                   <CompactButton
                     title={connect.title}
                     quiet
@@ -96,6 +97,35 @@ export function APIKeys() {
             ) : null}
             {chatgpt.lastFailure && !chatgpt.limitReached ? (
               <Footnote text={`Last request: ${chatgpt.lastFailure}`} />
+            ) : null}
+            {chatgpt.signOut === 'unconfirmed' ? (
+              <View>
+                <Footnote text={planSignOutNote(device)} />
+                <View style={styles.actions}>
+                  <Press
+                    feel="plain"
+                    dim={0.6}
+                    onPress={() => change(bridge.call('app.openURL', { url: planUsagePage }))}
+                    accessibilityRole="link"
+                    style={styles.action}
+                  >
+                    <Txt font={sans('footnote', 'medium')} color={palette.accent}>
+                      Open ChatGPT settings
+                    </Txt>
+                    <Icon name="open" size={13} color={palette.accent} />
+                  </Press>
+                  <Press
+                    feel="plain"
+                    dim={0.6}
+                    onPress={() => change(bridge.call('api.dismissChatGPTSignOut'))}
+                    style={styles.action}
+                  >
+                    <Txt font={sans('footnote', 'medium')} color={palette.muted}>
+                      Dismiss
+                    </Txt>
+                  </Press>
+                </View>
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -173,6 +203,9 @@ const styles = StyleSheet.create({
   plan: { gap: 8 },
   // A finger-sized line under the card, in line with the cards' text.
   forget: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' },
+  // What an unconfirmed disconnect offers, each a finger-sized line under its words.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingHorizontal: 4 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { flex: 1, gap: 2 },
   // `CompactButton`'s quiet face, with its word in red.

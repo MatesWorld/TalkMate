@@ -495,7 +495,7 @@ public enum ChatGPTSignInFailure: Error, Equatable, Sendable {
     case declined
     /// The user signed in but did not let their plan be used.
     case planNotAllowed
-    /// Another account than the one this device is connected to.
+    /// Another account than the one this device was connected to, whose client it signed in with.
     case otherAccount
     /// OpenAI could not be reached.
     case offline
@@ -507,7 +507,7 @@ public enum ChatGPTSignInFailure: Error, Equatable, Sendable {
         case .cancelled: nil
         case .declined: "ChatGPT wasn’t connected."
         case .planNotAllowed: "TalkMate needs your permission to use your ChatGPT plan. Try again and allow it."
-        case .otherAccount: "That’s a different ChatGPT account. Sign in with the one you connected, or disconnect it first."
+        case .otherAccount: "That’s a different ChatGPT account from the one connected before. To connect it, choose Use a different account."
         case .offline: "Couldn’t reach ChatGPT. Check your connection and try again."
         case .failed: "Couldn’t connect ChatGPT. Try again."
         }

@@ -977,6 +977,7 @@
           "computer": "Sam’s MacBook",
           "chatgpt": {
             "status": "connected",
+            "signOut": null,
             "account": "sam@example.com",
             "selected": false,
             "model": "gpt-mini",
@@ -1055,6 +1056,9 @@
       {}
     ],
     "api.disconnectChatGPT": [
+      {}
+    ],
+    "api.dismissChatGPTSignOut": [
       {}
     ],
     "keyboard.get": [

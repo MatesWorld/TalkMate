@@ -23,7 +23,9 @@ If you choose ChatGPT for AI Text Cleanup, TalkMate asks for permission before c
 
 Your device sends the transcript and cleanup details directly to OpenAI. This connection doesn’t send audio or give TalkMate access to your ChatGPT conversations. Your speech model is a separate choice. Choose on-device speech if you want to keep audio on your device.
 
-Cleanup uses your eligible ChatGPT plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage) or disconnect in TalkMate. A failed cleanup leaves you with the original transcript and never switches to paid API credits on its own.
+Cleanup uses your eligible ChatGPT plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage). If ChatGPT is unavailable, TalkMate tries on-device cleanup and keeps the original transcript if that also fails. It never switches to paid API credits on its own.
+
+Disconnecting removes the local tokens and email address. TalkMate keeps the account, client and installation IDs in the Keychain so you can reconnect the same account. If OpenAI can’t confirm sign-out, TalkMate tells you how to disconnect it in ChatGPT settings.
 
 ### Text and pictures from your screen
 

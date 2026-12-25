@@ -55,12 +55,18 @@ final class APIHandler {
             feed.changed()
         }
         handlers.run(.apiConnectChatGPT) {
-            guard ChatGPT.offered, ChatGPT.status != .connected else { throw BridgeError.badParams }
+            // No sign-in starts while a disconnect is finishing.
+            guard ChatGPT.offered, ChatGPT.status != .connected, ChatGPT.signOut != .ending else { throw BridgeError.badParams }
             app.presenter.connectChatGPT()
         }
         handlers.run(.apiDisconnectChatGPT) {
             guard ChatGPT.status != .notConnected else { throw BridgeError.notFound }
+            // Signed out on this device at once. The answer waits for OpenAI's, which `signOut` tells.
             await ChatGPT.disconnect()
+            feed.changed()
+        }
+        handlers.run(.apiDismissChatGPTSignOut) {
+            ChatGPT.dismissSignOut()
             feed.changed()
         }
         handlers.run(.apiAddKey) { (request: Wire.AddKey) in
@@ -89,7 +95,12 @@ final class APIHandler {
         case .connected: .connected
         case .signInAgain: .signInAgain
         }
-        return Wire.ChatGPT(status: shown, account: ChatGPT.account?.identity.email, selected: api.chatGPT,
+        let signOut: Wire.ChatGPTSignOut? = switch ChatGPT.signOut {
+        case .ending: .ending
+        case .unconfirmed: .unconfirmed
+        case nil: nil
+        }
+        return Wire.ChatGPT(status: shown, signOut: signOut, account: ChatGPT.account?.identity.email, selected: api.chatGPT,
                             model: models?.model(api.chatGPTModel).id ?? "",
                             models: models?.models.map { Wire.Option(id: $0.id, title: $0.name) } ?? [],
                             lastFailure: status == .connected ? failure?.message : nil,

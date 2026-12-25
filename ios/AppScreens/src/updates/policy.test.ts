@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { AWAY_BEFORE_CHECK_MS, createTapCounter, createUpdateChecker, otherChannel } from './policy';
+import { AWAY_BEFORE_CHECK_MS, createTapCounter, createUpdateChecker, otherChannel, previewHeaders } from './policy';
 
 /** A clock the test moves, and a server whose answers the test sets. */
 function setup() {
@@ -119,6 +119,19 @@ test('seven quick taps switch the channel; a pause starts the count over', () =>
   expect(taps(7).at(-1)).toBe(true);
   expect(otherChannel('production')).toBe('preview');
   expect(otherChannel('preview')).toBe('production');
+});
+
+test('a phone asks for preview only with a tester\'s code', () => {
+  expect(previewHeaders()).toBeNull();
+  expect(previewHeaders('')).toBeNull();
+  expect(previewHeaders('   ')).toBeNull();
+  // Not a header's value: a line break would start another header.
+  expect(previewHeaders('sam-7f3k\nexpo-channel-name: preview')).toBeNull();
+  expect(previewHeaders('s\u00e4m')).toBeNull();
+  expect(previewHeaders(' sam-7f3k ')).toEqual({
+    'expo-channel-name': 'preview',
+    'x-talkmate-preview-code': 'sam-7f3k',
+  });
 });
 
 // Proven on the Mac: reloading JavaScript while the app runs leaves its pages blank for good.

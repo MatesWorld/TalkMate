@@ -35,7 +35,9 @@ function updatesFor(env, committed) {
     url: env.TALKMATE_SCREENS_UPDATES_URL || 'https://gettalkmate.com/updates/screens/manifest',
     checkAutomatically: 'ON_LOAD',
     fallbackToCacheTimeout: 0,
-    requestHeaders: { 'expo-channel-name': 'production' },
+    // A phone may later change only the headers named here (src/updates). A tester's code is
+    // typed into the phone and is never part of a build.
+    requestHeaders: { 'expo-channel-name': 'production', 'x-talkmate-preview-code': '' },
     codeSigningCertificate: certificate,
     codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
   };

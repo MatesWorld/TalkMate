@@ -13,8 +13,9 @@
 # refuses when no released app matches this checkout: fix a released app from a release branch
 # cut at its commit. Without a runtime, promote and rollback act on this checkout's.
 #
-# Try a published update on a phone that follows preview (seven taps on the version in About),
-# then promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
+# A published update is on preview, which is for testers: the website gives it only to a phone
+# that sends a tester's code (scripts/preview-tester.sh keeps the list). Try it there, then
+# promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
 #
 # For tests only, TALKMATE_SCREENS_TEST_STORE names a folder to use in place of the bucket,
 # with TALKMATE_SCREENS_TEST_KEY and TALKMATE_SCREENS_CERTIFICATE as a throwaway pair.
@@ -103,7 +104,7 @@ publish)
         || { cat "$work/export.log" >&2; exit 1; }
     ota publish --export "$work/export" --runtime "$runtime" --commit "$(git rev-parse HEAD)" \
         --certificate "$certificate" "${key[@]}"
-    echo "Try it on a phone that follows preview, then: Scripts/publish-screens.sh promote"
+    echo "Try it on a tester's phone that follows preview, then: Scripts/publish-screens.sh promote"
     ;;
 promote)
     need_certificate

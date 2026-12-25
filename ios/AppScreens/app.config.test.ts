@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { previewHeaders } from './src/updates/policy';
+
 type Updates = Record<string, unknown>;
 const config = require('./app.config.js') as {
   (): { expo: { updates: Updates } };
@@ -47,4 +49,12 @@ test('with a certificate of its own a build has updates on, signed, and never ho
 
   process.env.TALKMATE_SCREENS_UPDATES_URL = 'http://localhost:8123/manifest';
   expect(config().expo.updates.url).toBe('http://localhost:8123/manifest');
+});
+
+test('a build is on production, carries no code, and names every header a tester later sends', () => {
+  process.env.TALKMATE_SCREENS_CERTIFICATE = join(import.meta.dir, 'keys', 'test.pem');
+  const built = config().expo.updates.requestHeaders as Record<string, string>;
+  expect(built).toEqual({ 'expo-channel-name': 'production', 'x-talkmate-preview-code': '' });
+  // expo-updates refuses a change to a header the build does not name.
+  expect(Object.keys(previewHeaders('sam-7f3k')!).sort()).toEqual(Object.keys(built).sort());
 });

@@ -2,7 +2,7 @@
 import { AppState } from 'react-native';
 import * as Updates from 'expo-updates';
 
-import { createUpdateChecker, otherChannel, type Channel, type UpdateSource } from './policy';
+import { createUpdateChecker, otherChannel, previewHeaders, type Channel, type UpdateSource } from './policy';
 
 export { createTapCounter, type Channel } from './policy';
 
@@ -40,16 +40,19 @@ let channel: Channel = Updates.channel === 'preview' ? 'preview' : 'production';
 export const updateChannel = (): Channel => channel;
 
 /**
- * Switches this phone between production and preview (seven taps on the version in About),
- * and returns the channel it now follows. The choice is kept across launches by expo-updates.
+ * Switches this phone between production and preview, and returns the channel it now follows.
+ * Preview needs a tester's code. Seven taps on the version in About give none, so they only
+ * ever lead back to production. The choice is kept across launches by expo-updates.
  * In a build without updates nothing changes.
  */
-export function toggleUpdateChannel(): Channel {
+export function toggleUpdateChannel(previewCode?: string): Channel {
   if (!Updates.isEnabled) return channel;
   const next = otherChannel(channel);
+  // Production is the app's built-in setting, so going back means dropping the override.
+  const headers = next === 'preview' ? previewHeaders(previewCode) : null;
+  if (next === 'preview' && !headers) return channel;
   try {
-    // Production is the app's built-in setting, so going back means dropping the override.
-    Updates.setUpdateRequestHeadersOverride(next === 'preview' ? { 'expo-channel-name': 'preview' } : null);
+    Updates.setUpdateRequestHeadersOverride(headers);
     channel = next;
   } catch {
     // Refused by expo-updates: the phone stays where it was.

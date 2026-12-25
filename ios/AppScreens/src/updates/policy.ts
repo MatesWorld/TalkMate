@@ -59,6 +59,19 @@ export type Channel = 'production' | 'preview';
 export const otherChannel = (channel: Channel): Channel => (channel === 'preview' ? 'production' : 'preview');
 
 /**
+ * What a phone sends to follow preview, or null when it may not. Preview is for testers: the
+ * website offers it only to a request that carries a tester's code, and answers any other as
+ * production. The build names both headers (app.config.js), and a phone can change only those.
+ */
+export const previewHeaders = (code?: string): Record<string, string> | null => {
+  const given = code?.trim() ?? '';
+  // Only what can travel as a header's value.
+  return /^[\x21-\x7e]{1,128}$/.test(given)
+    ? { 'expo-channel-name': 'preview', 'x-talkmate-preview-code': given }
+    : null;
+};
+
+/**
  * Counts taps on the version in About. Returns a function to call on each tap; it answers true
  * on the seventh of seven quick taps, and starts over after that or after a pause.
  */

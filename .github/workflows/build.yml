@@ -171,14 +171,21 @@ jobs:
         with:
           arch: x64
 
+      # Git Bash puts /usr/bin/link.exe before the MSVC linker on Windows.
+      - name: Build with Tauri (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: bun run tauri build --target $env:TARGET
+
       # Release jobs produce only an ad hoc signed app on macOS. A separate
       # protected job signs and packages it without running the built code.
-      - name: Build with Tauri
+      - name: Build with Tauri (macOS)
+        if: runner.os == 'macOS'
         shell: bash
         env:
           RELEASE: ${{ inputs.release }}
         run: |
-          if [[ "$RUNNER_OS" == macOS && "$RELEASE" == true ]]; then
+          if [[ "$RELEASE" == true ]]; then
             bun run tauri build --target "$TARGET" --bundles app
           else
             bun run tauri build --target "$TARGET"

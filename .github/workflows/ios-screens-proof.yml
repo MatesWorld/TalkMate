@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   prove:
-    timeout-minutes: 120
+    # Room for a first build of everything, the proof's own limit below, and keeping what it made.
+    timeout-minutes: 150
     runs-on: xcode-27
     env:
       # The standard hosted Mac has three processors.
@@ -35,12 +36,17 @@ jobs:
 
       - uses: ./.github/actions/prepare-ios
 
+      # A job that runs out of time keeps nothing: no summary, no log, no app for the pictures. So
+      # the script stops itself first and says what it was doing, and the step's own limit is for a
+      # script that cannot. Either way the step fails, and the steps after it still run.
       - name: Prove the screens
+        timeout-minutes: 90
         env:
           PROVE_SCREENS_ONLY: ${{ inputs.only }}
           PROVE_SCREENS_APP_ZIP: ${{ runner.temp }}/TalkMate.app.zip
           # A hosted Mac is slower to open the app than ours.
           PROVE_SCREENS_SECONDS: "60"
+          PROVE_SCREENS_MINUTES: "80"
         run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
 
       # Also when a later check failed, so the pictures are still taken.
@@ -66,15 +72,6 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Report disk use
-        if: always()
-        run: |
-          df -h .
-          if [ -s "$RUNNER_TEMP/ios-free-kib" ]; then
-            awk 'NR==1 || $1 < min {min=$1} END {printf "Minimum free space: %.1f GiB\n", min/1048576}' "$RUNNER_TEMP/ios-free-kib"
-          fi
-          du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
-
       - name: Keep the summary and its screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -83,6 +80,17 @@ jobs:
           path: ${{ runner.temp }}/screens-proof
           retention-days: 7
           if-no-files-found: warn
+
+      # Last, and with a limit: on a Mac that is out of memory or disk this can take minutes.
+      - name: Report disk use
+        if: always()
+        timeout-minutes: 3
+        run: |
+          df -h .
+          if [ -s "$RUNNER_TEMP/ios-free-kib" ]; then
+            awk 'NR==1 || $1 < min {min=$1} END {printf "Minimum free space: %.1f GiB\n", min/1048576}' "$RUNNER_TEMP/ios-free-kib"
+          fi
+          du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
 
   # A Mac each: two simulators at once are too much for a hosted one.
   pictures:
@@ -114,6 +122,8 @@ jobs:
           SHOOT_SCREENS_DEVICES: ${{ matrix.device }}
           SHOOT_SCREENS_ROUTES: ${{ inputs.only }}
           SHOOT_SCREENS_SECONDS: "120"
+          # Under the job's limit, so that a run that is too slow still keeps its pictures.
+          SHOOT_SCREENS_MINUTES: "75"
         run: |
           ditto -x -k "$RUNNER_TEMP/app/TalkMate.app.zip" "$RUNNER_TEMP/app"
           ios/Scripts/shoot-screens.sh "$RUNNER_TEMP/app/TalkMate.app" "$RUNNER_TEMP/screens"

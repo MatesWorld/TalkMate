@@ -12,7 +12,9 @@
 # On CI, PROVE_SCREENS_APP_ZIP=<file> keeps the app there, zipped, for other Macs to picture with
 # shoot-screens.sh, and this run takes no pictures of the screens itself. It also leaves out what
 # needs a quiet Mac that is used again: the second build, the comparison with a build without the
-# screens, and putting the ordinary framework back.
+# screens, and putting the ordinary framework back. PROVE_SCREENS_MINUTES=<minutes> stops a run that
+# takes longer, so that a build or a simulator that hangs still leaves its summary and logs. The
+# summary ends with how long each part took.
 #
 # What it shows:
 #   1. The proof page draws and reaches the app over the bridge (app.hello, app.ready),
@@ -41,6 +43,8 @@ simulator_name="TalkMate screens proof"
 baseline_project="$ios/TalkMateBaseline.xcodeproj"
 app_zip="${PROVE_SCREENS_APP_ZIP:-}"
 ready_seconds="${PROVE_SCREENS_SECONDS:-20}" # How long the proof page may take. Longer on CI.
+limit_minutes="${PROVE_SCREENS_MINUTES:-}"   # How long the whole run may take. Only CI sets it.
+case "$limit_minutes" in *[!0-9]*) echo "PROVE_SCREENS_MINUTES is a whole number of minutes, not $limit_minutes" >&2; exit 1 ;; esac
 export EXPO_NO_TELEMETRY=1 CI=1
 
 # What a run leaves if it is stopped before its own clean-up: simulators, the project copy for
@@ -114,7 +118,32 @@ scrub() {
         sed -i '' -e "s|$HOME|~|g" -e "s|/Users/$user|~|g" -e "s|$user|user|g" "$file" 2>/dev/null
     done
 }
+# stage <what>: what the run does from here on. The summary ends with how long each part took,
+# and a run that is stopped says in which part it was.
+stage_name=""
+stage_since=0
+stage_times=""
+stage() {
+    [ -n "$stage_name" ] && stage_times="$stage_times$(printf '%7d s  %s' $((SECONDS - stage_since)) "$stage_name")"$'\n'
+    stage_name="$1"
+    stage_since=$SECONDS
+    [ -n "$1" ] && echo "[$(date +%H:%M:%S)] $1"
+    return 0
+}
+# What the time limit runs (screens-proof/time-limit.sh), once the command at hand has been ended.
+over_time() {
+    fail "Stopped after $limit_minutes minutes, while $stage_name. The logs beside this summary show how far that came."
+    exit 124
+}
+watchdog=""
 cleanup() {
+    [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
+    stage ""
+    if [ -n "$stage_times" ]; then
+        say ""
+        say "Time taken"
+        printf '%s' "$stage_times" | tee -a "$summary"
+    fi
     stop_server
     if [ -n "$device" ]; then
         xcrun simctl shutdown "$device" >/dev/null 2>&1
@@ -126,9 +155,16 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+if [ -n "$limit_minutes" ]; then
+    trap over_time USR1
+    # It holds none of this run's output, so nothing waits for it.
+    Scripts/screens-proof/time-limit.sh $$ $((limit_minutes * 60)) </dev/null >/dev/null 2>&1 &
+    watchdog=$!
+fi
 
 say "TalkMate screens proof"
 say "commit $(git rev-parse --short HEAD 2>/dev/null) on $(sw_vers -productName) $(sw_vers -productVersion), $(xcodebuild -version | xargs), iOS $sim_version simulator"
+say "$(sysctl -n hw.ncpu) processors, $(($(sysctl -n hw.memsize) / 1073741824)) GB of memory, $(df -Pk "$ios" | awk 'NR == 2 { print int($4 / 1048576) }') GB of disk free"
 say ""
 
 # --- Helpers -----------------------------------------------------------------------------
@@ -163,6 +199,10 @@ build_baseline() {
 proof_log() { echo "$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)/tmp/screens-proof.log"; }
 lines() { cat "$(proof_log)" 2>/dev/null; }
 terminate() { xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1; sleep 1; }
+boot() {
+    xcrun simctl boot "$device" >>"$out/simctl.log" 2>&1
+    xcrun simctl bootstatus "$device" -b >>"$out/simctl.log" 2>&1
+}
 # launch <arguments>: a cold start. Sets `pid`.
 launch() {
     terminate
@@ -269,7 +309,8 @@ remove_leftovers
 
 # --- 1. The ordinary framework ------------------------------------------------------------
 say "1. Build"
-unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
+stage "building the screens"
+unset TALKMATE_SCREENS_UPDATES TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
 if Scripts/build-screens.sh >"$out/build-screens.log" 2>&1; then
     pass "build-screens.sh: $(tail -n 1 "$out/build-screens.log")"
 else
@@ -284,7 +325,7 @@ if [ -z "$app_zip" ]; then
         fail "A second build-screens.sh failed (build-screens-again.log)"
     fi
 fi
-if [ -f AppScreens/keys/certificate.pem ]; then note "updates: on (keys/certificate.pem is present)"; else note "updates: off in the ordinary build (no keys/certificate.pem yet)"; fi
+note "updates: off in the ordinary community build"
 
 computed="$(sources_runtime)"
 carried="$(framework_runtime)"
@@ -298,6 +339,7 @@ else
 fi
 note "Frameworks in the package: $(find Packages/TalkMateScreens/xcframeworks -maxdepth 1 -name '*.xcframework' -exec basename {} .xcframework \; | sort | xargs)"
 
+stage "building the app"
 if build_app ordinary; then
     pass "The app builds for the simulator with the screens package"
 else
@@ -310,6 +352,7 @@ if [ -n "$app_zip" ]; then
     [ -n "${PROVE_SCREENS_ONLY:-}" ] && exit 0
 fi
 if [ -n "${PROVE_SCREENS_ONLY:-}" ]; then
+    stage "picturing $PROVE_SCREENS_ONLY"
     if SHOOT_SCREENS_ROUTES="$PROVE_SCREENS_ONLY" Scripts/shoot-screens.sh "$app" "$out/screens" 2>&1 | tee "$out/screens.log"; then
         pass "$PROVE_SCREENS_ONLY"
     else
@@ -317,6 +360,7 @@ if [ -n "${PROVE_SCREENS_ONLY:-}" ]; then
     fi
     exit "$failures"
 fi
+stage "checking what the app links"
 if Scripts/check-keyboard-clean.sh "$app" >>"$out/keyboard.log" 2>&1; then
     pass "$(tail -n 1 "$out/keyboard.log")"
 else
@@ -337,7 +381,7 @@ if [ -z "$not_delayed" ]; then pass "The app links the screens' frameworks delay
 have_baseline=""
 if [ -n "$app_zip" ]; then
     note "No comparison with a build without the screens package on this Mac"
-elif build_baseline; then
+elif stage "building the app without the screens" && build_baseline; then
     have_baseline=1
     note "Baseline built: the same commit without the screens package"
 else
@@ -346,6 +390,7 @@ fi
 
 say ""
 say "2. Size (simulator build, arm64, unsigned)"
+stage "weighing the app"
 weigh() { # <what> <app>
     note "$1: TalkMate.app $(du -sm "$2" | cut -f 1) MB, of which Frameworks $(du -sm "$2/Frameworks" 2>/dev/null | cut -f 1) MB"
     ditto -c -k --keepParent "$2" "$secrets/app.zip" && note "$1, zipped (about what a download weighs): $(du -sm "$secrets/app.zip" | cut -f 1) MB"
@@ -362,11 +407,12 @@ device_app="$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
 # --- 2. The page in a simulator -----------------------------------------------------------
 say ""
 say "3. The proof page"
+stage "starting the simulator"
 device="$(xcrun simctl create "$simulator_name" "$sim_type" "$sim_runtime")" || { fail "Could not create a simulator"; exit 1; }
-xcrun simctl boot "$device" >>"$out/simctl.log" 2>&1
-xcrun simctl bootstatus "$device" -b >>"$out/simctl.log" 2>&1
+boot
 xcrun simctl install "$device" "$app" >>"$out/simctl.log" 2>&1 || { fail "Could not install the app"; exit 1; }
 
+stage "opening the proof page"
 xcrun simctl ui "$device" appearance light >/dev/null 2>&1
 ordinary_ms=""
 if open_page; then
@@ -394,6 +440,7 @@ fi
 if [ -z "$app_zip" ]; then
     # Launch to dictation prepared, in the ordinary app, with and without the screens package. The
     # two take turns, so whatever else this Mac is doing slows both alike.
+    stage "timing ordinary launches"
     with_times=""
     without_times=""
     with_shown=""
@@ -425,6 +472,7 @@ if [ -z "$app_zip" ]; then
 fi
 
 # The update prompt, from a made-up answer that a newer version is live.
+stage "picturing the update prompt"
 live="$(printf '{"version":"99.0","minimumOsVersion":"26.0","urgent":false}' | xxd -p | tr -d '\n')"
 xcrun simctl uninstall "$device" "$bundle_id" >>"$out/simctl.log" 2>&1
 xcrun simctl install "$device" "$app" >>"$out/simctl.log" 2>&1
@@ -443,7 +491,7 @@ say ""
 say "4. The screens, Swift and React Native side by side"
 if [ -n "$app_zip" ]; then
     note "Taken on other Macs, from this app"
-elif Scripts/shoot-screens.sh "$app" "$out/screens" >"$out/shoot-screens.log" 2>&1; then
+elif stage "picturing every screen" && Scripts/shoot-screens.sh "$app" "$out/screens" >"$out/shoot-screens.log" 2>&1; then
     pass "$(tail -n 1 "$out/shoot-screens.log" | sed "s|$out/||")"
 else
     fail "Picturing the screens failed (shoot-screens.log): $(cat "$out"/screens/*-failures.txt 2>/dev/null | head -n 5 | xargs)"
@@ -462,12 +510,18 @@ port="$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>
 listens=0
 export TALKMATE_SCREENS_UPDATES_URL="http://localhost:$port/manifest"
 export TALKMATE_SCREENS_CERTIFICATE="$secrets/keys/certificate.pem"
+# A started simulator holds memory and processors that this build needs, and a hosted Mac has
+# little of either. It is started again for the checks below.
+stage "building the test framework and app"
+xcrun simctl shutdown "$device" >>"$out/simctl.log" 2>&1
 if Scripts/build-screens.sh >"$out/build-screens-test.log" 2>&1 && build_app test; then
     pass "Test framework and app built: $(tail -n 1 "$out/build-screens-test.log")"
 else
     fail "The test framework or app did not build (build-screens-test.log, xcodebuild-test.log)"
     exit 1
 fi
+stage "starting the simulator again"
+boot
 runtime="$(framework_runtime)"
 if [ -z "$runtime" ]; then
     fail "The test framework carries no runtime version file, so the app cannot ask for updates"
@@ -477,6 +531,7 @@ fi
     || fail "Test framework: runtime version $runtime differs from the sources"
 
 # Updates are exported from a copy of the screens, so the picture can change without touching the checkout.
+stage "copying the screens to export updates from"
 mkdir -p "$secrets/AppScreens"
 (cd AppScreens && find . -mindepth 1 -maxdepth 1 -not -name node_modules -not -name ios -not -name .expo -not -name dist \
     -exec cp -R {} "$secrets/AppScreens/" \;)
@@ -497,6 +552,7 @@ no_delay() { # <what> <ms>
 }
 
 # Offline on a fresh install: nothing listens on the update address.
+stage "opening the page offline, on a fresh install"
 if open_page && [ "$label" = embedded ]; then
     note "Fresh install, update server unreachable: first launch $ready_ms ms (first launch after install with updates off: ${first_ms:-?} ms)"
     note "How the view arrived with updates on: $path"
@@ -518,6 +574,7 @@ else
 fi
 
 # A new bundle, with a changed picture.
+stage "rehearsing an update, and offline after it"
 # The app must not have the picture already, or it rightly fetches nothing: a line after the end of
 # a JPEG changes the file and not what it shows.
 picture="$secrets/AppScreens/assets/proof.jpg"
@@ -548,6 +605,7 @@ if publish update-a; then
 fi
 cp "$ios/AppScreens/assets/proof.jpg" "$secrets/AppScreens/assets/proof.jpg"
 
+stage "rehearsing a second update"
 # A second update replaces the first. It is used from the next cold start: `reloadAsync` leaves a
 # brownfield page blank (expo-updates 58.0.25), so the app never swaps screens while it runs.
 if publish update-b; then
@@ -556,6 +614,7 @@ if publish update-b; then
 fi
 
 # Rollback to the built-in screens.
+stage "rehearsing a rollback"
 if node "$server" rollback --store "$secrets/store" --runtime "$runtime" --key "$secrets/keys/private-key.pem" >/dev/null; then
     open_page
     wait_request 20 "200 directive" || note "The app did not ask for the rollback within 20 s"
@@ -570,6 +629,7 @@ if node "$server" rollback --store "$secrets/store" --runtime "$runtime" --key "
 fi
 
 # A bundle that fails at start.
+stage "rehearsing a bundle that fails at start"
 if publish update-crash 1; then
     open_page
     wait_request 30 "asset $published_bundle 200" || note "The app did not fetch the failing bundle within 30 s"
@@ -597,7 +657,7 @@ say ""
 unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE
 if [ -n "$app_zip" ]; then
     note "The ordinary framework is not put back on this Mac"
-elif Scripts/build-screens.sh >"$out/build-screens-restore.log" 2>&1; then
+elif stage "putting the ordinary framework back" && Scripts/build-screens.sh >"$out/build-screens-restore.log" 2>&1; then
     note "The ordinary framework is back: $(tail -n 1 "$out/build-screens-restore.log")"
 else
     fail "Could not rebuild the ordinary framework (build-screens-restore.log). Run Scripts/build-screens.sh before building the app."

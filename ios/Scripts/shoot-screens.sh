@@ -16,7 +16,9 @@
 # The run fails when a screen has not opened within a minute, with what the app noted until then,
 # when it reports an error, and when an editor's field cannot be seen. A minute, because two new
 # simulators make each other slow, and a screen that opens late is still pictured:
-# prove-screens.sh measures speed on its own. SHOOT_SCREENS_SECONDS changes the minute. The
+# prove-screens.sh measures speed on its own. SHOOT_SCREENS_SECONDS changes the minute.
+# SHOOT_SCREENS_MINUTES=<minutes> stops a run that takes longer, and it fails with the pictures
+# taken by then: CI sets it, so that a simulator that hangs does not cost the job all of them. The
 # simulators are removed on the way out. It installs nothing on the Mac.
 set -uo pipefail
 app="${1:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
@@ -36,6 +38,8 @@ routes="${SHOOT_SCREENS_ROUTES:-$(grep -v '^ *#' "$routes_file" | grep .)}"
 [ -n "$routes" ] || { echo "No routes in $routes_file" >&2; exit 1; }
 devices="${SHOOT_SCREENS_DEVICES:-iphone ipad}"
 case "$devices" in iphone | ipad | "iphone ipad") ;; *) echo "SHOOT_SCREENS_DEVICES is iphone or ipad, not $devices" >&2; exit 1 ;; esac
+limit_minutes="${SHOOT_SCREENS_MINUTES:-}"
+case "$limit_minutes" in *[!0-9]*) echo "SHOOT_SCREENS_MINUTES is a whole number of minutes, not $limit_minutes" >&2; exit 1 ;; esac
 
 choice="$(xcrun simctl list -j | node "$(dirname "$0")/pick-simulator.mjs" "$(xcrun --sdk iphonesimulator --show-sdk-version)")" || exit 1
 read -r sim_runtime phone_type pad_type _ <<<"$choice"
@@ -48,8 +52,10 @@ scrub() {
         sed -i '' -e "s|$HOME|~|g" -e "s|/Users/$user|~|g" -e "s|$user|user|g" "$file" 2>/dev/null
     done
 }
+watchdog=""
 cleanup() {
     local device
+    [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
     for device in $(cat "$out/.devices" 2>/dev/null); do
         xcrun simctl shutdown "$device" >/dev/null 2>&1
         xcrun simctl delete "$device" >/dev/null 2>&1
@@ -152,13 +158,24 @@ shoot_device() {
 }
 
 rm -f "$out"/*-failures.txt "$out"/*-times.txt "$out/.devices"
+if [ -n "$limit_minutes" ]; then
+    # The time limit ends the devices below, and the run goes on to the page and the failures.
+    trap 'echo "Stopped after $limit_minutes minutes. The screens that were not pictured by then are missing." >>"$out/time-failures.txt"' USR1
+    # It holds none of this run's output, so nothing waits for it.
+    "$(dirname "$0")/screens-proof/time-limit.sh" $$ $((limit_minutes * 60)) </dev/null >/dev/null 2>&1 &
+    watchdog=$!
+fi
+shooting=""
 for name in $devices; do
     case "$name" in
         iphone) shoot_device iphone "$phone_type" & ;;
         ipad) shoot_device ipad "$pad_type" & ;;
     esac
+    shooting="$shooting $!"
 done
-wait
+# Only the devices: the time limit runs beside them until the run ends.
+for each in $shooting; do wait "$each"; done
+[ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
 
 # One page that puts the three kinds of each screen beside each other.
 {

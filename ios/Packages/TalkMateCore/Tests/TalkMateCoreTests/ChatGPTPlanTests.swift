@@ -493,10 +493,18 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(rejection(429)?.failure == .unavailable)
     #expect(rejection(504)?.failure == .timedOut && rejection(408)?.failure == .timedOut)
     #expect(rejection(500)?.failure == .failed && rejection(0)?.failure == .failed)
-    // Only the limit and an account that may not use its plan pause the plan.
+    // Repeatedly sending text when requests are refused would delay local fallback.
     #expect(ChatGPTFailure.usageLimit.pause == 15 * 60 && ChatGPTFailure.notEligible.pause == 60 * 60)
-    for failure in [ChatGPTFailure.signIn, .unavailable, .notAllowed, .timedOut, .failed] { #expect(failure.pause == nil) }
+    #expect(ChatGPTFailure.notAllowed.pause == 60 * 60)
+    #expect(ChatGPTFailure.unavailable.pause == 3 * 60)
+    for failure in [ChatGPTFailure.signIn, .timedOut, .failed] { #expect(failure.pause == nil) }
     #expect(ChatGPTFailure.usageLimit.message.hasPrefix("Usage limit reached"))
+}
+
+@Test func unicodeLineSeparatorsAreTextInsideAnEvent() throws {
+    let words = "First\u{2028}second\u{2029}third"
+    let answer = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"\(words)\"}\r\n\r\ndata: {\"type\":\"response.completed\"}\r\n\r\n"
+    #expect(try ChatGPTReply.text(status: 200, body: Data(answer.utf8)).text == words)
 }
 
 @Test func aSessionAboutToEndIsRenewedFirstAndTheNewTokensAreKept() throws {
@@ -606,9 +614,9 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     let twice = Plan(session())
     twice.answers = [.success((Data(), 401)), .success((Data(), 401)), .success((completed("Never."), 200))]
     twice.renewalAnswers = [.success((tokens(access: "access-2", refresh: "refresh-2"), 200))]
-    #expect(throws: ChatGPTFailure.signIn) { try twice.client.respond(model: "gpt-mini", instructions: "i", input: "t") }
+    #expect(throws: ChatGPTFailure.notAllowed) { try twice.client.respond(model: "gpt-mini", instructions: "i", input: "t") }
     #expect(twice.sent.count == 2 && twice.renewals.count == 1)
-    #expect(twice.saved == nil)
+    #expect(twice.saved?.refreshToken == "refresh-2")
 
     // A token turned down whose renewal cannot be had is not used again.
     let down = Plan(session())

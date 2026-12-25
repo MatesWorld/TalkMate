@@ -154,7 +154,8 @@ public enum ChatGPTFailure: String, Error, Equatable, Sendable {
     public var pause: TimeInterval? {
         switch self {
         case .usageLimit: 15 * 60
-        case .notEligible: 60 * 60
+        case .notEligible, .notAllowed: 60 * 60
+        case .unavailable: 3 * 60
         default: nil
         }
     }
@@ -210,7 +211,8 @@ public enum ChatGPTReply {
     static func text(status: Int, body: Data) throws -> (text: String, usage: CloudTokens?) {
         if let rejection = rejection(status: status, body: body) { throw rejection }
         var written = ""
-        for line in String(decoding: body, as: UTF8.self).split(whereSeparator: \.isNewline) {
+        // SSE uses CR/LF delimiters. A Unicode line separator can be part of the answer.
+        for line in String(decoding: body, as: UTF8.self).split(whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
             guard line.hasPrefix("data:"),
                   let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8))) as? [String: Any] else { continue }
             switch event["type"] as? String {
@@ -434,10 +436,9 @@ public struct ChatGPTClient {
                 } else if reasoning, rejection.unsupported?.hasPrefix("reasoning") == true {
                     reasoning = false
                 } else if rejection.unauthorized {
-                    try exclusively {
-                        if load() == current { save(nil) }
-                    }
-                    throw ChatGPTFailure.signIn
+                    // The token endpoint just renewed the grant. A second refusal of
+                    // this request doesn't establish revocation of the whole session.
+                    throw ChatGPTFailure.notAllowed
                 } else {
                     throw rejection.failure
                 }

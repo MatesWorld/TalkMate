@@ -53,7 +53,8 @@ Releasing with `testflight.sh` registers each release, so its screens can be upd
     ios/Scripts/publish-screens.sh rollback    asks for both
 
 - What `publish` sends is on preview, which is for testers. The website gives it, and its files,
-  only to a phone that sends a tester's code (`scripts/preview-tester.sh` keeps the list).
+  only to a phone that sends a tester's code. Use `scripts/preview-tester.sh --screens add <name>`
+  to issue a code and `--screens remove <name>` to revoke it. Desktop preview codes are separate.
   `promote` makes the files public and offers the update to everyone.
 - A phone downloads an update when TalkMate opens and shows it at the next fresh start, so a
   change appears on the second launch.

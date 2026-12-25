@@ -31,7 +31,7 @@
 //
 // What is published is on preview first, and preview is for testers. The website offers it, and
 // any file without a mark, only to a request that carries a tester's code (the list is
-// testers/preview-codes.json, kept by scripts/preview-tester.sh). `promote` marks an update's
+// testers/screens-preview-codes.json, kept by scripts/preview-tester.sh --screens). `promote` marks an update's
 // files before production offers it, so everyone can fetch what they are offered.
 import { execFileSync } from 'node:child_process';
 import {

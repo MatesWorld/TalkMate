@@ -8,6 +8,9 @@
 //   ota.mjs status    STORE
 //   ota.mjs released  --runtime <version> STORE     which released app this is, or a refusal
 //   ota.mjs register  --runtime <version> --version <1.2> --build <34> --commit <sha> STORE
+//   ota.mjs check-release --certificate <pem> --enabled <true|false> [--url <address>]
+//                     [--built-certificate <pem text>] [--channel <name>]
+//                                                   whether a built app's update settings may be released
 //   ota.mjs seal-key  --key <private-key.pem> --out <file>
 //
 //   STORE  --bucket <R2 bucket>   the real thing, through wrangler
@@ -45,6 +48,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 export const ASSETS_URL = 'https://gettalkmate.com/updates/screens';
+/** Where a released app asks for updates. */
+export const MANIFEST_URL = `${ASSETS_URL}/manifest`;
 const RUNTIME = /^[0-9a-f]{40}$/;
 const CHANNELS = ['production', 'preview'];
 const HISTORY = 20;
@@ -383,6 +388,45 @@ export function status(store) {
   }));
 }
 
+/**
+ * Whether a built screens framework may be released as TalkMate, from the update settings it
+ * carries (its Expo.plist) and the certificate in the repository. Said before anything is
+ * uploaded: a released app keeps these settings for good.
+ *
+ * Updates are on exactly when the repository has the certificate. Then the app asks our own
+ * address, on production, and trusts that certificate only.
+ */
+export function checkRelease({ enabled, url, builtCertificate, channel, certificate }) {
+  const compact = (text) => (text ?? '').replace(/\s/g, '');
+  const committed = existsSync(certificate) ? readFileSync(certificate, 'utf8') : null;
+  if (enabled !== 'true' && enabled !== 'false')
+    refuse('The screens framework does not say whether screen updates are on. Not releasing it.');
+  if (enabled === 'false') {
+    if (committed)
+      refuse(
+        [
+          `${certificate} is here, so this release should have screen updates on, but the screens`,
+          'framework was built with them off. It could never be given new screens. Not releasing it.',
+          'Build the screens with TALKMATE_SCREENS_UPDATES=official, as testflight.sh does.',
+        ].join('\n'),
+      );
+    return { updates: false };
+  }
+  if (!committed) refuse(`The screens framework has screen updates on, but there is no ${certificate}. Not releasing it.`);
+  try {
+    new X509Certificate(committed);
+  } catch {
+    refuse(`${certificate} is not a certificate. Not releasing it.`);
+  }
+  if (url !== MANIFEST_URL)
+    refuse(`The screens framework asks ${url || 'no address'} for updates, not ${MANIFEST_URL}. Not releasing it.`);
+  if (compact(builtCertificate) !== compact(committed))
+    refuse(`The screens framework trusts another certificate than ${certificate}. Not releasing it.`);
+  if (channel !== 'production')
+    refuse(`The screens framework follows "${channel ?? ''}", not production. Not releasing it.`);
+  return { updates: true };
+}
+
 // --- Command line -----------------------------------------------------------------------------
 
 /** Asks for a line. With `hidden`, on a terminal only and without showing what is typed. */
@@ -448,6 +492,21 @@ async function main([command, ...rest]) {
     const passphrase = await ask('Signing key passphrase: ', { hidden: true });
     checkKey({ sealed, passphrase, certificate: need('certificate') });
     return console.log('The key opens, and it belongs to the certificate.');
+  }
+
+  if (command === 'check-release') {
+    const { updates } = checkRelease({
+      enabled: need('enabled'),
+      url: options.url,
+      builtCertificate: options['built-certificate'],
+      channel: options.channel,
+      certificate: need('certificate'),
+    });
+    return console.log(
+      updates
+        ? `Screen updates are on: this release asks ${MANIFEST_URL} and trusts ${options.certificate}.`
+        : `Screen updates are off in this release: there is no ${options.certificate} yet.`,
+    );
   }
 
   if (!!options.bucket === !!options.store) refuse('Give --bucket or --store.');

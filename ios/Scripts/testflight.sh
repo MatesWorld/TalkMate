@@ -13,22 +13,22 @@ fi
 git pull --ff-only
 Scripts/prepare-llama.sh
 Scripts/build-bridge.sh
+# This is TalkMate's own release: its screens follow our update service once the signing
+# certificate exists. Any other build of this repository runs the screens it shipped with.
+export TALKMATE_SCREENS_UPDATES=official
 # Never with the test settings of prove-screens.sh.
 env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE \
     -u EXPO_PUBLIC_PROOF_LABEL -u EXPO_PUBLIC_PROOF_CRASH Scripts/build-screens.sh
-# What is about to ship either has screen updates off, or follows our own address and trusts
-# only our certificate.
+# Nothing is uploaded unless what is about to ship is as intended. Without a certificate in the
+# repository, screen updates are off. With one they are on, and the app follows our own address
+# on production and trusts only that certificate.
 settings="Packages/TalkMateScreens/xcframeworks/TalkMateScreens.xcframework/ios-arm64/TalkMateScreens.framework/Expo.plist"
 setting() { /usr/libexec/PlistBuddy -c "Print :$1" "$settings" 2>/dev/null | tr -d '[:space:]'; }
 [ -f "$settings" ] || { echo "The screens framework has no Expo.plist to check." >&2; exit 1; }
-if [ "$(setting EXUpdatesEnabled)" != "false" ]; then
-    certificate="AppScreens/keys/certificate.pem"
-    if [ "$(setting EXUpdatesURL)" != "https://gettalkmate.com/updates/screens/manifest" ] || [ ! -f "$certificate" ] \
-        || [ "$(setting EXUpdatesCodeSigningCertificate)" != "$(tr -d '[:space:]' < "$certificate")" ]; then
-        echo "The screens framework follows another update address or certificate. Not releasing it." >&2
-        exit 1
-    fi
-fi
+node AppScreens/scripts/ota.mjs check-release --certificate AppScreens/keys/certificate.pem \
+    --enabled "$(setting EXUpdatesEnabled)" --url "$(setting EXUpdatesURL)" \
+    --built-certificate "$(setting EXUpdatesCodeSigningCertificate)" \
+    --channel "$(setting EXUpdatesRequestHeaders:expo-channel-name)"
 
 out="$PWD/.build-support/Release"
 rm -rf "$out"

@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  checkRelease,
   folderStore,
   isSignedBy,
+  MANIFEST_URL,
   openKey,
   promote,
   publish,
@@ -18,6 +20,7 @@ import {
   status,
 } from './ota.mjs';
 import { X509Certificate } from 'node:crypto';
+import appConfig from '../app.config.js';
 
 const RUNTIME = 'a'.repeat(40);
 const work = mkdtempSync(join(tmpdir(), 'ota-test-'));
@@ -248,6 +251,69 @@ test('rollback signs a directive for production and preview, and only once confi
     build: '45',
     channels: { production: { by: 'rollback' }, preview: { by: 'rollback' } },
   });
+});
+
+test('a release is stopped unless its screens are set up as the repository says', () => {
+  const certificate = ours.certificate;
+  const none = join(work, 'no-certificate.pem');
+  const built = readFileSync(certificate, 'utf8');
+  const on = { enabled: 'true', url: MANIFEST_URL, builtCertificate: built, channel: 'production' };
+
+  // No certificate yet: a release has updates off, and that is as intended.
+  expect(checkRelease({ enabled: 'false', certificate: none })).toEqual({ updates: false });
+  expect(() => checkRelease({ ...on, certificate: none })).toThrow('there is no');
+
+  // With the certificate, updates are on, ours and nobody else's. PlistBuddy's text has no spaces.
+  expect(checkRelease({ ...on, certificate })).toEqual({ updates: true });
+  expect(checkRelease({ ...on, builtCertificate: built.replace(/\s/g, ''), certificate })).toEqual({ updates: true });
+  expect(() => checkRelease({ enabled: 'false', certificate })).toThrow('built with them off');
+  expect(() => checkRelease({ ...on, enabled: '', certificate })).toThrow('does not say whether');
+  expect(() => checkRelease({ ...on, url: 'http://localhost:8123/manifest', certificate })).toThrow('not https://');
+  expect(() => checkRelease({ ...on, url: '', certificate })).toThrow('no address');
+  const other = readFileSync(theirs.certificate, 'utf8');
+  expect(() => checkRelease({ ...on, builtCertificate: other, certificate })).toThrow('another certificate');
+  expect(() => checkRelease({ ...on, builtCertificate: '', certificate })).toThrow('another certificate');
+  expect(() => checkRelease({ ...on, channel: 'preview', certificate })).toThrow('not production');
+  writeFileSync(none, 'not a certificate');
+  expect(() => checkRelease({ ...on, builtCertificate: 'not a certificate', certificate: none })).toThrow(
+    'is not a certificate',
+  );
+  rmSync(none);
+
+  // What app.config.js gives each kind of build, as the check sees it once the certificate exists.
+  const asBuilt = (env) => {
+    const updates = appConfig.updatesFor(env, true);
+    return {
+      enabled: String(updates.enabled),
+      url: updates.url,
+      builtCertificate: updates.enabled ? built : undefined,
+      channel: updates.requestHeaders?.['expo-channel-name'],
+      certificate,
+    };
+  };
+  expect(checkRelease(asBuilt({ TALKMATE_SCREENS_UPDATES: 'official' }))).toEqual({ updates: true });
+  expect(() => checkRelease(asBuilt({}))).toThrow('built with them off');
+  expect(() =>
+    checkRelease(
+      asBuilt({ TALKMATE_SCREENS_CERTIFICATE: certificate, TALKMATE_SCREENS_UPDATES_URL: 'http://localhost:1/manifest' }),
+    ),
+  ).toThrow('not https://');
+
+  // As testflight.sh asks: a refusal is a failure, with nothing but the reason.
+  const run = (...args) => spawnSync(process.execPath, [ota, 'check-release', ...args], { encoding: 'utf8' });
+  const off = run('--certificate', none, '--enabled', 'false', '--url', '', '--built-certificate', '', '--channel', '');
+  expect(off.status, off.stderr).toBe(0);
+  expect(off.stdout).toContain('Screen updates are off in this release');
+  const wrong = run('--certificate', certificate, '--enabled', 'false', '--url', '', '--built-certificate', '');
+  expect(wrong.status).toBe(1);
+  expect(wrong.stderr).toContain('built with them off');
+  expect(wrong.stderr).not.toContain('    at ');
+  const right = run(
+    ...['--certificate', certificate, '--enabled', 'true', '--url', MANIFEST_URL],
+    ...['--built-certificate', built.replace(/\s/g, ''), '--channel', 'production'],
+  );
+  expect(right.status, right.stderr).toBe(0);
+  expect(right.stdout).toContain('Screen updates are on');
 });
 
 /** Runs ota.mjs with `bunx wrangler` replaced by a stand-in that keeps the bucket in a folder. */

@@ -1,37 +1,49 @@
 // The screens project. Its only output is the TalkMateScreens framework and the JavaScript
 // inside it; the Expo app this file describes is never shipped.
 //
-// Updates are on only when the public signing certificate is present (keys/certificate.pem,
-// made by Anshy with `Scripts/publish-screens.sh make-key`). Without it the build has
-// updates off and always runs the screens it shipped with. An update is never accepted unsigned.
+// Updates are off unless the build asks for them. A build of this repository by anyone runs the
+// screens it shipped with, needs no key and never asks an update service:
 //
-// TALKMATE_SCREENS_UPDATES_URL and TALKMATE_SCREENS_CERTIFICATE exist for Scripts/prove-screens.sh,
-// which builds a test framework that follows a local server with a throwaway key. Both change
-// the runtime version, so a test build can never receive a real update or the other way round.
+//   TALKMATE_SCREENS_UPDATES=official
+//       TalkMate's own releases; Scripts/testflight.sh sets it. The app follows gettalkmate.com
+//       and trusts keys/certificate.pem, the public half of the signing key (made by Anshy with
+//       `Scripts/publish-screens.sh make-key`). Until that file exists these have updates off too.
+//   TALKMATE_SCREENS_CERTIFICATE, with TALKMATE_SCREENS_UPDATES_URL
+//       Another certificate and address: Scripts/prove-screens.sh's local server and throwaway
+//       key, or another builder's own service.
+//
+// An update is never accepted unsigned. Each setting changes the runtime version, so a build
+// only ever receives updates made for a build with the same settings.
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** Read when called, so a test can ask with and without a certificate. */
-module.exports = () => {
+/**
+ * The update settings of a build made with these environment variables. `committed` says
+ * whether keys/certificate.pem exists.
+ */
+function updatesFor(env, committed) {
+  const official = env.TALKMATE_SCREENS_UPDATES === 'official' && committed;
   // Expo reads the certificate at a path inside this folder, so a test one is named from here.
-  const certificate = process.env.TALKMATE_SCREENS_CERTIFICATE
-    ? path.relative(__dirname, path.resolve(process.env.TALKMATE_SCREENS_CERTIFICATE))
-    : fs.existsSync(path.join(__dirname, 'keys', 'certificate.pem'))
+  const certificate = env.TALKMATE_SCREENS_CERTIFICATE
+    ? path.relative(__dirname, path.resolve(env.TALKMATE_SCREENS_CERTIFICATE))
+    : official
       ? './keys/certificate.pem'
       : null;
-  const url = process.env.TALKMATE_SCREENS_UPDATES_URL || 'https://gettalkmate.com/updates/screens/manifest';
+  if (!certificate) return { enabled: false };
+  return {
+    enabled: true,
+    url: env.TALKMATE_SCREENS_UPDATES_URL || 'https://gettalkmate.com/updates/screens/manifest',
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+    requestHeaders: { 'expo-channel-name': 'production' },
+    codeSigningCertificate: certificate,
+    codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+  };
+}
 
-  const updates = certificate
-    ? {
-        enabled: true,
-        url,
-        checkAutomatically: 'ON_LOAD',
-        fallbackToCacheTimeout: 0,
-        requestHeaders: { 'expo-channel-name': 'production' },
-        codeSigningCertificate: certificate,
-        codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
-      }
-    : { enabled: false };
+/** Read when called, so a test can ask with and without a certificate. */
+module.exports = () => {
+  const updates = updatesFor(process.env, fs.existsSync(path.join(__dirname, 'keys', 'certificate.pem')));
 
   return {
     expo: {
@@ -53,3 +65,4 @@ module.exports = () => {
     },
   };
 };
+module.exports.updatesFor = updatesFor;

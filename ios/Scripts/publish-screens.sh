@@ -35,6 +35,8 @@ else
     # Never with the test settings of prove-screens.sh: they change what is exported.
     unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE TALKMATE_SCREENS_TEST_KEY \
         EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
+    # The settings of a release, so this checkout's runtime version is a released app's.
+    export TALKMATE_SCREENS_UPDATES=official
     store=(--bucket talkmate-releases)
     key=(--sealed-key "$sealed")
     certificate="keys/certificate.pem"

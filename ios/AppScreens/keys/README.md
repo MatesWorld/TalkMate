@@ -4,7 +4,8 @@ A phone accepts new screens only when they are signed by the key whose public ce
 built into the app. Two files:
 
 - `keys/certificate.pem`, here, public, committed. Until it exists, builds have updates off and
-  run the screens they shipped with.
+  run the screens they shipped with. Once it exists, only TalkMate's own releases
+  (`testflight.sh`) have updates on. Any other build of this repository still has them off.
 - A passphrase-protected private key on the authorised signing Mac. Keep it out of the
   repository, CI, logs and the website.
 
@@ -39,6 +40,9 @@ delete it. Then:
 
 `publish-screens.sh check-key` says at any time whether the key and passphrase work. Run it
 before the release in step 4, since a released app trusts that certificate only.
+
+Once the certificate is committed, `testflight.sh` stops before it uploads anything if the
+release would have updates off, or would follow another address or certificate.
 
 ## Use it
 

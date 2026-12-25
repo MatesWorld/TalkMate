@@ -1,0 +1,359 @@
+name: "Build"
+
+# Builds, checks and uploads one unsigned desktop app: macOS on Apple Silicon
+# or Windows x64. It is read-only whatever the caller is allowed, and uses no
+# secrets, so it can't publish or sign for release.
+on:
+  workflow_call:
+    outputs:
+      checksums:
+        description: "Release builds only: the packed files' SHA-256 checksums"
+        value: ${{ jobs.build.outputs.checksums }}
+    inputs:
+      ref:
+        type: string
+        default: ${{ github.sha }}
+      release:
+        description: "Send the build to the separate signing job instead of uploading test installers"
+        type: boolean
+        default: false
+      platform:
+        description: "GitHub-hosted runner"
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      asset-prefix:
+        required: false
+        type: string
+        default: "talkmate"
+      # Compile everything from scratch, without GitHub's build cache.
+      no-cache:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    outputs:
+      checksums: ${{ steps.pack.outputs.checksums }}
+    runs-on: ${{ inputs.platform }}
+    # A stuck build must not run up to GitHub's six-hour limit.
+    timeout-minutes: 120
+    env:
+      TARGET: ${{ inputs.target }}
+    steps:
+      # Kept for git checkout and general tooling headroom. The Windows build
+      # also maps Cargo's target directory to a drive letter below.
+      - name: Configure Git long paths (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: true
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ inputs.release && '1.100.1' || 'stable' }}
+          targets: ${{ inputs.target }}
+
+      - name: Install Metal compiler (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! xcrun --no-cache -sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcodebuild -showComponent MetalToolchain
+            xcrun --no-cache -sdk macosx metal --version
+          fi
+
+      # GitHub's Windows machines lack the Vulkan SDK. Install the pinned,
+      # checksum-verified version the local Windows build uses.
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/vulkan-sdk.ps1
+          $sdk = Find-VulkanSdk
+          if (-not $sdk) { $sdk = Install-TalkMateVulkanSdk }
+          Write-Host "Using Vulkan SDK: $sdk"
+          Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
+          Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
+
+      # ServeMate's native build paths exceed Windows' path limit under the
+      # default target directory.
+      - name: Configure Windows native build paths and generator
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          subst T: $target
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to map T: to the Cargo target directory' }
+          Add-Content -Path $env:GITHUB_ENV -Value 'CARGO_TARGET_DIR=T:\'
+          Add-Content -Path $env:GITHUB_ENV -Value 'CMAKE_GENERATOR=Ninja'
+          ninja --version
+
+          # Bindgen needs libclang even when MSVC compiles the native libraries.
+          $llvmBin = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $llvmBin 'libclang.dll') -PathType Leaf)) {
+            throw "libclang.dll not found in $llvmBin"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=$llvmBin"
+
+      - name: Rust cache
+        if: ${{ !inputs.no-cache && !inputs.release }}
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "./src-tauri -> target"
+          key: ${{ inputs.platform }}-${{ inputs.target }}-${{ hashFiles('.cargo/config.toml') }}
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      # Compile the custom template against this CLI's helpers before building
+      # the app's native dependencies. The fixture has no Rust dependencies.
+      - name: Check Windows installer template
+        if: runner.os == 'Windows'
+        run: bun run test:windows-installer
+
+      # Bundle the VC++ runtime app-local so TalkMate starts on machines without a
+      # current Microsoft redistributable. build.rs stages DLLs from these dirs
+      # into runtime-libs/, using the same VS install that compiled the code.
+      # It also needs vcomp140.dll for ggml's OpenMP (ServeMate's llama-cpp-2).
+      - name: Locate VC++ runtime redist for app-local bundling (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsRoot = & $vswhere -latest -products * -property installationPath
+          if (-not $vsRoot) { throw "vswhere found no Visual Studio installation" }
+          $versionFile = Join-Path $vsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
+          $redistVersion = (Get-Content $versionFile).Trim()
+          $archDir = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
+          if (-not (Test-Path $archDir)) { throw "VC++ redist arch dir not found: $archDir" }
+          # Glob the VC generation folder; the runtime DLL names stay ABI-stable.
+          $crt = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.CRT" |
+            Sort-Object Name | Select-Object -Last 1
+          if (-not $crt -or -not (Test-Path (Join-Path $crt.FullName "msvcp140.dll"))) {
+            throw "VC++ CRT redist dir not found or incomplete under: $archDir"
+          }
+          $omp = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.OpenMP" |
+            Sort-Object Name | Select-Object -Last 1
+          if (-not $omp -or -not (Test-Path (Join-Path $omp.FullName "vcomp140.dll"))) {
+            throw "VC++ OpenMP redist dir not found or incomplete under: $archDir"
+          }
+          $dirs = "$($crt.FullName);$($omp.FullName)"
+          Write-Host "TALKMATE_VC_REDIST_DIRS=$dirs"
+          Add-Content -Path $env:GITHUB_ENV -Value "TALKMATE_VC_REDIST_DIRS=$dirs"
+
+      # Ninja requires the compiler and Windows SDK environment before CMake runs.
+      - name: Setup MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      # Release jobs produce only an ad hoc signed app on macOS. A separate
+      # protected job signs and packages it without running the built code.
+      - name: Build with Tauri
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && "$RELEASE" == true ]]; then
+            bun run tauri build --target "$TARGET" --bundles app
+          else
+            bun run tauri build --target "$TARGET"
+          fi
+
+      # macOS refuses to start an app when a library in Contents/Frameworks is
+      # missing or fails its signature check, so a broken bundle fails here
+      # instead of on users' Macs.
+      - name: Smoke-test macOS app
+        if: runner.os == 'macOS'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find "src-tauri/target/$TARGET/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "$APP" ]; then
+            echo "ERROR: no .app bundle produced by this macOS build" >&2
+            exit 1
+          fi
+          "$APP/Contents/MacOS/talkmate" --asr-status
+          # The app starts ServeMate from beside its own binary.
+          "$APP/Contents/MacOS/talkmate-server" --version
+
+      - name: Upload artifacts (macOS)
+        if: runner.os == 'macOS' && !inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.asset-prefix }}-${{ inputs.target }}
+          path: |
+            src-tauri/target/${{ inputs.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ inputs.target }}/release/bundle/macos/*.app
+          retention-days: 3
+
+      - name: Audit Windows package runtime contents
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundleBase = Join-Path $env:CARGO_TARGET_DIR "$env:TARGET\release\bundle"
+
+          # VC++ runtime staging is mandatory for every Windows build.
+          $stagedDlls = Get-ChildItem "src-tauri/runtime-libs" -Filter "*.dll" -ErrorAction SilentlyContinue
+          if (-not $stagedDlls) {
+            throw "src-tauri/runtime-libs contains no DLLs. Every Windows build must stage the app-local VC++ runtime."
+          }
+
+          foreach ($name in @("msvcp140.dll", "vcruntime140.dll", "vcomp140.dll")) {
+            if (-not ($stagedDlls | Where-Object { $_.Name -ieq $name })) {
+              throw "Staging is missing $name"
+            }
+          }
+
+          # Both installer types must contain every staged DLL and launch.
+          function Assert-PackageContents {
+            param([string]$Root, [string]$Label)
+
+            $talkmate = Get-ChildItem $Root -Filter "talkmate.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $talkmate) {
+              throw "$Label package is missing talkmate.exe"
+            }
+            foreach ($dll in $stagedDlls) {
+              if (-not (Get-ChildItem $Root -Filter $dll.Name -Recurse -ErrorAction SilentlyContinue)) {
+                throw "$Label package is missing staged runtime DLL $($dll.Name)"
+              }
+            }
+
+            $speechDlls = @("transcribe.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu*.dll", "ggml-vulkan.dll")
+            foreach ($name in $speechDlls) {
+              if (-not (Get-ChildItem $Root -Filter $name -Recurse -ErrorAction SilentlyContinue)) {
+                throw "$Label package is missing speech runtime DLL $name"
+              }
+            }
+
+            # Loads the voice activity detector on transcribe.cpp's CPU
+            # module, so a broken transcribe.cpp link or a missing CPU backend
+            # module fails here rather than at first dictation.
+            $asrOutput = (& $talkmate.FullName --asr-status | Out-String)
+            $asrOutput | Write-Host
+            if ($LASTEXITCODE -ne 0) {
+              throw "$Label talkmate.exe --asr-status failed"
+            }
+
+            # The app starts ServeMate from beside its own binary.
+            $server = Join-Path $talkmate.DirectoryName "talkmate-server.exe"
+            if (-not (Test-Path $server)) {
+              throw "$Label package is missing talkmate-server.exe"
+            }
+            & $server --version | Write-Host
+            if ($LASTEXITCODE -ne 0) {
+              throw "$Label talkmate-server.exe --version failed"
+            }
+          }
+
+          $nsisPackages = Get-ChildItem (Join-Path $bundleBase "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue
+          if (-not $nsisPackages) {
+            throw "No NSIS packages found under $bundleBase for runtime DLL audit"
+          }
+
+          # 7-Zip unpacks setup.exe without running it.
+          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (-not (Test-Path $sevenZip)) {
+            throw "7-Zip is missing at $sevenZip."
+          }
+
+          foreach ($pkg in $nsisPackages) {
+            Write-Host "Auditing NSIS package: $($pkg.FullName)"
+            $installDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
+            New-Item -ItemType Directory -Path $installDir | Out-Null
+            & $sevenZip x $pkg.FullName "-o$installDir" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "7-Zip could not unpack $($pkg.FullName) (exit code $LASTEXITCODE)"
+            }
+            Assert-PackageContents -Root $installDir -Label "Unpacked NSIS"
+            Remove-Item -Recurse -Force $installDir
+          }
+
+          # Administrative install extracts the MSI payload without elevation.
+          $msiPackages = Get-ChildItem (Join-Path $bundleBase "msi") -Filter "*.msi" -ErrorAction SilentlyContinue
+          if (-not $msiPackages) {
+            throw "No MSI packages found under $bundleBase for runtime DLL audit"
+          }
+
+          foreach ($pkg in $msiPackages) {
+            Write-Host "Auditing MSI package: $($pkg.FullName)"
+            $installDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
+            New-Item -ItemType Directory -Path $installDir | Out-Null
+            $logFile = Join-Path $installDir "msi-admin-install.log"
+            # Keep quoting explicit and place public properties last.
+            $msiArgs = "/a `"$($pkg.FullName)`" /qn /L*v `"$logFile`" TARGETDIR=`"$installDir`""
+            $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList $msiArgs -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+              if (Test-Path $logFile) { Get-Content $logFile | Out-Host }
+              throw "Administrative install failed for $($pkg.FullName) with exit code $($proc.ExitCode)"
+            }
+            Assert-PackageContents -Root $installDir -Label "Installed MSI"
+            Remove-Item -Recurse -Force $installDir
+          }
+
+      - name: Upload artifacts (Windows)
+        if: runner.os == 'Windows' && !inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.asset-prefix }}-${{ inputs.target }}
+          path: |
+            src-tauri/target/${{ inputs.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ inputs.target }}/release/bundle/nsis/*.exe
+          retention-days: 3
+
+      - name: Pack the build for signing (release)
+        id: pack
+        if: inputs.release
+        shell: bash
+        env:
+          BUNDLE: src-tauri/target/${{ inputs.target }}/release/bundle
+          RELEASE_HANDOFF_PUBLIC_KEY: ${{ vars.RELEASE_HANDOFF_PUBLIC_KEY }}
+        run: |
+          VERSION=$(bun -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir unsigned
+          if [ "$RUNNER_OS" = macOS ]; then
+            COPYFILE_DISABLE=1 /usr/bin/tar -cf unsigned/TalkMate.app.tar -C "$BUNDLE/macos" TalkMate.app
+          else
+            cp "$BUNDLE/nsis/TalkMate_${VERSION}_x64-setup.exe" unsigned/
+          fi
+          bun scripts/release/cli.ts seal unsigned sealed
+
+      - name: Upload the encrypted build (release)
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: talkmate-release-${{ inputs.target }}
+          path: sealed
+          if-no-files-found: error
+          retention-days: 3
+
+      # GitHub's machines have limited disk. Show how much a build left.
+      - name: Report disk use
+        if: always()
+        shell: bash
+        run: df -h .

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "30w",
+    "text": "um so i think we should move the meeting to thursday at three because uh john can't make it on wednesday and we also need to send the budget numbers to sarah before then"
+  },
+  {
+    "id": "60w",
+    "text": "uh quick update on the mobile release so we spent the morning testing the keyboard on an iphone fifteen pro and an ipad pro and the good news is that the new speech model loads in under half a second once it's warmed up however we noticed that the bigger cleanup model was getting blocked because of some old hardcoded memory limits"
+  },
+  {
+    "id": "digits",
+    "text": "So the launch moved to March 15, 2026. We meet at 3:30 PM, um, in room 15, and the budget is 2026 dollars, not 15,000."
+  },
+  {
+    "id": "punct",
+    "text": "Okay, so, Dr. Smith said the Q3 report is due on Friday. Can you, uh, check with Anna? She's in charge of the U.S. numbers!"
+  },
+  {
+    "id": "mixed",
+    "text": "hey Priya, uh, the 2026 roadmap call is at 3:30 tomorrow. I'll bring the 15 slides, and you know, the Q4 numbers for the iPhone 15 Pro."
+  },
+  {
+    "id": "long",
+    "text": "okay so here are the numbers from the quarterly review on October 14, 2026. Revenue came in at $4.2 million, up 18% from $3.56 million in Q3 2025, and the gross margin was 61.5%. We shipped 12,480 units across 37 stores, with 9,215 sold online and 3,265 in person. The average order was $336.40, and returns dropped to 2.7%. Last year we had 10,950 units, 31 stores and a 58.2% margin, so we grew by 1,530 units. Support handled 1,904 tickets with a median reply time of 3:45, and 96 of them were escalated. For 2027 we want 15,000 units, 45 stores and a margin of 63%. The board meets on January 22 at 9:30 AM in room 4B, and Priya will present slides 1 through 24. Please send your updates by 5 PM on the 19th, and call me on 0412 555 019 if anything changes."
+  }
+]

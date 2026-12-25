@@ -1,0 +1,170 @@
+import Foundation
+import TalkMateCore
+
+extension TransportStore: PeerSyncLocal {
+    public func peerLedger() throws -> String {
+        try get(String.self, key: "peerLedger", now: Date()) ?? ""
+    }
+
+    public func expiredForPeers() throws -> [String] {
+        try connection.texts("SELECT id FROM peer_expired").compactMap(\.first)
+    }
+
+    public func savePeerLedger(_ ledger: String, forgotten: [String]) throws {
+        try transaction {
+            try put(ledger, key: "peerLedger", expires: .distantFuture)
+            for id in forgotten { try connection.execute("DELETE FROM peer_expired WHERE id=?", [.text(id)]) }
+        }
+    }
+
+    public func clearPeerLedger() throws {
+        try transaction {
+            try connection.execute("DELETE FROM records WHERE key='peerLedger'")
+            try connection.execute("DELETE FROM peer_expired")
+        }
+    }
+
+    // MARK: This device's items
+
+    public func versions(_ kind: SyncKind) throws -> [SyncVersion] {
+        try outgoing(kind).map { SyncVersion(id: $0.id, version: $0.version) }
+    }
+
+    public func payloads(_ kind: SyncKind, ids: [String]) throws -> [SyncOutgoing] {
+        let wanted = Set(ids)
+        return try outgoing(kind).filter { wanted.contains($0.id) }
+    }
+
+    /// Pruning records expired dictation IDs separately so peers can distinguish expiry from a delete.
+    private func outgoing(_ kind: SyncKind) throws -> [SyncOutgoing] {
+        switch kind {
+        case .shortcut: try savedSettings().shortcuts.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
+        case .vocabulary: try savedSettings().vocabulary.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
+        case .note: try notes().map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
+        case .dictation:
+            try connection.blobs("SELECT payload FROM history ORDER BY created")
+                .compactMap { try? decoder.decode(HistoryEntry.self, from: $0) }
+                // As on desktop, recordings stay on this device. Send the dictation once it has words.
+                .filter(\.hasTranscript)
+                .map { SyncOutgoing(id: $0.syncID, payload: $0.syncPayload) }
+        case .clipboard: try clipboard().map { SyncOutgoing(id: $0.syncID, payload: $0.syncPayload) }
+        }
+    }
+
+    /// The saved settings, or new ones when none were saved yet. Settings that cannot be read stop
+    /// the sync: read as empty, the lists would be sent to every device as deleted.
+    private func savedSettings() throws -> DictationSettings {
+        try get(DictationSettings.self, key: "settings", now: Date()) ?? DictationSettings()
+    }
+
+    public func apply(_ kind: SyncKind, incoming: [SyncIncoming], removed: [String]) throws -> SyncApplied {
+        switch kind {
+        case .shortcut: try apply(incoming, removed, to: \.shortcuts)
+        case .vocabulary: try apply(incoming, removed, to: \.vocabulary)
+        case .note: try applyNotes(incoming, removed)
+        case .dictation: try applyDictations(incoming, removed)
+        case .clipboard: try applyClipboard(incoming, removed)
+        }
+    }
+
+    /// The app and the keyboard edit one list under the same SQLite write lock.
+    public func clipboard() throws -> [ClipboardEntry] {
+        try get([ClipboardEntry].self, key: "clipboard", now: Date()) ?? []
+    }
+
+    @discardableResult
+    public func editClipboard(_ edit: @Sendable ([ClipboardEntry]) -> [ClipboardEntry]) throws -> [ClipboardEntry] {
+        try transaction {
+            let current = try clipboard()
+            let entries = Array(edit(current).prefix(ClipboardHistory.limit))
+            if entries != current { try put(entries, key: "clipboard", expires: .distantFuture) }
+            return entries
+        }
+    }
+
+    /// Older keyboards kept no timestamps. Use the migration time and preserve
+    /// the keyboard's order so a full remote list cannot erase the entire import.
+    public func migrateClipboard(_ legacy: [ClipboardEntry]) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try editClipboard { current in
+            var result: [ClipboardEntry] = []
+            for (index, item) in legacy.enumerated() where ClipboardHistory.keeps(item.text) {
+                if !current.contains(where: { $0.text == item.text || $0.id == item.id }) {
+                    result.append(ClipboardEntry(text: item.text, id: item.id, copiedAt: now - Int64(index)))
+                }
+            }
+            return result + current
+        }
+    }
+
+    private func applyClipboard(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
+        try transaction {
+            var entries = try clipboard().filter { !removed.contains($0.syncID) }
+            let merged = SyncMerge.deduplicate(incoming: incoming.compactMap { ClipboardEntry($0) },
+                                               local: entries, id: \.syncID, name: \.text)
+            var losers = merged.losers
+            entries.removeAll { item in losers.contains(item.syncID) || merged.keep.contains { $0.id == item.id } }
+            entries += merged.keep
+            entries.sort { left, right in
+                if left.copiedAt == right.copiedAt { return left.syncID < right.syncID }
+                return (left.copiedAt ?? 0) > (right.copiedAt ?? 0)
+            }
+            losers += entries.dropFirst(ClipboardHistory.limit).map(\.syncID)
+            try put(Array(entries.prefix(ClipboardHistory.limit)), key: "clipboard", expires: .distantFuture)
+            let stored = merged.keep.filter { !losers.contains($0.syncID) }
+            return SyncApplied(stored: stored.map { SyncVersion(id: $0.syncID, version: SyncMerge.version(of: $0.syncPayload)) },
+                               losers: losers)
+        }
+    }
+
+    /// Stores other devices' entries as they are and drops the `removed` ones. A name can exist
+    /// once: when an incoming entry shares its name with another, the smaller id survives, on every
+    /// device. The list stays in the order the entries were added, as on the desktop.
+    private func apply<T: SyncedEntry>(_ incoming: [SyncIncoming], _ removed: [String],
+                                       to list: WritableKeyPath<DictationSettings, [T]>) throws -> SyncApplied {
+        try transaction {
+            var settings = try savedSettings()
+            var entries = settings[keyPath: list].filter { !removed.contains($0.id) }
+            let merged = SyncMerge.deduplicate(incoming: incoming.compactMap { T(syncID: $0.id, payload: $0.payload) },
+                                               local: entries, id: \.id, name: \.syncName)
+            entries.removeAll { entry in merged.losers.contains(entry.id) || merged.keep.contains { $0.id == entry.id } }
+            entries += merged.keep
+            settings[keyPath: list] = entries.enumerated()
+                .sorted { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }.map(\.element)
+            try put(settings, key: "settings", expires: .distantFuture)
+            return SyncApplied(stored: merged.keep.map { SyncVersion(id: $0.id, version: SyncMerge.version(of: $0.syncPayload)) },
+                               losers: merged.losers)
+        }
+    }
+
+    /// Stores other devices' notes as they are and deletes the `removed` ones.
+    private func applyNotes(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
+        try transaction {
+            for id in removed { try deleteNote(id) }
+            let notes = incoming.compactMap { Note(syncID: $0.id, payload: $0.payload) }
+            for note in notes { try saveNote(note) }
+            return SyncApplied(stored: notes.map { SyncVersion(id: $0.id, version: SyncMerge.version(of: $0.syncPayload)) })
+        }
+    }
+
+    /// Stores other devices' dictations and deletes the `removed` ones. A new dictation older than
+    /// History keeps is skipped here.
+    private func applyDictations(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
+        try transaction {
+            let now = Date()
+            for id in removed.compactMap(UUID.init(uuidString:)) { try removeHistory(id) }
+            var stored: [SyncVersion] = []
+            for item in incoming {
+                guard let id = UUID(uuidString: item.id) else { continue }
+                let existing = try connection.blobs("SELECT payload FROM history WHERE id=?", [.text(id.uuidString)]).first
+                    .flatMap { try? decoder.decode(HistoryEntry.self, from: $0) }
+                guard let entry = HistoryEntry(syncID: item.id, payload: item.payload, replacing: existing),
+                      entry.hasTranscript,
+                      existing != nil || entry.createdAt.addingTimeInterval(HistoryEntry.retention) > now else { continue }
+                try saveHistory(entry)
+                stored.append(SyncVersion(id: entry.syncID, version: SyncMerge.version(of: entry.syncPayload)))
+            }
+            return SyncApplied(stored: stored)
+        }
+    }
+}

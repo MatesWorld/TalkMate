@@ -1,0 +1,103 @@
+# How TalkMate handles your data
+
+This guide describes the code in this repository. The [privacy policy](https://gettalkmate.com/privacy) covers the service, including the website and support.
+
+## What leaves your device
+
+| What you use                     | What is sent                                                                                                     | Who receives it                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| On-device speech and cleanup     | No audio or text                                                                                                 | Nobody                                      |
+| A paired computer's models       | Audio for speech. Text for cleanup, with the cleanup details below                                               | Your computer, over an encrypted connection |
+| An online speech model           | Audio, live as you speak or after you stop. Models that also clean up receive the cleanup details below          | The provider you chose                      |
+| Online AI Text Cleanup           | The transcript and the cleanup details below                                                                     | The provider you chose                      |
+| Write for me (desktop)           | Your request, any selected text and nearby text. Window text only if you turn on **Screen text in Write for me** | Your cleanup model or provider              |
+| Learn from corrections (desktop) | Words you corrected, when your cleanup model can review them                                                     | Your cleanup model or provider              |
+
+**Cleanup details** are your cleanup instructions, Vocabulary, Shortcut phrases and the text around the cursor. On Mac and Windows, they can also include a short excerpt from the active window while **Context awareness** is on.
+
+A paired computer can use an online provider that its owner chose. It then forwards the audio or text there. Each provider's own terms and retention rules apply.
+
+### Text and pictures from your screen
+
+- **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings › Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.
+- **Screenshot recognition** is off by default. It reads text from a picture of the active window using your operating system. The picture stays in memory and is never sent. Text read from it can become part of the cleanup details.
+- **Screenshots** you make with Draw are never sent to AI. They stay with the dictation and can sync to your paired computers.
+- **The Clipboard list** is never sent to AI. It syncs only if you turn that on. Pasting into another app gives that app the text, as usual.
+
+## Sync between your devices
+
+Network access in Settings › Devices is off until you turn it on. Devices pair with a one-time code and connect directly over Wi-Fi, a cable or a VPN. The connection is encrypted, and each device checks the other's identity.
+
+Only items selected on both devices travel. These can be dictations, notes, Vocabulary, Shortcuts and the Clipboard list, which starts turned off. Computers also sync attached screenshots. Recordings and keys never sync.
+
+While Network access is on, your computer announces its name on the local network so your other devices can find it.
+
+Deleting an item can delete it on paired devices too. Removing a pairing stops sync and leaves the copies on both devices.
+
+### Earlier accounts and cloud sync
+
+TalkMate accounts and cloud sync have ended, and the data stored for them has been deleted. There is no cloud copy to recover or delete. Your devices keep their local copies when you update. To move them to another device, pair the two devices.
+
+## What is stored and for how long
+
+| Data                            | Kept on desktop                                          | Kept on iPhone and iPad                      |
+| ------------------------------- | -------------------------------------------------------- | -------------------------------------------- |
+| Recordings                      | 3 days by default. Choose 1, 3, 7 or 30 days, or Forever | 3 days by default. Choose 1, 3, 7 or 30 days |
+| Dictation text                  | Until you delete it                                      | 30 days                                      |
+| Clipboard list                  | The latest 50 texts                                      | The latest 50 texts                          |
+| Notes, Vocabulary and Shortcuts | Until you delete them                                    | Until you delete them                        |
+| API keys and pairing keys       | In the system's credential store, until removed          | In the Keychain, until removed               |
+
+Deleting a dictation also deletes its recording and screenshots. Desktop keeps a log on your computer. Check it for private information before you share it.
+
+To remove everything on desktop, first remove your API keys and paired devices in Settings, because they are stored separately. Then quit TalkMate and delete both folders below. This also deletes downloaded models.
+
+| System  | Data folder                                      | Logs                              |
+| ------- | ------------------------------------------------ | --------------------------------- |
+| Windows | `%APPDATA%\com.talkmate.app`                     | `%LOCALAPPDATA%\com.talkmate.app` |
+| macOS   | `~/Library/Application Support/com.talkmate.app` | `~/Library/Logs/com.talkmate.app` |
+| Linux   | `~/.local/share/com.talkmate.app`                | Inside the data folder            |
+
+Providers and paired devices keep their own copies. Delete those there.
+
+## Permissions
+
+| Permission                           | Why TalkMate asks                                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Microphone                           | To hear your dictation                                                                             |
+| Accessibility (Mac)                  | To type for you, use hotkeys and read text around the cursor                                       |
+| Screen recording (Mac)               | For Draw and Screenshot recognition                                                                |
+| System audio (Mac)                   | To lower other apps' sound while you dictate with Muffle. This audio is never saved or transcribed |
+| Local network                        | To reach paired devices                                                                            |
+| Allow Full Access (iPhone and iPad)  | To let the keyboard use the microphone, network and settings it shares with the app                |
+| Speech recognition (iPhone and iPad) | To transcribe on the device while TalkMate's own model loads                                       |
+| Camera (iPhone and iPad)             | To scan a pairing code                                                                             |
+
+## Network connections
+
+These requests don't include your audio, dictations, Vocabulary or Shortcuts. Every server you contact can see your IP address.
+
+| Destination                                     | When                                                                                               | What it receives                                                                                                 |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `gettalkmate.com`                               | Desktop update checks at launch and hourly, while Automatic updates is on                          | Version, system and any preview code you entered                                                                 |
+| `gettalkmate.com`                               | At launch and once a day in the desktop app                                                        | A random installation ID, to count active installations. The ID and time are kept for three months               |
+| `gettalkmate.com`                               | At launch and once a day, only if you saved a licence key                                          | The licence key                                                                                                  |
+| `gettalkmate.com`                               | Up to every six hours, for the signed model list                                                   | Nothing extra                                                                                                    |
+| `itunes.apple.com`                              | On iPhone and iPad, at most hourly                                                                 | A request for the latest App Store version. If it is newer, TalkMate asks `gettalkmate.com` whether it is urgent |
+| `gettalkmate.com`                               | On iPhone and iPad, in builds with [screen updates](verify.md#models-and-iphone-screens) turned on | A random ID, the current screens and any error that crashed them                                                 |
+| `huggingface.co` and its download servers       | When you download a model                                                                          | The model requested                                                                                              |
+| `raw.githubusercontent.com` or `api.github.com` | When you open Usage                                                                                | A request for a public price list                                                                                |
+
+If you use an online provider, TalkMate also contacts it to check your key, list models and process requests. API keys use `api.openai.com`, `generativelanguage.googleapis.com` and `api.anthropic.com`. Signing in with an AI subscription also contacts that provider's sign-in and download servers. Claude Code and Antigravity run as separate programs with their own connections.
+
+## Check it yourself
+
+1. Use sample text and recordings, never private ones.
+2. Download the models you need. Choose on-device models for both Speech and Cleanup.
+3. Disconnect from the internet, then dictate. It should still work.
+4. Reconnect and watch TalkMate and `talkmate-server` in a network monitor. Compare the destinations with the table above.
+5. Choose an online provider and dictate again. You should see connections to that provider.
+
+A network monitor shows destinations, but not what is inside encrypted requests. For that, read the code. The website and its backend are private, so you can't check from this repository what they keep.
+
+Good places to start in the code are [desktop connections to the website](../src-tauri/src/lib.rs), [the daily count](../src-tauri/src/installation.rs), [window text](../src-tauri/src/insertion/window_text.rs), [device sync](../src-tauri/src/network_sync/mod.rs), [iPhone API requests](../ios/Packages/TalkMateCore/Sources/TalkMateCore/PersonalAPI.swift) and [ServeMate's providers](https://github.com/MatesWorld/ServeMate/tree/main/src).

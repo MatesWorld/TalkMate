@@ -1,0 +1,883 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::asr::DictationLanguage;
+use crate::audio_toolkit::audio::SpeechRanges;
+use crate::cleanup::{Styling, TextMode};
+use crate::insertion::{window_text, FocusedInsertionSnapshot};
+use crate::settings::AppSettings;
+use crate::stores::{PersonalVocabularyEntry, TalkMateStores, VoiceShortcut};
+use crate::talkmate_server::Selection;
+use talkmate_core::cleanup::practice::PracticeRound;
+use talkmate_core::recognition::{recognition_vocabulary, RecognitionTerm};
+use talkmate_core::vocabulary::screen::{context_terms, conversation_excerpt, MAXIMUM_TERMS};
+
+/// User data captured when recording starts, with what the start reads from
+/// the screen. A settings edit made during a dictation only affects the next
+/// dictation.
+#[derive(Clone)]
+pub struct DictationSession {
+    pub history_entry_id: Option<i64>,
+    /// Setup renders its own result. Never paste it into a different app.
+    pub practice: Option<PracticeRound>,
+    pub mode: TextMode,
+    /// The writing style and layout, from the place the dictation goes
+    /// when Automatic styling found it.
+    pub styling: Styling,
+    /// The languages the user dictates in; cleanup skips other languages.
+    pub languages: Vec<DictationLanguage>,
+    pub vocabulary: Vec<PersonalVocabularyEntry>,
+    pub voice_shortcuts: Vec<VoiceShortcut>,
+    pub recognition_vocabulary: Vec<RecognitionTerm>,
+    /// None keeps all surrounding text on this device, including the
+    /// cursor text used for spacing and capitalization.
+    pub(crate) conversation: Option<String>,
+    /// Keeps the dictation's final full stop instead of dropping it.
+    pub end_with_full_stop: bool,
+    /// Writes spoken numbers, punctuation, symbols and line breaks as text.
+    pub spoken_formatting: bool,
+    pub cloud_speech: Option<crate::settings::CloudSpeech>,
+    pub cloud: crate::server_status::CloudSettings,
+    pub(crate) api_stream: Option<Arc<crate::live_api::LiveApi>>,
+    /// The Stop Phrase, when it is on: it ends a hands-free dictation, and
+    /// leaves the transcript of a dictation it ended.
+    pub stop_phrase: Option<Arc<crate::stop_phrase::StopPhraseWatch>>,
+    pub insertion_snapshot: Option<FocusedInsertionSnapshot>,
+    /// Windows of this dictation already transcribed while it was recorded.
+    pub(crate) live_transcription: Option<Arc<crate::live_transcription::LiveTranscription>>,
+    /// Where the VAD heard speech in this dictation's recording; unknown
+    /// until the recording stops.
+    pub speech: SpeechRanges,
+    /// The server had not said what the user chose when the dictation
+    /// started, so its speech model, styling and languages are read once the
+    /// models are ready. Nothing is transcribed before then.
+    pub choices_pending: bool,
+    /// The Draw shortcut can take screenshots in this recording, so its
+    /// words are timed to place them.
+    pub draw: bool,
+    /// The field focused when the user finished drawing and dictating.
+    /// Keep the start snapshot separate for styling and cleanup.
+    pub draw_target: Option<crate::insertion::FocusedTextTargetIdentifier>,
+    /// Presses the send key after the paste: Auto-send is on, or the Paste
+    /// and send shortcut ended this dictation.
+    pub send_after_paste: bool,
+    /// The recording is a Write for me request, not a dictation: what was
+    /// said is never pasted, sent or saved to History. It goes to the
+    /// Write for me preview instead.
+    pub write: bool,
+}
+
+impl DictationSession {
+    /// `mode` comes from the shortcut or the dictation being retried, the
+    /// writing style and languages from the server's `selection`, and the
+    /// rest of the session's choices from `settings`. The style is that of
+    /// Everything else until the place the dictation goes is known.
+    pub fn capture(
+        stores: &TalkMateStores,
+        mode: TextMode,
+        settings: &AppSettings,
+        selection: &Selection,
+    ) -> Self {
+        let vocabulary = stores.vocabulary_entries();
+        let voice_shortcuts = stores.voice_shortcuts();
+        // Recognition guidance improves what the speech model hears; it is
+        // independent from AI Text Cleanup and therefore applies in Raw mode.
+        let recognition_vocabulary = recognition_vocabulary(&vocabulary, &voice_shortcuts);
+        Self {
+            history_entry_id: None,
+            practice: None,
+            mode,
+            styling: selection.styling(None),
+            languages: selection.spoken_languages(),
+            vocabulary,
+            voice_shortcuts,
+            recognition_vocabulary,
+            conversation: settings.screen_vocabulary.then(String::new),
+            end_with_full_stop: settings.end_with_full_stop,
+            spoken_formatting: settings.spoken_formatting,
+            cloud_speech: selection.cloud.route(settings.cloud_speech),
+            cloud: selection.cloud.clone(),
+            api_stream: None,
+            stop_phrase: crate::stop_phrase::StopPhraseWatch::new(settings),
+            insertion_snapshot: None,
+            live_transcription: None,
+            speech: SpeechRanges::UNKNOWN,
+            choices_pending: false,
+            draw: false,
+            draw_target: None,
+            send_after_paste: settings.auto_submit,
+            write: false,
+        }
+    }
+
+    /// Turns this session into a Write for me request. Its result is only
+    /// shown, so nothing may press send, and setup's practice and the Stop
+    /// Phrase are for dictations.
+    pub fn for_write(&mut self) {
+        self.write = true;
+        self.draw = false;
+        self.draw_target = None;
+        self.send_after_paste = false;
+        self.practice = None;
+        self.stop_phrase = None;
+    }
+
+    /// A dictation can have read window text before it became a request.
+    /// Keep saved vocabulary, but drop hints contributed by that window.
+    pub fn omit_window_text(&mut self) {
+        self.conversation = None;
+        self.recognition_vocabulary.retain(|term| !term.shown);
+    }
+
+    /// Takes the server's `selection` as it is now, for a dictation started
+    /// before the server said what the user chose. The place the dictation
+    /// goes was not read then, as Automatic styling may be off: it is
+    /// styled as Everything else.
+    pub fn read_pending_choices(&mut self, selection: &Selection) {
+        if !std::mem::take(&mut self.choices_pending) {
+            return;
+        }
+        self.select_styling(selection);
+        self.languages = selection.spoken_languages();
+        self.cloud = selection.cloud.clone();
+        self.cloud_speech = self.cloud.route(self.cloud_speech);
+    }
+
+    pub fn select_styling(&mut self, selection: &Selection) {
+        self.styling = match self.practice {
+            Some(round) => round.styling(&selection.styles),
+            None => selection.styling(
+                self.insertion_snapshot
+                    .as_ref()
+                    .and_then(|snapshot| snapshot.destination.as_ref()),
+            ),
+        };
+    }
+
+    /// The focused field is also read for mechanical paste formatting.
+    /// Only this separate, permission-checked view may go to a model.
+    pub fn model_cursor(&self) -> Option<crate::cleanup::CursorCleanupContext> {
+        self.conversation.as_ref()?;
+        self.model_field()
+            .and_then(crate::cleanup::ContextualCleanup::window)
+    }
+
+    fn model_field(&self) -> Option<&talkmate_core::FocusedTextContext> {
+        self.cursor_text().filter(|field| {
+            !talkmate_core::vocabulary::screen::omit_cursor(
+                &field.text_before_cursor,
+                &field.text_after_cursor,
+            )
+        })
+    }
+
+    /// Use the same target for the cursor, the window and any later OCR.
+    /// A missing or protected target leaves just the saved vocabulary.
+    pub fn read_context(
+        &mut self,
+        window: Option<window_text::WindowText>,
+    ) -> Option<window_text::OcrRead> {
+        self.conversation.as_ref()?;
+        let allowed = self.practice.is_none()
+            && self.insertion_snapshot.as_ref().is_some_and(|snapshot| {
+                !snapshot.secure
+                    && snapshot.target_identifier.process_identifier != std::process::id()
+                    && window_text::context_allowed(snapshot.destination.as_ref())
+                    && !snapshot.context.as_ref().is_some_and(|context| {
+                        talkmate_core::vocabulary::screen::private_field(
+                            &context.text_before_cursor,
+                            &context.text_after_cursor,
+                        )
+                    })
+            });
+        if !allowed {
+            self.conversation = None;
+            return None;
+        }
+        let target = &self.insertion_snapshot.as_ref()?.target_identifier;
+        let nearby = self
+            .model_field()
+            .map(|c| format!("{}\n{}", c.text_before_cursor, c.text_after_cursor))
+            .unwrap_or_default();
+        let (text, ocr) = window
+            .and_then(|read| read.finish_for(target, &nearby))
+            .unwrap_or_default();
+        self.add_window_text(&nearby, &text);
+        ocr
+    }
+
+    fn add_window_text(&mut self, nearby: &str, text: &str) {
+        if self.conversation.is_none() {
+            return;
+        }
+        let shown = context_terms(nearby, text, &self.recognition_vocabulary);
+        self.recognition_vocabulary.extend(shown);
+        self.conversation = Some(conversation_excerpt(nearby, text));
+    }
+
+    /// A late hint can only fill an empty spot. Earlier hints and saved
+    /// misspellings keep priority, and the model's prompt stays bounded.
+    fn add_hints(&mut self, hints: Vec<RecognitionTerm>) {
+        let current = &mut self.recognition_vocabulary;
+        let used = current.iter().filter(|term| term.shown).count();
+        let mut taken: std::collections::HashSet<_> = current
+            .iter()
+            .flat_map(|term| std::iter::once(&term.text).chain(&term.aliases))
+            .map(|text| text.to_lowercase())
+            .collect();
+        current.extend(
+            hints
+                .into_iter()
+                .filter(|hint| taken.insert(hint.text.to_lowercase()))
+                .take(MAXIMUM_TERMS.saturating_sub(used)),
+        );
+    }
+
+    /// The text around the cursor when the dictation started, unless the
+    /// field is secure or could not be read.
+    pub fn cursor_text(&self) -> Option<&talkmate_core::FocusedTextContext> {
+        self.insertion_snapshot
+            .as_ref()
+            .filter(|snapshot| self.practice.is_none() && !snapshot.secure)
+            .and_then(|snapshot| snapshot.context.as_ref())
+    }
+
+    /// The style and layout this dictation is written in, for both preparation
+    /// and cleanup. The email layout shapes a whole message, so it only goes
+    /// into a field known to be empty: one whose text could not be read may
+    /// hold a draft.
+    pub fn cleanup_styling(&self) -> Styling {
+        let empty_field = self.cursor_text().is_some_and(|context| {
+            context.text_before_cursor.trim().is_empty()
+                && context.text_after_cursor.trim().is_empty()
+        });
+        if self.practice.is_some() || empty_field {
+            self.styling
+        } else {
+            Styling {
+                format: talkmate_core::WritingFormat::General,
+                ..self.styling
+            }
+        }
+    }
+
+    /// The phrases nothing downstream may rewrite: Personal Vocabulary terms
+    /// and Voice Shortcut abbreviations alike. AI Text Cleanup masks them so
+    /// the model cannot recase or repunctuate them — an abbreviation cleanup
+    /// reworded would no longer match at expansion, silently dropping the
+    /// shortcut. Insertion formatting is mechanical only (spacing and
+    /// deduplication of punctuation beside the cursor) and never recases.
+    ///
+    /// This list is prepared before speech is heard. The final cleanup can
+    /// also protect names that the recognizer actually heard.
+    pub fn protected_terms(&self) -> Vec<String> {
+        self.recognition_vocabulary
+            .iter()
+            .filter(|term| !term.shown)
+            .map(|term| term.text.clone())
+            .collect()
+    }
+
+    /// Every spelling the speech step is given: the saved terms, then the
+    /// terms the window shows.
+    pub fn spellings(&self) -> Vec<String> {
+        self.recognition_vocabulary
+            .iter()
+            .map(|term| term.text.clone())
+            .collect()
+    }
+}
+
+/// Sessions are keyed by shortcut binding because the audio recorder uses the
+/// same stable key. Taking a session at stop also prevents stale reuse.
+#[derive(Default)]
+pub struct DictationSessionStore {
+    sessions: Mutex<HashMap<String, Recording>>,
+    recent: Mutex<Option<RecentTerms>>,
+}
+
+/// Reuse only spelling hints from the preceding dictation in the same
+/// Slack app or editor. Never cache message text, pictures or drafts.
+struct RecentTerms {
+    process: u32,
+    place: String,
+    at: Instant,
+    terms: Vec<RecognitionTerm>,
+}
+
+struct Recording {
+    session: DictationSession,
+    ocr: Option<window_text::OcrRead>,
+}
+
+#[derive(Clone)]
+pub struct RecoverableDictation {
+    pub samples: Arc<Vec<f32>>,
+    pub session: DictationSession,
+}
+
+impl RecoverableDictation {
+    /// Its recording is not in History, so this is all that is left of it.
+    pub(crate) fn unsaved(&self) -> bool {
+        self.session.history_entry_id.is_none()
+    }
+}
+
+/// The latest failed attempt, for its toast. A new dictation, success,
+/// dismissal, cancellation, or retry consumes it.
+#[derive(Default)]
+pub struct RecoverableDictationStore {
+    attempts: Mutex<FailedAttempts>,
+}
+
+#[derive(Default)]
+struct FailedAttempts {
+    latest: Option<RecoverableDictation>,
+    /// One recording that could not be saved, kept while a newer dictation
+    /// takes its toast's place.
+    held: Option<RecoverableDictation>,
+}
+
+impl RecoverableDictationStore {
+    pub fn replace(&self, samples: Arc<Vec<f32>>, mut session: DictationSession) {
+        // Retry needs the original paste target, never the conversation.
+        session.conversation = None;
+        session.recognition_vocabulary.retain(|term| !term.shown);
+        if let Some(snapshot) = &mut session.insertion_snapshot {
+            snapshot.context = None;
+        }
+        session.live_transcription = None;
+        let mut attempts = self.attempts();
+        let previous = attempts
+            .latest
+            .replace(RecoverableDictation { samples, session });
+        if let Some(previous) = previous.filter(RecoverableDictation::unsaved) {
+            attempts.held = Some(previous);
+        }
+    }
+
+    fn attempts(&self) -> std::sync::MutexGuard<'_, FailedAttempts> {
+        self.attempts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn take(&self) -> Option<RecoverableDictation> {
+        self.attempts().latest.take()
+    }
+
+    /// A new dictation starts: lets go of what is in History, and hands over
+    /// the recordings that are not, oldest first, to be saved after all.
+    pub fn supersede(&self) -> Vec<RecoverableDictation> {
+        let mut attempts = self.attempts();
+        let (held, latest) = (attempts.held.take(), attempts.latest.take());
+        held.into_iter()
+            .chain(latest)
+            .filter(RecoverableDictation::unsaved)
+            .collect()
+    }
+
+    /// Keeps a recording that could still not be saved until its toast can
+    /// show again. Only the last one, so memory stays bounded. False when
+    /// that drops an older one.
+    pub fn hold(&self, failed: RecoverableDictation) -> bool {
+        self.attempts().held.replace(failed).is_none()
+    }
+
+    pub fn has_unsaved(&self) -> bool {
+        let attempts = self.attempts();
+        attempts.held.is_some()
+            || attempts
+                .latest
+                .as_ref()
+                .is_some_and(RecoverableDictation::unsaved)
+    }
+
+    /// A recording that is not in History, to show its toast again.
+    pub fn take_unsaved(&self) -> Option<RecoverableDictation> {
+        let mut attempts = self.attempts();
+        if attempts
+            .latest
+            .as_ref()
+            .is_some_and(RecoverableDictation::unsaved)
+        {
+            return attempts.latest.take();
+        }
+        attempts.held.take()
+    }
+
+    pub fn clear(&self) {
+        self.take();
+    }
+
+    /// Lets go of a failed attempt whose recording is in History. False when
+    /// one that was never saved stays.
+    pub fn clear_saved(&self) -> bool {
+        let mut attempts = self.attempts();
+        if attempts
+            .latest
+            .as_ref()
+            .is_some_and(RecoverableDictation::unsaved)
+        {
+            return false;
+        }
+        attempts.latest = None;
+        true
+    }
+}
+
+impl DictationSessionStore {
+    /// Only live recordings remain here. Stop takes the session for cleanup.
+    pub fn recording_practice(&self) -> bool {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .any(|recording| recording.session.practice.is_some())
+    }
+
+    pub fn forget_context(&self) {
+        *self.recent.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    pub fn reuse_terms(&self, session: &mut DictationSession) {
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = recent.take();
+        let Some(snapshot) = session.insertion_snapshot.as_ref() else {
+            return;
+        };
+        if session.conversation.is_none() || snapshot.secure {
+            return;
+        }
+        let Some(destination) = snapshot.destination.as_ref() else {
+            return;
+        };
+        let place = &destination.website.as_ref().unwrap_or(&destination.app).id;
+        let slack = matches!(
+            place.as_str(),
+            "app:slack.exe" | "app:com.tinyspeck.slackmacgap" | "site:slack.com"
+        ) || place.starts_with("site:") && place.ends_with(".slack.com");
+        let editor = matches!(
+            place.as_str(),
+            "app:code.exe"
+                | "app:com.microsoft.vscode"
+                | "app:cursor.exe"
+                | "app:com.todesktop.230313mzl4w4u92"
+                | "app:com.apple.dt.xcode"
+                | "app:zed.exe"
+                | "app:dev.zed.zed"
+        );
+        if !slack && !editor {
+            return;
+        }
+        let process = snapshot.target_identifier.process_identifier;
+        let current = &mut session.recognition_vocabulary;
+        let shown = current.iter().filter(|term| term.shown);
+        let terms = shown
+            .filter(|term| slack || term.text.contains('.'))
+            .cloned()
+            .collect();
+        *recent = Some(RecentTerms {
+            process,
+            place: place.clone(),
+            at: Instant::now(),
+            terms,
+        });
+        if let Some(previous) = previous.filter(|last| {
+            last.process == process
+                && last.place == *place
+                && last.at.elapsed() < Duration::from_secs(300)
+        }) {
+            session.add_hints(previous.terms);
+        }
+    }
+
+    pub fn clear(&self) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
+    pub fn begin(
+        &self,
+        binding_id: impl Into<String>,
+        session: DictationSession,
+        ocr: Option<window_text::OcrRead>,
+    ) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(binding_id.into(), Recording { session, ocr });
+    }
+
+    /// The Paste and send shortcut ends the dictation recording under
+    /// `binding_id`. False when that dictation is already ending: its
+    /// session was taken, so a second press must not end it again.
+    pub fn send_after_paste(&self, binding_id: &str) -> bool {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(recording) = sessions
+            .get_mut(binding_id)
+            .filter(|recording| !recording.session.write)
+        else {
+            return false;
+        };
+        recording.session.send_after_paste = true;
+        true
+    }
+
+    /// A copy of the dictation recording under `binding_id`, while it
+    /// records: `None` once it ends or is cancelled.
+    pub fn recording(&self, binding_id: &str) -> Option<DictationSession> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(binding_id)
+            .map(|recording| recording.session.clone())
+    }
+
+    pub fn take(&self, binding_id: &str) -> Option<DictationSession> {
+        let Recording { mut session, ocr } = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(binding_id)?;
+        // Never wait on OCR after release. A late result dies with its receiver.
+        if let Some(result) = ocr.and_then(window_text::OcrRead::try_take) {
+            session.add_hints(result.terms);
+            if let Some(conversation) = &mut session.conversation {
+                talkmate_core::vocabulary::screen::append_excerpt(conversation, &result.excerpt);
+            }
+        }
+        Some(session)
+    }
+
+    /// Move the same recording to a new shortcut. Discard late screenshot
+    /// hints if the request no longer has permission to use window text.
+    pub fn rekey(&self, from: &str, to: &str, session: DictationSession) -> bool {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if sessions.contains_key(to) {
+            return false;
+        }
+        let Some(mut recording) = sessions.remove(from) else {
+            return false;
+        };
+        if session.conversation.is_none() {
+            recording.ocr = None;
+        }
+        recording.session = session;
+        sessions.insert(to.to_string(), recording);
+        true
+    }
+
+    pub fn discard(&self, binding_id: &str) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(binding_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_write_request_never_presses_send() {
+        let store = DictationSessionStore::default();
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        let settings = AppSettings {
+            auto_submit: true,
+            stop_phrase_enabled: true,
+            ..Default::default()
+        };
+        let mut session =
+            DictationSession::capture(&stores, TextMode::Clean, &settings, &Selection::default());
+        assert!(session.send_after_paste);
+        session.draw = true;
+        session.for_write();
+        assert!(session.write && !session.send_after_paste && !session.draw);
+        assert!(session.stop_phrase.is_none());
+        store.begin("write_for_me", session, None);
+        // The Paste and send shortcut cannot mark it either.
+        assert!(!store.send_after_paste("write_for_me"));
+        assert!(!store.take("write_for_me").unwrap().send_after_paste);
+    }
+
+    #[test]
+    fn a_dictation_that_becomes_a_request_goes_on_as_one_session() {
+        let store = DictationSessionStore::default();
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        let settings = AppSettings {
+            auto_submit: true,
+            ..Default::default()
+        };
+        let mut session =
+            DictationSession::capture(&stores, TextMode::Clean, &settings, &Selection::default());
+        session.draw = true;
+        session.add_window_text("", "Priyanka: is Kubernetes ready?");
+        assert!(!session.spellings().is_empty());
+        store.begin("push_to_talk", session, None);
+        let mut request = store.recording("push_to_talk").unwrap();
+        request.for_write();
+        request.omit_window_text();
+        assert!(!store.rekey("hands_free", "write_for_me", request.clone()));
+        assert!(store.rekey("push_to_talk", "write_for_me", request));
+        // The dictation is gone: its read-ahead and Paste and send find
+        // nothing, and the request is taken once, when it stops.
+        assert!(store.recording("push_to_talk").is_none());
+        assert!(!store.send_after_paste("push_to_talk"));
+        let taken = store.take("write_for_me").unwrap();
+        assert!(taken.write && !taken.send_after_paste && !taken.draw);
+        assert!(taken.conversation.is_none() && taken.spellings().is_empty());
+        assert!(store.take("write_for_me").is_none());
+    }
+
+    #[test]
+    fn taking_a_session_consumes_it() {
+        let store = DictationSessionStore::default();
+        let session = DictationSession {
+            history_entry_id: None,
+            practice: None,
+            mode: TextMode::Raw,
+            styling: Styling::default(),
+            languages: vec![DictationLanguage::En],
+            vocabulary: Vec::new(),
+            voice_shortcuts: Vec::new(),
+            recognition_vocabulary: Vec::new(),
+            conversation: None,
+            end_with_full_stop: false,
+            spoken_formatting: false,
+            cloud_speech: None,
+            cloud: Default::default(),
+            api_stream: None,
+            stop_phrase: None,
+            insertion_snapshot: None,
+            live_transcription: None,
+            speech: SpeechRanges::UNKNOWN,
+            choices_pending: false,
+            draw: false,
+            draw_target: None,
+            send_after_paste: false,
+            write: false,
+        };
+        store.begin("dictate", session, None);
+        assert!(!store.recording_practice());
+        // Paste and send marks only the dictation that records.
+        assert!(!store.send_after_paste("another"));
+        assert!(store.send_after_paste("dictate"));
+
+        let mut session = store.take("dictate").unwrap();
+        assert!(session.send_after_paste);
+        session.practice = Some(PracticeRound::Question);
+        store.begin("dictate", session, None);
+        assert!(store.recording_practice());
+        store.discard("dictate");
+        assert!(!store.recording_practice());
+        assert!(store.take("dictate").is_none());
+        // Its session is taken: a second press finds nothing to end.
+        assert!(!store.send_after_paste("dictate"));
+    }
+
+    #[test]
+    fn a_dictation_that_can_draw_still_sends() {
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        for auto_submit in [false, true] {
+            let settings = AppSettings {
+                auto_submit,
+                ..Default::default()
+            };
+            let mut session = DictationSession::capture(
+                &stores,
+                TextMode::Clean,
+                &settings,
+                &Selection::default(),
+            );
+            assert_eq!(session.send_after_paste, auto_submit);
+            assert!(!session.draw);
+            session.draw = true;
+            let store = DictationSessionStore::default();
+            store.begin("push_to_talk", session, None);
+            assert!(store.send_after_paste("push_to_talk"));
+            let taken = store.take("push_to_talk").unwrap();
+            assert!(taken.draw && taken.send_after_paste);
+        }
+    }
+
+    #[test]
+    fn raw_mode_still_guides_speech_recognition() {
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        stores.add_vocabulary("TalkMate", &[], false).unwrap();
+
+        let session = DictationSession::capture(
+            &stores,
+            TextMode::Raw,
+            &AppSettings::default(),
+            &Selection::default(),
+        );
+
+        assert_eq!(session.recognition_vocabulary.len(), 1);
+        assert_eq!(session.recognition_vocabulary[0].text, "TalkMate");
+        assert_eq!(session.protected_terms(), ["TalkMate"]);
+    }
+
+    #[test]
+    fn screen_vocabulary_joins_one_dictation_after_the_saved_terms() {
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        stores.add_vocabulary("priyanka", &[], false).unwrap();
+        let capture = || {
+            DictationSession::capture(
+                &stores,
+                TextMode::Clean,
+                &AppSettings::default(),
+                &Selection::default(),
+            )
+        };
+
+        let mut session = capture();
+        session.add_window_text("", "Priyanka: is Kubernetes ready?");
+        // The saved spelling stays; the window's term reaches the speech
+        // step, and cleanup is told only what the user saved.
+        assert_eq!(session.spellings(), ["priyanka", "Kubernetes"]);
+        assert_eq!(session.protected_terms(), ["priyanka"]);
+        assert!(session
+            .vocabulary
+            .iter()
+            .all(|entry| entry.term != "Kubernetes"));
+        // The next dictation starts from the saved terms alone.
+        assert_eq!(capture().protected_terms(), ["priyanka"]);
+    }
+
+    // Cleanup runs before expansion, so a reworded abbreviation would no
+    // longer match. Abbreviations are protected alongside vocabulary terms.
+    #[test]
+    fn protected_terms_cover_voice_shortcut_abbreviations() {
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        stores.add_vocabulary("TalkMate", &[], false).unwrap();
+        stores
+            .add_voice_shortcut("email sign off", "Best regards, Anshuman", &[], None)
+            .unwrap();
+
+        let session = DictationSession::capture(
+            &stores,
+            TextMode::Clean,
+            &AppSettings::default(),
+            &Selection::default(),
+        );
+
+        assert_eq!(session.protected_terms(), ["TalkMate", "email sign off"]);
+    }
+
+    #[test]
+    fn a_dictation_started_before_the_server_answered_reads_its_choices_once() {
+        use crate::server_status::tests::speech_model;
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        let mut session = DictationSession::capture(
+            &stores,
+            TextMode::Clean,
+            &AppSettings::default(),
+            &Selection::default(),
+        );
+        let chosen = Selection {
+            speech_model: speech_model("qwen3_asr"),
+            languages: vec![DictationLanguage::De],
+            ..Default::default()
+        };
+        // Its choices were known at the start: they stay.
+        session.read_pending_choices(&chosen);
+        assert_eq!(session.languages, Selection::default().spoken_languages());
+        // Started before the server answered: read once it has.
+        session.choices_pending = true;
+        session.read_pending_choices(&chosen);
+        assert!(!session.choices_pending);
+        assert_eq!(session.languages, chosen.spoken_languages());
+        assert_eq!(session.styling, chosen.styling(None));
+        // A later change waits for the next dictation.
+        session.read_pending_choices(&Selection::default());
+        assert_eq!(session.languages, chosen.spoken_languages());
+    }
+
+    #[test]
+    fn recoverable_dictation_is_single_use() {
+        let store = RecoverableDictationStore::default();
+        let session = DictationSession {
+            history_entry_id: None,
+            practice: None,
+            mode: TextMode::Raw,
+            styling: Styling::default(),
+            languages: vec![DictationLanguage::En],
+            vocabulary: Vec::new(),
+            voice_shortcuts: Vec::new(),
+            recognition_vocabulary: Vec::new(),
+            conversation: None,
+            end_with_full_stop: false,
+            spoken_formatting: false,
+            cloud_speech: None,
+            cloud: Default::default(),
+            api_stream: None,
+            stop_phrase: None,
+            insertion_snapshot: None,
+            live_transcription: None,
+            speech: SpeechRanges::UNKNOWN,
+            choices_pending: false,
+            draw: false,
+            draw_target: None,
+            send_after_paste: false,
+            write: false,
+        };
+        let saved = DictationSession {
+            history_entry_id: Some(1),
+            ..session.clone()
+        };
+        store.replace(Arc::new(vec![0.1, 0.2]), session.clone());
+
+        // Never saved, so time alone does not drop it.
+        assert!(!store.clear_saved());
+        assert_eq!(&*store.take().unwrap().samples, &[0.1, 0.2]);
+        assert!(store.take().is_none());
+
+        store.replace(Arc::new(vec![0.1]), saved.clone());
+        assert!(store.clear_saved());
+        assert!(store.take().is_none());
+
+        // A new dictation asks only for what History does not have.
+        store.replace(Arc::new(vec![0.1]), saved.clone());
+        assert!(store.supersede().is_empty());
+        store.replace(Arc::new(vec![0.1]), session.clone());
+        let mut unsaved = store.supersede();
+        assert_eq!(unsaved.len(), 1);
+        assert!(!store.has_unsaved());
+
+        // It could not be saved: it waits behind the new dictation, whose own
+        // failure, dismissal and Escape leave it alone.
+        assert!(store.hold(unsaved.remove(0)));
+        store.replace(Arc::new(vec![0.2]), saved);
+        assert!(store.clear_saved());
+        store.replace(Arc::new(vec![0.2]), session.clone());
+        store.clear();
+        assert!(store.has_unsaved());
+        assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.1]);
+        assert!(!store.has_unsaved());
+
+        // The latest comes first, and the held one is never lost to it.
+        store.replace(Arc::new(vec![0.1]), session.clone());
+        store.replace(Arc::new(vec![0.2]), session);
+        assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.2]);
+        assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.1]);
+        assert!(store.take_unsaved().is_none());
+    }
+}

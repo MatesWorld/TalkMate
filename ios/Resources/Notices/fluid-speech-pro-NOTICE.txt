@@ -1,0 +1,13 @@
+Fluid Speech Pro
+Copyright (c) 2026 FluidVoice (https://huggingface.co/FluidVoice-Labs/fluid-speech-pro). Licensed under CC BY 4.0 (see LICENSE).
+
+This model is built on:
+- NVIDIA Parakeet TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), CC BY 4.0, NVIDIA Corporation.
+- Moondream Parakeet Ultra (https://huggingface.co/moondream/parakeet-ultra), CC BY 4.0, Moondream.
+- The audio preprocessor from FluidInference's Parakeet TDT 0.6B v3 Core ML package
+  (https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml), CC BY 4.0, Fluid Inference.
+
+Converted to Core ML by TalkMate, with 8-bit encoder weights
+(https://huggingface.co/TalkMate/fluid-speech-pro-coreml).
+
+Attribution for use: "Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra."

@@ -1,0 +1,127 @@
+/* The design tokens as Tailwind utilities. */
+
+/* Register the shared color tokens (src/styles/theme.css) as Tailwind
+   utilities */
+@theme inline {
+  /* Design-system tokens: see DESIGN.md (src/styles/theme.css) */
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-modal: var(--color-modal);
+  --color-surface-field: var(--color-surface-field);
+  --color-surface-sunk: var(--color-surface-sunk);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-surface-hover-tile: var(--color-surface-hover-tile);
+  --color-ink: var(--color-ink);
+  --color-night: var(--color-night);
+  --color-night-scrim: var(--color-night-scrim);
+  --color-text-on-ink: var(--color-text-on-ink);
+  --color-overlay-hover: var(--color-overlay-hover);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-whisper: var(--color-text-whisper);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-accent: var(--color-accent);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-accent-muted: var(--color-accent-muted);
+  --color-action: var(--color-action);
+  --color-action-pressed: var(--color-action-pressed);
+  --color-action-text: var(--color-action-text);
+  --color-highlight: var(--color-highlight);
+  --color-text-on-highlight: var(--color-text-on-highlight);
+  --color-nav-selection: var(--color-nav-selection);
+  --color-nav-selection-text: var(--color-nav-selection-text);
+  --color-switch-off: var(--color-switch-off);
+  --color-switch-thumb-off: var(--color-switch-thumb-off);
+  --color-switch-on: var(--color-switch-on);
+  --color-switch-thumb-on: var(--color-switch-thumb-on);
+  --color-modal-scrim: var(--color-modal-scrim);
+  --color-chart: var(--color-chart);
+  --color-chart-muted: var(--color-chart-muted);
+  --color-chart-bar-idle: var(--color-chart-bar-idle);
+  --color-heat-empty: var(--color-heat-empty);
+  --color-success: var(--color-success);
+  --color-error-soft: var(--color-error-soft);
+  --color-text-on-error: var(--color-text-on-error);
+
+  /* Legacy tokens still used by older screens */
+  --color-text: var(--color-text);
+  --color-background: var(--color-background);
+  --color-logo-primary: var(--color-logo-primary);
+  --color-logo-stroke: var(--color-logo-stroke);
+  --color-text-stroke: var(--color-text-stroke);
+  --color-mid-gray: var(--color-mid-gray);
+  --color-warning: var(--color-warning);
+  --color-error: var(--color-error);
+
+  /* One family, Inter, everywhere. Serif is only the wordmark's
+     "Mate"; mono is only for code in notes and the licence notices. */
+  --font-sans:
+    "Inter", -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Elevation (light/dark aware): small raised parts, popups, dialogs */
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lifted: var(--shadow-lifted);
+  --shadow-dialog: var(--shadow-dialog);
+}
+
+/* Shape and type scales, as Tailwind utilities (see DESIGN.md).
+   Corners grow with the part: rounded-xs (tags, key caps), -sm (rows),
+   -md (buttons, fields, menus), -lg (cards), -xl (dialogs, banners, the
+   main panel), -full (toggles, badges, dots, progress bars).
+   Each text-* style sets size, line height, tracking and weight together. */
+@theme {
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --text-heading-1: 26px;
+  --text-heading-1--line-height: 32px;
+  --text-heading-1--letter-spacing: -0.015em;
+  --text-heading-1--font-weight: 600;
+  --text-heading-2: 22px;
+  --text-heading-2--line-height: 28px;
+  --text-heading-2--letter-spacing: -0.012em;
+  --text-heading-2--font-weight: 600;
+  --text-heading-3: 17px;
+  --text-heading-3--line-height: 24px;
+  --text-heading-3--letter-spacing: -0.008em;
+  --text-heading-3--font-weight: 500;
+  --text-title: 15px;
+  --text-title--line-height: 22px;
+  --text-title--letter-spacing: 0px;
+  --text-title--font-weight: 600;
+  /* The large word counts on Home */
+  --text-stat: 32px;
+  --text-stat--line-height: 1;
+  --text-stat--letter-spacing: -0.015em;
+  --text-stat--font-weight: 600;
+  --text-body-md: 15px;
+  --text-body-md--line-height: 22px;
+  --text-body-sm: 15px;
+  --text-body-sm--line-height: 22px;
+  --text-button: 15px;
+  --text-button--line-height: 22px;
+  --text-button--font-weight: 500;
+  --text-caption: 14px;
+  --text-caption--line-height: 20px;
+  /* A setting's explanation and other supporting lines */
+  --text-supporting: 13px;
+  --text-supporting--line-height: 18px;
+  /* Short labels and legends where space is tight. Times, counts and tiny
+     menu controls add font-medium. */
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 16px;
+  --text-eyebrow--letter-spacing: 0px;
+  --text-eyebrow--font-weight: 600;
+}

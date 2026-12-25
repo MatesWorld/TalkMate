@@ -1,0 +1,635 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+// DEBUG bench for the WebGPU speech and cleanup engines, which the app's harness serves from the
+// keyboard's shipped GPUEngine files (the same ones the product page runs). With `native=<file>`
+// (written by the app's `-benchmarkWebGPU parity` run) it sends the exact prompts native TalkMate
+// sent and compares every text with native's. Query: mode=app|diag|diag-s1, decBits=4|8|16,
+// chunkMB, sweep=0 (skip the decoder precision sweep).
+import { GPUDeviceLostError, GPUExecutionError, initWebGPU, verifyGPUExecution } from "./gpu.js";
+import { DEFAULT_DEC_BITS, MIN_SAMPLES, WebGPUCohere, computeCohereMel } from "./cohere.js";
+import { FINISH, WebGPULLM } from "./llm.js";
+
+const qs = new URLSearchParams(location.search);
+const MODE = qs.get("mode") || "app";
+const CHUNK_BYTES = (Number(qs.get("chunkMB")) || 4) * 1024 * 1024;
+const DEC_BITS = Number(qs.get("decBits")) || DEFAULT_DEC_BITS;
+const SWEEP = qs.get("sweep") !== "0";
+const COHERE = "app-models/cohere-transcribe-2.0-nano";
+const EMBERON = "app-models/cleanup/Emberon-2-Q4_K_M.gguf";
+const S1 = "app-models/cleanup/s1-mini-q4_k_m.gguf";
+const END = "<|im_end|>";
+
+const post = (msg) => webkit.messageHandlers.bench.postMessage(msg);
+const log = (text) => post({ type: "log", text });
+const setStatus = (text) => post({ type: "status", text });
+const saveResult = (name, obj) => post({ type: "result", name, json: JSON.stringify(obj, null, 2) });
+const fmtErr = (e) => (e && e.message !== undefined) ? `${e.name || "Error"}: ${e.message}${e.stack ? "\n" + e.stack : ""}` : String(e);
+const fatal = (e) => {
+  const text = fmtErr(e);
+  log("FATAL: " + text);
+  post({ type: "fatal", text: text.slice(0, 200) });
+};
+window.onerror = (m, s, l, c, e) => log(`ERR: ${m} ${s}:${l} ${fmtErr(e)}`);
+window.onunhandledrejection = (e) => log("REJ: " + fmtErr(e && e.reason));
+
+let hostVisible = true;
+let hideEpoch = 0;
+const visWaiters = new Set();
+const wakeVis = () => { for (const fn of visWaiters) fn(); visWaiters.clear(); };
+window.onHostVisibility = (vis) => {
+  if (!vis) {
+    if (hostVisible) hideEpoch++;
+    hostVisible = false;
+    return;
+  }
+  hostVisible = true;
+  wakeVis();
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    hideEpoch++;
+  } else {
+    wakeVis();
+  }
+});
+
+const isPageVisible = () => hostVisible && document.visibilityState !== "hidden";
+
+async function waitUntilVisible(device) {
+  for (;;) {
+    while (!isPageVisible()) {
+      await new Promise((r) => {
+        const done = () => { visWaiters.delete(done); r(); };
+        visWaiters.add(done);
+        setTimeout(done, 250);
+      });
+    }
+    await new Promise((r) => setTimeout(r, 120));
+    if (!isPageVisible()) continue;
+    const c = await verifyGPUExecution(device);
+    if (c.ok && isPageVisible()) return;
+    log(`GPU canary waiting (vis=${isPageVisible()} ok=${c.ok} exp=0x${c.expected.toString(16)} got=0x${c.got.toString(16)})`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+async function runWhileVisible(device, label, fn, onRetry = null, maxTries = 8) {
+  if (!device) return fn();
+  for (let attempt = 1; attempt <= maxTries; attempt++) {
+    await waitUntilVisible(device);
+    const ep = hideEpoch;
+    try {
+      const res = await fn();
+      const epAfter = hideEpoch;
+      const c = await verifyGPUExecution(device);
+      if (isPageVisible() && epAfter === ep && c.ok) return res;
+      log(`RETRY ${label} (#${attempt}): hidden/GPU paused during work (vis=${isPageVisible()} ep=${ep}->${epAfter} canary=${c.ok})`);
+    } catch (e) {
+      if (e instanceof GPUExecutionError || !isPageVisible() || hideEpoch !== ep) {
+        log(`RETRY ${label} (#${attempt}): ${fmtErr(e)}`);
+      } else {
+        throw e;
+      }
+    }
+    if (onRetry) await onRetry();
+  }
+  throw new GPUExecutionError(label, `failed after ${maxTries} visibility retries`);
+}
+
+// ---- inputs ----
+
+async function fetchOk(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`fetch failed ${r.status} for ${url}`);
+  return r;
+}
+
+async function loadPCM16(url) {
+  const i16 = new Int16Array(await (await fetchOk(url)).arrayBuffer());
+  return Float32Array.from(i16, (v) => v / 32768);
+}
+
+function decodeWAV(buf) {
+  const dv = new DataView(buf);
+  let pos = 12, dataOff = 44, dataLen = buf.byteLength - 44;
+  while (pos + 8 <= buf.byteLength) {
+    const id = String.fromCharCode(dv.getUint8(pos), dv.getUint8(pos + 1), dv.getUint8(pos + 2), dv.getUint8(pos + 3));
+    const sz = dv.getUint32(pos + 4, true);
+    if (id === "data") { dataOff = pos + 8; dataLen = sz; break; }
+    pos += 8 + sz + (sz & 1);
+  }
+  return Float32Array.from(new Int16Array(buf, dataOff, Math.floor(dataLen / 2)), (v) => v / 32768);
+}
+
+async function loadWAV(urls) {
+  for (const url of urls) {
+    const r = await fetch(url).catch(() => null);
+    if (r && r.ok) return decodeWAV(await r.arrayBuffer());
+  }
+  throw new Error(`no WAV at [${urls.join(", ")}]`);
+}
+
+// The clips native transcribes too (see WebGPUBenchmark.parityClips).
+async function loadClips() {
+  const s5 = await loadPCM16("webprobe/s5.pcm");
+  const s22 = await loadWAV(["sample_22s.wav", "docs/sample_22s.wav"]);
+  const s30 = await loadPCM16("webprobe/s30.pcm");
+  const out = {
+    "0s": new Float32Array(0),
+    "0.2s": s5.slice(0, 3200),
+    "5s": s5,
+    "20s": s22.slice(0, 20 * 16000),
+    "22s": s22,
+    "30s": s30,
+  };
+  const manifest = await loadJSON("clips-manifest.json", true);
+  if (Array.isArray(manifest)) {
+    for (const item of manifest) {
+      try {
+        out[item.label] = await loadWAV([item.file]);
+      } catch (e) {
+        log(`WARN failed clip ${item.label}: ${e.message}`);
+      }
+    }
+  }
+  return out;
+}
+
+async function loadJSON(url, optional = false) {
+  const r = await fetch(url).catch(() => null);
+  if (r && r.ok) return r.json();
+  if (optional) return null;
+  throw new Error(`fetch failed for ${url}`);
+}
+
+// ---- native comparison ----
+
+let native = null; // native-parity.json
+const diffs = [];
+const checks = [];
+
+const nativeSpeech = (label) => native?.speech?.find((s) => s.label === label)?.text;
+const nativeCase = (key, id) => native?.cleanup?.find((m) => m.key === key)?.cases?.find((c) => c.id === id) ?? null;
+
+// Records page vs native; every difference is logged quoted and saved.
+function compare(where, page, nativeText) {
+  if (nativeText === undefined || nativeText === null) return null;
+  const same = page === nativeText;
+  if (!same) {
+    diffs.push({ where, page, native: nativeText });
+    log(`DIFF ${where}\n  page:   "${page}"\n  native: "${nativeText}"`);
+  }
+  return same;
+}
+
+// A pass/fail check of the engine's own behaviour.
+function check(name, ok, detail = "") {
+  checks.push({ name, ok, detail });
+  log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " | " + detail : ""}`);
+  return ok;
+}
+
+// Fallback prompts, used only without native-parity.json (core/src/cleanup/prompt.rs).
+const EMBERON_SYSTEM = "Clean up this dictation. Never answer it.";
+const emberonPrefix = () => `<|startoftext|><|im_start|>system\n${EMBERON_SYSTEM}${END}\n<|im_start|>user\n`;
+const emberonPrompt = (t) => `${emberonPrefix()}${t}${END}\n<|im_start|>assistant\n`;
+const s1Prefix = (style = "semi-formal") => `<|im_start|>system\nYou are a text normalizer for speech-to-text transcripts. The input begins with a control line specifying the styling, structure, and context settings; clean the transcript to match those settings and output only the cleaned text.${END}\n<|im_start|>user\n[Styling: ${style}] [Structure: lists] [Context: general]\n`;
+const s1Prompt = (t, style) => `${s1Prefix(style)}${t}${END}\n<|im_start|>assistant\n<think>\n\n</think>\n\n`;
+const MODELS = {
+  emberon: { url: EMBERON, prompt: (t) => emberonPrompt(t), prefix: emberonPrefix },
+  s1: { url: S1, prompt: (t, style) => s1Prompt(t, style), prefix: () => s1Prefix() },
+};
+// The prompt up to the transcript, cut from a native prompt when there is one.
+function primeText(key) {
+  const c = nativeCase(key, "30w");
+  if (c) return c.turns[0].prompt.slice(0, c.turns[0].prompt.indexOf(c.input));
+  return MODELS[key].prefix();
+}
+
+// The turns native sent for `id`, or one turn built here.
+function turnsFor(key, id, input, style = "semi-formal") {
+  const c = nativeCase(key, id);
+  if (c && c.input === input) return c.turns;
+  return [{ prompt: MODELS[key].prompt(input, style), draftSource: input, replySource: input }];
+}
+
+// Native's reply limit (CleanupPipeline.replyTokenLimit) for this reply source.
+function replyLimit(llm, replySource) {
+  const n = llm.tokenizer.encode(replySource + END).length;
+  return native?.replyLimits?.[n] ?? n + (n >> 1) + 32;
+}
+
+async function cleanTurns(llm, turns, opts = {}) {
+  const parts = [];
+  let total = 0, finish = FINISH.STOP, last = null;
+  for (const t of turns) {
+    last = await llm.clean(t.prompt, t.draftSource, { replyLimit: replyLimit(llm, t.replySource), ...opts });
+    parts.push(last.text);
+    total += last.totalMS;
+    if (last.finishReason !== FINISH.STOP) finish = last.finishReason;
+  }
+  return { text: parts.join(" "), finishReason: finish, totalMS: total, last, turns: turns.length };
+}
+
+const median = (arr) => {
+  const s = arr.slice().sort((a, b) => a - b);
+  return s.length ? s[s.length >> 1] : null;
+};
+const warm = (runs) => median((runs.length > 1 ? runs.slice(1) : runs).map((r) => r.ms));
+
+// ---- benches ----
+
+const CORE_SPEECH = new Set(["0s", "0.2s", "5s", "20s", "22s", "30s"]);
+
+async function speechBench(asr, clips, labels, nRuns, tag, device = null) {
+  const out = {};
+  for (const label of labels) {
+    const count = CORE_SPEECH.has(label) ? nRuns : 1;
+    const runs = await runWhileVisible(device, `${tag} ${label}`, async () => {
+      const local = [];
+      for (let r = 1; r <= count; r++) {
+        const res = await asr.transcribe(clips[label]);
+        local.push({ ms: res.totalMS, mel: res.melMS, enc: res.encMS, dec: res.decMS, calls: res.calls, finish: res.finishReason, text: res.text });
+      }
+      return local;
+    });
+    runs.forEach((r, i) => {
+      log(`${tag} ${label} #${i + 1}: ${r.ms.toFixed(0)}ms (mel=${r.mel.toFixed(0)} enc=${r.enc.toFixed(0)} dec=${r.dec.toFixed(0)}/${r.calls}c) ${r.finish} | ${r.text}`);
+    });
+    const text = runs[runs.length - 1].text;
+    const nt = nativeSpeech(label);
+    const expectSilence = nt !== undefined ? nt === "" : (label === "0s" || label === "sil_2s");
+    if (expectSilence) {
+      check(`${tag} ${label} silence returns empty`, text === "", JSON.stringify(text));
+    } else {
+      check(`${tag} ${label} non-empty speech`, text.trim().length > 0, JSON.stringify(text));
+    }
+    check(`${tag} ${label} finish=stop`, runs.every((r) => r.finish === "stop"), runs.map((r) => r.finish).join(","));
+    if (count > 1) check(`${tag} ${label} same text every run`, runs.every((r) => r.text === text));
+    out[label] = { warmMS: warm(runs), text, matchesNative: compare(`${tag} speech ${label}`, text, nt), runs };
+  }
+  return out;
+}
+
+async function cleanupBench(llm, key, cases, nRuns, tag, device = null) {
+  const out = {};
+  for (const c of cases) {
+    const count = typeof nRuns === "function" ? nRuns(c.id) : nRuns;
+    const turns = turnsFor(key, c.id, c.text, c.style);
+    const runs = await runWhileVisible(device, `${tag} ${c.id}`, async () => {
+      const local = [];
+      for (let r = 1; r <= count; r++) {
+        const res = await cleanTurns(llm, turns);
+        const l = res.last;
+        local.push({ ms: res.totalMS, pre: l.prefillMS, dec: l.decodeMS, steps: l.steps, acc: l.totalAccepted, drafted: l.totalDrafted, reused: l.reusedPrefix, promptTokens: l.promptTokens, finish: res.finishReason, text: res.text });
+      }
+      return local;
+    }, async () => {
+      llm.resetCache();
+      await llm.primePrefix(primeText(key));
+    });
+    runs.forEach((r, i) => {
+      log(`${tag} ${c.id} #${i + 1}: ${r.ms.toFixed(0)}ms (prompt=${r.promptTokens}t reused=${r.reused} first=${r.pre.toFixed(0)} tail=${r.dec.toFixed(0)} steps=${r.steps} acc=${r.acc}/${r.drafted}) ${r.finish} | ${r.text}`);
+    });
+    const last = runs[runs.length - 1];
+    check(`${tag} ${c.id} non-empty output`, last.text.trim().length > 0, JSON.stringify(last.text));
+    check(`${tag} ${c.id} finish=stop`, runs.every((r) => r.finish === FINISH.STOP), runs.map((r) => r.finish).join(","));
+    if (count > 1) check(`${tag} ${c.id} same text every run`, runs.every((r) => r.text === last.text));
+    const n = nativeCase(key, c.id);
+    out[c.id] = {
+      warmMS: warm(runs), nativeMS: n ? median(n.runsMS.slice(1)) : null, turns: turns.length,
+      text: last.text, finish: last.finish, nativeOutcome: n?.outcome,
+      matchesNative: compare(`${tag} ${c.id}`, last.text, n?.output), runs,
+    };
+  }
+  return out;
+}
+
+// The same prompts run [A, B, A, B] reusing the cache must equal each prompt run on a fresh cache.
+async function alternatingBench(llm, key, a, b, tag) {
+  const fresh = {};
+  for (const [name, turns] of [["A", a], ["B", b]]) fresh[name] = (await cleanTurns(llm, turns, { reuseCache: false })).text;
+  const seq = [];
+  for (const name of ["A", "B", "A", "B"]) {
+    const res = await cleanTurns(llm, name === "A" ? a : b);
+    seq.push({ name, text: res.text, reused: res.last.reusedPrefix });
+    check(`${tag} ${name} with cache equals fresh`, res.text === fresh[name], `reused=${res.last.reusedPrefix} | ${res.text}`);
+  }
+  return { fresh, seq };
+}
+
+async function e2eBench(asr, llm, key, clips, labels, tag, device = null) {
+  const cycles = [];
+  for (const label of labels) {
+    const { sr, cr, ms } = await runWhileVisible(device, `${tag} ${label}`, async () => {
+      const t0 = performance.now();
+      const sRes = await asr.transcribe(clips[label]);
+      const cRes = await cleanTurns(llm, turnsFor(key, `e2e-${label}`, sRes.text));
+      return { sr: sRes, cr: cRes, ms: performance.now() - t0 };
+    }, async () => {
+      llm.resetCache();
+      await llm.primePrefix(primeText(key));
+    });
+    const n = nativeCase(key, `e2e-${label}`);
+    check(`${tag} ${label} speech non-empty`, sr.text.trim().length > 0, JSON.stringify(sr.text));
+    check(`${tag} ${label} speech finish=stop`, sr.finishReason === "stop", sr.finishReason);
+    check(`${tag} ${label} cleanup non-empty`, cr.text.trim().length > 0, JSON.stringify(cr.text));
+    check(`${tag} ${label} cleanup finish=stop`, cr.finishReason === FINISH.STOP, cr.finishReason);
+    const speechSame = compare(`${tag} ${label} speech`, sr.text, nativeSpeech(label));
+    const cleanSame = n && n.input === sr.text ? compare(`${tag} ${label} cleanup`, cr.text, n.output) : null;
+    cycles.push({ clip: label, ms, speechMS: sr.totalMS, cleanMS: cr.totalMS, finish: cr.finishReason, speech: sr.text, text: cr.text, speechSame, cleanSame });
+    log(`${tag} ${label}: ${ms.toFixed(0)}ms (speech=${sr.totalMS.toFixed(0)} + cleanup=${cr.totalMS.toFixed(0)}) ${cr.finishReason} speechSame=${speechSame} cleanSame=${cleanSame} | ${cr.text}`);
+  }
+  return cycles;
+}
+
+async function loadCleanup(device, key, opts = {}) {
+  const llm = new WebGPULLM(device);
+  const info = await llm.load(MODELS[key].url, { chunkBytes: CHUNK_BYTES, ...opts });
+  const prime = await llm.primePrefix(primeText(key));
+  log(`${key} loaded in ${info.loadMS.toFixed(0)}ms + prime ${prime.primeMS.toFixed(0)}ms (pre=${info.pre} maxContext=${info.maxContext} weights=${info.weightsMB.toFixed(1)}MB kv=${info.kvMB.toFixed(1)}MB gpu=${llm.gpuMB.toFixed(1)}MB)`);
+  return { llm, info, prime };
+}
+
+async function loadSpeech(device, decBits, opts = {}) {
+  const asr = new WebGPUCohere(device);
+  const info = await asr.load(COHERE, { decBits, chunkBytes: CHUNK_BYTES, ...opts });
+  log(`Cohere dec=${decBits}-bit loaded in ${info.totalLoadMS.toFixed(0)}ms (quant=${info.quantMS.toFixed(0)}ms gpu=${asr.gpuMB.toFixed(1)}MB)`);
+  return { asr, info };
+}
+
+// Expects `promise` to reject with an error `test` accepts.
+async function expectReject(name, promise, test) {
+  try {
+    const v = await promise;
+    return check(name, false, "resolved: " + JSON.stringify(v?.text ?? v));
+  } catch (e) {
+    return check(name, test(e), `${e.name}: ${e.message}`);
+  }
+}
+
+async function robustness(device, asr, clips, cases, out) {
+  log("=== ROBUSTNESS ===");
+  const s36 = new Float32Array(36 * 16000);
+  s36.set(clips["30s"]);
+  s36.set(clips["5s"].slice(0, 6 * 16000), clips["30s"].length);
+  await expectReject("speech over 35 s throws", asr.transcribe(s36), (e) => e instanceof RangeError);
+  await expectReject("speech with no samples array throws", asr.transcribe(undefined), (e) => e instanceof TypeError);
+
+  const long = cases.find((c) => c.id === "long").text;
+  const { llm: small } = await loadCleanup(device, "emberon", { maxContext: 256, initialContext: 256 });
+  const prompt = emberonPrompt(long);
+  const r1 = await small.clean(prompt, long, { replyLimit: 400 });
+  check("prompt over the context returns context", r1.finishReason === FINISH.CONTEXT && r1.text === "", `${r1.promptTokens}t ${r1.finishReason}`);
+  const mid = long.split(" ").slice(0, 90).join(" ");
+  const r2 = await small.clean(emberonPrompt(mid), mid, { replyLimit: 400 });
+  check("reply that fills the context returns context", r2.finishReason === FINISH.CONTEXT, `${r2.promptTokens}t+${r2.outputTokens}t ${r2.finishReason}`);
+  const t60 = cases.find((c) => c.id === "60w").text;
+  const r3 = await small.clean(emberonPrompt(t60), t60, { replyLimit: 20 });
+  check("reply over the reply limit returns length", r3.finishReason === FINISH.LENGTH && r3.outputTokens <= 21, `${r3.outputTokens}t ${r3.finishReason}`);
+  await small.destroy();
+  await expectReject("a call after destroy rejects", small.clean(prompt, long), (e) => /destroyed/.test(e.message));
+
+  // Two engines and two calls on one engine at once give the sequential results.
+  const { llm } = await loadCleanup(device, "emberon");
+  const t30 = cases.find((c) => c.id === "30w").text;
+  const seq = [await asr.transcribe(clips["5s"]), await llm.clean(emberonPrompt(t30), t30), await llm.clean(emberonPrompt(t60), t60)];
+  const par = await Promise.all([asr.transcribe(clips["5s"]), llm.clean(emberonPrompt(t30), t30), llm.clean(emberonPrompt(t60), t60), asr.transcribe(clips["5s"])]);
+  check("concurrent calls equal sequential calls",
+    par[0].text === seq[0].text && par[3].text === seq[0].text && par[1].text === seq[1].text && par[2].text === seq[2].text,
+    par.map((p) => p.text.slice(0, 40)).join(" / "));
+  await llm.destroy();
+}
+
+// A lost device rejects the running call, the queued one and every later one. It ends the device,
+// so it runs last. (Asking iOS WebKit for a second device ended the page, so it uses this one.)
+async function deviceLoss(device, cases) {
+  log("=== DEVICE LOSS ===");
+  const long = cases.find((c) => c.id === "long").text;
+  const t30 = cases.find((c) => c.id === "30w").text;
+  const { llm } = await loadCleanup(device, "emberon");
+  const p1 = llm.clean(emberonPrompt(long), long, { replyLimit: 400 });
+  const p2 = llm.clean(emberonPrompt(t30), t30);
+  setTimeout(() => { log("destroying the device"); device.destroy(); }, 30);
+  await expectReject("device loss rejects the running call", p1, (e) => e instanceof GPUDeviceLostError);
+  await expectReject("device loss rejects a queued call", p2, (e) => e instanceof GPUDeviceLostError);
+  await expectReject("device loss rejects a later call", llm.clean(emberonPrompt(t30), t30), (e) => e instanceof GPUDeviceLostError);
+  await llm.destroy();
+}
+
+// ---- app mode ----
+
+async function runApp(device, clips, cases) {
+  const out = { decBits: DEC_BITS, native: !!native, sweep: {}, suiteA: {}, suiteB: {} };
+  const SPEECH = Object.keys(clips);
+
+  // Decoder precision: each candidate loads alone; the chosen one loads last and stays.
+  const order = SWEEP ? [4, 8, 16].filter((b) => b !== DEC_BITS).concat(DEC_BITS) : [DEC_BITS];
+  let asr = null;
+  for (const bits of order) {
+    log(`=== SPEECH dec=${bits}-bit ===`);
+    const loaded = await loadSpeech(device, bits);
+    const speech = await speechBench(loaded.asr, clips, SPEECH, 3, `dec${bits}`, device);
+    out.sweep[bits] = { loadMS: loaded.info.totalLoadMS, quantMS: loaded.info.quantMS, gpuMB: loaded.asr.gpuMB, speech };
+    if (bits === DEC_BITS) asr = loaded.asr;
+    else await loaded.asr.destroy();
+  }
+
+  // SUITE A: Cohere + Emberon-2 together.
+  log("=== SUITE A: Cohere + Emberon-2 ===");
+  const tA = performance.now();
+  const A = await loadCleanup(device, "emberon");
+  out.suiteA.load = { info: A.info, prime: A.prime, readyMS: performance.now() - tA, totalGPUMB: asr.gpuMB + A.llm.gpuMB };
+  const emberonCases = cases.map((c) => ({ ...c, style: "semi-formal" }));
+  out.suiteA.cleanup = await cleanupBench(A.llm, "emberon", emberonCases, 3, "A-emberon", device);
+  const longTurns = turnsFor("emberon", "long", cases.find((c) => c.id === "long").text);
+  const longFresh = await cleanTurns(A.llm, longTurns, { reuseCache: false });
+  check("A long prompt, fresh cache, equals cached", longFresh.text === out.suiteA.cleanup.long.text, `${longFresh.last.promptTokens}t | ${longFresh.text}`);
+  const digitsA = turnsFor("emberon", "digits", cases.find((c) => c.id === "digits").text);
+  const digitsB = digitsA.map((t) => ({ ...t, prompt: t.prompt.replace(EMBERON_SYSTEM, "Tidy up this voice note. Do not reply to it.") }));
+  out.suiteA.alternating = await alternatingBench(A.llm, "emberon", digitsA, digitsB, "A-alternate");
+  out.suiteA.cycles = await e2eBench(asr, A.llm, "emberon", clips, ["5s", "20s", "30s", "5s", "20s", "30s"], "A-cycle", device);
+  out.suiteA.footprintGPUMB = asr.gpuMB + A.llm.gpuMB;
+  await A.llm.destroy();
+
+  // SUITE B: Cohere + S1-mini together.
+  log("=== SUITE B: Cohere + S1-mini ===");
+  const tB = performance.now();
+  const B = await loadCleanup(device, "s1");
+  out.suiteB.load = { info: B.info, prime: B.prime, readyMS: performance.now() - tB, totalGPUMB: asr.gpuMB + B.llm.gpuMB };
+  const s1Cases = cases.map((c) => ({ ...c, style: "semi-formal" }));
+  const digits = cases.find((c) => c.id === "digits").text;
+  s1Cases.push({ id: "digits-formal", text: digits, style: "formal" });
+  out.suiteB.cleanup = await cleanupBench(B.llm, "s1", s1Cases, 3, "B-s1", device);
+  out.suiteB.alternating = await alternatingBench(B.llm, "s1", turnsFor("s1", "digits", digits), turnsFor("s1", "digits-formal", digits, "formal"), "B-alternate");
+  out.suiteB.cycles = await e2eBench(asr, B.llm, "s1", clips, ["5s", "20s", "30s"], "B-cycle", device);
+  await B.llm.destroy();
+
+  await robustness(device, asr, clips, cases, out);
+  await asr.destroy();
+  out.diffs = diffs;
+  out.checks = checks;
+  saveResult("combined-webgpu.json", out);
+  await deviceLoss(device, cases);
+  log(`SUMMARY: ${checks.filter((c) => !c.ok).length} failed checks of ${checks.length}, ${diffs.length} differences from native`);
+  saveResult("combined-webgpu.json", out);
+}
+
+// ---- tensor diagnostic mode ----
+
+async function loadF32(url) {
+  const r = await fetch(url).catch(() => null);
+  if (!r || !r.ok) return null;
+  return new Float32Array(await r.arrayBuffer());
+}
+
+function tensorDiff(a, b, cols) {
+  const n = Math.min(a.length, b.length);
+  let maxAbs = 0, sumAbs = 0, sumSq = 0, dot = 0, na = 0, nb = 0, worstIdx = 0;
+  for (let i = 0; i < n; i++) {
+    const x = a[i], y = b[i];
+    const d = Math.abs(x - y);
+    if (d > maxAbs) { maxAbs = d; worstIdx = i; }
+    sumAbs += d;
+    sumSq += d * d;
+    dot += x * y;
+    na += x * x;
+    nb += y * y;
+  }
+  const cos = (na > 0 && nb > 0) ? dot / Math.sqrt(na * nb) : 0;
+  return {
+    n, lenMatch: a.length === b.length,
+    maxAbs, meanAbs: sumAbs / Math.max(1, n), rms: Math.sqrt(sumSq / Math.max(1, n)),
+    cos, worstRow: Math.floor(worstIdx / cols), worstCol: worstIdx % cols,
+    worstA: a[worstIdx], worstB: b[worstIdx],
+  };
+}
+
+function frameStats(a, b, encT, cols = 1024) {
+  const frames = [];
+  for (let t = 0; t < encT; t++) {
+    let errSq = 0, aSq = 0, bSq = 0;
+    const base = t * cols;
+    for (let d = 0; d < cols; d++) {
+      const av = a[base + d], bv = b[base + d];
+      const df = av - bv;
+      errSq += df * df; aSq += av * av; bSq += bv * bv;
+    }
+    frames.push({
+      t,
+      errRMS: Math.sqrt(errSq / cols),
+      aRMS: Math.sqrt(aSq / cols),
+      bRMS: Math.sqrt(bSq / cols),
+    });
+  }
+  const sorted = frames.slice().sort((x, y) => x.errRMS - y.errRMS);
+  const med = sorted[Math.floor(sorted.length / 2)].errRMS;
+  const gt05 = frames.filter((f) => f.errRMS > 0.05).length;
+  const worst = frames.slice().sort((x, y) => y.errRMS - x.errRMS).slice(0, 12);
+  return { med, gt05, worst };
+}
+
+async function runDiag(device, clips) {
+  log("=== SPEED PROFILE (decBits=16/8/4, 5s/20s/30s) ===");
+  for (const bits of [16, 8, 4]) {
+    const { asr } = await loadSpeech(device, bits);
+    for (const label of ["5s", "20s", "30s"]) {
+      await asr.transcribe(clips[label]); // warm
+      const r1 = await asr.transcribe(clips[label], { profile: bits === 16 });
+      const ep = bits === 16 ? asr.lastEncProfile : null;
+      const prof = ep ? ` sub=${ep.subMS}ms chunks=${ep.chunkMS.join("+")}` : "";
+      const natSame = nativeSpeech(label) !== undefined ? ` same=${r1.text === nativeSpeech(label)}` : "";
+      log(`PROF dec=${bits} ${label}: total=${r1.totalMS.toFixed(0)} (mel=${r1.melMS.toFixed(0)} enc=${r1.encMS.toFixed(0)} dec=${r1.decMS.toFixed(0)}/${r1.calls}c tok=${r1.tokens.length})${prof}${natSame}`);
+    }
+    if (bits === 16) {
+      let clipDiffs = 0;
+      for (const label of Object.keys(clips)) {
+        const res = await asr.transcribe(clips[label]);
+        const nt = nativeSpeech(label);
+        if (nt !== undefined && res.text !== nt) {
+          clipDiffs++;
+          log(`DIFF16 ${label}: page=${JSON.stringify(res.text)} nat=${JSON.stringify(nt)}`);
+        }
+      }
+      log(`PROF16 28-clip diffs vs native=${clipDiffs}`);
+    }
+    await asr.destroy();
+  }
+}
+
+async function runDiagS1(device, cases) {
+  log("=== S1-MINI LONG DIAGNOSTICS ===");
+  const nat = await loadJSON("diag/native_s1_long.json");
+  const longText = cases.find((c) => c.id === "long")?.text;
+  const f16fa = nat.configs.find((c) => c.name === "f16_fa");
+  const f16nofa = nat.configs.find((c) => c.name === "f16_nofa");
+  const q8fa = nat.configs.find((c) => c.name === "q8_fa");
+
+  // (a) Default (initialContext=256 / 512 so KV grows mid-run)
+  const A = await loadCleanup(device, "s1", { initialContext: 256 });
+  const jsTok = A.llm.tokenizer.encode(nat.prompt);
+  let tokFirstDiff = -1;
+  for (let i = 0; i < Math.max(jsTok.length, nat.promptTokens.length); i++) {
+    if (jsTok[i] !== nat.promptTokens[i]) { tokFirstDiff = i; break; }
+  }
+  const tokExact = jsTok.length === nat.promptTokens.length && tokFirstDiff === -1;
+  log(`S1 prompt tokens: exact=${tokExact} len=(js=${jsTok.length} nat=${nat.promptTokens.length}) firstDiff=${tokFirstDiff}`);
+
+  const limit = replyLimit(A.llm, longText);
+  const resGrow = await A.llm.clean(nat.prompt, longText, { replyLimit: limit, reuseCache: false });
+  log(`S1 (initCtx=256 grow): eq_f16fa=${resGrow.text === f16fa.text} eq_q8fa=${resGrow.text === q8fa.text} eq_ref=${resGrow.text === nat.textCleanerRefText} tokens=${resGrow.outputTokens}`);
+  await A.llm.destroy();
+
+  // (b) initialContext=1024 (no grow), + (c) draftK=0 (no speculation)
+  const B = await loadCleanup(device, "s1", { initialContext: 1024 });
+  const resNoGrow = await B.llm.clean(nat.prompt, longText, { replyLimit: limit, reuseCache: false });
+  const resNoDraft = await B.llm.clean(nat.prompt, longText, { draftK: 0, replyLimit: limit, reuseCache: false });
+  log(`S1 (initCtx=1024): eq_grow=${resNoGrow.text === resGrow.text} eq_f16fa=${resNoGrow.text === f16fa.text} eq_f16nofa=${resNoGrow.text === f16nofa.text}`);
+  log(`S1 (initCtx=1024, draftK=0): eq_grow=${resNoDraft.text === resGrow.text} eq_f16fa=${resNoDraft.text === f16fa.text} eq_f16nofa=${resNoDraft.text === f16nofa.text}`);
+
+  const fmtTop3 = (s) => s.top5.slice(0, 3).map((c) => `${JSON.stringify(c.piece)}(${c.id})=${c.logit.toFixed(4)}`).join(", ");
+  const natStep = (cfg, stepIdx) => cfg.steps.find((s) => s.step === stepIdx);
+
+  // Teacher-force up to step 22 and step 143
+  const tf22 = await B.llm.diagForwardLogits([...nat.promptTokens, ...f16fa.outputTokens.slice(0, 22)], 0);
+  log(`Step 22 WebGPU (margin=${tf22.margin.toFixed(4)}): ${fmtTop3(tf22)}`);
+  for (const [nm, cfg] of [["nat q8_fa ", q8fa], ["nat f16_fa", f16fa], ["nat f16_nf", f16nofa]]) {
+    const ns = natStep(cfg, 22);
+    if (ns) log(`  ${nm} (margin=${(ns.top5[0].logit - ns.top5[1].logit).toFixed(4)}): ${fmtTop3(ns)}`);
+  }
+
+  const tf143_f16 = await B.llm.diagForwardLogits([...nat.promptTokens, ...f16fa.outputTokens.slice(0, 143)], 0);
+  log(`Step 143 [f16 prefix] WebGPU (margin=${tf143_f16.margin.toFixed(4)}): ${fmtTop3(tf143_f16)}`);
+  for (const [nm, cfg] of [["nat f16_fa", f16fa], ["nat f16_nf", f16nofa]]) {
+    const ns = natStep(cfg, 143);
+    if (ns) log(`  ${nm} (margin=${(ns.top5[0].logit - ns.top5[1].logit).toFixed(4)}): ${fmtTop3(ns)}`);
+  }
+
+  const tf143_q8 = await B.llm.diagForwardLogits([...nat.promptTokens, ...q8fa.outputTokens.slice(0, 143)], 0);
+  log(`Step 143 [q8  prefix] WebGPU (margin=${tf143_q8.margin.toFixed(4)}): ${fmtTop3(tf143_q8)}`);
+  const ns143q8 = natStep(q8fa, 143);
+  if (ns143q8) log(`  nat q8_fa  (margin=${(ns143q8.top5[0].logit - ns143q8.top5[1].logit).toFixed(4)}): ${fmtTop3(ns143q8)}`);
+
+  await B.llm.destroy();
+}
+
+(async () => {
+  try {
+    const { device } = await initWebGPU(log);
+    native = await loadJSON(qs.get("native") || "native-parity.json", true);
+    const cases = await loadJSON("cases.json");
+    if (MODE === "diag-s1") {
+      log(`WebGPU ready mode=diag-s1 chunkMB=${CHUNK_BYTES / 1048576}`);
+      await runDiagS1(device, cases);
+      post({ type: "done" });
+      return;
+    }
+    const clips = await loadClips();
+    log(`WebGPU ready mode=${MODE} decBits=${DEC_BITS} chunkMB=${CHUNK_BYTES / 1048576} native=${native ? native.timestamp : "none"} clips=${Object.keys(clips).length}`);
+    if (MODE === "diag") { await runDiag(device, clips); post({ type: "done" }); return; }
+    await runApp(device, clips, cases);
+    post({ type: "done" });
+  } catch (e) {
+    fatal(e);
+  }
+})();
+</script>

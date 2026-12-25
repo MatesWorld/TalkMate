@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "新增",
+      "cancel": "取消",
+      "close": "關閉",
+      "continue": "繼續",
+      "copy": "複製",
+      "delete": "刪除",
+      "undo": "還原",
+      "done": "完成",
+      "edit": "編輯",
+      "installed": "已安裝",
+      "notNow": "稍後再說",
+      "required": "必要",
+      "yes": "是"
+    },
+    "onboarding": {
+      "title": "設定 TalkMate",
+      "downloadModels": "下載模型",
+      "downloadingSpeech": "正在下載語音模型",
+      "downloadingCleanup": "正在下載 Cleanup 模型"
+    },
+    "personalVocabulary": {
+      "title": "詞彙",
+      "newWord": "新增詞語",
+      "searchPlaceholder": "搜尋詞語",
+      "terms_one": "{{count}} 個詞語",
+      "terms_other": "{{count}} 個詞語",
+      "empty": "尚無詞語",
+      "suggestedBadge": "TalkMate 根據你的聽寫建議",
+      "promo": {
+        "learns": " 會學習*你的*用詞",
+        "body": "名字、術語和縮寫只要新增一次，之後 TalkMate 都會寫對。",
+        "addThisTerm": "新增這個詞語",
+        "reopen": "進一步瞭解詞彙"
+      },
+      "editor": {
+        "editTitle": "編輯詞語",
+        "addAction": "新增詞語",
+        "editAction": "儲存變更",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "詞語",
+        "misspellingToggle": "修正錯誤寫法",
+        "misspellingLabel": "錯誤寫法",
+        "misspellingsLabel": "錯誤寫法",
+        "addMisspelling": "再新增一個錯誤寫法",
+        "removeMisspelling": "移除錯誤寫法",
+        "removeNamedMisspelling": "移除「{{misspelling}}」",
+        "wordRequired": "請先輸入詞語",
+        "misspellingRequired": "請先輸入錯誤寫法",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "沒有符合的詞語"
+    },
+    "voiceShortcuts": {
+      "title": "快捷詞組",
+      "newShortcut": "新增快捷詞組",
+      "searchPlaceholder": "搜尋快捷詞組",
+      "shortcuts_one": "{{count}} 個快捷詞組",
+      "shortcuts_other": "{{count}} 個快捷詞組",
+      "emptyTitle": "尚無快捷詞組",
+      "emptyMessage": "說出或輸入簡短的詞組即可插入完整文字。",
+      "noMatchesTitle": "沒有符合的快捷詞組",
+      "noMatchesMessage": "換個關鍵字試試。",
+      "promo": {
+        "headline": "說出或輸入一個詞，插入整段文字",
+        "body": "儲存經常輸入的文字。之後只要說出或輸入一個詞，就能插入整段文字。",
+        "addThisShortcut": "加入這個快捷詞組",
+        "reopen": "進一步瞭解快捷詞組"
+      },
+      "starters": {
+        "signOff": {
+          "say": "郵件結尾",
+          "insert": "祝順心，[你的名字]",
+          "spoken": "謝謝你這麼快就看完了，郵件結尾",
+          "inserted": "謝謝你這麼快就看完了，祝順心，[你的名字]"
+        },
+        "late": {
+          "say": "會晚點到",
+          "insert": "我大概會晚到 10 分鐘，抱歉讓你久等了。",
+          "spoken": "嗨 Priya，會晚點到",
+          "inserted": "嗨 Priya，我大概會晚到 10 分鐘，抱歉讓你久等了。"
+        },
+        "linkedin": {
+          "say": "我的 LinkedIn",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "這是我的 LinkedIn，可以看看",
+          "inserted": "這是linkedin.com/in/your-name，可以看看"
+        }
+      },
+      "editor": {
+        "editTitle": "編輯快捷詞組",
+        "addAction": "加入快捷詞組",
+        "editAction": "儲存變更",
+        "sayLabel": "當我說",
+        "sayPlaceholder": "我的 LinkedIn",
+        "misspellingPlaceholder": "我的 linked in",
+        "insertLabel": "改為插入",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "預覽",
+        "sayOrTypeLabel": "當我說出或輸入",
+        "typeLabel": "當我輸入",
+        "typeShorter": "輸入更短的內容",
+        "removeType": "移除輸入版本",
+        "typedClash": "快捷詞組「{{phrase}}」已使用「{{typed}}」。"
+      },
+      "misspellings": {
+        "addTitle": "新增錯誤寫法",
+        "editTitle": "編輯錯誤寫法"
+      },
+      "spaceKey": "空白鍵"
+    },
+    "fallback": {
+      "title": "複製轉錄",
+      "notPasted": "無法貼到這裡",
+      "copied": "已複製",
+      "copyFailed": "無法複製",
+      "saveToNotes": "儲存至筆記",
+      "saveFailed": "無法儲存"
+    },
+    "screenshots": {
+      "number": "螢幕截圖 {{number}}",
+      "ofTotal": "第 {{number}} 張螢幕截圖，共 {{total}} 張",
+      "count_one": "1 張螢幕截圖",
+      "count_other": "{{count}} 張螢幕截圖",
+      "copy": "複製螢幕截圖"
+    },
+    "suggestion": {
+      "undoFailed": "無法復原",
+      "alias": "一律將<b>「{{heardText}}」</b>改為<b>「{{term}}」</b>？",
+      "failed": "無法更新詞彙，請再試一次。",
+      "title": "將<b>「{{term}}」</b>加入詞彙？",
+      "quoted": "「{{word}}」",
+      "wordsAdded": "已將<words/>加入詞彙",
+      "misspellingAdded": "已將<b>「{{misspelling}}」</b>加入為<b>「{{term}}」</b>的錯誤寫法"
+    },
+    "collection": {
+      "sort": "排序",
+      "sortOrder": {
+        "newest": "最新",
+        "oldest": "最舊",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "隱藏（之後可以再顯示）",
+      "promoHidden": "已隱藏，可在下方再顯示",
+      "confirmDelete": "是的，刪除",
+      "toast": {
+        "added": "已新增「{{name}}」",
+        "saved": "已儲存「{{name}}」",
+        "deleted": "已刪除「{{name}}」"
+      }
+    },
+    "notes": {
+      "title": "筆記",
+      "newNote": "新增筆記",
+      "searchPlaceholder": "搜尋筆記",
+      "count_one": "{{count}} 則筆記",
+      "count_other": "{{count}} 則筆記",
+      "emptyTitle": "尚無筆記",
+      "promo": {
+        "headline": "*說*出想法，隨手留住",
+        "body": "把想法或計畫說出來，TalkMate 會存成筆記。",
+        "startThisNote": "開始這則筆記",
+        "reopen": "進一步瞭解筆記"
+      },
+      "starters": {
+        "meeting": "會議",
+        "todo": "待辦清單",
+        "journal": "日記"
+      },
+      "noMatchesTitle": "沒有符合的筆記",
+      "untitled": "空白筆記",
+      "placeholder": "開始輸入或聽寫…",
+      "allNotes": "所有筆記",
+      "formatting": "格式",
+      "history": "歷史紀錄",
+      "noHistory": "尚無較早的版本",
+      "copied": "已複製",
+      "restored": "已回復版本",
+      "saveFailed": "無法儲存這則筆記",
+      "format": {
+        "bold": "粗體",
+        "italic": "斜體",
+        "underline": "底線",
+        "strike": "刪除線",
+        "code": "程式碼",
+        "bulletList": "項目符號清單",
+        "orderedList": "編號清單",
+        "taskList": "檢查表",
+        "blockquote": "引言",
+        "link": "連結",
+        "linkPlaceholder": "貼上連結"
+      },
+      "version": {
+        "created": "已建立",
+        "edited": "已編輯",
+        "restored": "已回復"
+      }
+    }
+  },
+  "tray": {
+    "home": "首頁",
+    "personalVocabulary": "詞彙",
+    "voiceShortcuts": "快捷詞組",
+    "settings": "設定...",
+    "setupAssistant": "設定輔助程式",
+    "checkUpdates": "檢查更新...",
+    "quit": "結束",
+    "cancel": "取消",
+    "permissionWarning": "⚠ 缺少權限：輔助使用",
+    "secureInputWarning": "⚠ 快捷鍵被 Secure Input 阻擋",
+    "pause": "暫停 TalkMate",
+    "resume": "繼續 TalkMate",
+    "paused": "已暫停",
+    "writeForMe": "幫我寫…"
+  },
+  "talkmateBar": {
+    "hold": "按住 {{key}} 開始聽寫",
+    "press": "按 {{key}} 開始聽寫",
+    "doubleTap": "連按兩下 {{key}} 開始聽寫",
+    "dictate": "聽寫",
+    "addVoiceShortcut": "加入快捷詞組",
+    "voiceShortcuts": "快捷詞組",
+    "recentDictations": "最近的聽寫",
+    "noRecentDictations": "尚無聽寫",
+    "clipboard": "剪貼簿",
+    "noClipboard": "尚未複製任何內容",
+    "clipboardDeleted": "已從剪貼簿刪除"
+  },
+  "usage": {
+    "title": "用量",
+    "tokens": "權杖",
+    "cost": "費用",
+    "api": "API 費用估算",
+    "total": "總計",
+    "input": "輸入",
+    "cached": "快取輸入",
+    "output": "輸出",
+    "breakdown": "明細",
+    "share": "占比",
+    "empty": "此期間沒有雲端活動。",
+    "error": "無法載入用量，請重新整理。",
+    "rates": "以標準 API 費率按美元估算，不含訂閱和未定價的模型。",
+    "pastDay": "過去 24 小時",
+    "period": "期間",
+    "metric": "指標",
+    "providers": "供應商",
+    "allProviders": "所有供應商",
+    "noProviders": "沒有供應商",
+    "close": "關閉 (Esc)",
+    "about": "關於 API 估算",
+    "subscription": "訂閱",
+    "tokenCount": "{{value}} 個權杖",
+    "audioMinuteCount": "{{value}} 音訊分鐘",
+    "shareOfCost": "成本的 {{share}}",
+    "shareOfTokens": "權杖的 {{share}}",
+    "dailyCost": "每日成本",
+    "hourlyCost": "每小時成本",
+    "dailyTokens": "每日處理的權杖",
+    "hourlyTokens": "每小時處理的權杖",
+    "processedTokens": "處理的權杖",
+    "uncached": "未快取輸入",
+    "audioMinutes": "音訊分鐘",
+    "costByType": "依類型的成本",
+    "tokensByType": "依類型的權杖",
+    "day": "日",
+    "hour": "小時",
+    "sum": "總計",
+    "requests_one": "{{value}} 次請求",
+    "requests_other": "{{value}} 次請求",
+    "days_one": "{{count}} 天",
+    "days_other": "{{count}} 天",
+    "providerCount_one": "{{count}} 個供應商",
+    "providerCount_other": "{{count}} 個供應商"
+  },
+  "sidebar": {
+    "home": "首頁",
+    "notes": "筆記",
+    "personalVocabulary": "詞彙",
+    "voiceShortcuts": "快捷詞組",
+    "dictation": "聽寫",
+    "settings": "設定",
+    "help": "輔助說明",
+    "setupAssistant": "設定輔助程式",
+    "supportEmail": "寫信給支援團隊",
+    "supportEmailToast": "已建立寄給 {{email}} 的郵件草稿",
+    "toggle": "切換側邊欄"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " 已準備好聆聽",
+      "hold": "按住 {{key}}",
+      "doubleTap": "連按兩下 {{key}}",
+      "press": "按 {{key}}",
+      "pressCombo": "按下",
+      "andSpeak": "鍵並說話",
+      "comboAndSpeak": "並說話"
+    },
+    "today": "今天",
+    "yesterday": "昨天",
+    "searchPlaceholder": "搜尋轉錄內容",
+    "results": "結果",
+    "noResults": "沒有符合的轉錄內容",
+    "words": "字",
+    "dictations_one": "{{count}} 次聽寫",
+    "dictations_other": "{{count}} 次聽寫",
+    "last7days": "過去 7 天",
+    "streak_one": "連續 {{count}} 天",
+    "streak_other": "連續 {{count}} 天",
+    "streakTitle": "連續天數",
+    "best": "最長 {{count}} 天",
+    "less": "較少",
+    "more": "更多",
+    "moreActions": "更多選項",
+    "undoAiEdit": "還原 AI 修改",
+    "redoAiEdit": "重做 AI 修改",
+    "savedToNotes": "已儲存至筆記"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "僅支援英語，英語使用者的最佳模型"
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "快速且準確"
+      }
+    },
+    "permissions": {
+      "title": "需要權限",
+      "description": "TalkMate 需要一些權限才能正常運作",
+      "microphone": {
+        "title": "麥克風存取",
+        "description": "需要聽取您的語音進行轉錄"
+      },
+      "accessibility": {
+        "title": "輔助使用存取",
+        "description": "需要將轉錄文字輸入到您的應用程式中"
+      },
+      "grant": "授予權限",
+      "granted": "已授予",
+      "waiting": "等待中...",
+      "allGranted": "全部完成！",
+      "errors": {
+        "checkFailed": "檢查權限失敗，請重試",
+        "requestFailed": "請求權限失敗，請重試"
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "開始使用",
+        "next": "繼續",
+        "back": "返回"
+      },
+      "tabs": {
+        "welcome": "歡迎",
+        "microphone": "麥克風",
+        "accessibility": "輔助使用",
+        "input": "輸入",
+        "practice": "練習"
+      },
+      "welcome": {
+        "line1": "別再打字了。",
+        "line2": "開始",
+        "highlight": "說話。"
+      },
+      "mic": {
+        "speak": "說聲<0>你好。</0>",
+        "heard": "聽得<0>很清楚。</0>",
+        "silent": "聽不到你的聲音。試試其他麥克風。",
+        "off": "請在 Windows 設定中為 TalkMate 開啟麥克風權限。",
+        "openSettings": "開啟 Windows 設定",
+        "ask": "讓 TalkMate <0>聽到你。</0>",
+        "allow": "允許使用麥克風",
+        "useRegular": "使用一般麥克風"
+      },
+      "accessibility": {
+        "ask": "讓 TalkMate <0>幫你打字。</0>",
+        "granted": "可以<0>打字了。</0>",
+        "help": "在「系統設定」中前往「隱私權與安全性」→「輔助使用」，然後開啟 TalkMate。",
+        "open": "開啟系統設定"
+      },
+      "input": {
+        "ask": "讓 TalkMate <0>幫你打字。</0>",
+        "help": "允許鍵盤輸入，TalkMate 才能在游標所在位置打字。",
+        "allow": "允許"
+      },
+      "download": {
+        "downloading": "正在準備<0>聽寫。</0>",
+        "paused": "下載<0>已暫停。</0>",
+        "checkConnection": "請檢查網路連線。",
+        "retry": "重試",
+        "ready": "AI 模型已<0>就緒</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "回覆 <0>Maya。</0>",
+          "email": "<0>免動手</0>寫一封郵件。",
+          "emailHold": "寫一封<0>郵件。</0>",
+          "list": "列一份<0>購物清單。</0>"
+        },
+        "hold": "按住 {{key}} 並朗讀。",
+        "press": "按 {{key}} 並朗讀。",
+        "doubleTap": "連按兩下 {{key}} 並朗讀。",
+        "either": "按住或連按兩下 {{key}}，然後朗讀你的清單。",
+        "release": "放開 {{key}} 即可結束。",
+        "tap": "輕按 {{key}} 即可結束。",
+        "pressAgain": "再按一次 {{key}} 即可結束。",
+        "doubleTapAgain": "再次連按兩下 {{key}} 即可結束。",
+        "keepHolding": "說話時請按住按鍵。",
+        "doubleTapOnly": "快速按兩下。",
+        "tapTwice": "快速按兩下，或按住說話。",
+        "listening": "正在聆聽…",
+        "cleaning": "正在整理文字…",
+        "stopRecording": "停止錄音",
+        "skip": "略過練習",
+        "examples": {
+          "question": {
+            "speech": "<0>嗯</0> 我們 <0>五點 不對</0> 六點 在湖邊見 好嗎",
+            "message": "嗨！我們什麼時候見面去散步？",
+            "focus": "點按這裡回覆"
+          },
+          "email": {
+            "speech": "嗨 jordan 謝謝 <0>嗯</0> 我今晚看一下 祝好 sam",
+            "to": "收件者：",
+            "subjectLabel": "主旨：",
+            "subject": "回覆：專案提案",
+            "focus": "點按這裡撰寫郵件"
+          },
+          "list": {
+            "speech": "要去店裡買的東西 雞蛋 牛奶 麵包 咖啡 還有 洗碗精",
+            "title": "購物清單",
+            "focus": "點按這裡開始你的清單"
+          }
+        }
+      },
+      "ready": {
+        "title": "一切<0>就緒。</0>",
+        "where": "點按你平常輸入文字的地方。",
+        "hold": "按住 {{key}} 並說話。",
+        "press": "按 {{key}} 並說話。",
+        "doubleTap": "連按兩下 {{key}} 並說話。"
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "自訂"
+  },
+  "settings": {
+    "general": {
+      "title": "一般",
+      "privacy": "隱私權",
+      "privacyPolicy": "隱私權政策",
+      "dailyCount": "為統計每日活躍安裝數，TalkMate 會將隨機識別碼傳送至 gettalkmate.com。Cloudflare 會將識別碼與傳送時間保留三個月。統計不包含聽寫內容或公司資訊。",
+      "shortcut": {
+        "errors": {
+          "set": "無法設定快捷鍵: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "為避免衝突，請在「系統設定 → 鍵盤」中將「按下 🌐 鍵時」設為「無動作」。"
+      },
+      "aiTextCleanupEnglishOnly": "非英文的聽寫內容會被略過。",
+      "showDockIcon": "在 Dock 中顯示",
+      "keepRunningOnClose": "關閉視窗後繼續執行",
+      "automaticUpdates": "自動更新",
+      "liveTranscription": "即時轉寫",
+      "draw": {
+        "permission": "請在「系統設定 › 隱私權與安全性」中允許 TalkMate 錄製螢幕，然後重新開啟 TalkMate。",
+        "failed": "無法擷取螢幕截圖",
+        "preview": "預覽螢幕截圖 {{number}}",
+        "previous": "上一張螢幕截圖",
+        "next": "下一張螢幕截圖",
+        "more": "還有 {{count}} 張"
+      },
+      "learnVocabulary": {
+        "title": "從修正中學習",
+        "description": "使用雲端模型整理時，可能會將修正內容傳送給供應商並消耗額度。"
+      },
+      "contextAwareness": {
+        "title": "情境感知",
+        "description": "依照你聽寫的 App 中的顯示方式寫出名稱與術語。"
+      },
+      "screenshotRecognition": {
+        "title": "截圖辨識",
+        "description": "對於不分享文字的 App，也從截圖中讀取名稱。"
+      },
+      "showTalkmateBar": "始終顯示 TalkMate Bar",
+      "barPosition": {
+        "label": "TalkMate Bar 位置",
+        "options": {
+          "bottom": "底部",
+          "top": "頂部",
+          "left": "左側",
+          "right": "右側"
+        }
+      },
+      "endWithFullStop": "聽寫結尾加句號",
+      "spokenFormatting": "口述格式",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "格式",
+        "appearance": "外觀",
+        "startup": "啟動與關閉",
+        "audio": "音訊",
+        "onScreen": "螢幕顯示",
+        "screenAccess": "螢幕存取",
+        "history": "歷史紀錄",
+        "pasting": "貼上",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "鍵盤輸入"
+      },
+      "indicator": {
+        "label": "指示器",
+        "orb": "光球",
+        "capsule": "膠囊"
+      },
+      "showTaskbarIcon": "在工作列中顯示",
+      "cleanupStyle": {
+        "label": "寫作風格",
+        "options": {
+          "semi_casual": "非常隨意",
+          "semi_formal": "隨意",
+          "formal": "正式。"
+        }
+      },
+      "recordingRetention": {
+        "label": "保留錄音",
+        "description": "轉錄文字會一直保留。",
+        "options": {
+          "one_day": "1 天",
+          "three_days": "3 天",
+          "seven_days": "7 天",
+          "thirty_days": "30 天",
+          "forever": "永久"
+        }
+      },
+      "spokenExample": "「Hello comma Sam」→「Hello, Sam」",
+      "typedShortcuts": {
+        "title": "輸入時使用快捷詞組",
+        "off": "關閉",
+        "suggest_only": "僅顯示建議",
+        "expand_on_space": "按空白鍵展開",
+        "offDescription": "只有說話時才能使用快捷詞組。",
+        "suggest_onlyDescription": "按一下建議即可插入。",
+        "expand_on_spaceDescription": "按空白鍵或按一下建議即可插入。"
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "麥克風",
+        "systemDefault": "系統預設",
+        "placeholder": "選擇麥克風...",
+        "loading": "載入中..."
+      },
+      "dictation": {
+        "label": "聽寫時的聲音",
+        "keep_playing": "繼續播放",
+        "lower": "降低音量",
+        "muffle": "保留低音",
+        "mute": "靜音",
+        "permission": "允許錄製系統音訊以減弱人聲並保留低音。若未授權，TalkMate 會降低音量。"
+      },
+      "audioFeedback": {
+        "label": "聲音回饋"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "開機啟動"
+      }
+    },
+    "history": {
+      "empty": "還沒有轉錄紀錄。開始錄製以建立您的歷史紀錄！",
+      "copyToClipboard": "複製轉錄到剪貼簿",
+      "delete": "刪除條目",
+      "deleteError": "刪除條目失敗，請重試",
+      "deleted": "已刪除聽寫",
+      "retranscribe": "重新轉錄",
+      "playAudio": "播放音訊",
+      "stopAudio": "停止播放",
+      "audioError": "無法播放這段錄音。",
+      "retryError": "轉錄失敗：{{reason}}",
+      "noTranscript": "沒有轉錄內容",
+      "noSpeech": "未偵測到語音",
+      "noSpeechHint": "試試重新錄音，或重新轉錄已儲存的音訊。",
+      "transcriptionFailed": "轉錄失敗。您可以使用重試圖示重新轉錄。"
+    },
+    "about": {
+      "title": "關於",
+      "previewCode": "預覽版代碼",
+      "acknowledgments": {
+        "title": "致謝",
+        "label": "致謝",
+        "view": "檢視",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "裝置端語音辨識模型",
+          "details": "Cohere Transcribe 2 和 Cohere Transcribe 2 Nano 由 Cohere Labs 開發。以 Apache License 2.0 授權。"
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "裝置端語音辨識模型",
+          "details": "Fluid Speech Pro 由 FluidVoice 開發，以 NVIDIA Parakeet TDT 0.6B v3 和 Moondream Parakeet Ultra 為基礎。以 CC BY 4.0 授權。"
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "裝置端語音辨識模型（macOS）",
+          "details": "Qwen3-ASR 1.7B 由 Alibaba Cloud 的 Qwen 團隊開發。以 Apache License 2.0 授權。"
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "裝置端語音辨識模型",
+          "details": "Rumble 2 Flash 由 Reson8 開發，是 Qwen3-ASR 0.6B 的微調版本。以 Apache License 2.0 授權。"
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "裝置端文字整理模型",
+          "details": "MiniDictate 01 由 MiniDictate 貢獻者開發，是「Superwhisper」的「S1-mini」的微調版本，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權，並遵守 S1-mini 的命名條款。"
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "裝置端文字整理模型",
+          "details": "S1-mini 由 Superwhisper 開發，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權。"
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "裝置端文字整理模型",
+          "details": "Emberon-2 由 Promethic Labs 開發，是 Liquid AI 的 LFM2.5-350M 針對聽寫整理的微調版本。以 LFM Open License v1.0 授權。"
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "裝置端語音辨識引擎（macOS）",
+          "details": "著作權屬於 FluidInference 貢獻者。以 Apache License 2.0 授權。"
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "本機 AI 推論執行環境",
+          "details": "著作權屬於 llama.cpp 貢獻者。以 MIT License 授權。"
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "語音活動偵測模型",
+          "details": "著作權屬於 Silero Team。以 MIT License 授權。"
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "本機語音辨識執行環境",
+          "details": "著作權屬於 transcribe.cpp 作者。以 MIT License 授權。"
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "TalkMate 使用的開放原始碼軟體",
+          "details": "著作權屬於 CJ Pais 及貢獻者。以 MIT License 授權。",
+          "button": "在 GitHub 上檢視"
+        },
+        "thirdPartyNotices": "檢視完整的第三方聲明"
+      }
+    },
+    "shortcuts": {
+      "title": "快速鍵",
+      "change": "變更",
+      "remove": "移除快速鍵",
+      "removed": "已移除快速鍵",
+      "notSet": "按一下以加入快速鍵",
+      "reset": "重設為預設值",
+      "doubleTap": "連按兩下",
+      "pasteLastDictation": "貼上上一次聽寫",
+      "pasteLastClipboard": "貼上最近複製的內容",
+      "copy": "複製",
+      "close": "關閉",
+      "stopPhrase": {
+        "title": "停止短語",
+        "description": "說出它即可結束免動手聽寫"
+      },
+      "pushToTalk": {
+        "title": "按住說話",
+        "description": "按住即可聽寫"
+      },
+      "handsFree": {
+        "title": "免動手",
+        "description": "按一下開始，再按一下停止"
+      },
+      "draw": {
+        "title": "繪圖",
+        "description": "聽寫時，按住快速鍵並移動指標來繪圖。放開即可加入螢幕截圖。"
+      },
+      "cancel": {
+        "title": "取消",
+        "description": "捨棄進行中的聽寫"
+      },
+      "pasteAndSend": {
+        "title": "貼上並傳送",
+        "description": "結束聽寫，貼上後按 Enter 鍵"
+      },
+      "alwaysPasteAndSend": {
+        "title": "一律貼上並傳送",
+        "description": "每次聽寫後按 Enter 鍵"
+      },
+      "add": "加入另一個快速鍵",
+      "changeShortcut": "變更快速鍵",
+      "pressShortcut": "請按下快速鍵"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "你的 AI 帳號",
+        "model": "模型",
+        "speechModel": "語音模型",
+        "cleanupModel": "Cleanup 模型",
+        "effort": "推理強度",
+        "geminiTiming": "「即時」會在你說話時顯示文字，最長 10 分鐘。錄音較長時，請選擇 Gemini Transcribe 1，在錄音結束後轉錄。",
+        "timing": "即時模型會在你說話時顯示文字，其他模型則在錄音結束後轉錄。",
+        "transcription": "轉錄",
+        "smartTip": "「逐字」保留你的原話，並可自選 Cleanup。「智慧」會替你整理文字。",
+        "verbatim": "逐字",
+        "smart": "智慧",
+        "delay": "即時文字延遲",
+        "delayTip": "越低，文字出現得越快；越高，準確度可能越好。",
+        "minimal": "最低",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "超高",
+        "max": "最高",
+        "ultra": "極致",
+        "persistent": "持久",
+        "cost": "「快速」會消耗更多 API 額度。",
+        "credits": "「快速」會消耗 Claude 用量額度。",
+        "refused": "Claude 不允許此帳號使用「快速」。",
+        "unavailable": "「快速」需要 Claude 用量額度。",
+        "speed": "速度",
+        "normal": "標準",
+        "fast": "快速",
+        "stored": "已儲存金鑰",
+        "replace": "取代",
+        "enter": "輸入 API 金鑰",
+        "key": "API 金鑰",
+        "billing": "API 用量另外計費。額度用完後可能會產生費用。",
+        "confirmRemove": "要從這台電腦移除此金鑰嗎？這會影響語音和 Cleanup。",
+        "remove": "移除",
+        "cancel": "取消",
+        "save": "儲存",
+        "checking": "正在向 {{provider}} 驗證金鑰…",
+        "checkingShort": "驗證中…",
+        "keptKey": "已儲存的金鑰沒有變更。",
+        "locked": "GPT-6.3 Astra 以「低」強度同時完成轉錄和整理。",
+        "gem": "Antigravity 會同時完成轉錄和整理。"
+      },
+      "title": "AI 模型",
+      "speech": "語音",
+      "cleanup": "Cleanup",
+      "chooseModel": "選擇模型",
+      "tags": {
+        "new": "新",
+        "deprecated": "即將停用"
+      },
+      "retires": "將於 {{day}} 停用，之後會改用較新的模型。",
+      "moreModels": "更多模型",
+      "moreModelsDetails": "瀏覽所有可用的模型。",
+      "onThisComputer": "這台電腦上",
+      "fromYourSubscription": "來自你的訂閱",
+      "off": "關閉",
+      "offDetails": "你怎麼說，文字就怎麼寫。",
+      "languagesCount_one": "{{count}} 種語言",
+      "languagesCount_other": "{{count}} 種語言",
+      "advanced": "進階設定",
+      "cancelDownload": "取消下載{{name}}",
+      "delete": "刪除{{name}}",
+      "keptInUse": "{{name}} 正在使用，已保留",
+      "change": "變更",
+      "values": {
+        "yes": "是",
+        "no": "否"
+      },
+      "downloadFailed": "無法下載 {{name}}",
+      "modelsOn": "{{computer}} 上的模型",
+      "notReachable": "無法連線到 {{computer}}，正在使用這台電腦的模型。",
+      "disconnectedBy": "{{computer}} 已中斷與這台電腦的連線，正在使用這台電腦的模型。",
+      "labels": {
+        "Speed": "速度",
+        "Accuracy": "準確度",
+        "Languages": "語言",
+        "Memory": "記憶體用量",
+        "Short messages": "短訊息",
+        "Long dictation": "長篇聽寫",
+        "Makes lists": "建立清單",
+        "Writing style": "寫作風格",
+        "Varies": "不固定"
+      },
+      "speedNotes": {
+        "emberon2": "預估速度 · 短樣本約 40 毫秒，依電腦而異。",
+        "s1Mini": "預估速度 · 短樣本約 52 毫秒，依電腦而異。",
+        "chatgpt": "預估速度 · 短樣本約 2 秒，依模型和連線而異。",
+        "codex": "預估速度 · 短樣本約 4.5 秒，依模型和連線而異。",
+        "chatPlan": "預估速度，依模型和連線而異。"
+      },
+      "problems": {
+        "failed": "發生錯誤",
+        "starting": "AI 模型仍在啟動，請稍後再試。",
+        "wrong_code": "代碼錯誤或已失效",
+        "too_many_tries": "輸入錯誤次數過多，請取得新代碼。",
+        "this_computer_only": "請在執行模型的電腦上登入",
+        "not_available": "尚未開放",
+        "unreachable": "那台電腦沒有回應。請確認兩台電腦連接的是同一個 Wi‑Fi。",
+        "key_format": "這不是有效的 API 金鑰，請檢查後再試一次。",
+        "key_rejected": "{{provider}} 未接受此金鑰，請檢查後再試一次。",
+        "key_restricted": "{{provider}} 拒絕存取其模型列表，請檢查金鑰的權限。",
+        "key_unreachable": "無法連線到 {{provider}} 驗證金鑰，請檢查網路後再試一次。",
+        "key_unchecked": "{{provider}} 目前無法驗證金鑰，請稍後再試。"
+      },
+      "plan": {
+        "notInstalled": "未安裝",
+        "notAvailable": "無法使用",
+        "signOut": "登出",
+        "claudeSignOut": {
+          "title": "要登出 Claude 嗎？",
+          "message": "這台電腦上的 Claude Code 也會一併登出。"
+        },
+        "cleanupLocked": "若要切換 Cleanup，請先變更語音。",
+        "codexEstimateNote": "GPT‑6.3 Astra 預估 · 10 段英語短音訊 · 約 4.6 秒 · 143 個字中錯 2 個。速度依連線而異。",
+        "codexTestedLanguages": "已測試的語言",
+        "update": {
+          "action": "立即更新",
+          "updating": "更新中…",
+          "retry": "重試",
+          "failed": "無法更新。",
+          "refresh": "重新整理"
+        },
+        "codeSignIn": {
+          "title": "登入 {{agent}}",
+          "howTo": "完成後，{{site}} 會顯示一組代碼。請貼到這裡。",
+          "code": "{{site}} 提供的代碼",
+          "placeholder": "你的代碼",
+          "finish": "完成",
+          "preparing": "正在準備登入頁面…",
+          "checking": "正在驗證登入…",
+          "failed": "無法登入，請再試一次。",
+          "openAgain": "重新開啟",
+          "copyLink": "複製連結"
+        },
+        "install": {
+          "starting": "啟動中…",
+          "installing": "安裝中…",
+          "failed": "無法安裝。",
+          "install": "安裝",
+          "retry": "重試",
+          "showCommand": "顯示指令",
+          "hideCommand": "隱藏指令"
+        },
+        "actions": {
+          "sign_in": "登入",
+          "install": "安裝",
+          "check_again": "重新檢查"
+        }
+      },
+      "devices": {
+        "add": "新增裝置",
+        "disconnect": "中斷連線",
+        "activeNow": "目前使用中",
+        "activeAgo": "{{time}}使用",
+        "phone": "手機",
+        "computer": "電腦",
+        "addDevice": {
+          "question": "另一台裝置上有 TalkMate 嗎？",
+          "yes": "有，連接它",
+          "yesHint": "顯示一次性代碼",
+          "no": "沒有，取得 App",
+          "noHint": "iPhone 或電腦",
+          "gotCode": "有另一台電腦顯示的代碼？"
+        },
+        "getApp": {
+          "title": "取得 App",
+          "opensAppStore": "會開啟 App Store",
+          "pointCamera": "將手機相機對準 QR 碼。",
+          "openPage": "在另一台電腦上開啟此頁面。",
+          "install": "安裝 TalkMate，然後繼續。"
+        },
+        "connect": {
+          "title": "連接裝置",
+          "scan": "在 TalkMate App 中掃描",
+          "expiresIn": "剩餘有效時間",
+          "expired": "此代碼已過期",
+          "newCode": "新代碼",
+          "cancelCode": "取消代碼",
+          "phoneStep1": "在手機上開啟 TalkMate。",
+          "phoneStep2": "點一下「Scan QR code」。",
+          "phoneStep3": "將相機對準此螢幕。",
+          "computerStep1": "在另一台電腦上開啟 TalkMate。",
+          "computerStep2": "在「設定 → 裝置」中，按一下「模型分享」下方的「新增裝置」。",
+          "computerStep3": "按一下「輸入代碼」，然後輸入此代碼。",
+          "firewall": "無法連線？請在 Windows 防火牆中允許 TalkMate。"
+        },
+        "enterCode": {
+          "title": "輸入代碼",
+          "onYourWifi": "在你的 Wi‑Fi 上",
+          "looking": "正在尋找電腦…",
+          "noneFound": "找不到電腦",
+          "code": "代碼",
+          "digit": "第 {{number}} 位數",
+          "connect": "連線"
+        }
+      },
+      "dictationLanguages": "聽寫語言",
+      "autoDetect": "自動偵測",
+      "noLanguage": "找不到語言"
+    },
+    "devices": {
+      "title": "裝置",
+      "networkAccess": {
+        "title": "網路存取",
+        "problem": "TalkMate 無法啟動網路存取。請檢查防火牆後再試一次。"
+      },
+      "synced": {
+        "title": "裝置同步",
+        "none": "尚無裝置",
+        "remove": "移除",
+        "removeDevice": "移除 {{name}}",
+        "confirmRemove": "要移除 {{name}} 嗎？",
+        "removeNote": "兩台裝置上的資料都會保留。若要再次同步，請用新代碼重新配對。"
+      },
+      "state": {
+        "waiting": "等待同步",
+        "syncing": "正在同步…",
+        "up_to_date": "已是最新",
+        "offline": "無法連線",
+        "off_there": "該裝置已關閉同步",
+        "removed": "已在該裝置上移除",
+        "lastSynced": "{{time}}同步"
+      },
+      "kinds": {
+        "title": "同步內容"
+      },
+      "models": "模型分享",
+      "add": {
+        "show": "顯示代碼",
+        "showHint": "用於你的 iPhone 或另一台電腦",
+        "enter": "輸入代碼",
+        "enterHint": "顯示在另一台電腦上",
+        "bothOn": "兩台裝置都必須開啟網路存取。"
+      },
+      "show": {
+        "title": "配對裝置",
+        "phoneStep1": "在 iPhone 上開啟 TalkMate。",
+        "phoneStep2": "在「Settings → Devices」中，點一下「Scan QR code」。",
+        "computerStep2": "在「設定 → 裝置」中，按一下「裝置同步」下方的「新增裝置」。",
+        "computerStep3": "按一下「輸入代碼」，然後輸入此代碼。",
+        "reachableAt": "其他裝置可透過 {{addresses}} 連到這台電腦"
+      },
+      "enter": {
+        "title": "輸入代碼",
+        "found": "在此網路上",
+        "address": "或輸入它的位址",
+        "addressPlaceholder": "192.168.1.20 或 desk-pc.tailnet.ts.net",
+        "pair": "配對",
+        "paired": "已與 {{name}} 配對"
+      },
+      "problems": {
+        "failed": "發生錯誤",
+        "unreachable": "該裝置沒有回應。請檢查位址，並確認它已開啟網路存取。",
+        "wrong_code": "代碼錯誤或已失效，請取得新代碼。",
+        "code_used": "這組代碼已經試過了，請取得新代碼。",
+        "no_code": "該裝置上沒有顯示代碼，請取得新代碼。",
+        "bad_address": "這不是有效的位址",
+        "removed": "該裝置已移除這台電腦",
+        "sync_off": "該裝置已關閉與這台電腦的同步",
+        "off": "該裝置已關閉網路存取",
+        "unknown_device": "該裝置不認得這台電腦，請重新配對。"
+      }
+    },
+    "search": {
+      "placeholder": "搜尋",
+      "label": "搜尋設定",
+      "clear": "清除搜尋",
+      "noResults": "找不到設定"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "檢查更新中...",
+    "updateAvailableShort": "有可用更新",
+    "upToDate": "已是最新版本",
+    "installedVersion": "已安裝 TalkMate {{version}}。",
+    "upToDateMessage": "TalkMate {{version}} 已是最新版本。",
+    "updateReadyMessage": "TalkMate {{version}} 已準備好安裝。",
+    "updateReadyWhenYouAre": "已準備就緒，隨時可以安裝。",
+    "downloading": "下載中... {{progress}}%",
+    "installing": "安裝中...",
+    "preparing": "準備中...",
+    "updateAndRestart": "更新並重新啟動",
+    "later": "稍後",
+    "checkFailed": "無法檢查更新",
+    "updateFailed": "無法安裝更新",
+    "checkFailedMessage": "請檢查網路連線後再試一次。",
+    "tryAgain": "重試"
+  },
+  "whatsNew": {
+    "counter": "{{current}}/{{total}}",
+    "next": "下一步",
+    "gotIt": "我知道了",
+    "newSpeech": "新的語音模型",
+    "newCleanup": "新的 Cleanup 模型",
+    "download": "下載",
+    "downloaded": "已下載",
+    "menu": "新功能",
+    "v1_0_58": {
+      "draw": {
+        "title": "邊說邊畫",
+        "detail": "在螢幕上圈出內容，TalkMate 會貼上標有字母的螢幕截圖，與你說的話一一對應。",
+        "caption": "「把 A 加粗，給 B 多留一點空間。」"
+      }
+    }
+  },
+  "common": {
+    "close": "關閉",
+    "noOptionsFound": "未找到選項",
+    "ok": "確定"
+  },
+  "accessibility": {
+    "openSettings": "開啟系統設定",
+    "accessNeeded": "需要輔助使用權限",
+    "fix": "修正"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "麥克風存取被拒絕",
+    "micPermissionDenied": {
+      "generic": "作業系統拒絕了麥克風存取。請在系統設定中授予麥克風權限。",
+      "windows": "在設定 → 隱私與安全性 → 麥克風（包括桌面應用程式存取）中啟用麥克風存取。",
+      "macos": "在系統設定 → 隱私與安全性 → 麥克風中授予麥克風存取權限。",
+      "linux": "在系統的聲音或隱私設定中授予麥克風存取權限。"
+    },
+    "noInputDeviceTitle": "找不到麥克風",
+    "noInputDevice": "未偵測到音訊輸入裝置。請連接麥克風或耳機後重試。",
+    "recordingFailed": "錄音啟動失敗: {{error}}",
+    "modelLoadFailed": "載入模型失敗: {{model}}",
+    "modelLoadFailedUnknown": "未知模型",
+    "pasteFailedTitle": "貼上文字失敗",
+    "pasteFailed": "無法將文字貼上至目前作用中的應用程式。",
+    "transcriptionFailedTitle": "轉錄失敗"
+  },
+  "theme": {
+    "title": "應用程式主題",
+    "options": {
+      "system": "跟隨系統",
+      "light": "淺色",
+      "dark": "深色"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "準備中…",
+    "ready": "已就緒",
+    "failed": "無法載入 AI 模型",
+    "retry": "重試"
+  },
+  "updateSetup": {
+    "title": "正在為你準備",
+    "finished": "天衣無縫",
+    "captions": {
+      "thread": "正在穿針引線…",
+      "iron": "正在熨平皺褶…",
+      "snip": "正在修剪線頭…"
+    }
+  },
+  "overlay": {
+    "transcribing": "正在轉錄...",
+    "processing": "處理中...",
+    "failed": "發生錯誤",
+    "computerAway": "{{name}} 無法使用",
+    "usingThisComputer": "已改用這台電腦"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} 可能正在阻擋 1 個快捷鍵",
+    "blockedWithCulprit_other": "{{name}} 可能正在阻擋 {{count}} 個快捷鍵",
+    "blockedNoCulprit_one": "macOS 正在暫時阻擋 1 個快捷鍵",
+    "blockedNoCulprit_other": "macOS 正在暫時阻擋 {{count}} 個快捷鍵",
+    "recorderBlockedWithCulprit": "{{name}} 可能正在阻擋快捷鍵變更",
+    "recorderBlockedNoCulprit": "macOS 正在暫時阻擋快捷鍵變更",
+    "learnMore": "如何解決",
+    "dismiss": "關閉"
+  },
+  "pause": {
+    "title": "TalkMate 已暫停",
+    "description": "在你繼續之前，快速鍵和麥克風都會保持關閉。",
+    "resume": "繼續"
+  },
+  "licence": {
+    "licensed": "已授權",
+    "title": "社群授權條款",
+    "summary": "個人及任何規模的組織都可免費用於個人與工作用途。"
+  },
+  "windowControls": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "還原",
+    "close": "關閉"
+  },
+  "write": {
+    "name": "幫我寫",
+    "duringDictation": "開始說話後，在聽寫時按下 W 鍵。",
+    "switchUnavailable": "無法使用 W 鍵。聽寫將繼續。",
+    "quoted": "「{{text}}」",
+    "placeholder": {
+      "write": "說出要寫什麼",
+      "change": "修改它，或針對它提問"
+    },
+    "editRequest": "編輯要求",
+    "sayInstead": "改用說的",
+    "typeInstead": "改為輸入",
+    "listening": "正在聆聽…",
+    "send": "寫",
+    "replace": "取代",
+    "notice": {
+      "needsModel": "「幫我寫」需要能依指示運作的 AI 模型。請在 設定 → AI 模型 中為 Cleanup 選擇一個。",
+      "notReady": "Cleanup 模型尚未就緒。請在 設定 → AI 模型 中查看。",
+      "failed": "沒有成功。請再試一次。",
+      "unclear": "回覆不夠明確,所以沒有做任何更動。請再試一次。",
+      "notHeard": "沒有聽到聲音。請按下快速鍵再試一次。",
+      "secureField": "TalkMate 不會讀取密碼欄位。",
+      "privatePlace": "TalkMate 不會讀取銀行、支付或密碼類 App。",
+      "holdsSecret": "這段文字似乎包含密碼、金鑰或卡號,因此沒有傳送。",
+      "tooLong": "一次要改的文字太多了。請選取較短的一段。",
+      "noChange": "沒有需要更動的地方。",
+      "declined": "TalkMate 無法完成這個要求。",
+      "notPasted": "TalkMate 無法貼到這裡。你可以拷貝結果。",
+      "openSettings": "打開設定"
+    },
+    "settings": {
+      "screenText": {
+        "title": "在「幫我寫」中使用螢幕文字",
+        "description": "允許「幫我寫」讀取視窗中的文字,讓回覆更符合對話。"
+      }
+    }
+  }
+}

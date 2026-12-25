@@ -1,0 +1,168 @@
+// Frees disk space and deletes merged branches. T3 Code runs it in a thread's
+// worktree each time the thread settles (see t3.json).
+import { Database } from "bun:sqlite";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+const IDLE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The worktrees of a thread and its sub-agents, or none while one of them is
+ * still open: a sub-agent often settles before the main agent has used its
+ * work. */
+export function settledWorktrees(t3: Database, worktree: string): string[] {
+  const rows = t3
+    .query<{ worktree: string | null; settledAt: string | null }, [string]>(
+      `WITH threads AS (
+         SELECT payload_json ->> '$.lineage.rootThreadId' AS family,
+                payload_json ->> '$.worktreePath' AS worktree,
+                payload_json ->> '$.settledAt' AS settledAt
+         FROM orchestration_v2_projection_threads
+         WHERE deleted_at IS NULL
+       )
+       SELECT worktree, settledAt FROM threads
+       WHERE family IN (SELECT family FROM threads WHERE worktree = ?)`,
+    )
+    .all(worktree);
+  if (rows.some((row) => row.settledAt === null)) return [];
+  return [...new Set(rows.flatMap((row) => row.worktree ?? []))];
+}
+
+function run(command: string[], cwd?: string): string {
+  const result = Bun.spawnSync(command, { cwd, stderr: "inherit" });
+  if (!result.success) throw new Error(`Failed: ${command.join(" ")}`);
+  return result.stdout.toString();
+}
+
+/** Deletes what Git ignores, mostly build output. T3 then removes the
+ * worktree: it keeps one that holds another Git repository, and the iOS and
+ * Swift builds download some. */
+function cleanWorktrees() {
+  const [, ...linked] = run(["git", "worktree", "list", "--porcelain"])
+    .split("\n")
+    .flatMap((line) => line.match(/^worktree (.+)$/)?.[1] ?? [])
+    // On Windows, Git writes C:/ and T3 writes C:\.
+    .map((path) => resolve(path));
+  const t3 = new Database(join(homedir(), ".t3/userdata/statev2.sqlite"), {
+    readonly: true,
+  });
+  const current = process.env.T3CODE_WORKTREE_PATH ?? process.cwd();
+  for (const worktree of settledWorktrees(t3, current)) {
+    if (linked.includes(worktree) && existsSync(worktree))
+      run(["git", "clean", "-ffdXq"], worktree);
+  }
+}
+
+/** The local branches whose last commit is the one a pull request merged,
+ * except those checked out in a worktree: Git refuses to delete them. */
+export function mergedBranches(
+  repo: string,
+  pullRequests: { headRefName: string; headRefOid: string }[],
+): string[] {
+  const merged = new Set(
+    pullRequests.map((pr) => `${pr.headRefName} ${pr.headRefOid}`),
+  );
+  const format =
+    "%(if)%(worktreepath)%(then)%(else)%(refname:short) %(objectname)%(end)";
+  return run(["git", "for-each-ref", "refs/heads", `--format=${format}`], repo)
+    .split("\n")
+    .filter((branch) => merged.has(branch))
+    .map((branch) => branch.split(" ")[0]);
+}
+
+/** Asks GitHub which branches were merged: a squash merge leaves no trace of
+ * it in Git. */
+function deleteMergedBranches() {
+  const gh = Bun.which("gh");
+  if (!gh) return;
+  const list = "pr list --state merged --limit 1000 --json";
+  const pullRequests = Bun.spawnSync([
+    gh,
+    ...list.split(" "),
+    "headRefName,headRefOid",
+  ]);
+  if (!pullRequests.success) return; // Offline. The next cleanup tries again.
+  const branches = mergedBranches(".", JSON.parse(`${pullRequests.stdout}`));
+  if (branches.length) run(["git", "branch", "-D", ...branches]);
+}
+
+/** Erases each large simulator that no app was installed on for a few days. */
+function resetIdleSimulators() {
+  const bytesAllowed = 5e9;
+  type Simulator = { udid: string; dataPath: string; dataPathSize?: number };
+  const { devices } = JSON.parse(
+    run(["xcrun", "simctl", "list", "devices", "--json"]),
+  ) as { devices: Record<string, Simulator[]> };
+  for (const { udid, dataPath, dataPathSize = 0 } of Object.values(
+    devices,
+  ).flat()) {
+    if (dataPathSize < bytesAllowed) continue;
+    const apps = join(dataPath, "Containers/Bundle/Application");
+    const installs = existsSync(apps) ? readdirSync(apps) : [];
+    const isIdle = installs.every(
+      (app) => Date.now() - statSync(join(apps, app)).mtimeMs > IDLE_MS,
+    );
+    if (!isIdle) continue;
+    // Fails when it is already off, which is fine.
+    Bun.spawnSync(["xcrun", "simctl", "shutdown", udid]);
+    run(["xcrun", "simctl", "erase", udid]);
+  }
+}
+
+function subfolders(folder: string): string[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(folder, entry.name));
+  } catch {
+    return []; // Windows does not let us read it.
+  }
+}
+
+/** The Cargo build folders up to two levels below `root` that nothing was
+ * built in for a few days. */
+export function idleBuildFolders(root: string): string[] {
+  return subfolders(root)
+    .flatMap((folder) => [folder, ...subfolders(folder)])
+    .filter((folder) => {
+      const tag = join(folder, "CACHEDIR.TAG");
+      if (!existsSync(tag) || !readFileSync(tag, "utf8").includes("by cargo"))
+        return false;
+      return readdirSync(folder, { recursive: true }).every(
+        (file) =>
+          Date.now() - lstatSync(join(folder, String(file))).mtimeMs > IDLE_MS,
+      );
+    });
+}
+
+/** Windows builds fail when paths are long, so agents build in short folders
+ * such as C:\t, where no worktree cleanup finds them. */
+function deleteIdleBuilds() {
+  for (const root of ["C:\\", process.env.LOCALAPPDATA ?? []].flat()) {
+    for (const folder of idleBuildFolders(root)) {
+      const trash = `${folder}.deleting`;
+      try {
+        // Fails while a program has a file open, before anything is deleted.
+        renameSync(folder, trash);
+        rmSync(trash, { recursive: true, force: true });
+      } catch {
+        // The next cleanup tries again.
+      }
+    }
+  }
+}
+
+if (import.meta.main) {
+  cleanWorktrees();
+  deleteMergedBranches();
+  if (process.platform === "darwin") resetIdleSimulators();
+  if (process.platform === "win32") deleteIdleBuilds();
+}

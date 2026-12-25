@@ -1,0 +1,232 @@
+import Foundation
+import Testing
+@testable import TalkMateCore
+
+@Test func cleanupDefaultFollowsDeviceMemoryAndReplacesRetiredModels() throws {
+    // 4 GB and 6 GB devices default to Lite (Emberon-2); 8 GB+ devices default to MiniDictate 01.
+    #expect(CleanupModel.defaultModel(physicalMemory: 4_000_000_000) == .lite)
+    #expect(CleanupModel.defaultModel(physicalMemory: 5_800_000_000) == .lite)
+    #expect(CleanupModel.defaultModel(physicalMemory: 6_442_450_944) == .lite)
+    #expect(CleanupModel.defaultModel(physicalMemory: 7_500_000_000) == .miniDictate)
+    #expect(CleanupModel.defaultModel(physicalMemory: 8_000_000_000) == .miniDictate)
+    #expect(CleanupModel.defaultModel(physicalMemory: 16_000_000_000) == .miniDictate)
+    let expectedDefault = CleanupModel.defaultModel()
+    let missing = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"cleanup":true,"style":"casual"}"#.utf8))
+    #expect(missing.cleanupModel == expectedDefault && DictationSettings().cleanupModel == expectedDefault)
+    // Users upgrading from the retired S1-ASR-Cleanup model switch to this device's default even
+    // after `cleanupDefaultMove`, while keeping every other saved setting intact.
+    let retired = try JSONDecoder().decode(
+        DictationSettings.self,
+        from: Data(#"{"cleanup":true,"cleanupModel":"s1_asr_cleanup","cleanupDefaultMove":1,"style":"formal","vocabulary":[{"term":"TalkMate","aliases":[]}]}"#.utf8)
+    )
+    #expect(retired.cleanupModel == expectedDefault)
+    #expect(retired.style == .formal && retired.vocabulary.map(\.term) == ["TalkMate"])
+}
+
+/// Keep a saved choice even in settings from before the old one-time move.
+@Test func aSavedCleanupModelStaysWhenTheDefaultChanges() throws {
+    for model in CleanupModel.allCases {
+        let saved = try JSONEncoder().encode(["cleanupModel": model.rawValue])
+        let picked = try JSONDecoder().decode(DictationSettings.self, from: saved)
+        #expect(picked.cleanupModel == model)
+        let encoded = try JSONEncoder().encode(picked)
+        let fields = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        #expect(fields?["cleanupDefaultMove"] as? Int == 1)
+        let reread = try JSONDecoder().decode(DictationSettings.self, from: encoded)
+        #expect(reread.cleanupModel == model)
+    }
+}
+
+@Test func anUpdateMovesEveryoneToCohereNanoOnceThenKeepsTheirPick() throws {
+    let older = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"cleanup":true}"#.utf8))
+    #expect(older.speechModel == .cohereNano && DictationSettings().speechModel == .cohereNano)
+    let beforeTheMove = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"speechModel":"fluid_speech_pro"}"#.utf8))
+    #expect(beforeTheMove.speechModel == .cohereNano)
+    // Saved again after the move, a pick stays.
+    var picked = beforeTheMove
+    picked.speechModel = .balanced
+    let reread = try JSONDecoder().decode(DictationSettings.self, from: JSONEncoder().encode(picked))
+    #expect(reread.speechModel == .balanced)
+}
+
+@Test func aSavedFluidSpeechMiniReadsAsCohereNanoAndKeepsTheRest() throws {
+    let saved = try JSONDecoder().decode(DictationSettings.self, from: Data(
+        #"{"speechModel":"fluid_speech_mini","speechDefaultMove":1,"fullStop":true}"#.utf8))
+    #expect(saved.speechModel == .cohereNano)
+    #expect(saved.fullStop)
+    #expect(SpeechModel(rawValue: "fluid_speech_mini") == nil)
+}
+
+@Test func onlyOfferedModelsAndTheTypingModelStayInModels() {
+    let leftovers = ModelsFolder.leftovers(
+        top: ["cohere-transcribe-2.0-nano", "fluid-speech-pro", "cleanup", "parakeet-tdt-0.6b-v3",
+              "typing-lm-v1", ".typing-lm-v1.unpacking-1234", "HexTypingLM-38M-v1-fp16.zip.partial",
+              "installed.sha256"],
+        cleanup: ["s1-mini-q4_k_m.gguf", "Emberon-2-Q4_K_M.gguf", "s1-asr-cleanup-v1.0-Q4_K_M.gguf", "LICENSE", "README.md"],
+        installs: ["cleanup/LICENSE", "cleanup/README.md", "cleanup/s1-mini-q4_k_m.gguf", "fluid-speech-pro/model.mlmodelc"])
+    #expect(leftovers == ["parakeet-tdt-0.6b-v3", "installed.sha256", "cleanup/s1-asr-cleanup-v1.0-Q4_K_M.gguf"])
+}
+
+/// S1-mini's download puts its licence and readme beside its weights. Deleting them as leftovers
+/// made TalkMate count S1-mini as not installed at every launch, and download them again.
+/// MiniDictate 01's licence and notice have names of their own, so both models' files stay.
+@Test func aCleanupModelsOtherDownloadedFilesStay() {
+    let leftovers = ModelsFolder.leftovers(top: ["cleanup"], cleanup: ["s1-mini-q4_k_m.gguf", "LICENSE", "README.md"],
+                                           installs: ["cleanup/LICENSE", "cleanup/README.md"])
+    #expect(leftovers.isEmpty)
+    let both = ModelsFolder.leftovers(
+        top: ["cleanup"],
+        cleanup: ["s1-mini-q4_k_m.gguf", "LICENSE", "README.md", "s1-mini-minidictate-01-q4_k_m.gguf",
+                  "s1-mini-minidictate-01-LICENSE", "s1-mini-minidictate-01-NOTICE"],
+        installs: ["cleanup/LICENSE", "cleanup/README.md", "cleanup/s1-mini-minidictate-01-LICENSE",
+                   "cleanup/s1-mini-minidictate-01-NOTICE"])
+    #expect(both.isEmpty)
+}
+
+@Test func vocabularyValidationPreservesCanonicalSpelling() throws {
+    #expect(try Vocabulary.validate("  TalkMate  Pro \n", existing: []) == "TalkMate Pro")
+    #expect(throws: TextValidationError.self) { try Vocabulary.validate("talkmate", existing: [VocabularyTerm("TalkMate")]) }
+    #expect(throws: TextValidationError.self) { try Vocabulary.validate("AI", existing: []) }
+}
+
+@Test func statsCountWordsAndStreaksLikeTheDesktop() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 19, hour: 9)))
+    func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: -offset, to: now)! }
+    // Active yesterday and the day before, a gap, then a three-day run.
+    let entries = [(day(0), ""), (day(3), "  "), (day(1), "one two three"), (day(1), "four"), (day(2), "five six"),
+                   (day(4), "a"), (day(5), "b"), (day(6), "c"), (day(40), "too old for the week")]
+    let stats = DictationStats(entries: entries.map { (date: $0.0, text: $0.1) }, now: now, calendar: calendar)
+    #expect(stats.today.words == 0)
+    #expect(stats.week.count == 7 && stats.week.last?.date == calendar.startOfDay(for: now))
+    #expect((stats.weekWords, stats.weekDictations) == (9, 6))
+    // Before today's first dictation, the streak still counts through yesterday.
+    #expect((stats.currentStreak, stats.bestStreak) == (2, 3))
+    #expect(stats.activity.count == 30)
+}
+
+@Test func theRemovedCasualStyleReadsAsVeryCasual() throws {
+    let saved = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"style":"casual"}"#.utf8))
+    #expect(saved.style == .semiCasual)
+}
+
+@Test func savedSettingsKeepWhatTheyCanRead() throws {
+    // An earlier record had only the style and shortcuts; a later one may add fields or styles.
+    let older = Data(#"{"style":"formal","shortcuts":[{"phrase":"sig","replacement":"Thanks"}]}"#.utf8)
+    let settings = try JSONDecoder().decode(DictationSettings.self, from: older)
+    #expect((settings.style, settings.cleanup, settings.vocabulary.isEmpty, settings.fullStop) == (.formal, true, true, false))
+    #expect(settings.shortcuts.map(\.phrase) == ["sig"] && settings.shortcuts[0].replacement == "Thanks")
+    let newer = Data(#"{"style":"poetic","cleanup":false,"vocabulary":[{"term":"TalkMate","aliases":[]}],"tone":1}"#.utf8)
+    let kept = try JSONDecoder().decode(DictationSettings.self, from: newer)
+    #expect((kept.style, kept.cleanup, kept.vocabulary.map(\.term)) == (.semiFormal, false, ["TalkMate"]))
+}
+
+@Test func settingsSavedBeforeTheFormatExistedReadAsGeneral() throws {
+    #expect(try JSONDecoder().decode(DictationSettings.self, from: Data("{\"cleanup\":true}".utf8)).format == .general)
+}
+
+@Test func spokenFormattingDefaultsOffAndRoundTrips() throws {
+    #expect(!DictationSettings().spokenFormatting)
+    let legacy = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"cleanup":true}"#.utf8))
+    #expect(!legacy.spokenFormatting)
+    var enabled = DictationSettings()
+    enabled.spokenFormatting = true
+    let reread = try JSONDecoder().decode(DictationSettings.self, from: JSONEncoder().encode(enabled))
+    #expect(reread.spokenFormatting)
+}
+
+@Test func deliveredTextDropsTheFullStopOnlyWhenNothingFollowsThenExpandsShortcuts() {
+    var settings = DictationSettings()
+    settings.shortcuts = [VoiceShortcut(phrase: "my email", replacement: "a@b.co")]
+    let end = DocumentContext(before: "", after: "")
+    #expect(DeliveredText.apply("Send it to my email.", cleaned: true, settings: settings, context: end) == "Send it to a@b.co")
+    let middle = DocumentContext(before: "", after: " Thanks")
+    #expect(DeliveredText.apply("Send it now.", cleaned: true, settings: settings, context: middle) == "Send it now.")
+    settings.fullStop = true
+    #expect(DeliveredText.apply("Send it now.", cleaned: true, settings: settings, context: end) == "Send it now.")
+}
+
+@Test func aCleanupModelRunsInTheKeyboardOnlyWhereItsMemoryAllows() {
+    let mb = KeyboardMemoryPolicy.megabyte
+    // 6 GB iPhone (~131 MiB cap, 20 MiB start): Lite fits beside Cohere Nano and Fluid Speech Pro;
+    // Precise stays blocked so it never crashes 6 GB keyboards.
+    #expect(CleanupModel.lite.fitsKeyboard(limit: 131 * mb, started: 20 * mb, beside: .cohereNano))
+    #expect(CleanupModel.lite.fitsKeyboard(limit: 131 * mb, started: 20 * mb, beside: .balanced))
+    #expect(!CleanupModel.precise.fitsKeyboard(limit: 131 * mb, started: 20 * mb, beside: .cohereNano))
+    // 8 GB iPhone 15 Pro (176 MiB cap, 20–24 MiB start): both Lite and Precise fit beside
+    // Cohere Nano; beside Fluid Speech Pro (48 MiB steady), Lite fits while Precise stays gated.
+    #expect(CleanupModel.lite.fitsKeyboard(limit: 176 * mb, started: 24 * mb, beside: .cohereNano))
+    #expect(CleanupModel.precise.fitsKeyboard(limit: 176 * mb, started: 24 * mb, beside: .cohereNano))
+    #expect(CleanupModel.lite.fitsKeyboard(limit: 176 * mb, started: 24 * mb, beside: .balanced))
+    #expect(!CleanupModel.precise.fitsKeyboard(limit: 176 * mb, started: 24 * mb, beside: .balanced))
+    // iPad Pro M5 (289 MiB cap, 30 MiB start): both cleanup models fit beside Nano and Pro.
+    #expect(CleanupModel.precise.fitsKeyboard(limit: 289 * mb, started: 30 * mb, beside: .cohereNano))
+    #expect(CleanupModel.precise.fitsKeyboard(limit: 289 * mb, started: 30 * mb, beside: .balanced))
+    // Full Cohere Transcribe 2 (320 MiB steady) leaves no room on a 289 MiB iPad.
+    #expect(!CleanupModel.precise.fitsKeyboard(limit: 289 * mb, started: 30 * mb, beside: .cohere))
+    #expect(CleanupModel.precise.fitsKeyboard(limit: 500 * mb, started: 40 * mb, beside: .cohere))
+    // Where iOS sets no limit, as in the simulator, every model fits.
+    #expect(CleanupModel.allCases.allSatisfy { $0.fitsKeyboard(limit: nil, started: 0, beside: .cohere) })
+}
+
+@Test func aSpeechModelRunsInTheKeyboardOnlyWhereItsMemoryAllows() {
+    let mb = KeyboardMemoryPolicy.megabyte
+    // 6 GB (~131 MB) and 8 GB (~176 MB) iPhone keyboard limits leave room for Cohere Nano, not Cohere 2.
+    #expect(SpeechModel.cohereNano.fitsKeyboard(limit: 131 * mb, started: 20 * mb))
+    #expect(SpeechModel.cohereNano.fitsKeyboard(limit: 84 * mb, started: 20 * mb))
+    #expect(!SpeechModel.cohereNano.fitsKeyboard(limit: 84 * mb - 1, started: 20 * mb))
+    #expect(!SpeechModel.cohere.fitsKeyboard(limit: 300 * mb, started: 40 * mb))
+    #expect(SpeechModel.allCases.allSatisfy { $0.fitsKeyboard(limit: nil, started: 0) })
+}
+
+@Test func aSpeechModelIsFoundByItsFolder() {
+    let root = URL(fileURLWithPath: "/Models")
+    for model in SpeechModel.allCases {
+        #expect(SpeechModel.installed(in: root.appendingPathComponent(model.folder)) == model)
+    }
+}
+
+@Test func importsKeepTheirIdentityAcrossLaunchesWithoutAcceptingPaths() throws {
+    let hash = String(repeating: "1", count: 64)
+    var settings = DictationSettings()
+    settings.speechModel = try #require(SpeechModel(rawValue: "custom-speech-" + hash))
+    settings.cleanupModel = try #require(CleanupModel(rawValue: "custom-text-" + hash))
+    let saved = try JSONEncoder().encode(settings)
+    let loaded = try JSONDecoder().decode(DictationSettings.self, from: saved)
+    #expect(loaded.speechModel == settings.speechModel && loaded.cleanupModel == settings.cleanupModel)
+    #expect(loaded.cleanupModel.file == "imports/custom-text-" + hash + "/model.gguf")
+    #expect(SpeechModel(rawValue: loaded.cleanupModel.rawValue) == nil)
+    #expect(CleanupModel(rawValue: "custom-text-../../file") == nil)
+    #expect(ModelsFolder.leftovers(top: ["imports"], cleanup: [], installs: []).isEmpty)
+    #expect(ImportedModel.repository("https://huggingface.co/user/repo/") == "user/repo")
+    #expect(ImportedModel.repository("https://example.com/user/repo") == nil)
+    #expect(ImportedModel.repository("../repo") == nil)
+}
+
+@Test func interruptedImportsLeaveInstalledModelsAndOtherFilesAlone() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let partial = root.appendingPathComponent(UUID().uuidString)
+    let installed = root.appendingPathComponent("custom-text-" + String(repeating: "a", count: 64))
+    let file = root.appendingPathComponent(UUID().uuidString)
+    for folder in [partial, installed] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+    try Data([1]).write(to: partial.appendingPathComponent("model.gguf"))
+    try Data([2]).write(to: file)
+    ImportedModel.discardInterrupted(in: root)
+    #expect(!fm.fileExists(atPath: partial.path))
+    #expect(fm.fileExists(atPath: installed.path))
+    #expect(fm.fileExists(atPath: file.path))
+}
+
+@Test func keyboardRejectsOversizedModelsEvenWhenHighlyCompressed() {
+    let id = "custom-text-" + String(repeating: "a", count: 64)
+    func model(_ bytes: Int64) -> LocalModel? {
+        ImportedModel(id: id, name: "Local", bytes: bytes, prefix: "start", suffix: "end").model
+    }
+    #expect(model(730_909_024) != nil)
+    #expect(model(ImportedModel.maximumCleanupBytes + 1) == nil)
+    #expect(ImportedModel.fitsCleanupArchitecture(layers: 16, width: 2048, vocabulary: 65536))
+    #expect(!ImportedModel.fitsCleanupArchitecture(layers: 48, width: 4096, vocabulary: 65536))
+}

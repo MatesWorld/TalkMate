@@ -1,0 +1,122 @@
+/* Keep the picnic below the copy while the panel follows the app theme. */
+.modal-panel.all-set-panel {
+  border-radius: 22px;
+}
+.all-set {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 1.16;
+  container-type: inline-size;
+  background-image: var(--setup-sky);
+  color: var(--color-text-primary);
+  text-align: center;
+  --serif: "Fraunces", Georgia, serif;
+}
+.all-set-close {
+  position: absolute;
+  top: 3.2cqw;
+  right: 3.2cqw;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: clamp(30px, 6.3cqw, 38px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+[dir="rtl"] .all-set-close {
+  right: auto;
+  left: 3.2cqw;
+}
+.all-set-close:hover {
+  background: var(--color-overlay-hover);
+}
+.all-set-close:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.all-set-picnic {
+  position: absolute;
+  inset: auto 0 -6%;
+  z-index: -1;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  filter: var(--setup-art-filter);
+  -webkit-mask-image: var(--setup-picnic);
+  mask-image: var(--setup-picnic);
+}
+.all-set-visitor {
+  position: absolute;
+  top: 20%;
+  left: 47%;
+  width: 6cqw;
+  rotate: -15deg;
+}
+.all-set-copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3.2cqw;
+  pointer-events: none;
+}
+.all-set-copy h2 {
+  max-width: 95%;
+  margin: 0;
+  font: 445 9.4cqw / 1.06 var(--serif);
+  font-variation-settings:
+    "SOFT" 55,
+    "opsz" 112;
+  letter-spacing: -0.035em;
+}
+.all-set-copy h2 em {
+  font-weight: 415;
+  font-variation-settings:
+    "SOFT" 73,
+    "opsz" 120;
+}
+.all-set-copy p {
+  display: grid;
+  justify-items: center;
+  gap: 0.42em;
+  max-width: 95%;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: clamp(14px, 3.4cqw, 19px);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.all-set-copy p > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+.all-set-keys {
+  display: inline-flex;
+  gap: 0.3em;
+}
+.all-set kbd {
+  padding: 0.19em 0.44em;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.36em;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  box-shadow: 0 1.5px 0 var(--color-border-strong);
+  font: 560 0.91em / 1.24 var(--font-sans);
+  white-space: nowrap;
+}
+:lang(ar) .all-set *,
+:lang(he) .all-set *,
+:lang(hi) .all-set *,
+:lang(ne) .all-set * {
+  letter-spacing: 0;
+}

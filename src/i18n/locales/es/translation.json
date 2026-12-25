@@ -1,0 +1,1147 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Añadir",
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "continue": "Continuar",
+      "copy": "Copiar",
+      "delete": "Eliminar",
+      "undo": "Deshacer",
+      "done": "Listo",
+      "edit": "Editar",
+      "installed": "Instalado",
+      "notNow": "Ahora no",
+      "required": "Obligatorio",
+      "yes": "Sí"
+    },
+    "onboarding": {
+      "title": "Configurar TalkMate",
+      "downloadModels": "Descargar modelos",
+      "downloadingSpeech": "Descargando el modelo de voz",
+      "downloadingCleanup": "Descargando el modelo de Cleanup"
+    },
+    "personalVocabulary": {
+      "title": "Vocabulary",
+      "newWord": "Nueva palabra",
+      "searchPlaceholder": "Buscar en tu vocabulario",
+      "terms_one": "1 término",
+      "terms_many": "{{count}} términos",
+      "terms_other": "{{count}} términos",
+      "empty": "Aún no hay palabras",
+      "suggestedBadge": "Sugerido por TalkMate a partir de tu dictado",
+      "promo": {
+        "learns": " aprende *tus* palabras",
+        "body": "Añade nombres, jerga y siglas una sola vez. TalkMate los escribirá siempre igual.",
+        "addThisTerm": "Añadir este término",
+        "reopen": "Más sobre Vocabulary"
+      },
+      "editor": {
+        "editTitle": "Editar palabra",
+        "addAction": "Añadir palabra",
+        "editAction": "Guardar cambios",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Palabra",
+        "misspellingToggle": "Corregir un error de escritura",
+        "misspellingLabel": "Error de escritura",
+        "misspellingsLabel": "Errores de escritura",
+        "addMisspelling": "Añadir otro error",
+        "removeMisspelling": "Quitar error",
+        "removeNamedMisspelling": "Quitar «{{misspelling}}»",
+        "wordRequired": "Escribe primero una palabra",
+        "misspellingRequired": "Escribe primero el error",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "No hay términos coincidentes"
+    },
+    "voiceShortcuts": {
+      "title": "Atajos",
+      "newShortcut": "Nuevo atajo",
+      "searchPlaceholder": "Buscar en tus atajos",
+      "shortcuts_one": "1 atajo",
+      "shortcuts_many": "{{count}} atajos",
+      "shortcuts_other": "{{count}} atajos",
+      "emptyTitle": "Aún no hay atajos",
+      "emptyMessage": "Di o escribe una frase corta para insertar el texto completo.",
+      "noMatchesTitle": "Ningún atajo coincide",
+      "noMatchesMessage": "Prueba con otra búsqueda.",
+      "promo": {
+        "headline": "Di o escribe una palabra para insertar una frase entera",
+        "body": "Guarda las frases que escribes a menudo. Después, di o escribe una palabra para insertarlas.",
+        "addThisShortcut": "Añadir este atajo",
+        "reopen": "Más información sobre los atajos"
+      },
+      "starters": {
+        "signOff": {
+          "say": "firma de correo",
+          "insert": "Un saludo, [Tu nombre]",
+          "spoken": "Gracias por revisarlo tan rápido, firma de correo",
+          "inserted": "Gracias por revisarlo tan rápido, Un saludo, [Tu nombre]"
+        },
+        "late": {
+          "say": "llego tarde",
+          "insert": "Llego unos 10 minutos tarde. Perdona el retraso.",
+          "spoken": "Hola, Priya, llego tarde",
+          "inserted": "Hola, Priya, Llego unos 10 minutos tarde. Perdona el retraso."
+        },
+        "linkedin": {
+          "say": "mi LinkedIn",
+          "insert": "linkedin.com/in/tu-nombre",
+          "spoken": "Aquí tienes mi LinkedIn, échale un vistazo",
+          "inserted": "Aquí tienes linkedin.com/in/tu-nombre, échale un vistazo"
+        }
+      },
+      "editor": {
+        "editTitle": "Editar atajo",
+        "addAction": "Añadir atajo",
+        "editAction": "Guardar cambios",
+        "sayLabel": "Cuando diga",
+        "sayPlaceholder": "mi LinkedIn",
+        "misspellingPlaceholder": "mi linked in",
+        "insertLabel": "Insertar esto",
+        "insertPlaceholder": "linkedin.com/in/tu-nombre",
+        "preview": "Vista previa",
+        "sayOrTypeLabel": "Cuando digo o escribo",
+        "typeLabel": "Cuando escribo",
+        "typeShorter": "Escribir algo más corto",
+        "removeType": "Quitar la versión escrita",
+        "typedClash": "El atajo «{{phrase}}» ya usa «{{typed}}»."
+      },
+      "misspellings": {
+        "addTitle": "Añadir un error de escritura",
+        "editTitle": "Editar errores de escritura"
+      },
+      "spaceKey": "Espacio"
+    },
+    "fallback": {
+      "title": "Copiar transcripción",
+      "notPasted": "No se pudo pegar aquí",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar",
+      "saveToNotes": "Guardar en Notas",
+      "saveFailed": "No se pudo guardar"
+    },
+    "screenshots": {
+      "number": "Captura de pantalla {{number}}",
+      "ofTotal": "Captura {{number}} de {{total}}",
+      "count_one": "1 captura de pantalla",
+      "count_many": "{{count}} capturas de pantalla",
+      "count_other": "{{count}} capturas de pantalla",
+      "copy": "Copiar captura"
+    },
+    "suggestion": {
+      "undoFailed": "No se pudo deshacer",
+      "alias": "¿Cambiar siempre <b>«{{heardText}}»</b> por <b>«{{term}}»</b>?",
+      "failed": "No se pudo actualizar Vocabulary. Inténtalo de nuevo.",
+      "title": "¿Añadir <b>«{{term}}»</b> a Vocabulary?",
+      "quoted": "«{{word}}»",
+      "wordsAdded": "Añadido a Vocabulary: <words/>",
+      "misspellingAdded": "Añadido <b>«{{misspelling}}»</b> como error de escritura de <b>«{{term}}»</b>"
+    },
+    "collection": {
+      "sort": "Ordenar",
+      "sortOrder": {
+        "newest": "Más recientes",
+        "oldest": "Más antiguos",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Ocultar (puedes volver a mostrarlo)",
+      "promoHidden": "Oculto. Puedes volver a mostrarlo abajo.",
+      "confirmDelete": "Sí, eliminar",
+      "toast": {
+        "added": "Se añadió «{{name}}»",
+        "saved": "Se guardó «{{name}}»",
+        "deleted": "Se eliminó «{{name}}»"
+      }
+    },
+    "notes": {
+      "title": "Notas",
+      "newNote": "Nueva nota",
+      "searchPlaceholder": "Buscar notas",
+      "count_one": "1 nota",
+      "count_many": "{{count}} notas",
+      "count_other": "{{count}} notas",
+      "emptyTitle": "Aún no hay notas",
+      "promo": {
+        "headline": "Piensa en voz *alta* y guárdalo",
+        "body": "Cuenta en voz alta una idea o un plan. TalkMate lo guarda como nota.",
+        "startThisNote": "Empezar esta nota",
+        "reopen": "Más sobre Notas"
+      },
+      "starters": {
+        "meeting": "Reunión",
+        "todo": "Lista de tareas",
+        "journal": "Diario"
+      },
+      "noMatchesTitle": "Ninguna nota coincide",
+      "untitled": "Nota vacía",
+      "placeholder": "Empieza a escribir o a dictar…",
+      "allNotes": "Todas las notas",
+      "formatting": "Formato",
+      "history": "Historial",
+      "noHistory": "Aún no hay versiones anteriores",
+      "copied": "Copiado",
+      "restored": "Versión restaurada",
+      "saveFailed": "No se pudo guardar esta nota",
+      "format": {
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "underline": "Subrayado",
+        "strike": "Tachado",
+        "code": "Código",
+        "bulletList": "Lista con viñetas",
+        "orderedList": "Lista numerada",
+        "taskList": "Lista de tareas",
+        "blockquote": "Cita",
+        "link": "Enlace",
+        "linkPlaceholder": "Pega un enlace"
+      },
+      "version": {
+        "created": "Creada",
+        "edited": "Editada",
+        "restored": "Restaurada"
+      }
+    }
+  },
+  "tray": {
+    "home": "Inicio",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Atajos",
+    "settings": "Configuración...",
+    "setupAssistant": "Asistente de configuración",
+    "checkUpdates": "Buscar actualizaciones...",
+    "quit": "Salir",
+    "cancel": "Cancelar",
+    "permissionWarning": "⚠ Falta: Accesibilidad",
+    "secureInputWarning": "⚠ Atajos bloqueados por Secure Input",
+    "pause": "Pausar TalkMate",
+    "resume": "Reanudar TalkMate",
+    "paused": "En pausa",
+    "writeForMe": "Escribe por mí…"
+  },
+  "talkmateBar": {
+    "hold": "Mantén {{key}} para dictar",
+    "press": "Pulsa {{key}} para dictar",
+    "doubleTap": "Pulsa dos veces {{key}} para dictar",
+    "dictate": "Dictar",
+    "addVoiceShortcut": "Añadir atajo",
+    "voiceShortcuts": "Atajos",
+    "recentDictations": "Dictados recientes",
+    "noRecentDictations": "Aún no hay dictados",
+    "clipboard": "Portapapeles",
+    "noClipboard": "Aún no has copiado nada",
+    "clipboardDeleted": "Eliminado del portapapeles"
+  },
+  "usage": {
+    "title": "Uso",
+    "tokens": "Tokens",
+    "cost": "Coste",
+    "api": "Estimación de API",
+    "total": "Totales",
+    "input": "Entrada",
+    "cached": "Entrada en caché",
+    "output": "Salida",
+    "breakdown": "Desglose",
+    "share": "Porcentaje",
+    "empty": "Sin actividad en la nube en este periodo.",
+    "error": "No se pudo cargar el uso. Prueba a actualizar.",
+    "rates": "USD según las tarifas estándar de la API. Excluye suscripciones y modelos sin precio.",
+    "pastDay": "Últimas 24 h",
+    "period": "Periodo",
+    "metric": "Medida",
+    "providers": "Proveedores",
+    "allProviders": "Todos los proveedores",
+    "noProviders": "Ningún proveedor",
+    "close": "Cerrar (Esc)",
+    "about": "Acerca de la estimación de API",
+    "subscription": "Suscripción",
+    "tokenCount": "{{value}} tokens",
+    "audioMinuteCount": "{{value}} minutos de audio",
+    "shareOfCost": "{{share}} del coste",
+    "shareOfTokens": "{{share}} de los tokens",
+    "dailyCost": "Coste diario",
+    "hourlyCost": "Coste por hora",
+    "dailyTokens": "Tokens procesados por día",
+    "hourlyTokens": "Tokens procesados por hora",
+    "processedTokens": "Tokens procesados",
+    "uncached": "Entrada sin caché",
+    "audioMinutes": "Minutos de audio",
+    "costByType": "Coste por tipo",
+    "tokensByType": "Tokens por tipo",
+    "day": "Día",
+    "hour": "Hora",
+    "sum": "Total",
+    "requests_one": "{{value}} solicitud",
+    "requests_many": "{{value}} solicitudes",
+    "requests_other": "{{value}} solicitudes",
+    "days_one": "{{count}} día",
+    "days_many": "{{count}} días",
+    "days_other": "{{count}} días",
+    "providerCount_one": "{{count}} proveedor",
+    "providerCount_many": "{{count}} proveedores",
+    "providerCount_other": "{{count}} proveedores"
+  },
+  "sidebar": {
+    "home": "Inicio",
+    "notes": "Notas",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Atajos",
+    "dictation": "Dictado",
+    "settings": "Configuración",
+    "help": "Ayuda",
+    "setupAssistant": "Asistente de configuración",
+    "supportEmail": "Escribir a soporte",
+    "supportEmailToast": "Borrador iniciado para {{email}}",
+    "toggle": "Mostrar u ocultar barra lateral"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " está listo para escuchar",
+      "hold": "Mantén pulsada la tecla {{key}}",
+      "doubleTap": "Pulsa dos veces la tecla {{key}}",
+      "press": "Pulsa la tecla {{key}}",
+      "pressCombo": "Pulsa",
+      "andSpeak": "y habla",
+      "comboAndSpeak": "y habla"
+    },
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "searchPlaceholder": "Buscar",
+    "results": "Resultados",
+    "noResults": "Ninguna transcripción coincide",
+    "words": "palabras",
+    "dictations_one": "1 dictado",
+    "dictations_many": "{{count}} dictados",
+    "dictations_other": "{{count}} dictados",
+    "last7days": "Últimos 7 días",
+    "streak_one": "Racha de 1 día",
+    "streak_many": "Racha de {{count}} días",
+    "streak_other": "Racha de {{count}} días",
+    "streakTitle": "Racha",
+    "best": "Récord: {{count}}",
+    "less": "Menos",
+    "more": "Más",
+    "moreActions": "Más opciones",
+    "undoAiEdit": "Deshacer cambios de la IA",
+    "redoAiEdit": "Rehacer cambios de la IA",
+    "savedToNotes": "Guardado en Notas"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Solo inglés. El mejor modelo para hablantes de inglés."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Rápido y preciso"
+      }
+    },
+    "permissions": {
+      "title": "Permisos requeridos",
+      "description": "TalkMate necesita algunos permisos para funcionar correctamente.",
+      "microphone": {
+        "title": "Acceso al micrófono",
+        "description": "Necesario para escuchar tu voz para la transcripción."
+      },
+      "accessibility": {
+        "title": "Acceso de accesibilidad",
+        "description": "Necesario para escribir el texto transcrito en tus aplicaciones."
+      },
+      "grant": "Conceder permiso",
+      "granted": "Concedido",
+      "waiting": "Esperando...",
+      "allGranted": "¡Todo listo!",
+      "errors": {
+        "checkFailed": "Error al verificar permisos. Por favor, inténtalo de nuevo.",
+        "requestFailed": "Error al solicitar permiso. Por favor, inténtalo de nuevo."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Empezar",
+        "next": "Continuar",
+        "back": "Atrás"
+      },
+      "tabs": {
+        "welcome": "Bienvenida",
+        "microphone": "Micrófono",
+        "accessibility": "Accesibilidad",
+        "input": "Escritura",
+        "practice": "Práctica"
+      },
+      "welcome": {
+        "line1": "Deja de escribir.",
+        "line2": "Empieza a",
+        "highlight": "hablar."
+      },
+      "mic": {
+        "speak": "Di <0>hola.</0>",
+        "heard": "Se oye <0>bien.</0>",
+        "silent": "No te oímos. Prueba otro micrófono.",
+        "off": "Activa el acceso al micrófono para TalkMate en Configuración de Windows.",
+        "openSettings": "Abrir Configuración de Windows",
+        "ask": "Deja que TalkMate <0>te escuche.</0>",
+        "allow": "Permitir micrófono",
+        "useRegular": "Usar micrófono normal"
+      },
+      "accessibility": {
+        "ask": "Deja que TalkMate <0>escriba por ti.</0>",
+        "granted": "Listo para <0>escribir.</0>",
+        "help": "En Ajustes del Sistema, ve a Privacidad y seguridad → Accesibilidad y activa TalkMate.",
+        "open": "Abrir Ajustes del Sistema"
+      },
+      "input": {
+        "ask": "Deja que TalkMate <0>escriba por ti.</0>",
+        "help": "Permite la entrada de teclado para que TalkMate escriba donde esté el cursor.",
+        "allow": "Permitir"
+      },
+      "download": {
+        "downloading": "Preparando <0>el dictado.</0>",
+        "paused": "Descarga <0>en pausa.</0>",
+        "checkConnection": "Revisa tu conexión a internet.",
+        "retry": "Reintentar",
+        "ready": "Modelos de IA <0>listos</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Responde a <0>Maya.</0>",
+          "email": "Escribe un correo <0>sin manos.</0>",
+          "emailHold": "Escribe un <0>correo.</0>",
+          "list": "Haz una <0>lista de la compra.</0>"
+        },
+        "hold": "Mantén {{key}} y lee en voz alta.",
+        "press": "Pulsa {{key}} y lee en voz alta.",
+        "doubleTap": "Pulsa dos veces {{key}} y lee en voz alta.",
+        "either": "Mantén pulsada o pulsa dos veces {{key}} y lee tu lista.",
+        "release": "Suelta {{key}} para terminar.",
+        "tap": "Pulsa {{key}} para terminar.",
+        "pressAgain": "Vuelve a pulsar {{key}} para terminar.",
+        "doubleTapAgain": "Vuelve a pulsar {{key}} dos veces para terminar.",
+        "keepHolding": "Mantén la tecla pulsada mientras hablas.",
+        "doubleTapOnly": "Pulsa dos veces seguidas rápidamente.",
+        "tapTwice": "Pulsa dos veces rápido o mantén pulsado para hablar.",
+        "listening": "Escuchando…",
+        "cleaning": "Corrigiendo el texto…",
+        "stopRecording": "Detener grabación",
+        "skip": "Omitir práctica",
+        "examples": {
+          "question": {
+            "speech": "<0>eh,</0> podemos vernos junto al lago a las <0>cinco, no,</0> seis",
+            "message": "¡Hola! ¿Cuándo quedamos para pasear?",
+            "focus": "Haz clic aquí para responder"
+          },
+          "email": {
+            "speech": "hola jordan gracias <0>eh</0> lo reviso esta noche saludos sam",
+            "to": "Para:",
+            "subjectLabel": "Asunto:",
+            "subject": "Re: Propuesta de proyecto",
+            "focus": "Haz clic aquí para escribir tu correo"
+          },
+          "list": {
+            "speech": "cosas que necesito de la tienda huevos leche pan café y lavavajillas",
+            "title": "Lista de la compra",
+            "focus": "Haz clic aquí para empezar tu lista"
+          }
+        }
+      },
+      "ready": {
+        "title": "Todo <0>listo.</0>",
+        "where": "Haz clic donde sueles escribir.",
+        "hold": "Mantén pulsada {{key}} y habla.",
+        "press": "Pulsa {{key}} y habla.",
+        "doubleTap": "Pulsa dos veces {{key}} y habla."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Personalizado"
+  },
+  "settings": {
+    "general": {
+      "title": "General",
+      "privacy": "Privacidad",
+      "privacyPolicy": "Política de privacidad",
+      "dailyCount": "Para contar las instalaciones activas cada día, TalkMate envía un identificador aleatorio a gettalkmate.com. Cloudflare conserva el identificador y la hora del envío durante tres meses. El recuento excluye los dictados y los datos de la empresa.",
+      "shortcut": {
+        "errors": {
+          "set": "Error al configurar el atajo: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Para evitar conflictos, en Ajustes del Sistema → Teclado, pon «Al pulsar la tecla Fn/Globo» en «No hacer nada»."
+      },
+      "aiTextCleanupEnglishOnly": "Omite los dictados que no están en inglés.",
+      "showDockIcon": "Mostrar en el Dock",
+      "keepRunningOnClose": "Seguir abierto al cerrar la ventana",
+      "automaticUpdates": "Actualizaciones automáticas",
+      "liveTranscription": "Transcripción en directo",
+      "draw": {
+        "permission": "Permite que TalkMate grabe la pantalla en Ajustes del Sistema › Privacidad y seguridad. Después, vuelve a abrir TalkMate.",
+        "failed": "No se pudo hacer la captura de pantalla",
+        "preview": "Vista previa de la captura {{number}}",
+        "previous": "Captura anterior",
+        "next": "Captura siguiente",
+        "more": "+{{count}} más"
+      },
+      "learnVocabulary": {
+        "title": "Aprender de las correcciones",
+        "description": "El Cleanup en la nube puede enviar correcciones a tu proveedor y gastar créditos."
+      },
+      "contextAwareness": {
+        "title": "Reconocimiento del contexto",
+        "description": "Escribe nombres y términos tal como los muestra la app en la que dictas."
+      },
+      "screenshotRecognition": {
+        "title": "Reconocimiento de capturas",
+        "description": "Lee también nombres de una captura de pantalla, en apps que no comparten su texto."
+      },
+      "showTalkmateBar": "Mostrar siempre la TalkMate Bar",
+      "barPosition": {
+        "label": "Posición de la TalkMate Bar",
+        "options": {
+          "bottom": "Abajo",
+          "top": "Arriba",
+          "left": "Izquierda",
+          "right": "Derecha"
+        }
+      },
+      "endWithFullStop": "Terminar los dictados con punto",
+      "spokenFormatting": "Formato hablado",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Formato",
+        "appearance": "Apariencia",
+        "startup": "Inicio y cierre",
+        "audio": "Audio",
+        "onScreen": "En pantalla",
+        "screenAccess": "Acceso a la pantalla",
+        "history": "Historial",
+        "pasting": "Pegado",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "Escritura"
+      },
+      "indicator": {
+        "label": "Indicador",
+        "orb": "Esfera",
+        "capsule": "Cápsula"
+      },
+      "showTaskbarIcon": "Mostrar en la barra de tareas",
+      "cleanupStyle": {
+        "label": "Estilo de escritura",
+        "options": {
+          "semi_casual": "muy informal",
+          "semi_formal": "Informal",
+          "formal": "Formal."
+        }
+      },
+      "recordingRetention": {
+        "label": "Conservar grabaciones de audio",
+        "description": "Las transcripciones se conservan.",
+        "options": {
+          "one_day": "1 día",
+          "three_days": "3 días",
+          "seven_days": "7 días",
+          "thirty_days": "30 días",
+          "forever": "Siempre"
+        }
+      },
+      "spokenExample": "«Hola coma Sam» → «Hola, Sam»",
+      "typedShortcuts": {
+        "title": "Atajos al escribir",
+        "off": "Desactivados",
+        "suggest_only": "Solo sugerir",
+        "expand_on_space": "Insertar con Espacio",
+        "offDescription": "Los atajos solo funcionan al hablar.",
+        "suggest_onlyDescription": "Haz clic en una sugerencia para insertarla.",
+        "expand_on_spaceDescription": "Pulsa Espacio o haz clic en una sugerencia para insertarla."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Micrófono",
+        "systemDefault": "Predeterminado del sistema",
+        "placeholder": "Seleccionar micrófono...",
+        "loading": "Cargando..."
+      },
+      "dictation": {
+        "label": "Sonido al dictar",
+        "keep_playing": "Seguir reproduciendo",
+        "lower": "Bajar volumen",
+        "muffle": "Amortiguar",
+        "mute": "Silenciar",
+        "permission": "Permite grabar el audio del sistema para atenuar las voces y conservar los graves. Sin permiso, TalkMate baja el volumen."
+      },
+      "audioFeedback": {
+        "label": "Retroalimentación de audio"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Iniciar al arranque"
+      }
+    },
+    "history": {
+      "empty": "Aún no hay transcripciones. ¡Comienza a grabar para crear tu historial!",
+      "copyToClipboard": "Copiar transcripción al portapapeles",
+      "delete": "Eliminar entrada",
+      "deleteError": "Error al eliminar la entrada. Por favor, intenta de nuevo.",
+      "deleted": "Dictado eliminado",
+      "retranscribe": "Re-transcribir",
+      "playAudio": "Reproducir audio",
+      "stopAudio": "Detener audio",
+      "audioError": "No se pudo reproducir esta grabación.",
+      "retryError": "Error de transcripción: {{reason}}",
+      "noTranscript": "Sin transcripción",
+      "noSpeech": "No se detectó voz",
+      "noSpeechHint": "Haz una grabación nueva o vuelve a transcribir el audio guardado.",
+      "transcriptionFailed": "La transcripción falló. Puedes re-transcribir usando el icono de reintentar."
+    },
+    "about": {
+      "title": "Acerca de",
+      "previewCode": "Código de vista previa",
+      "acknowledgments": {
+        "title": "Reconocimientos",
+        "label": "Reconocimientos",
+        "view": "Ver",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Modelos de reconocimiento de voz en el dispositivo",
+          "details": "Cohere Transcribe 2 y Cohere Transcribe 2 Nano, de Cohere Labs. Con licencia Apache 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Modelo de reconocimiento de voz en el dispositivo",
+          "details": "Fluid Speech Pro, de FluidVoice, basado en NVIDIA Parakeet TDT 0.6B v3 y Moondream Parakeet Ultra. Con licencia CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Modelo de reconocimiento de voz en el dispositivo (macOS)",
+          "details": "Qwen3-ASR 1.7B, del equipo Qwen de Alibaba Cloud. Con licencia Apache 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Modelo de reconocimiento de voz en el dispositivo",
+          "details": "Rumble 2 Flash, de Reson8, una versión ajustada de Qwen3-ASR 0.6B. Con licencia Apache 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Modelo de corrección de texto en el dispositivo",
+          "details": "MiniDictate 01, de los colaboradores de MiniDictate, una versión ajustada de «S1-mini» de «Superwhisper», basada en Qwen3-0.6B. Con licencia Apache 2.0 y la cláusula de nombre de S1-mini."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Modelo de corrección de texto en el dispositivo",
+          "details": "S1-mini, de Superwhisper, basado en Qwen3-0.6B. Con licencia Apache 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Modelo de corrección de texto en el dispositivo",
+          "details": "Emberon-2, de Promethic Labs, una versión de LFM2.5-350M de Liquid AI ajustada para corregir dictados. Con licencia LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Motor de reconocimiento de voz en el dispositivo (macOS)",
+          "details": "Copyright de los colaboradores de FluidInference. Con licencia Apache 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Motor local de inferencia de IA",
+          "details": "Copyright de los colaboradores de llama.cpp. Con licencia MIT."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Modelo de detección de actividad de voz",
+          "details": "Copyright de Silero Team. Con licencia MIT."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Motor local de reconocimiento de voz",
+          "details": "Copyright de los autores de transcribe.cpp. Con licencia MIT."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Software de código abierto que usa TalkMate",
+          "details": "Copyright de CJ Pais y colaboradores. Con licencia MIT.",
+          "button": "Ver en GitHub"
+        },
+        "thirdPartyNotices": "Ver todos los avisos de terceros"
+      }
+    },
+    "shortcuts": {
+      "title": "Atajos de teclado",
+      "change": "Cambiar",
+      "remove": "Quitar atajo de teclado",
+      "removed": "Atajo de teclado eliminado",
+      "notSet": "Haz clic para añadir un atajo de teclado",
+      "reset": "Restablecer",
+      "doubleTap": "Doble pulsación",
+      "pasteLastDictation": "Pegar el último dictado",
+      "pasteLastClipboard": "Pegar lo último del portapapeles",
+      "copy": "Copiar",
+      "close": "Cerrar",
+      "stopPhrase": {
+        "title": "Frase de parada",
+        "description": "Dila para terminar un dictado manos libres"
+      },
+      "pushToTalk": {
+        "title": "Pulsar para hablar",
+        "description": "Mantén pulsado para dictar"
+      },
+      "handsFree": {
+        "title": "Manos libres",
+        "description": "Pulsa para empezar y otra vez para parar"
+      },
+      "draw": {
+        "title": "Dibujar",
+        "description": "Mantén pulsado el atajo mientras dictas y mueve el puntero para dibujar. Suéltalo para añadir una captura de pantalla."
+      },
+      "cancel": {
+        "title": "Cancelar",
+        "description": "Descarta el dictado en curso"
+      },
+      "pasteAndSend": {
+        "title": "Pegar y enviar",
+        "description": "Termina el dictado y pulsa Intro tras pegar"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Pegar y enviar siempre",
+        "description": "Pulsar Intro después de cada dictado"
+      },
+      "add": "Añadir otro atajo de teclado",
+      "changeShortcut": "Cambiar atajo de teclado",
+      "pressShortcut": "Pulsa un atajo de teclado"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Tus cuentas de IA",
+        "model": "Modelo",
+        "speechModel": "Modelo de voz",
+        "cleanupModel": "Modelo de Cleanup",
+        "effort": "Esfuerzo",
+        "geminiTiming": "Live muestra las palabras mientras hablas, hasta 10 minutos. Para grabaciones más largas, elige Gemini Transcribe 1 y transcribe al terminar de grabar.",
+        "timing": "Los modelos Live muestran las palabras mientras hablas. Los demás transcriben al terminar de grabar.",
+        "transcription": "Transcripción",
+        "smartTip": "Literal conserva tus palabras y te deja elegir el Cleanup. Inteligente corrige el texto por ti.",
+        "verbatim": "Literal",
+        "smart": "Inteligente",
+        "delay": "Retraso del texto en directo",
+        "delayTip": "Con menos, las palabras salen antes. Con más, puede mejorar la precisión.",
+        "minimal": "Mínimo",
+        "low": "Bajo",
+        "medium": "Medio",
+        "high": "Alto",
+        "xhigh": "Muy alto",
+        "max": "Máximo",
+        "ultra": "Ultra",
+        "persistent": "Persistente",
+        "cost": "Rápido gasta más créditos de API.",
+        "credits": "Rápido gasta créditos de uso de Claude.",
+        "refused": "Claude no permitió Rápido en esta cuenta.",
+        "unavailable": "Rápido necesita créditos de uso de Claude.",
+        "speed": "Velocidad",
+        "normal": "Normal",
+        "fast": "Rápido",
+        "stored": "Clave guardada",
+        "replace": "Reemplazar",
+        "enter": "Introducir clave de API",
+        "key": "Clave de API",
+        "billing": "El uso de la API se factura aparte. Puede haber cargos cuando se agoten los créditos.",
+        "confirmRemove": "¿Quitar esta clave de este ordenador? Afecta a Voz y a Cleanup.",
+        "remove": "Quitar",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "checking": "Comprobando la clave con {{provider}}…",
+        "checkingShort": "Comprobando…",
+        "keptKey": "Tu clave guardada no ha cambiado.",
+        "locked": "GPT-6.3 Astra transcribe y corrige a la vez con esfuerzo Bajo.",
+        "gem": "Antigravity transcribe y corrige a la vez."
+      },
+      "title": "Modelos de IA",
+      "speech": "Voz",
+      "cleanup": "Cleanup",
+      "chooseModel": "Elige un modelo",
+      "tags": {
+        "new": "Nuevo",
+        "deprecated": "Obsoleto"
+      },
+      "retires": "Se retira el {{day}}. Después pasarás a un modelo más nuevo.",
+      "moreModels": "Más modelos",
+      "moreModelsDetails": "Explora todos los modelos disponibles.",
+      "onThisComputer": "En este ordenador",
+      "fromYourSubscription": "De tu suscripción",
+      "off": "Desactivado",
+      "offDetails": "Tus palabras se insertan tal como las dices.",
+      "languagesCount_one": "{{count}} idioma",
+      "languagesCount_many": "{{count}} idiomas",
+      "languagesCount_other": "{{count}} idiomas",
+      "advanced": "Configuración avanzada",
+      "cancelDownload": "Cancelar la descarga de {{name}}",
+      "delete": "Eliminar {{name}}",
+      "keptInUse": "{{name}} está en uso, así que se ha conservado",
+      "change": "Cambiar",
+      "values": {
+        "yes": "Sí",
+        "no": "No"
+      },
+      "downloadFailed": "No se pudo descargar {{name}}",
+      "modelsOn": "Modelos en {{computer}}",
+      "notReachable": "No se puede conectar con {{computer}}. Se usan los modelos de este ordenador.",
+      "disconnectedBy": "{{computer}} ha desconectado este ordenador. Se usan los modelos de este ordenador.",
+      "labels": {
+        "Speed": "Velocidad",
+        "Accuracy": "Precisión",
+        "Languages": "Idiomas",
+        "Memory": "Uso de memoria",
+        "Short messages": "Mensajes cortos",
+        "Long dictation": "Dictado largo",
+        "Makes lists": "Crea listas",
+        "Writing style": "Estilo de escritura",
+        "Varies": "Varía"
+      },
+      "speedNotes": {
+        "emberon2": "Velocidad estimada · unos 40 ms en muestras cortas. Varía según el ordenador.",
+        "s1Mini": "Velocidad estimada · unos 52 ms en muestras cortas. Varía según el ordenador.",
+        "chatgpt": "Velocidad estimada · unos 2 s en muestras cortas. Varía según el modelo y la conexión.",
+        "codex": "Velocidad estimada · unos 4,5 s en muestras cortas. Varía según el modelo y la conexión.",
+        "chatPlan": "Velocidad estimada. Varía según el modelo y la conexión."
+      },
+      "problems": {
+        "failed": "Algo ha salido mal",
+        "starting": "Los modelos de IA aún se están iniciando. Inténtalo en un momento.",
+        "wrong_code": "Ese código es incorrecto o ya no sirve",
+        "too_many_tries": "Demasiados códigos incorrectos. Consigue un código nuevo.",
+        "this_computer_only": "Inicia sesión en el ordenador que ejecuta los modelos",
+        "not_available": "Aún no disponible",
+        "unreachable": "Ese ordenador no ha respondido. Comprueba que los dos están en la misma Wi‑Fi.",
+        "key_format": "Esta clave de API no es válida. Revísala e inténtalo de nuevo.",
+        "key_rejected": "{{provider}} no ha aceptado esta clave. Revísala e inténtalo de nuevo.",
+        "key_restricted": "{{provider}} ha denegado el acceso a su lista de modelos. Revisa los permisos de la clave.",
+        "key_unreachable": "No se pudo conectar con {{provider}} para comprobar la clave. Comprueba tu conexión e inténtalo de nuevo.",
+        "key_unchecked": "{{provider}} no puede comprobar la clave ahora mismo. Inténtalo en un momento."
+      },
+      "plan": {
+        "notInstalled": "No instalado",
+        "notAvailable": "No disponible",
+        "signOut": "Cerrar sesión",
+        "claudeSignOut": {
+          "title": "¿Cerrar sesión en Claude?",
+          "message": "También se cerrará tu sesión de Claude Code en este ordenador."
+        },
+        "cleanupLocked": "Cambia Voz para cambiar el Cleanup.",
+        "codexEstimateNote": "Estimación de GPT‑6.3 Astra · 10 clips cortos en inglés · unos 4,6 s · 2 palabras erróneas de 143. La velocidad varía según la conexión.",
+        "codexTestedLanguages": "Idiomas probados",
+        "update": {
+          "action": "Actualizar ahora",
+          "updating": "Actualizando…",
+          "retry": "Reintentar",
+          "failed": "No se pudo actualizar.",
+          "refresh": "Actualizar"
+        },
+        "codeSignIn": {
+          "title": "Iniciar sesión en {{agent}}",
+          "howTo": "{{site}} muestra un código al terminar. Pégalo aquí.",
+          "code": "Código de {{site}}",
+          "placeholder": "Tu código",
+          "finish": "Terminar",
+          "preparing": "Preparando la página de inicio de sesión…",
+          "checking": "Comprobando tu inicio de sesión…",
+          "failed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+          "openAgain": "Abrir de nuevo",
+          "copyLink": "Copiar enlace"
+        },
+        "install": {
+          "starting": "Iniciando…",
+          "installing": "Instalando…",
+          "failed": "No se pudo instalar.",
+          "install": "Instalar",
+          "retry": "Reintentar",
+          "showCommand": "Mostrar comando",
+          "hideCommand": "Ocultar comando"
+        },
+        "actions": {
+          "sign_in": "Iniciar sesión",
+          "install": "Instalar",
+          "check_again": "Volver a comprobar"
+        }
+      },
+      "devices": {
+        "add": "Añadir dispositivo",
+        "disconnect": "Desconectar",
+        "activeNow": "Activo ahora",
+        "activeAgo": "Activo {{time}}",
+        "phone": "Teléfono",
+        "computer": "Ordenador",
+        "addDevice": {
+          "question": "¿El otro dispositivo tiene TalkMate?",
+          "yes": "Sí, conectarlo",
+          "yesHint": "Mostrar un código de un solo uso",
+          "no": "No, obtener la app",
+          "noHint": "iPhone u ordenador",
+          "gotCode": "¿Tienes un código de otro ordenador?"
+        },
+        "getApp": {
+          "title": "Obtener la app",
+          "opensAppStore": "Abre el App Store",
+          "pointCamera": "Apunta al código con la cámara del teléfono.",
+          "openPage": "Abre esta página en el otro ordenador.",
+          "install": "Instala TalkMate y continúa."
+        },
+        "connect": {
+          "title": "Conectar un dispositivo",
+          "scan": "Escanéalo en la app TalkMate",
+          "expiresIn": "Caduca en",
+          "expired": "Este código ha caducado",
+          "newCode": "Código nuevo",
+          "cancelCode": "Cancelar código",
+          "phoneStep1": "Abre TalkMate en tu teléfono.",
+          "phoneStep2": "Toca Scan QR code.",
+          "phoneStep3": "Apunta con la cámara a esta pantalla.",
+          "computerStep1": "Abre TalkMate en el otro ordenador.",
+          "computerStep2": "En Configuración → Dispositivos, haz clic en Añadir dispositivo, en Compartir modelos.",
+          "computerStep3": "Haz clic en Introducir código y escribe este código.",
+          "firewall": "¿No conecta? Permite TalkMate en el Firewall de Windows."
+        },
+        "enterCode": {
+          "title": "Introducir código",
+          "onYourWifi": "En tu Wi‑Fi",
+          "looking": "Buscando ordenadores…",
+          "noneFound": "No se encontró ningún ordenador",
+          "code": "Código",
+          "digit": "Dígito {{number}}",
+          "connect": "Conectar"
+        }
+      },
+      "dictationLanguages": "Idiomas de dictado",
+      "autoDetect": "Detección automática",
+      "noLanguage": "No se encontró ningún idioma"
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "networkAccess": {
+        "title": "Acceso a la red",
+        "problem": "TalkMate no pudo iniciar el acceso a la red. Revisa tu firewall e inténtalo de nuevo."
+      },
+      "synced": {
+        "title": "Sincronizar dispositivos",
+        "none": "Aún no hay dispositivos",
+        "remove": "Quitar",
+        "removeDevice": "Quitar {{name}}",
+        "confirmRemove": "¿Quitar {{name}}?",
+        "removeNote": "Los dos dispositivos conservan sus datos. Para volver a sincronizar, emparéjalos con un código nuevo."
+      },
+      "state": {
+        "waiting": "Esperando para sincronizar",
+        "syncing": "Sincronizando…",
+        "up_to_date": "Al día",
+        "offline": "Sin conexión",
+        "off_there": "La sincronización está desactivada en ese dispositivo",
+        "removed": "Quitado en ese dispositivo",
+        "lastSynced": "Sincronizado {{time}}"
+      },
+      "kinds": {
+        "title": "Qué sincronizar"
+      },
+      "models": "Compartir modelos",
+      "add": {
+        "show": "Mostrar un código",
+        "showHint": "Para tu iPhone u otro ordenador",
+        "enter": "Introducir un código",
+        "enterHint": "El que se muestra en otro ordenador",
+        "bothOn": "El acceso a la red debe estar activado en los dos dispositivos."
+      },
+      "show": {
+        "title": "Emparejar un dispositivo",
+        "phoneStep1": "Abre TalkMate en tu iPhone.",
+        "phoneStep2": "En Settings → Devices, toca Scan QR code.",
+        "computerStep2": "En Configuración → Dispositivos, haz clic en Añadir dispositivo, en Sincronizar dispositivos.",
+        "computerStep3": "Haz clic en Introducir un código y escribe este código.",
+        "reachableAt": "Otros dispositivos pueden conectar con este ordenador en {{addresses}}"
+      },
+      "enter": {
+        "title": "Introducir un código",
+        "found": "En esta red",
+        "address": "O escribe su dirección",
+        "addressPlaceholder": "192.168.1.20 o desk-pc.tailnet.ts.net",
+        "pair": "Emparejar",
+        "paired": "Emparejado con {{name}}"
+      },
+      "problems": {
+        "failed": "Algo ha salido mal",
+        "unreachable": "Ese dispositivo no ha respondido. Revisa la dirección y que tenga activado el acceso a la red.",
+        "wrong_code": "Ese código es incorrecto o ya no sirve. Consigue un código nuevo.",
+        "code_used": "Ese código ya se ha usado. Consigue un código nuevo.",
+        "no_code": "Allí no se muestra ningún código. Consigue un código nuevo.",
+        "bad_address": "Eso no es una dirección",
+        "removed": "Ese dispositivo ha quitado este ordenador",
+        "sync_off": "La sincronización con este ordenador está desactivada en ese dispositivo",
+        "off": "El acceso a la red está desactivado en ese dispositivo",
+        "unknown_device": "Ese dispositivo no conoce este ordenador. Vuelve a emparejarlos."
+      }
+    },
+    "search": {
+      "placeholder": "Buscar",
+      "label": "Buscar en la configuración",
+      "clear": "Borrar búsqueda",
+      "noResults": "No se encontraron ajustes"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Buscando actualizaciones...",
+    "updateAvailableShort": "Actualización disponible",
+    "upToDate": "Actualizado",
+    "installedVersion": "TalkMate {{version}} está instalado.",
+    "upToDateMessage": "TalkMate {{version}} es la versión más reciente.",
+    "updateReadyMessage": "TalkMate {{version}} está listo para instalarse.",
+    "updateReadyWhenYouAre": "Está lista cuando quieras.",
+    "downloading": "Descargando... {{progress}}%",
+    "installing": "Instalando...",
+    "preparing": "Preparando...",
+    "updateAndRestart": "Actualizar y reiniciar",
+    "later": "Más tarde",
+    "checkFailed": "No se pudo buscar actualizaciones",
+    "updateFailed": "No se pudo instalar la actualización",
+    "checkFailedMessage": "Comprueba tu conexión e inténtalo de nuevo.",
+    "tryAgain": "Reintentar"
+  },
+  "whatsNew": {
+    "counter": "{{current}} de {{total}}",
+    "next": "Siguiente",
+    "gotIt": "Entendido",
+    "newSpeech": "Nuevo modelo de voz",
+    "newCleanup": "Nuevo modelo de Cleanup",
+    "download": "Descargar",
+    "downloaded": "Descargado",
+    "menu": "Novedades",
+    "v1_0_58": {
+      "draw": {
+        "title": "Dibuja mientras hablas",
+        "detail": "Rodea lo que quieras en pantalla. TalkMate pega capturas con letras que coinciden con lo que dices.",
+        "caption": "«Resalta la A, dale más espacio a la B»."
+      }
+    }
+  },
+  "common": {
+    "close": "Cerrar",
+    "noOptionsFound": "No se encontraron opciones",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Abrir Ajustes del Sistema",
+    "accessNeeded": "Se necesita acceso de accesibilidad",
+    "fix": "Solucionar"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Acceso al micrófono denegado",
+    "micPermissionDenied": {
+      "generic": "El sistema operativo denegó el acceso al micrófono. Por favor, conceda el permiso del micrófono en la configuración del sistema.",
+      "windows": "Active el acceso al micrófono en Configuración → Privacidad y seguridad → Micrófono (incluido el acceso de aplicaciones de escritorio).",
+      "macos": "Conceda el acceso al micrófono en Ajustes del Sistema → Privacidad y seguridad → Micrófono.",
+      "linux": "Conceda el acceso al micrófono en la configuración de sonido o privacidad de su sistema."
+    },
+    "noInputDeviceTitle": "No se encontró micrófono",
+    "noInputDevice": "No se detectó ningún dispositivo de entrada de audio. Conecta un micrófono o auriculares e inténtalo de nuevo.",
+    "recordingFailed": "Error al iniciar la grabación: {{error}}",
+    "modelLoadFailed": "Error al cargar el modelo: {{model}}",
+    "modelLoadFailedUnknown": "modelo desconocido",
+    "pasteFailedTitle": "Error al pegar el texto",
+    "pasteFailed": "No se pudo pegar el texto en la aplicación activa.",
+    "transcriptionFailedTitle": "Error de transcripción"
+  },
+  "theme": {
+    "title": "Tema de la aplicación",
+    "options": {
+      "system": "Sistema",
+      "light": "Claro",
+      "dark": "Oscuro"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Preparando…",
+    "ready": "Listo",
+    "failed": "No se pudieron cargar los modelos de IA",
+    "retry": "Reintentar"
+  },
+  "updateSetup": {
+    "title": "Preparándolo todo",
+    "finished": "Todo bien cosido",
+    "captions": {
+      "thread": "Enhebrando la aguja…",
+      "iron": "Planchando las arrugas…",
+      "snip": "Cortando los hilos sueltos…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transcribiendo...",
+    "processing": "Procesando...",
+    "failed": "Algo ha salido mal",
+    "computerAway": "{{name}} no está disponible",
+    "usingThisComputer": "Se usa este ordenador"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} puede estar bloqueando 1 atajo",
+    "blockedWithCulprit_many": "{{name}} puede estar bloqueando {{count}} atajos",
+    "blockedWithCulprit_other": "{{name}} puede estar bloqueando {{count}} atajos",
+    "blockedNoCulprit_one": "macOS está bloqueando temporalmente 1 atajo",
+    "blockedNoCulprit_many": "macOS está bloqueando temporalmente {{count}} atajos",
+    "blockedNoCulprit_other": "macOS está bloqueando temporalmente {{count}} atajos",
+    "recorderBlockedWithCulprit": "{{name}} puede estar bloqueando los cambios de atajos",
+    "recorderBlockedNoCulprit": "macOS está bloqueando temporalmente los cambios de atajos",
+    "learnMore": "Cómo solucionarlo",
+    "dismiss": "Descartar"
+  },
+  "pause": {
+    "title": "TalkMate está en pausa",
+    "description": "Los atajos de teclado y el micrófono están desactivados hasta que lo reanudes.",
+    "resume": "Reanudar"
+  },
+  "licence": {
+    "licensed": "Con licencia",
+    "title": "Licencia comunitaria",
+    "summary": "Gratis para uso personal y profesional en organizaciones de cualquier tamaño."
+  },
+  "windowControls": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
+  },
+  "write": {
+    "name": "Escribe por mí",
+    "duringDictation": "Empieza a hablar y pulsa W durante el dictado.",
+    "switchUnavailable": "W no está disponible. El dictado continuará.",
+    "quoted": "«{{text}}»",
+    "placeholder": {
+      "write": "Di qué escribir",
+      "change": "Cámbialo o pregunta sobre ello"
+    },
+    "editRequest": "Editar petición",
+    "sayInstead": "Dilo en su lugar",
+    "typeInstead": "Escríbela en su lugar",
+    "listening": "Escuchando…",
+    "send": "Escribir",
+    "replace": "Reemplazar",
+    "notice": {
+      "needsModel": "Escribe por mí necesita un modelo de IA que siga instrucciones. Elige uno para Cleanup en Configuración → Modelos de IA.",
+      "notReady": "El modelo de Cleanup no está listo. Revísalo en Configuración → Modelos de IA.",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "unclear": "La respuesta no era clara, así que no se cambió nada. Inténtalo de nuevo.",
+      "notHeard": "No se ha oído nada. Pulsa el atajo de teclado y vuelve a intentarlo.",
+      "secureField": "TalkMate no lee campos de contraseña.",
+      "privatePlace": "TalkMate no lee apps de banca, pagos o contraseñas.",
+      "holdsSecret": "Ese texto parece contener una contraseña, una clave o un número de tarjeta, así que no se envió.",
+      "tooLong": "Es demasiado texto para cambiar de una vez. Selecciona una parte más corta.",
+      "noChange": "No había nada que cambiar.",
+      "declined": "TalkMate no ha podido hacerlo.",
+      "notPasted": "TalkMate no ha podido pegar aquí. Puedes copiar el resultado.",
+      "openSettings": "Abrir Configuración"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Texto en pantalla en Escribe por mí",
+        "description": "Permite que Escribe por mí lea el texto de la ventana, para que las respuestas encajen en la conversación."
+      }
+    }
+  }
+}

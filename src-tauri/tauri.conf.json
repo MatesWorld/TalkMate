@@ -1,0 +1,113 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TalkMate",
+  "version": "1.0.59",
+  "identifier": "com.talkmate.app",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "bun run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self'",
+        "img-src": "'self' data: talkmate-media: http://talkmate-media.localhost",
+        "media-src": "talkmate-media: http://talkmate-media.localhost",
+        "connect-src": "ipc: http://ipc.localhost talkmate-media: http://talkmate-media.localhost"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": false,
+    "targets": "all",
+    "resources": {
+      "resources": "resources",
+      "../LICENSE": "licences/TalkMate.txt",
+      "../server/LICENSE": "licences/ServeMate.txt",
+      "../server/web/NOTICES.md": "licences/ServeMate-web.md",
+      "../server/resources/device-test/ATTRIBUTION.txt": "licences/ServeMate-recordings.txt",
+      "../server/native/transcribe-cpp-sys/THIRD-PARTY-LICENSES.md": "licences/transcribe-cpp.md",
+      "../src/assets/fonts/OFL-*.txt": "licences",
+      "THIRD-PARTY-LICENSES/handy-LICENSE": "licences/Handy.txt",
+      "../ios/Resources/Notices/Hex-LICENSE.txt": "licences/Hex.txt"
+    },
+    "externalBin": ["binaries/talkmate-server"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "files": {
+        "Resources": "metal-libs"
+      },
+      "frameworks": [
+        "macos-libs/libtranscribe.0.6.dylib",
+        "macos-libs/libggml.1.dylib",
+        "macos-libs/libggml-base.1.dylib",
+        "macos-libs/libggml-cpu.1.dylib",
+        "macos-libs/libggml-metal.1.dylib"
+      ],
+      "hardenedRuntime": false,
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
+      "dmg": {
+        "background": "dmg/background.png",
+        "windowSize": { "width": 660, "height": 428 },
+        "appPosition": { "x": 170, "y": 190 },
+        "applicationFolderPosition": { "x": 490, "y": 190 }
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libgtk-layer-shell0"],
+        "files": {
+          "/usr/lib/TalkMate": "linux-libs"
+        }
+      },
+      "rpm": {
+        "depends": ["libgtk-layer-shell.so.0()(64bit)"],
+        "compression": {
+          "type": "none"
+        },
+        "files": {
+          "/usr/lib/TalkMate": "linux-libs"
+        }
+      },
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/lib": "linux-libs"
+        }
+      }
+    },
+    "windows": {
+      "nsis": {
+        "template": "nsis/installer.nsi",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ4MzE5N0Y5NkVGN0E0QUUKUldTdXBQZHUrWmN4U0J6M2FvSkhvdFo0RlVNbnFpbTVYYk13b0FBbFkrelc5VnlNV0tWWFN3cDUK",
+      "endpoints": [
+        "https://gettalkmate.com/updates/{{target}}/{{arch}}/{{current_version}}"
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "windows": [
+    "main",
+    "setup",
+    "recording_overlay",
+    "bar_toast",
+    "write_editor",
+    "draw-screen-*",
+    "draw-tray"
+  ],
+  "permissions": [
+    "read-settings",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "os:allow-locale"
+  ]
+}

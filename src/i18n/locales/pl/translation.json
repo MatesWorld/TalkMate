@@ -1,0 +1,1159 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Dodaj",
+      "cancel": "Anuluj",
+      "close": "Zamknij",
+      "continue": "Dalej",
+      "copy": "Kopiuj",
+      "delete": "Usuń",
+      "undo": "Cofnij",
+      "done": "Gotowe",
+      "edit": "Edytuj",
+      "installed": "Zainstalowano",
+      "notNow": "Nie teraz",
+      "required": "Wymagane",
+      "yes": "Tak"
+    },
+    "onboarding": {
+      "title": "Skonfiguruj TalkMate",
+      "downloadModels": "Pobierz modele",
+      "downloadingSpeech": "Pobieranie modelu mowy",
+      "downloadingCleanup": "Pobieranie modelu korekty"
+    },
+    "personalVocabulary": {
+      "title": "Słownik",
+      "newWord": "Nowe słowo",
+      "searchPlaceholder": "Szukaj w słowniku",
+      "terms_one": "1 termin",
+      "terms_few": "{{count}} terminy",
+      "terms_many": "{{count}} terminów",
+      "terms_other": "{{count}} terminu",
+      "empty": "Brak słów",
+      "suggestedBadge": "Propozycja TalkMate na podstawie Twojego dyktowania",
+      "promo": {
+        "learns": " uczy się *Twoich* słów",
+        "body": "Dodaj raz nazwy, żargon i skrótowce. Odtąd TalkMate zawsze zapisze je tak samo.",
+        "addThisTerm": "Dodaj ten termin",
+        "reopen": "Pokaż więcej o Słowniku"
+      },
+      "editor": {
+        "editTitle": "Edytuj słowo",
+        "addAction": "Dodaj słowo",
+        "editAction": "Zapisz zmiany",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Słowo",
+        "misspellingToggle": "Popraw błędną pisownię",
+        "misspellingLabel": "Błędna pisownia",
+        "misspellingsLabel": "Błędna pisownia",
+        "addMisspelling": "Dodaj kolejną błędną pisownię",
+        "removeMisspelling": "Usuń błędną pisownię",
+        "removeNamedMisspelling": "Usuń „{{misspelling}}”",
+        "wordRequired": "Najpierw wpisz słowo",
+        "misspellingRequired": "Najpierw wpisz błędną pisownię",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Brak pasujących terminów"
+    },
+    "voiceShortcuts": {
+      "title": "Skróty",
+      "newShortcut": "Nowy skrót",
+      "searchPlaceholder": "Szukaj w skrótach",
+      "shortcuts_one": "1 skrót",
+      "shortcuts_few": "{{count}} skróty",
+      "shortcuts_many": "{{count}} skrótów",
+      "shortcuts_other": "{{count}} skrótu",
+      "emptyTitle": "Brak skrótów",
+      "emptyMessage": "Powiedz lub wpisz krótką frazę, aby wstawić cały tekst.",
+      "noMatchesTitle": "Brak pasujących skrótów",
+      "noMatchesMessage": "Spróbuj wyszukać coś innego.",
+      "promo": {
+        "headline": "Powiedz lub wpisz słowo, aby wstawić całą frazę",
+        "body": "Zapisz często używane frazy. Później wystarczy powiedzieć lub wpisać słowo, aby je wstawić.",
+        "addThisShortcut": "Dodaj ten skrót",
+        "reopen": "Więcej o skrótach"
+      },
+      "starters": {
+        "signOff": {
+          "say": "podpis mailowy",
+          "insert": "Pozdrawiam, [Twoje imię]",
+          "spoken": "Dzięki za szybką odpowiedź, podpis mailowy",
+          "inserted": "Dzięki za szybką odpowiedź, Pozdrawiam, [Twoje imię]"
+        },
+        "late": {
+          "say": "spóźnię się",
+          "insert": "Spóźnię się około 10 minut. Przepraszam za opóźnienie.",
+          "spoken": "Hej Priya, spóźnię się",
+          "inserted": "Hej Priya, Spóźnię się około 10 minut. Przepraszam za opóźnienie."
+        },
+        "linkedin": {
+          "say": "mój LinkedIn",
+          "insert": "linkedin.com/in/twoje-imie",
+          "spoken": "Tu jest mój LinkedIn, zerknij",
+          "inserted": "Tu jest linkedin.com/in/twoje-imie, zerknij"
+        }
+      },
+      "editor": {
+        "editTitle": "Edytuj skrót",
+        "addAction": "Dodaj skrót",
+        "editAction": "Zapisz zmiany",
+        "sayLabel": "Gdy powiem",
+        "sayPlaceholder": "mój LinkedIn",
+        "misspellingPlaceholder": "mój linked in",
+        "insertLabel": "Wstaw zamiast tego",
+        "insertPlaceholder": "linkedin.com/in/twoje-imie",
+        "preview": "Podgląd",
+        "sayOrTypeLabel": "Gdy mówię lub wpisuję",
+        "typeLabel": "Gdy wpisuję",
+        "typeShorter": "Wpisuj coś krótszego",
+        "removeType": "Usuń wersję do wpisania",
+        "typedClash": "Skrót „{{phrase}}” już używa formy „{{typed}}”."
+      },
+      "misspellings": {
+        "addTitle": "Dodaj błędną pisownię",
+        "editTitle": "Edytuj błędną pisownię"
+      },
+      "spaceKey": "Spacja"
+    },
+    "fallback": {
+      "title": "Kopiuj transkrypcję",
+      "notPasted": "Nie udało się tu wkleić",
+      "copied": "Skopiowano",
+      "copyFailed": "Nie udało się skopiować",
+      "saveToNotes": "Zapisz w Notatkach",
+      "saveFailed": "Nie udało się zapisać"
+    },
+    "screenshots": {
+      "number": "Zrzut ekranu {{number}}",
+      "ofTotal": "Zrzut ekranu {{number}} z {{total}}",
+      "count_one": "1 zrzut ekranu",
+      "count_few": "{{count}} zrzuty ekranu",
+      "count_many": "{{count}} zrzutów ekranu",
+      "count_other": "{{count}} zrzutów ekranu",
+      "copy": "Kopiuj zrzut ekranu"
+    },
+    "suggestion": {
+      "undoFailed": "Nie udało się cofnąć",
+      "alias": "Zawsze zmieniać <b>„{{heardText}}”</b> na <b>„{{term}}”</b>?",
+      "failed": "Nie udało się zaktualizować Słownika. Spróbuj ponownie.",
+      "title": "Dodać <b>„{{term}}”</b> do Słownika?",
+      "quoted": "„{{word}}”",
+      "wordsAdded": "Dodano <words/> do Słownika",
+      "misspellingAdded": "Dodano <b>„{{misspelling}}”</b> jako błędną pisownię <b>„{{term}}”</b>"
+    },
+    "collection": {
+      "sort": "Sortuj",
+      "sortOrder": {
+        "newest": "Najnowsze",
+        "oldest": "Najstarsze",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Ukryj. Możesz to później przywrócić",
+      "promoHidden": "Ukryto. Przywrócisz to poniżej",
+      "confirmDelete": "Tak, usuń",
+      "toast": {
+        "added": "Dodano „{{name}}”",
+        "saved": "Zapisano „{{name}}”",
+        "deleted": "Usunięto „{{name}}”"
+      }
+    },
+    "notes": {
+      "title": "Notatki",
+      "newNote": "Nowa notatka",
+      "searchPlaceholder": "Szukaj w notatkach",
+      "count_one": "1 notatka",
+      "count_few": "{{count}} notatki",
+      "count_many": "{{count}} notatek",
+      "count_other": "{{count}} notatki",
+      "emptyTitle": "Brak notatek",
+      "promo": {
+        "headline": "Myśl *na głos*, nic nie umknie",
+        "body": "Opowiedz o pomyśle albo planie. TalkMate zachowa to jako notatkę.",
+        "startThisNote": "Zacznij tę notatkę",
+        "reopen": "Pokaż więcej o Notatkach"
+      },
+      "starters": {
+        "meeting": "Spotkanie",
+        "todo": "Lista zadań",
+        "journal": "Dziennik"
+      },
+      "noMatchesTitle": "Brak pasujących notatek",
+      "untitled": "Pusta notatka",
+      "placeholder": "Zacznij pisać lub dyktować…",
+      "allNotes": "Wszystkie notatki",
+      "formatting": "Formatowanie",
+      "history": "Historia",
+      "noHistory": "Brak wcześniejszych wersji",
+      "copied": "Skopiowano",
+      "restored": "Przywrócono wersję",
+      "saveFailed": "Nie udało się zapisać notatki",
+      "format": {
+        "bold": "Pogrubienie",
+        "italic": "Kursywa",
+        "underline": "Podkreślenie",
+        "strike": "Przekreślenie",
+        "code": "Kod",
+        "bulletList": "Lista punktowana",
+        "orderedList": "Lista numerowana",
+        "taskList": "Lista kontrolna",
+        "blockquote": "Cytat",
+        "link": "Link",
+        "linkPlaceholder": "Wklej link"
+      },
+      "version": {
+        "created": "Utworzono",
+        "edited": "Edytowano",
+        "restored": "Przywrócono"
+      }
+    }
+  },
+  "tray": {
+    "home": "Start",
+    "personalVocabulary": "Słownik",
+    "voiceShortcuts": "Skróty",
+    "settings": "Ustawienia...",
+    "setupAssistant": "Asystent konfiguracji",
+    "checkUpdates": "Sprawdź aktualizacje...",
+    "quit": "Zamknij",
+    "cancel": "Anuluj",
+    "permissionWarning": "⚠ Brak uprawnienia: Dostępność",
+    "secureInputWarning": "⚠ Skróty zablokowane przez Secure Input",
+    "pause": "Wstrzymaj TalkMate",
+    "resume": "Wznów TalkMate",
+    "paused": "Wstrzymano",
+    "writeForMe": "Napisz za mnie…"
+  },
+  "talkmateBar": {
+    "hold": "Przytrzymaj {{key}}, aby dyktować",
+    "press": "Naciśnij {{key}}, aby dyktować",
+    "doubleTap": "Naciśnij dwukrotnie {{key}}, aby dyktować",
+    "dictate": "Dyktuj",
+    "addVoiceShortcut": "Dodaj skrót",
+    "voiceShortcuts": "Skróty",
+    "recentDictations": "Ostatnie dyktowania",
+    "noRecentDictations": "Brak dyktowań",
+    "clipboard": "Schowek",
+    "noClipboard": "Nic jeszcze nie skopiowano",
+    "clipboardDeleted": "Usunięto ze schowka"
+  },
+  "usage": {
+    "title": "Użycie",
+    "tokens": "Tokeny",
+    "cost": "Koszt",
+    "api": "Szacowany koszt API",
+    "total": "Razem",
+    "input": "Wejście",
+    "cached": "W pamięci podręcznej",
+    "output": "Wyjście",
+    "breakdown": "Podział",
+    "share": "Udział",
+    "empty": "Brak aktywności w chmurze w tym okresie.",
+    "error": "Nie udało się wczytać danych. Spróbuj odświeżyć.",
+    "rates": "USD według standardowych stawek API. Bez subskrypcji i modeli bez ceny.",
+    "pastDay": "Ostatnie 24 h",
+    "period": "Okres",
+    "metric": "Miara",
+    "providers": "Dostawcy",
+    "allProviders": "Wszyscy dostawcy",
+    "noProviders": "Brak dostawców",
+    "close": "Zamknij (Esc)",
+    "about": "O szacunku API",
+    "subscription": "Subskrypcja",
+    "tokenCount": "Tokeny: {{value}}",
+    "audioMinuteCount": "Minuty audio: {{value}}",
+    "shareOfCost": "{{share}} kosztów",
+    "shareOfTokens": "{{share}} tokenów",
+    "dailyCost": "Koszt dzienny",
+    "hourlyCost": "Koszt godzinowy",
+    "dailyTokens": "Przetworzone tokeny dziennie",
+    "hourlyTokens": "Przetworzone tokeny na godzinę",
+    "processedTokens": "Przetworzone tokeny",
+    "uncached": "Wejście bez pamięci podręcznej",
+    "audioMinutes": "Minuty audio",
+    "costByType": "Koszt według typu",
+    "tokensByType": "Tokeny według typu",
+    "day": "Dzień",
+    "hour": "Godzina",
+    "sum": "Razem",
+    "requests_one": "{{value}} żądanie",
+    "requests_few": "{{value}} żądania",
+    "requests_many": "{{value}} żądań",
+    "requests_other": "{{value}} żądania",
+    "days_one": "{{count}} dzień",
+    "days_few": "{{count}} dni",
+    "days_many": "{{count}} dni",
+    "days_other": "{{count}} dnia",
+    "providerCount_one": "{{count}} dostawca",
+    "providerCount_few": "{{count}} dostawców",
+    "providerCount_many": "{{count}} dostawców",
+    "providerCount_other": "{{count}} dostawcy"
+  },
+  "sidebar": {
+    "home": "Start",
+    "notes": "Notatki",
+    "personalVocabulary": "Słownik",
+    "voiceShortcuts": "Skróty",
+    "dictation": "Dyktowanie",
+    "settings": "Ustawienia",
+    "help": "Pomoc",
+    "setupAssistant": "Asystent konfiguracji",
+    "supportEmail": "Napisz do pomocy",
+    "supportEmailToast": "Utworzono wiadomość do {{email}}",
+    "toggle": "Pokaż lub ukryj pasek boczny"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " czeka na Twój głos",
+      "hold": "Przytrzymaj klawisz {{key}}",
+      "doubleTap": "Naciśnij dwukrotnie klawisz {{key}}",
+      "press": "Naciśnij klawisz {{key}}",
+      "pressCombo": "Naciśnij",
+      "andSpeak": "i mów",
+      "comboAndSpeak": "i mów"
+    },
+    "today": "Dzisiaj",
+    "yesterday": "Wczoraj",
+    "searchPlaceholder": "Szukaj",
+    "results": "Wyniki",
+    "noResults": "Brak pasujących transkrypcji",
+    "words": "słów",
+    "dictations_one": "1 dyktowanie",
+    "dictations_few": "{{count}} dyktowania",
+    "dictations_many": "{{count}} dyktowań",
+    "dictations_other": "{{count}} dyktowania",
+    "last7days": "Ostatnie 7 dni",
+    "streak_one": "1 dzień z rzędu",
+    "streak_few": "{{count}} dni z rzędu",
+    "streak_many": "{{count}} dni z rzędu",
+    "streak_other": "{{count}} dnia z rzędu",
+    "streakTitle": "Dni z rzędu",
+    "best": "Rekord: {{count}}",
+    "less": "Mniej",
+    "more": "Więcej",
+    "moreActions": "Więcej opcji",
+    "undoAiEdit": "Cofnij poprawki AI",
+    "redoAiEdit": "Przywróć poprawki AI",
+    "savedToNotes": "Zapisano w Notatkach"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Tylko angielski. Najlepszy model dla osób mówiących po angielsku."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Szybki i dokładny"
+      }
+    },
+    "permissions": {
+      "title": "Wymagane uprawnienia",
+      "description": "TalkMate potrzebuje kilku uprawnień, aby działać poprawnie.",
+      "microphone": {
+        "title": "Dostęp do mikrofonu",
+        "description": "Wymagany do słyszenia Twojego głosu w celu transkrypcji."
+      },
+      "accessibility": {
+        "title": "Dostęp do dostępności",
+        "description": "Wymagany do wpisywania transkrybowanego tekstu w Twoich aplikacjach."
+      },
+      "grant": "Przyznaj uprawnienie",
+      "granted": "Przyznano",
+      "waiting": "Oczekiwanie...",
+      "allGranted": "Wszystko gotowe!",
+      "errors": {
+        "checkFailed": "Nie udało się sprawdzić uprawnień. Spróbuj ponownie.",
+        "requestFailed": "Nie udało się poprosić o uprawnienie. Spróbuj ponownie."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Zaczynamy",
+        "next": "Dalej",
+        "back": "Wstecz"
+      },
+      "tabs": {
+        "welcome": "Witaj",
+        "microphone": "Mikrofon",
+        "accessibility": "Dostępność",
+        "input": "Pisanie",
+        "practice": "Ćwiczenie"
+      },
+      "welcome": {
+        "line1": "Przestań pisać.",
+        "line2": "Zacznij",
+        "highlight": "mówić."
+      },
+      "mic": {
+        "speak": "Powiedz <0>cześć.</0>",
+        "heard": "Brzmi <0>dobrze.</0>",
+        "silent": "Nie słyszymy Cię. Wypróbuj inny mikrofon.",
+        "off": "Włącz dostęp do mikrofonu dla TalkMate w Ustawieniach systemu Windows.",
+        "openSettings": "Otwórz Ustawienia Windows",
+        "ask": "Pozwól TalkMate <0>Cię słyszeć.</0>",
+        "allow": "Zezwól na mikrofon",
+        "useRegular": "Użyj zwykłego mikrofonu"
+      },
+      "accessibility": {
+        "ask": "Pozwól TalkMate <0>pisać za Ciebie.</0>",
+        "granted": "Gotowe do <0>pisania.</0>",
+        "help": "W Ustawieniach systemowych przejdź do Prywatność i ochrona → Dostępność i włącz TalkMate.",
+        "open": "Otwórz Ustawienia systemowe"
+      },
+      "input": {
+        "ask": "Pozwól TalkMate <0>pisać za Ciebie.</0>",
+        "help": "Zezwól na wprowadzanie z klawiatury, aby TalkMate mógł pisać tam, gdzie jest kursor.",
+        "allow": "Zezwól"
+      },
+      "download": {
+        "downloading": "Przygotowujemy <0>dyktowanie.</0>",
+        "paused": "Pobieranie <0>wstrzymane.</0>",
+        "checkConnection": "Sprawdź połączenie z internetem.",
+        "retry": "Spróbuj ponownie",
+        "ready": "Modele AI <0>gotowe</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Odpowiedz <0>Mai.</0>",
+          "email": "Napisz e-mail <0>bez użycia rąk.</0>",
+          "emailHold": "Napisz <0>e-mail.</0>",
+          "list": "Zrób <0>listę zakupów.</0>"
+        },
+        "hold": "Przytrzymaj {{key}} i czytaj na głos.",
+        "press": "Naciśnij {{key}} i przeczytaj na głos.",
+        "doubleTap": "Stuknij dwukrotnie {{key}} i przeczytaj na głos.",
+        "either": "Przytrzymaj lub stuknij dwukrotnie {{key}} i przeczytaj listę.",
+        "release": "Puść {{key}}, aby zakończyć.",
+        "tap": "Stuknij {{key}}, aby zakończyć.",
+        "pressAgain": "Naciśnij {{key}} ponownie, aby zakończyć.",
+        "doubleTapAgain": "Ponownie naciśnij {{key}} dwa razy, aby zakończyć.",
+        "keepHolding": "Trzymaj klawisz wciśnięty podczas mówienia.",
+        "doubleTapOnly": "Naciśnij szybko dwa razy.",
+        "tapTwice": "Stuknij szybko dwa razy albo przytrzymaj, aby mówić.",
+        "listening": "Słucham…",
+        "cleaning": "Poprawianie tekstu…",
+        "stopRecording": "Zatrzymaj nagrywanie",
+        "skip": "Pomiń ćwiczenie",
+        "examples": {
+          "question": {
+            "speech": "<0>yyy,</0> możemy się spotkać nad jeziorem o <0>piątej, nie,</0> szóstej",
+            "message": "Hej! Kiedy spotykamy się na spacer?",
+            "focus": "Kliknij tutaj, aby odpowiedzieć"
+          },
+          "email": {
+            "speech": "cześć jordan dzięki <0>yyy</0> przejrzę to dziś wieczorem pozdrawiam sam",
+            "to": "Do:",
+            "subjectLabel": "Temat:",
+            "subject": "Odp.: Propozycja projektu",
+            "focus": "Kliknij tutaj, aby napisać e-mail"
+          },
+          "list": {
+            "speech": "rzeczy do kupienia w sklepie jajka mleko chleb kawa i płyn do naczyń",
+            "title": "Lista zakupów",
+            "focus": "Kliknij tutaj, aby zacząć listę"
+          }
+        }
+      },
+      "ready": {
+        "title": "Wszystko <0>gotowe.</0>",
+        "where": "Kliknij tam, gdzie zwykle piszesz.",
+        "hold": "Przytrzymaj {{key}} i mów.",
+        "press": "Naciśnij {{key}} i mów.",
+        "doubleTap": "Stuknij dwukrotnie {{key}} i mów."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Własny"
+  },
+  "settings": {
+    "general": {
+      "title": "Ogólne",
+      "privacy": "Prywatność",
+      "privacyPolicy": "Polityka prywatności",
+      "dailyCount": "Aby codziennie zliczać aktywne instalacje, TalkMate wysyła losowy identyfikator do gettalkmate.com. Cloudflare przechowuje identyfikator i czas zgłoszenia przez trzy miesiące. Zliczanie nie obejmuje dyktowanej treści ani danych firmy.",
+      "shortcut": {
+        "errors": {
+          "set": "Nie udało się ustawić skrótu: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Aby uniknąć konfliktów, ustaw Ustawienia systemowe → Klawiatura → Naciśnięcie klawisza Fn/Globus → Nic nie rób."
+      },
+      "aiTextCleanupEnglishOnly": "Pomija dyktowanie w językach innych niż angielski.",
+      "showDockIcon": "Pokazuj w Docku",
+      "keepRunningOnClose": "Działaj po zamknięciu okna",
+      "automaticUpdates": "Automatyczne aktualizacje",
+      "liveTranscription": "Transkrypcja na żywo",
+      "draw": {
+        "permission": "Zezwól TalkMate na nagrywanie ekranu w Ustawienia systemowe › Prywatność i ochrona. Potem otwórz TalkMate ponownie.",
+        "failed": "Nie udało się zrobić zrzutu ekranu",
+        "preview": "Podgląd zrzutu ekranu {{number}}",
+        "previous": "Poprzedni zrzut ekranu",
+        "next": "Następny zrzut ekranu",
+        "more": "+{{count}} więcej"
+      },
+      "learnVocabulary": {
+        "title": "Ucz się z poprawek",
+        "description": "Korekta w chmurze może wysyłać poprawki do Twojego dostawcy i zużywać kredyty."
+      },
+      "contextAwareness": {
+        "title": "Świadomość kontekstu",
+        "description": "Zapisuj nazwy i terminy tak, jak pokazuje je aplikacja, w której dyktujesz."
+      },
+      "screenshotRecognition": {
+        "title": "Rozpoznawanie zrzutu ekranu",
+        "description": "Odczytuj nazwy także ze zrzutu ekranu w aplikacjach, które nie udostępniają tekstu."
+      },
+      "showTalkmateBar": "Zawsze pokazuj TalkMate Bar",
+      "barPosition": {
+        "label": "Położenie TalkMate Bar",
+        "options": {
+          "bottom": "Na dole",
+          "top": "Na górze",
+          "left": "Po lewej",
+          "right": "Po prawej"
+        }
+      },
+      "endWithFullStop": "Kończ dyktowania kropką",
+      "spokenFormatting": "Formatowanie głosem",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Formatowanie",
+        "appearance": "Wygląd",
+        "startup": "Uruchamianie i zamykanie",
+        "audio": "Dźwięk",
+        "onScreen": "Na ekranie",
+        "screenAccess": "Dostęp do ekranu",
+        "history": "Historia",
+        "pasting": "Wklejanie",
+        "cleanup": "Korekta tekstu AI",
+        "serveMate": "ServeMate",
+        "typing": "Pisanie"
+      },
+      "indicator": {
+        "label": "Wskaźnik",
+        "orb": "Kula",
+        "capsule": "Kapsuła"
+      },
+      "showTaskbarIcon": "Pokazuj na pasku zadań",
+      "cleanupStyle": {
+        "label": "Styl pisania",
+        "options": {
+          "semi_casual": "bardzo swobodny",
+          "semi_formal": "Swobodny",
+          "formal": "Formalny."
+        }
+      },
+      "recordingRetention": {
+        "label": "Przechowuj nagrania audio",
+        "description": "Transkrypcje pozostają zapisane.",
+        "options": {
+          "one_day": "1 dzień",
+          "three_days": "3 dni",
+          "seven_days": "7 dni",
+          "thirty_days": "30 dni",
+          "forever": "Zawsze"
+        }
+      },
+      "spokenExample": "„Cześć przecinek Sam” → „Cześć, Sam”",
+      "typedShortcuts": {
+        "title": "Skróty podczas pisania",
+        "off": "Wyłączone",
+        "suggest_only": "Tylko podpowiedzi",
+        "expand_on_space": "Rozwijaj spacją",
+        "offDescription": "Skróty działają tylko wtedy, gdy mówisz.",
+        "suggest_onlyDescription": "Kliknij podpowiedź, aby ją wstawić.",
+        "expand_on_spaceDescription": "Naciśnij spację lub kliknij podpowiedź, aby ją wstawić."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Mikrofon",
+        "systemDefault": "Domyślny systemowy",
+        "placeholder": "Wybierz mikrofon...",
+        "loading": "Wczytywanie..."
+      },
+      "dictation": {
+        "label": "Dźwięk podczas dyktowania",
+        "keep_playing": "Odtwarzaj dalej",
+        "lower": "Ścisz",
+        "muffle": "Przytłum",
+        "mute": "Wycisz",
+        "permission": "Zezwól na nagrywanie dźwięku systemowego, aby stłumić wokal i zachować bas. Bez dostępu TalkMate obniży głośność."
+      },
+      "audioFeedback": {
+        "label": "Informacja dźwiękowa"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Uruchamiaj przy starcie"
+      }
+    },
+    "history": {
+      "empty": "Brak transkrypcji. Rozpocznij nagrywanie, aby zbudować historię!",
+      "copyToClipboard": "Kopiuj transkrypcję do schowka",
+      "delete": "Usuń wpis",
+      "deleteError": "Nie udało się usunąć wpisu. Spróbuj ponownie.",
+      "deleted": "Usunięto dyktowanie",
+      "retranscribe": "Transkrybuj ponownie",
+      "playAudio": "Odtwórz nagranie",
+      "stopAudio": "Zatrzymaj odtwarzanie",
+      "audioError": "Nie udało się odtworzyć tego nagrania.",
+      "retryError": "Transkrypcja nie powiodła się: {{reason}}",
+      "noTranscript": "Brak transkrypcji",
+      "noSpeech": "Nie wykryto mowy",
+      "noSpeechHint": "Nagraj jeszcze raz albo transkrybuj ponownie zapisane nagranie.",
+      "transcriptionFailed": "Transkrypcja nie powiodła się. Możesz transkrybować ponownie za pomocą ikony ponowienia."
+    },
+    "about": {
+      "title": "O programie",
+      "previewCode": "Kod wersji zapoznawczej",
+      "acknowledgments": {
+        "title": "Podziękowania",
+        "label": "Podziękowania",
+        "view": "Pokaż",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Modele rozpoznawania mowy działające na urządzeniu",
+          "details": "Cohere Transcribe 2 i Cohere Transcribe 2 Nano od Cohere Labs. Na licencji Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Model rozpoznawania mowy działający na urządzeniu",
+          "details": "Fluid Speech Pro od FluidVoice, oparty na NVIDIA Parakeet TDT 0.6B v3 i Moondream Parakeet Ultra. Na licencji CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Model rozpoznawania mowy działający na urządzeniu (macOS)",
+          "details": "Qwen3-ASR 1.7B od zespołu Qwen z Alibaba Cloud. Na licencji Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Model rozpoznawania mowy działający na urządzeniu",
+          "details": "Rumble 2 Flash od Reson8, dostrojona wersja Qwen3-ASR 0.6B. Na licencji Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Model korekty tekstu działający na urządzeniu",
+          "details": "MiniDictate 01 od współtwórców MiniDictate, dostrojona wersja „S1-mini” od „Superwhisper”, oparta na Qwen3-0.6B. Na licencji Apache License 2.0 z warunkiem S1-mini dotyczącym nazwy."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Model korekty tekstu działający na urządzeniu",
+          "details": "S1-mini od Superwhisper, oparty na Qwen3-0.6B. Na licencji Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Model korekty tekstu działający na urządzeniu",
+          "details": "Emberon-2 od Promethic Labs, wersja LFM2.5-350M od Liquid AI dostrojona do korekty dyktowania. Na licencji LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Silnik rozpoznawania mowy działający na urządzeniu (macOS)",
+          "details": "Copyright: współtwórcy FluidInference. Na licencji Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Lokalne środowisko uruchomieniowe AI",
+          "details": "Copyright: współtwórcy llama.cpp. Na licencji MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Model wykrywania aktywności głosowej",
+          "details": "Copyright: Silero Team. Na licencji MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Lokalne środowisko rozpoznawania mowy",
+          "details": "Copyright: autorzy transcribe.cpp. Na licencji MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Oprogramowanie open source używane przez TalkMate",
+          "details": "Copyright: CJ Pais i współtwórcy. Na licencji MIT License.",
+          "button": "Zobacz na GitHubie"
+        },
+        "thirdPartyNotices": "Pokaż pełne informacje o licencjach innych firm"
+      }
+    },
+    "shortcuts": {
+      "title": "Skróty klawiszowe",
+      "change": "Zmień",
+      "remove": "Usuń skrót klawiszowy",
+      "removed": "Usunięto skrót klawiszowy",
+      "notSet": "Kliknij, aby dodać skrót klawiszowy",
+      "reset": "Przywróć domyślny",
+      "doubleTap": "Dwukrotne naciśnięcie",
+      "pasteLastDictation": "Wklej ostatnie dyktowanie",
+      "pasteLastClipboard": "Wklej ostatni wpis ze schowka",
+      "copy": "Kopiuj",
+      "close": "Zamknij",
+      "stopPhrase": {
+        "title": "Fraza kończąca",
+        "description": "Powiedz ją, aby zakończyć dyktowanie bez użycia rąk"
+      },
+      "pushToTalk": {
+        "title": "Naciśnij i mów",
+        "description": "Przytrzymaj, aby dyktować"
+      },
+      "handsFree": {
+        "title": "Bez użycia rąk",
+        "description": "Naciśnij, aby zacząć, i ponownie, aby zakończyć"
+      },
+      "draw": {
+        "title": "Rysuj",
+        "description": "Podczas dyktowania przytrzymaj klawisz i przesuwaj wskaźnik, aby rysować. Zwolnij klawisz, aby dodać zrzut ekranu."
+      },
+      "cancel": {
+        "title": "Anuluj",
+        "description": "Odrzuć trwające dyktowanie"
+      },
+      "pasteAndSend": {
+        "title": "Wklej i wyślij",
+        "description": "Zakończ dyktowanie i naciśnij Enter po wklejeniu"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Zawsze wklejaj i wysyłaj",
+        "description": "Naciskaj Enter po każdym dyktowaniu"
+      },
+      "add": "Dodaj kolejny skrót klawiszowy",
+      "changeShortcut": "Zmień skrót klawiszowy",
+      "pressShortcut": "Naciśnij skrót klawiszowy"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Twoje konta AI",
+        "model": "Model",
+        "speechModel": "Model mowy",
+        "cleanupModel": "Model korekty",
+        "effort": "Wysiłek",
+        "geminiTiming": "Live pokazuje słowa, gdy mówisz, maksymalnie przez 10 minut. Do dłuższych nagrań wybierz Gemini Transcribe 1, który transkrybuje po nagraniu.",
+        "timing": "Modele Live pokazują słowa, gdy mówisz. Pozostałe transkrybują po nagraniu.",
+        "transcription": "Transkrypcja",
+        "smartTip": "Dosłowna zachowuje Twoje sformułowania i pozwala wybrać Korektę. Inteligentna sama poprawia tekst.",
+        "verbatim": "Dosłowna",
+        "smart": "Inteligentna",
+        "delay": "Opóźnienie tekstu na żywo",
+        "delayTip": "Niższe pokazuje słowa szybciej. Wyższe może poprawić dokładność.",
+        "minimal": "Minimalny",
+        "low": "Niski",
+        "medium": "Średni",
+        "high": "Wysoki",
+        "xhigh": "Bardzo wysoki",
+        "max": "Maks.",
+        "ultra": "Ultra",
+        "persistent": "Trwały",
+        "cost": "Tryb szybki zużywa więcej kredytów API.",
+        "credits": "Tryb szybki korzysta z kredytów użycia Claude.",
+        "refused": "Claude nie zezwolił na tryb szybki na tym koncie.",
+        "unavailable": "Tryb szybki wymaga kredytów użycia Claude.",
+        "speed": "Szybkość",
+        "normal": "Normalna",
+        "fast": "Szybka",
+        "stored": "Zapisany klucz",
+        "replace": "Zastąp",
+        "enter": "Wpisz klucz API",
+        "key": "Klucz API",
+        "billing": "Korzystanie z API jest rozliczane osobno. Po wyczerpaniu kredytów mogą zostać naliczone opłaty.",
+        "confirmRemove": "Usunąć ten klucz z tego komputera? Wpłynie to na Mowę i Korektę.",
+        "remove": "Usuń",
+        "cancel": "Anuluj",
+        "save": "Zapisz",
+        "checking": "Sprawdzanie klucza u dostawcy {{provider}}…",
+        "checkingShort": "Sprawdzanie…",
+        "keptKey": "Zapisany klucz pozostał bez zmian.",
+        "locked": "GPT-6.3 Astra transkrybuje i poprawia tekst jednocześnie, z niskim wysiłkiem.",
+        "gem": "Antigravity transkrybuje i poprawia tekst jednocześnie."
+      },
+      "title": "Modele AI",
+      "speech": "Mowa",
+      "cleanup": "Korekta",
+      "chooseModel": "Wybierz model",
+      "tags": {
+        "new": "Nowy",
+        "deprecated": "Wycofywany"
+      },
+      "retires": "Zostanie wycofany {{day}}. Potem przejdziesz na nowszy model.",
+      "moreModels": "Więcej modeli",
+      "moreModelsDetails": "Poznaj wszystkie dostępne modele.",
+      "onThisComputer": "Na tym komputerze",
+      "fromYourSubscription": "Z Twojej subskrypcji",
+      "off": "Wyłączone",
+      "offDetails": "Twoje słowa trafiają do tekstu tak, jak je wypowiesz.",
+      "languagesCount_one": "{{count}} język",
+      "languagesCount_few": "{{count}} języki",
+      "languagesCount_many": "{{count}} języków",
+      "languagesCount_other": "{{count}} języka",
+      "advanced": "Ustawienia zaawansowane",
+      "cancelDownload": "Anuluj pobieranie {{name}}",
+      "delete": "Usuń {{name}}",
+      "keptInUse": "Model {{name}} jest w użyciu, więc został zachowany",
+      "change": "Zmień",
+      "values": {
+        "yes": "Tak",
+        "no": "Nie"
+      },
+      "downloadFailed": "Nie udało się pobrać modelu {{name}}",
+      "modelsOn": "Modele z komputera {{computer}}",
+      "notReachable": "Komputer {{computer}} jest nieosiągalny. Używam modeli z tego komputera.",
+      "disconnectedBy": "Komputer {{computer}} odłączył ten komputer. Używam modeli z tego komputera.",
+      "labels": {
+        "Speed": "Szybkość",
+        "Accuracy": "Dokładność",
+        "Languages": "Języki",
+        "Memory": "Użycie pamięci",
+        "Short messages": "Krótkie wiadomości",
+        "Long dictation": "Długie dyktowanie",
+        "Makes lists": "Tworzy listy",
+        "Writing style": "Styl pisania",
+        "Varies": "Różnie"
+      },
+      "speedNotes": {
+        "emberon2": "Szacowana szybkość · około 40 ms na krótkich próbkach. Zależy od komputera.",
+        "s1Mini": "Szacowana szybkość · około 52 ms na krótkich próbkach. Zależy od komputera.",
+        "chatgpt": "Szacowana szybkość · około 2 s na krótkich próbkach. Zależy od modelu i połączenia.",
+        "codex": "Szacowana szybkość · około 4,5 s na krótkich próbkach. Zależy od modelu i połączenia.",
+        "chatPlan": "Szacowana szybkość. Zależy od modelu i połączenia."
+      },
+      "problems": {
+        "failed": "Coś poszło nie tak",
+        "starting": "Modele AI jeszcze się uruchamiają. Spróbuj za chwilę.",
+        "wrong_code": "Ten kod jest błędny lub już nie działa",
+        "too_many_tries": "Za dużo błędnych kodów. Wygeneruj nowy kod.",
+        "this_computer_only": "Zaloguj się na komputerze, na którym działają modele",
+        "not_available": "Jeszcze niedostępne",
+        "unreachable": "Tamten komputer nie odpowiedział. Sprawdź, czy oba są w tej samej sieci Wi‑Fi.",
+        "key_format": "To nie jest prawidłowy klucz API. Sprawdź go i spróbuj ponownie.",
+        "key_rejected": "Dostawca {{provider}} nie przyjął tego klucza. Sprawdź go i spróbuj ponownie.",
+        "key_restricted": "Dostawca {{provider}} odmówił dostępu do listy modeli. Sprawdź uprawnienia klucza.",
+        "key_unreachable": "Nie udało się połączyć z dostawcą {{provider}}, aby sprawdzić klucz. Sprawdź połączenie i spróbuj ponownie.",
+        "key_unchecked": "Dostawca {{provider}} nie mógł teraz sprawdzić klucza. Spróbuj za chwilę."
+      },
+      "plan": {
+        "notInstalled": "Nie zainstalowano",
+        "notAvailable": "Niedostępne",
+        "signOut": "Wyloguj się",
+        "claudeSignOut": {
+          "title": "Wylogować się z Claude?",
+          "message": "Wylogujesz się też z Claude Code na tym komputerze."
+        },
+        "cleanupLocked": "Zmień Mowę, aby przełączyć korektę.",
+        "codexEstimateNote": "Szacunek dla GPT‑6.3 Astra · 10 krótkich nagrań po angielsku · około 4,6 s · 2 błędne słowa na 143. Szybkość zależy od połączenia.",
+        "codexTestedLanguages": "Przetestowane języki",
+        "update": {
+          "action": "Aktualizuj teraz",
+          "updating": "Aktualizowanie…",
+          "retry": "Ponów",
+          "failed": "Nie udało się zaktualizować.",
+          "refresh": "Odśwież"
+        },
+        "codeSignIn": {
+          "title": "Zaloguj się do {{agent}}",
+          "howTo": "Na koniec {{site}} pokaże kod. Wklej go tutaj.",
+          "code": "Kod z {{site}}",
+          "placeholder": "Twój kod",
+          "finish": "Zakończ",
+          "preparing": "Przygotowywanie strony logowania…",
+          "checking": "Sprawdzanie logowania…",
+          "failed": "Nie udało się zalogować. Spróbuj ponownie.",
+          "openAgain": "Otwórz ponownie",
+          "copyLink": "Kopiuj link"
+        },
+        "install": {
+          "starting": "Uruchamianie…",
+          "installing": "Instalowanie…",
+          "failed": "Nie udało się zainstalować.",
+          "install": "Zainstaluj",
+          "retry": "Ponów",
+          "showCommand": "Pokaż polecenie",
+          "hideCommand": "Ukryj polecenie"
+        },
+        "actions": {
+          "sign_in": "Zaloguj się",
+          "install": "Zainstaluj",
+          "check_again": "Sprawdź ponownie"
+        }
+      },
+      "devices": {
+        "add": "Dodaj urządzenie",
+        "disconnect": "Odłącz",
+        "activeNow": "Aktywne teraz",
+        "activeAgo": "Aktywne {{time}}",
+        "phone": "Telefon",
+        "computer": "Komputer",
+        "addDevice": {
+          "question": "Czy na drugim urządzeniu jest TalkMate?",
+          "yes": "Tak, połącz je",
+          "yesHint": "Pokaż kod jednorazowy",
+          "no": "Nie, pobierz aplikację",
+          "noHint": "iPhone lub komputer",
+          "gotCode": "Masz kod z innego komputera?"
+        },
+        "getApp": {
+          "title": "Pobierz aplikację",
+          "opensAppStore": "Otwiera App Store",
+          "pointCamera": "Skieruj aparat telefonu na kod.",
+          "openPage": "Otwórz tę stronę na drugim komputerze.",
+          "install": "Zainstaluj TalkMate, a potem przejdź dalej."
+        },
+        "connect": {
+          "title": "Połącz urządzenie",
+          "scan": "Zeskanuj w aplikacji TalkMate",
+          "expiresIn": "Wygasa za",
+          "expired": "Ten kod wygasł",
+          "newCode": "Nowy kod",
+          "cancelCode": "Anuluj kod",
+          "phoneStep1": "Otwórz TalkMate na telefonie.",
+          "phoneStep2": "Stuknij Scan QR code.",
+          "phoneStep3": "Skieruj aparat na ten ekran.",
+          "computerStep1": "Otwórz TalkMate na drugim komputerze.",
+          "computerStep2": "W Ustawienia → Urządzenia kliknij Dodaj urządzenie w sekcji Udostępnianie modeli.",
+          "computerStep3": "Kliknij Wpisz kod i wpisz ten kod.",
+          "firewall": "Nie możesz się połączyć? Zezwól TalkMate w Zaporze systemu Windows."
+        },
+        "enterCode": {
+          "title": "Wpisz kod",
+          "onYourWifi": "W Twojej sieci Wi‑Fi",
+          "looking": "Szukanie komputerów…",
+          "noneFound": "Nie znaleziono komputera",
+          "code": "Kod",
+          "digit": "Cyfra {{number}}",
+          "connect": "Połącz"
+        }
+      },
+      "dictationLanguages": "Języki dyktowania",
+      "autoDetect": "Wykrywaj automatycznie",
+      "noLanguage": "Nie znaleziono języka"
+    },
+    "devices": {
+      "title": "Urządzenia",
+      "networkAccess": {
+        "title": "Dostęp sieciowy",
+        "problem": "TalkMate nie mógł uruchomić dostępu sieciowego. Sprawdź zaporę i spróbuj ponownie."
+      },
+      "synced": {
+        "title": "Synchronizacja urządzeń",
+        "none": "Brak urządzeń",
+        "remove": "Usuń",
+        "removeDevice": "Usuń {{name}}",
+        "confirmRemove": "Usunąć {{name}}?",
+        "removeNote": "Oba urządzenia zachowają swoje dane. Aby znów synchronizować, sparuj je nowym kodem."
+      },
+      "state": {
+        "waiting": "Czeka na synchronizację",
+        "syncing": "Synchronizowanie…",
+        "up_to_date": "Aktualne",
+        "offline": "Nieosiągalne",
+        "off_there": "Synchronizacja jest wyłączona na tamtym urządzeniu",
+        "removed": "Usunięto na tamtym urządzeniu",
+        "lastSynced": "Zsynchronizowano {{time}}"
+      },
+      "kinds": {
+        "title": "Co synchronizować"
+      },
+      "models": "Udostępnianie modeli",
+      "add": {
+        "show": "Pokaż kod",
+        "showHint": "Dla iPhone’a lub innego komputera",
+        "enter": "Wpisz kod",
+        "enterHint": "Widoczny na innym komputerze",
+        "bothOn": "Dostęp sieciowy musi być włączony na obu urządzeniach."
+      },
+      "show": {
+        "title": "Sparuj urządzenie",
+        "phoneStep1": "Otwórz TalkMate na iPhonie.",
+        "phoneStep2": "W Settings → Devices stuknij Scan QR code.",
+        "computerStep2": "W Ustawienia → Urządzenia kliknij Dodaj urządzenie w sekcji Synchronizacja urządzeń.",
+        "computerStep3": "Kliknij Wpisz kod i wpisz ten kod.",
+        "reachableAt": "Inne urządzenia mogą łączyć się z tym komputerem pod adresem {{addresses}}"
+      },
+      "enter": {
+        "title": "Wpisz kod",
+        "found": "W tej sieci",
+        "address": "Lub wpisz jego adres",
+        "addressPlaceholder": "192.168.1.20 lub desk-pc.tailnet.ts.net",
+        "pair": "Sparuj",
+        "paired": "Sparowano z {{name}}"
+      },
+      "problems": {
+        "failed": "Coś poszło nie tak",
+        "unreachable": "Tamto urządzenie nie odpowiedziało. Sprawdź adres i to, czy Dostęp sieciowy jest tam włączony.",
+        "wrong_code": "Ten kod jest błędny lub już nie działa. Wygeneruj nowy kod.",
+        "code_used": "Tego kodu już próbowano użyć. Wygeneruj nowy kod.",
+        "no_code": "Tam nie widać żadnego kodu. Wygeneruj nowy kod.",
+        "bad_address": "To nie jest adres",
+        "removed": "Tamto urządzenie usunęło ten komputer",
+        "sync_off": "Synchronizacja z tym komputerem jest wyłączona na tamtym urządzeniu",
+        "off": "Dostęp sieciowy jest wyłączony na tamtym urządzeniu",
+        "unknown_device": "Tamto urządzenie nie zna tego komputera. Sparuj je ponownie."
+      }
+    },
+    "search": {
+      "placeholder": "Szukaj",
+      "label": "Szukaj w ustawieniach",
+      "clear": "Wyczyść wyszukiwanie",
+      "noResults": "Nie znaleziono ustawień"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Sprawdzanie aktualizacji...",
+    "updateAvailableShort": "Dostępna aktualizacja",
+    "upToDate": "Aktualne",
+    "installedVersion": "TalkMate {{version}} jest zainstalowany.",
+    "upToDateMessage": "TalkMate {{version}} to najnowsza wersja.",
+    "updateReadyMessage": "TalkMate {{version}} jest gotowy do instalacji.",
+    "updateReadyWhenYouAre": "Jest gotowa, kiedy tylko zechcesz.",
+    "downloading": "Pobieranie... {{progress}}%",
+    "installing": "Instalowanie...",
+    "preparing": "Przygotowywanie...",
+    "updateAndRestart": "Zaktualizuj i uruchom ponownie",
+    "later": "Później",
+    "checkFailed": "Nie udało się sprawdzić aktualizacji",
+    "updateFailed": "Nie udało się zainstalować aktualizacji",
+    "checkFailedMessage": "Sprawdź połączenie i spróbuj ponownie.",
+    "tryAgain": "Spróbuj ponownie"
+  },
+  "whatsNew": {
+    "counter": "{{current}} z {{total}}",
+    "next": "Dalej",
+    "gotIt": "Rozumiem",
+    "newSpeech": "Nowy model mowy",
+    "newCleanup": "Nowy model korekty",
+    "download": "Pobierz",
+    "downloaded": "Pobrano",
+    "menu": "Co nowego",
+    "v1_0_58": {
+      "draw": {
+        "title": "Rysuj, gdy mówisz",
+        "detail": "Zakreśl coś na ekranie, a TalkMate wklei zrzuty ekranu z literami pasującymi do Twoich słów.",
+        "caption": "„Pogrub A i daj B więcej miejsca”"
+      }
+    }
+  },
+  "common": {
+    "close": "Zamknij",
+    "noOptionsFound": "Nie znaleziono opcji",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Otwórz ustawienia systemowe",
+    "accessNeeded": "Potrzebne uprawnienie Dostępność",
+    "fix": "Napraw"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Odmowa dostępu do mikrofonu",
+    "micPermissionDenied": {
+      "generic": "System operacyjny odmówił dostępu do mikrofonu. Przyznaj uprawnienia do mikrofonu w ustawieniach systemowych.",
+      "windows": "Włącz dostęp do mikrofonu w Ustawienia → Prywatność i zabezpieczenia → Mikrofon (w tym dostęp aplikacji klasycznych).",
+      "macos": "Przyznaj dostęp do mikrofonu w Ustawienia systemowe → Prywatność i ochrona → Mikrofon.",
+      "linux": "Przyznaj dostęp do mikrofonu w ustawieniach dźwięku lub prywatności systemu."
+    },
+    "noInputDeviceTitle": "Nie znaleziono mikrofonu",
+    "noInputDevice": "Nie wykryto żadnego urządzenia wejściowego audio. Podłącz mikrofon lub słuchawki i spróbuj ponownie.",
+    "recordingFailed": "Nie udało się rozpocząć nagrywania: {{error}}",
+    "modelLoadFailed": "Nie udało się załadować modelu: {{model}}",
+    "modelLoadFailedUnknown": "nieznany model",
+    "pasteFailedTitle": "Nie udało się wkleić tekstu",
+    "pasteFailed": "Nie można było wkleić tekstu do aktywnej aplikacji.",
+    "transcriptionFailedTitle": "Transkrypcja nie powiodła się"
+  },
+  "theme": {
+    "title": "Motyw aplikacji",
+    "options": {
+      "system": "Systemowy",
+      "light": "Jasny",
+      "dark": "Ciemny"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Przygotowywanie…",
+    "ready": "Gotowe",
+    "failed": "Nie udało się wczytać modeli AI",
+    "retry": "Spróbuj ponownie"
+  },
+  "updateSetup": {
+    "title": "Szykujemy wszystko",
+    "finished": "Dopięte na ostatni guzik",
+    "captions": {
+      "thread": "Nawlekamy igłę…",
+      "iron": "Prasujemy zagniecenia…",
+      "snip": "Obcinamy luźne nitki…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transkrypcja...",
+    "processing": "Przetwarzanie...",
+    "failed": "Coś poszło nie tak",
+    "computerAway": "Brak połączenia z {{name}}",
+    "usingThisComputer": "Używam tego komputera"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} może blokować 1 skrót",
+    "blockedWithCulprit_few": "{{name}} może blokować {{count}} skróty",
+    "blockedWithCulprit_many": "{{name}} może blokować {{count}} skrótów",
+    "blockedWithCulprit_other": "{{name}} może blokować {{count}} skrótów",
+    "blockedNoCulprit_one": "macOS tymczasowo blokuje 1 skrót",
+    "blockedNoCulprit_few": "macOS tymczasowo blokuje {{count}} skróty",
+    "blockedNoCulprit_many": "macOS tymczasowo blokuje {{count}} skrótów",
+    "blockedNoCulprit_other": "macOS tymczasowo blokuje {{count}} skrótów",
+    "recorderBlockedWithCulprit": "{{name}} może blokować zmiany skrótów",
+    "recorderBlockedNoCulprit": "macOS tymczasowo blokuje zmiany skrótów",
+    "learnMore": "Jak to naprawić",
+    "dismiss": "Odrzuć"
+  },
+  "pause": {
+    "title": "TalkMate jest wstrzymany",
+    "description": "Skróty klawiszowe i mikrofon są wyłączone, dopóki nie wznowisz.",
+    "resume": "Wznów"
+  },
+  "licence": {
+    "licensed": "Licencjonowano",
+    "title": "Licencja społecznościowa",
+    "summary": "Bezpłatne użytkowanie prywatne i zawodowe w organizacjach każdej wielkości."
+  },
+  "windowControls": {
+    "minimize": "Minimalizuj",
+    "maximize": "Maksymalizuj",
+    "restore": "Przywróć",
+    "close": "Zamknij"
+  },
+  "write": {
+    "name": "Napisz za mnie",
+    "duringDictation": "Zacznij mówić, a następnie naciśnij W podczas dyktowania.",
+    "switchUnavailable": "Klawisz W jest niedostępny. Dyktowanie będzie kontynuowane.",
+    "quoted": "„{{text}}”",
+    "placeholder": {
+      "write": "Powiedz, co napisać",
+      "change": "Zmień to albo zapytaj o to"
+    },
+    "editRequest": "Edytuj prośbę",
+    "sayInstead": "Powiedz to zamiast tego",
+    "typeInstead": "Wpisz ją zamiast tego",
+    "listening": "Słucham…",
+    "send": "Napisz",
+    "replace": "Zastąp",
+    "notice": {
+      "needsModel": "Napisz za mnie wymaga modelu AI, który wykonuje polecenia. Wybierz go dla Korekty w Ustawienia → Modele AI.",
+      "notReady": "Model Korekty nie jest gotowy. Sprawdź go w Ustawienia → Modele AI.",
+      "failed": "Nie udało się. Spróbuj ponownie.",
+      "unclear": "Odpowiedź była niejasna, więc nic nie zmieniono. Spróbuj ponownie.",
+      "notHeard": "Nic nie usłyszano. Naciśnij skrót klawiszowy i spróbuj ponownie.",
+      "secureField": "TalkMate nie czyta pól haseł.",
+      "privatePlace": "TalkMate nie czyta aplikacji bankowych, płatniczych ani z hasłami.",
+      "holdsSecret": "Ten tekst wygląda, jakby zawierał hasło, klucz lub numer karty, więc nie został wysłany.",
+      "tooLong": "To za dużo tekstu na jedną zmianę. Zaznacz krótszy fragment.",
+      "noChange": "Nie było nic do zmiany.",
+      "declined": "TalkMate nie mógł tego zrobić.",
+      "notPasted": "TalkMate nie mógł tu wkleić. Możesz skopiować wynik.",
+      "openSettings": "Otwórz Ustawienia"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Tekst z ekranu w Napisz za mnie",
+        "description": "Pozwól funkcji Napisz za mnie czytać tekst w oknie, żeby odpowiedzi pasowały do rozmowy."
+      }
+    }
+  }
+}

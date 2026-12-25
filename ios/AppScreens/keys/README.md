@@ -1,0 +1,62 @@
+# Signing key for screen updates
+
+A phone accepts new screens only when they are signed by the key whose public certificate was
+built into the app. Two files:
+
+- `keys/certificate.pem`, here, public, committed. Until it exists, builds have updates off and
+  run the screens they shipped with.
+- A passphrase-protected private key on the authorised signing Mac. Keep it out of the
+  repository, CI, logs and the website.
+
+## Why the key is sealed
+
+The sealed file requires the passphrase (scrypt and AES-256-GCM),
+and the passphrase is typed at a terminal each time: `publish-screens.sh` refuses to read it
+from anything else. The opened key exists only in the memory of that one command.
+
+Choose a long passphrase that is used nowhere else and is not stored on this Mac outside the
+password manager. Its strength is what protects a copied file.
+
+Protect the Wrangler login separately. It can change which signed update a device receives.
+
+## Make the key (once, by Anshy)
+
+Run this in Terminal while no CI job is running, because the key is unlocked on disk for a moment:
+
+    ios/Scripts/publish-screens.sh make-key
+
+It makes the key, asks for a passphrase twice, seals the key, then asks once more to prove that
+the saved file opens. If a step fails or you stop it, it leaves nothing behind and can be run
+again. If the Mac itself goes down in the middle, look for `private-key.pem` in `$TMPDIR` and
+delete it. Then:
+
+1. Save the passphrase and a copy of `~/.config/talkmate/screens-signing-key.sealed` in the
+   password manager.
+2. Commit `ios/AppScreens/keys/certificate.pem` and merge it. It is public.
+3. Sign in to Cloudflare once on this Mac, so the release can be registered: `bunx wrangler login`.
+4. Release the app from that commit or a later one. That release has updates on; apps released
+   before it never ask for updates.
+
+`publish-screens.sh check-key` says at any time whether the key and passphrase work. Run it
+before the release in step 4, since a released app trusts that certificate only.
+
+## Use it
+
+Releasing with `testflight.sh` registers each release, so its screens can be updated.
+
+    ios/Scripts/publish-screens.sh publish     asks for the passphrase
+    ios/Scripts/publish-screens.sh promote     asks for the word "production"; needs no key
+    ios/Scripts/publish-screens.sh rollback    asks for both
+
+- A phone downloads an update when TalkMate opens and shows it at the next fresh start, so a
+  change appears on the second launch.
+- `rollback` returns phones to the screens their app shipped with. To return to an earlier
+  update instead, publish again from its commit.
+
+## If it is lost or exposed
+
+- Lost (file or passphrase, with no copy): no update can be signed. Released apps keep the
+  screens they have. Make a new pair, commit the new certificate and release the app.
+- Exposed (the sealed file and its passphrase): release the app with a new certificate as soon
+  as possible. Until every phone has it, whoever holds the key and can write to the bucket
+  could send screens to the older apps.

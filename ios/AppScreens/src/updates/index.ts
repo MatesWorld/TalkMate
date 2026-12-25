@@ -1,0 +1,58 @@
+// Screen updates, as the screens see them. The rules are in ./policy.ts.
+import { AppState } from 'react-native';
+import * as Updates from 'expo-updates';
+
+import { createUpdateChecker, otherChannel, type Channel, type UpdateSource } from './policy';
+
+export { createTapCounter, type Channel } from './policy';
+
+const source: UpdateSource = {
+  // A signed "go back to the shipped screens" is fetched the same way as an update.
+  check: async () => {
+    const result = await Updates.checkForUpdateAsync();
+    return result.isAvailable || result.isRollBackToEmbedded;
+  },
+  download: async () => {
+    await Updates.fetchUpdateAsync();
+  },
+};
+
+let started = false;
+
+/**
+ * Starts asking for updates when the app comes back after a while away. Call once, when the
+ * JavaScript starts. Does nothing in a build without updates (no certificate, or development).
+ */
+export function startUpdates(): void {
+  if (started || !Updates.isEnabled) return;
+  started = true;
+  const checker = createUpdateChecker(source);
+  AppState.addEventListener('change', (state) => {
+    if (state === 'background') checker.left();
+    else if (state === 'active') void checker.returned();
+  });
+}
+
+// expo-updates reports the channel the app started with; a change made since is kept here.
+let channel: Channel = Updates.channel === 'preview' ? 'preview' : 'production';
+
+/** The channel this phone follows. */
+export const updateChannel = (): Channel => channel;
+
+/**
+ * Switches this phone between production and preview (seven taps on the version in About),
+ * and returns the channel it now follows. The choice is kept across launches by expo-updates.
+ * In a build without updates nothing changes.
+ */
+export function toggleUpdateChannel(): Channel {
+  if (!Updates.isEnabled) return channel;
+  const next = otherChannel(channel);
+  try {
+    // Production is the app's built-in setting, so going back means dropping the override.
+    Updates.setUpdateRequestHeadersOverride(next === 'preview' ? { 'expo-channel-name': 'preview' } : null);
+    channel = next;
+  } catch {
+    // Refused by expo-updates: the phone stays where it was.
+  }
+  return channel;
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# Every change lands through a PR. Git lists each pushed ref on standard input.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "Do not push to main. Push a branch and open a PR." >&2
+    exit 1
+  fi
+done

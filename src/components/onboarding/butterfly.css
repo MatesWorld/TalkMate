@@ -1,0 +1,30 @@
+/* A butterfly. Its wings fold now and then while it rests, and beat while
+   it flies. */
+.setup-flutter {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px #38170312);
+}
+.setup-wing {
+  transform-origin: 0 7px;
+  animation: setup-alight 4.3s ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes setup-alight {
+  0%,
+  39%,
+  55%,
+  71%,
+  100% {
+    scale: 1 1;
+  }
+  46%,
+  63% {
+    scale: 0.31 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-wing {
+    animation: none;
+  }
+}

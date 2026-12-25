@@ -1,0 +1,6 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "toast",
+  "windows": ["bar_toast"],
+  "permissions": ["toast-commands", "core:event:allow-emit"]
+}

@@ -1,0 +1,65 @@
+name: "test"
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "core/**"
+      - "src-tauri/**"
+      # The pinned ServeMate, which the app's build compiles.
+      - "server"
+      - ".gitmodules"
+      # Cargo settings, and the locale files src-tauri/build.rs reads.
+      - ".cargo/**"
+      - "src/i18n/locales/**"
+      - ".github/workflows/test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # GitHub's Apple Silicon Mac, starting from GitHub's cache. Mac minutes on a
+  # private repository would use up the free allowance within days, so until
+  # the repository is public this runs only when started manually.
+  rust-tests:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    timeout-minutes: 60
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install Metal compiler
+        run: |
+          if ! xcrun --no-cache -sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcodebuild -showComponent MetalToolchain
+            xcrun --no-cache -sdk macosx metal --version
+          fi
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core -> target
+            src-tauri -> target
+
+      - name: Run core tests
+        working-directory: core
+        run: cargo test --locked
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Report disk use
+        if: always()
+        run: df -h .

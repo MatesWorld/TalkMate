@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "追加",
+      "cancel": "キャンセル",
+      "close": "閉じる",
+      "continue": "続ける",
+      "copy": "コピー",
+      "delete": "削除",
+      "undo": "取り消す",
+      "done": "完了",
+      "edit": "編集",
+      "installed": "インストール済み",
+      "notNow": "今はしない",
+      "required": "必須",
+      "yes": "はい"
+    },
+    "onboarding": {
+      "title": "TalkMate を設定",
+      "downloadModels": "モデルをダウンロード",
+      "downloadingSpeech": "音声モデルをダウンロード中",
+      "downloadingCleanup": "Cleanup モデルをダウンロード中"
+    },
+    "personalVocabulary": {
+      "title": "単語帳",
+      "newWord": "新しい単語",
+      "searchPlaceholder": "単語を検索",
+      "terms_one": "{{count}}語",
+      "terms_other": "{{count}}語",
+      "empty": "単語はまだありません",
+      "suggestedBadge": "音声入力をもとに TalkMate が提案",
+      "promo": {
+        "learns": " が*あなたの*言葉を覚えます",
+        "body": "名前、専門用語、略語を一度追加すれば、TalkMate はいつも同じ表記で書きます。",
+        "addThisTerm": "この単語を追加",
+        "reopen": "単語帳について詳しく見る"
+      },
+      "editor": {
+        "editTitle": "単語を編集",
+        "addAction": "単語を追加",
+        "editAction": "変更を保存",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "単語",
+        "misspellingToggle": "誤表記を修正",
+        "misspellingLabel": "誤表記",
+        "misspellingsLabel": "誤表記",
+        "addMisspelling": "誤表記をもう1つ追加",
+        "removeMisspelling": "誤表記を削除",
+        "removeNamedMisspelling": "「{{misspelling}}」を削除",
+        "wordRequired": "先に単語を入力してください",
+        "misspellingRequired": "先に誤表記を入力してください",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "一致する単語がありません"
+    },
+    "voiceShortcuts": {
+      "title": "ショートカット",
+      "newShortcut": "新しいショートカット",
+      "searchPlaceholder": "ショートカットを検索",
+      "shortcuts_one": "{{count}}件のショートカット",
+      "shortcuts_other": "{{count}}件のショートカット",
+      "emptyTitle": "ショートカットはまだありません",
+      "emptyMessage": "短い言葉を話すか入力して、全文を挿入できます。",
+      "noMatchesTitle": "一致するショートカットがありません",
+      "noMatchesMessage": "別のキーワードをお試しください。",
+      "promo": {
+        "headline": "一言話すか入力するだけで、フレーズを挿入",
+        "body": "よく使うフレーズを保存しておきましょう。あとは短い言葉を話すか入力するだけで挿入できます。",
+        "addThisShortcut": "このショートカットを追加",
+        "reopen": "ショートカットについて詳しく見る"
+      },
+      "starters": {
+        "signOff": {
+          "say": "メールの結び",
+          "insert": "よろしくお願いいたします。[あなたの名前]",
+          "spoken": "早速のご確認ありがとうございます。メールの結び",
+          "inserted": "早速のご確認ありがとうございます。よろしくお願いいたします。[あなたの名前]"
+        },
+        "late": {
+          "say": "遅刻連絡",
+          "insert": "10分ほど遅れます。申し訳ありません。",
+          "spoken": "Priyaさん、遅刻連絡",
+          "inserted": "Priyaさん、10分ほど遅れます。申し訳ありません。"
+        },
+        "linkedin": {
+          "say": "私のLinkedIn",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "これが私のLinkedInです。ご覧ください",
+          "inserted": "これがlinkedin.com/in/your-nameです。ご覧ください"
+        }
+      },
+      "editor": {
+        "editTitle": "ショートカットを編集",
+        "addAction": "ショートカットを追加",
+        "editAction": "変更を保存",
+        "sayLabel": "こう言ったら",
+        "sayPlaceholder": "私のLinkedIn",
+        "misspellingPlaceholder": "私のリンクドイン",
+        "insertLabel": "代わりにこれを挿入",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "プレビュー",
+        "sayOrTypeLabel": "話す言葉または入力する文字",
+        "typeLabel": "入力する文字",
+        "typeShorter": "もっと短い文字で入力",
+        "removeType": "入力用の文字列を削除",
+        "typedClash": "「{{typed}}」はショートカット「{{phrase}}」ですでに使われています。"
+      },
+      "misspellings": {
+        "addTitle": "誤表記を追加",
+        "editTitle": "誤表記を編集"
+      },
+      "spaceKey": "スペース"
+    },
+    "fallback": {
+      "title": "文字起こしをコピー",
+      "notPasted": "ここに貼り付けできませんでした",
+      "copied": "コピーしました",
+      "copyFailed": "コピーできませんでした",
+      "saveToNotes": "メモに保存",
+      "saveFailed": "保存できませんでした"
+    },
+    "screenshots": {
+      "number": "スクリーンショット {{number}}",
+      "ofTotal": "スクリーンショット {{number}}/{{total}}",
+      "count_one": "スクリーンショット1枚",
+      "count_other": "スクリーンショット{{count}}枚",
+      "copy": "スクリーンショットをコピー"
+    },
+    "suggestion": {
+      "undoFailed": "元に戻せませんでした",
+      "alias": "<b>「{{heardText}}」</b>を常に<b>「{{term}}」</b>に変更しますか？",
+      "failed": "単語帳を更新できませんでした。もう一度お試しください。",
+      "title": "<b>「{{term}}」</b>を単語帳に追加しますか？",
+      "quoted": "「{{word}}」",
+      "wordsAdded": "<words/>を単語帳に追加しました",
+      "misspellingAdded": "<b>「{{misspelling}}」</b>を<b>「{{term}}」</b>の誤表記として追加しました"
+    },
+    "collection": {
+      "sort": "並べ替え",
+      "sortOrder": {
+        "newest": "新しい順",
+        "oldest": "古い順",
+        "alphabetical": "名前順"
+      },
+      "promoHide": "非表示（あとで戻せます）",
+      "promoHidden": "非表示にしました。下から戻せます",
+      "confirmDelete": "はい、削除します",
+      "toast": {
+        "added": "「{{name}}」を追加しました",
+        "saved": "「{{name}}」を保存しました",
+        "deleted": "「{{name}}」を削除しました"
+      }
+    },
+    "notes": {
+      "title": "メモ",
+      "newNote": "新規メモ",
+      "searchPlaceholder": "メモを検索",
+      "count_one": "{{count}}件のメモ",
+      "count_other": "{{count}}件のメモ",
+      "emptyTitle": "メモはまだありません",
+      "promo": {
+        "headline": "*声に出して*考え、そのまま残す",
+        "body": "アイデアや計画を話すだけで、TalkMate がメモとして残します。",
+        "startThisNote": "このメモを始める",
+        "reopen": "メモについて詳しく見る"
+      },
+      "starters": {
+        "meeting": "会議",
+        "todo": "やることリスト",
+        "journal": "日記"
+      },
+      "noMatchesTitle": "一致するメモがありません",
+      "untitled": "空のメモ",
+      "placeholder": "入力または音声入力を始める…",
+      "allNotes": "すべてのメモ",
+      "formatting": "書式",
+      "history": "履歴",
+      "noHistory": "以前のバージョンはまだありません",
+      "copied": "コピーしました",
+      "restored": "バージョンを復元しました",
+      "saveFailed": "このメモを保存できませんでした",
+      "format": {
+        "bold": "太字",
+        "italic": "斜体",
+        "underline": "下線",
+        "strike": "取り消し線",
+        "code": "コード",
+        "bulletList": "箇条書き",
+        "orderedList": "番号付きリスト",
+        "taskList": "チェックリスト",
+        "blockquote": "引用",
+        "link": "リンク",
+        "linkPlaceholder": "リンクを貼り付け"
+      },
+      "version": {
+        "created": "作成",
+        "edited": "編集",
+        "restored": "復元"
+      }
+    }
+  },
+  "tray": {
+    "home": "ホーム",
+    "personalVocabulary": "単語帳",
+    "voiceShortcuts": "ショートカット",
+    "settings": "設定…",
+    "setupAssistant": "設定アシスタント",
+    "checkUpdates": "アップデートを確認…",
+    "quit": "終了",
+    "cancel": "キャンセル",
+    "permissionWarning": "⚠ 未許可: アクセシビリティ",
+    "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
+    "pause": "TalkMateを一時停止",
+    "resume": "TalkMateを再開",
+    "paused": "一時停止中",
+    "writeForMe": "代わりに書く…"
+  },
+  "talkmateBar": {
+    "hold": "{{key}} を長押しして音声入力",
+    "press": "{{key}} を押して音声入力",
+    "doubleTap": "{{key}} を2回押して音声入力",
+    "dictate": "音声入力",
+    "addVoiceShortcut": "ショートカットを追加",
+    "voiceShortcuts": "ショートカット",
+    "recentDictations": "最近の音声入力",
+    "noRecentDictations": "音声入力はまだありません",
+    "clipboard": "クリップボード",
+    "noClipboard": "まだ何もコピーされていません",
+    "clipboardDeleted": "クリップボードから削除しました"
+  },
+  "usage": {
+    "title": "使用量",
+    "tokens": "トークン",
+    "cost": "料金",
+    "api": "API 推定料金",
+    "total": "合計",
+    "input": "入力",
+    "cached": "キャッシュ入力",
+    "output": "出力",
+    "breakdown": "内訳",
+    "share": "割合",
+    "empty": "この期間のクラウド利用はありません。",
+    "error": "使用量を読み込めません。更新してください。",
+    "rates": "標準 API 料金に基づく米ドル表示。サブスクリプションと料金不明のモデルは除きます。",
+    "pastDay": "過去24時間",
+    "period": "期間",
+    "metric": "指標",
+    "providers": "プロバイダ",
+    "allProviders": "すべてのプロバイダ",
+    "noProviders": "プロバイダなし",
+    "close": "閉じる (Esc)",
+    "about": "API見積もりについて",
+    "subscription": "サブスクリプション",
+    "tokenCount": "{{value}} トークン",
+    "audioMinuteCount": "{{value}} 音声分",
+    "shareOfCost": "コストの{{share}}",
+    "shareOfTokens": "トークンの{{share}}",
+    "dailyCost": "日別コスト",
+    "hourlyCost": "時間別コスト",
+    "dailyTokens": "日別処理トークン",
+    "hourlyTokens": "時間別処理トークン",
+    "processedTokens": "処理トークン",
+    "uncached": "キャッシュなし入力",
+    "audioMinutes": "音声分",
+    "costByType": "種類別コスト",
+    "tokensByType": "種類別トークン",
+    "day": "日",
+    "hour": "時間",
+    "sum": "合計",
+    "requests_one": "{{value}} 件のリクエスト",
+    "requests_other": "{{value}} 件のリクエスト",
+    "days_one": "{{count}}日",
+    "days_other": "{{count}}日",
+    "providerCount_one": "{{count}}個のプロバイダ",
+    "providerCount_other": "{{count}}個のプロバイダ"
+  },
+  "sidebar": {
+    "home": "ホーム",
+    "notes": "メモ",
+    "personalVocabulary": "単語帳",
+    "voiceShortcuts": "ショートカット",
+    "dictation": "音声入力",
+    "settings": "設定",
+    "help": "ヘルプ",
+    "setupAssistant": "設定アシスタント",
+    "supportEmail": "サポートにメール",
+    "supportEmailToast": "{{email}} 宛ての下書きを作成しました",
+    "toggle": "サイドバーを切り替え"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " の準備ができました",
+      "hold": "長押し：{{key}}",
+      "doubleTap": "2回押し：{{key}}",
+      "press": "{{key}}",
+      "pressCombo": "ショートカット：",
+      "andSpeak": "キーで話す",
+      "comboAndSpeak": "で話す"
+    },
+    "today": "今日",
+    "yesterday": "昨日",
+    "searchPlaceholder": "文字起こしを検索",
+    "results": "検索結果",
+    "noResults": "一致する文字起こしがありません",
+    "words": "語",
+    "dictations_one": "音声入力 {{count}}回",
+    "dictations_other": "音声入力 {{count}}回",
+    "last7days": "過去7日間",
+    "streak_one": "{{count}}日連続",
+    "streak_other": "{{count}}日連続",
+    "streakTitle": "連続日数",
+    "best": "最長 {{count}}日",
+    "less": "少ない",
+    "more": "多い",
+    "moreActions": "その他のオプション",
+    "undoAiEdit": "AI の編集を取り消す",
+    "redoAiEdit": "AI の編集をやり直す",
+    "savedToNotes": "メモに保存しました"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "英語のみ。英語話者に最適なモデル。"
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "高速で正確"
+      }
+    },
+    "permissions": {
+      "title": "権限が必要です",
+      "description": "TalkMate が正常に動作するにはいくつかの権限が必要です。",
+      "microphone": {
+        "title": "マイクへのアクセス",
+        "description": "文字起こしのためにあなたの声を聞くために必要です。"
+      },
+      "accessibility": {
+        "title": "アクセシビリティへのアクセス",
+        "description": "アプリに文字起こししたテキストを入力するために必要です。"
+      },
+      "grant": "権限を許可",
+      "granted": "許可済み",
+      "waiting": "待機中…",
+      "allGranted": "準備完了!",
+      "errors": {
+        "checkFailed": "権限の確認に失敗しました。もう一度お試しください。",
+        "requestFailed": "権限のリクエストに失敗しました。もう一度お試しください。"
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "はじめる",
+        "next": "続ける",
+        "back": "戻る"
+      },
+      "tabs": {
+        "welcome": "ようこそ",
+        "microphone": "マイク",
+        "accessibility": "アクセシビリティ",
+        "input": "入力",
+        "practice": "練習"
+      },
+      "welcome": {
+        "line1": "タイピングはもう不要。",
+        "line2": "さあ、",
+        "highlight": "話そう。"
+      },
+      "mic": {
+        "speak": "<0>こんにちは</0>と言ってみましょう。",
+        "heard": "<0>よく聞こえます。</0>",
+        "silent": "聞こえません。別のマイクを試してください。",
+        "off": "Windows の設定で、TalkMate のマイクへのアクセスをオンにしてください。",
+        "openSettings": "Windows の設定を開く",
+        "ask": "TalkMate に<0>声を届けましょう。</0>",
+        "allow": "マイクを許可",
+        "useRegular": "通常のマイクを使用"
+      },
+      "accessibility": {
+        "ask": "TalkMate に<0>入力を任せましょう。</0>",
+        "granted": "<0>入力の準備</0>ができました。",
+        "help": "システム設定で「プライバシーとセキュリティ」→「アクセシビリティ」を開き、TalkMate をオンにしてください。",
+        "open": "システム設定を開く"
+      },
+      "input": {
+        "ask": "TalkMate に<0>入力を任せましょう。</0>",
+        "help": "キーボード入力を許可すると、TalkMate がカーソルの位置に入力できます。",
+        "allow": "許可"
+      },
+      "download": {
+        "downloading": "音声入力を<0>準備中。</0>",
+        "paused": "ダウンロードを<0>一時停止中。</0>",
+        "checkConnection": "インターネット接続を確認してください。",
+        "retry": "再試行",
+        "ready": "AIモデルの<0>準備ができました</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "<0>Maya</0> に返信しましょう。",
+          "email": "<0>ハンズフリー</0>でメールを書きましょう。",
+          "emailHold": "<0>メール</0>を書きましょう。",
+          "list": "<0>買い物リスト</0>を作りましょう。"
+        },
+        "hold": "{{key}} を押しながら読み上げてください。",
+        "press": "{{key}} を押して読み上げてください。",
+        "doubleTap": "{{key}} を2回押して読み上げてください。",
+        "either": "{{key}} を押したまま、または2回押してリストを読み上げてください。",
+        "release": "{{key}} を離すと終了します。",
+        "tap": "{{key}} を押すと終了します。",
+        "pressAgain": "もう一度 {{key}} を押すと終了します。",
+        "doubleTapAgain": "もう一度 {{key}} を2回押すと終了します。",
+        "keepHolding": "話している間はキーを押したままにしてください。",
+        "doubleTapOnly": "すばやく2回押してください。",
+        "tapTwice": "すばやく2回押すか、押したまま話してください。",
+        "listening": "聞いています…",
+        "cleaning": "文章を整えています…",
+        "stopRecording": "録音を停止",
+        "skip": "練習をスキップ",
+        "examples": {
+          "question": {
+            "speech": "<0>えーと</0> 湖のそばで <0>5時 いや</0> 6時に 会えますか",
+            "message": "やあ！散歩はいつにする？",
+            "focus": "ここをクリックして返信"
+          },
+          "email": {
+            "speech": "jordan さん ありがとう <0>えーと</0> 今夜確認します よろしく sam",
+            "to": "宛先:",
+            "subjectLabel": "件名:",
+            "subject": "Re: プロジェクトの提案",
+            "focus": "ここをクリックしてメールを書く"
+          },
+          "list": {
+            "speech": "お店で買うもの 卵 牛乳 パン コーヒー あと 食器用洗剤",
+            "title": "買い物リスト",
+            "focus": "ここをクリックしてリストを始める"
+          }
+        }
+      },
+      "ready": {
+        "title": "<0>準備完了。</0>",
+        "where": "いつも入力する場所をクリックします。",
+        "hold": "{{key}} を押したまま話します。",
+        "press": "{{key}} を押して話します。",
+        "doubleTap": "{{key}} を2回押して話します。"
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "カスタム"
+  },
+  "settings": {
+    "general": {
+      "title": "一般",
+      "privacy": "プライバシー",
+      "privacyPolicy": "プライバシーポリシー",
+      "dailyCount": "毎日の稼働台数を集計するため、TalkMate はランダムなインストール ID を gettalkmate.com に送信します。Cloudflare は ID と送信日時を 3 か月間保存します。音声入力の内容や会社情報は集計に含まれません。",
+      "shortcut": {
+        "errors": {
+          "set": "ショートカットを設定できませんでした: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "競合を避けるには、「システム設定 → キーボード」で「🌐キーを押して」を「何もしない」に設定してください。"
+      },
+      "aiTextCleanupEnglishOnly": "英語以外の音声入力はスキップされます。",
+      "showDockIcon": "Dock に表示",
+      "keepRunningOnClose": "閉じても実行を続ける",
+      "automaticUpdates": "自動アップデート",
+      "liveTranscription": "ライブ文字起こし",
+      "draw": {
+        "permission": "「システム設定 › プライバシーとセキュリティ」で TalkMate に画面の収録を許可してから、TalkMate を開き直してください。",
+        "failed": "スクリーンショットを撮れませんでした",
+        "preview": "スクリーンショット {{number}} をプレビュー",
+        "previous": "前のスクリーンショット",
+        "next": "次のスクリーンショット",
+        "more": "他 {{count}} 件"
+      },
+      "learnVocabulary": {
+        "title": "修正から学習",
+        "description": "クラウドでの整形では、修正内容がプロバイダに送信され、クレジットを消費することがあります。"
+      },
+      "contextAwareness": {
+        "title": "コンテキスト認識",
+        "description": "音声入力先のアプリに表示されているとおりに名前や用語を書きます。"
+      },
+      "screenshotRecognition": {
+        "title": "スクリーンショット認識",
+        "description": "テキストを共有しないアプリでは、スクリーンショットからも名前を読み取ります。"
+      },
+      "showTalkmateBar": "TalkMate Bar を常に表示",
+      "barPosition": {
+        "label": "TalkMate Bar の位置",
+        "options": {
+          "bottom": "下",
+          "top": "上",
+          "left": "左",
+          "right": "右"
+        }
+      },
+      "endWithFullStop": "音声入力の末尾に句点を付ける",
+      "spokenFormatting": "音声での書式入力",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "書式",
+        "appearance": "外観",
+        "startup": "起動と終了",
+        "audio": "オーディオ",
+        "onScreen": "画面表示",
+        "screenAccess": "画面へのアクセス",
+        "history": "履歴",
+        "pasting": "貼り付け",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "文字入力"
+      },
+      "indicator": {
+        "label": "インジケーター",
+        "orb": "オーブ",
+        "capsule": "カプセル"
+      },
+      "showTaskbarIcon": "タスクバーに表示",
+      "cleanupStyle": {
+        "label": "文体",
+        "options": {
+          "semi_casual": "とてもカジュアル",
+          "semi_formal": "カジュアル",
+          "formal": "フォーマル。"
+        }
+      },
+      "recordingRetention": {
+        "label": "録音の保存期間",
+        "description": "文字起こしは保存されたままです。",
+        "options": {
+          "one_day": "1日",
+          "three_days": "3日",
+          "seven_days": "7日",
+          "thirty_days": "30日",
+          "forever": "無期限"
+        }
+      },
+      "spokenExample": "「Hello comma Sam」→「Hello, Sam」",
+      "typedShortcuts": {
+        "title": "入力時のショートカット",
+        "off": "オフ",
+        "suggest_only": "候補のみ表示",
+        "expand_on_space": "スペースで展開",
+        "offDescription": "ショートカットは音声入力時のみ使えます。",
+        "suggest_onlyDescription": "候補をクリックすると挿入されます。",
+        "expand_on_spaceDescription": "スペースキーを押すか候補をクリックすると挿入されます。"
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "マイク",
+        "systemDefault": "システムのデフォルト",
+        "placeholder": "マイクを選択…",
+        "loading": "読み込み中…"
+      },
+      "dictation": {
+        "label": "音声入力中のサウンド",
+        "keep_playing": "再生を続ける",
+        "lower": "音量を下げる",
+        "muffle": "低音を残す",
+        "mute": "ミュート",
+        "permission": "システム音声の録音を許可すると、歌声を抑えて低音を残します。許可しない場合は音量を下げます。"
+      },
+      "audioFeedback": {
+        "label": "オーディオフィードバック"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "起動時に実行"
+      }
+    },
+    "history": {
+      "empty": "まだ文字起こしがありません。録音を開始して履歴を作成しましょう!",
+      "copyToClipboard": "文字起こしをクリップボードにコピー",
+      "delete": "エントリーを削除",
+      "deleteError": "エントリーの削除に失敗しました。もう一度お試しください。",
+      "deleted": "音声入力を削除しました",
+      "retranscribe": "再文字起こし",
+      "playAudio": "音声を再生",
+      "stopAudio": "再生を停止",
+      "audioError": "この録音を再生できませんでした。",
+      "retryError": "文字起こしに失敗しました: {{reason}}",
+      "noTranscript": "文字起こしがありません",
+      "noSpeech": "音声が検出されませんでした",
+      "noSpeechHint": "録音し直すか、保存した音声をもう一度文字起こししてください。",
+      "transcriptionFailed": "文字起こしに失敗しました。リトライアイコンを使用して再文字起こしできます。"
+    },
+    "about": {
+      "title": "概要",
+      "previewCode": "プレビューコード",
+      "acknowledgments": {
+        "title": "謝辞",
+        "label": "謝辞",
+        "view": "表示",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "オンデバイス音声認識モデル",
+          "details": "Cohere Transcribe 2 と Cohere Transcribe 2 Nano は Cohere Labs が開発しました。Apache License 2.0 のもとでライセンスされています。"
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "オンデバイス音声認識モデル",
+          "details": "Fluid Speech Pro は FluidVoice が開発し、NVIDIA Parakeet TDT 0.6B v3 と Moondream Parakeet Ultra をベースにしています。CC BY 4.0 のもとでライセンスされています。"
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "オンデバイス音声認識モデル（macOS）",
+          "details": "Qwen3-ASR 1.7B は Alibaba Cloud の Qwen チームが開発しました。Apache License 2.0 のもとでライセンスされています。"
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "オンデバイス音声認識モデル",
+          "details": "Rumble 2 Flash は Reson8 が開発した、Qwen3-ASR 0.6B のファインチューニング版です。Apache License 2.0 のもとでライセンスされています。"
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "オンデバイス文章整形モデル",
+          "details": "MiniDictate 01 は MiniDictate のコントリビューターが開発した、「Superwhisper」の「S1-mini」のファインチューニング版で、Qwen3-0.6B をベースにしています。Apache License 2.0 と S1-mini の命名条項のもとでライセンスされています。"
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "オンデバイス文章整形モデル",
+          "details": "S1-mini は Superwhisper が開発し、Qwen3-0.6B をベースにしています。Apache License 2.0 のもとでライセンスされています。"
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "オンデバイス文章整形モデル",
+          "details": "Emberon-2 は Promethic Labs が開発した、Liquid AI の LFM2.5-350M を音声入力の整形向けにファインチューニングしたモデルです。LFM Open License v1.0 のもとでライセンスされています。"
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "オンデバイス音声認識エンジン（macOS）",
+          "details": "Copyright FluidInference contributors. Apache License 2.0 のもとでライセンスされています。"
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "ローカル AI 推論ランタイム",
+          "details": "Copyright llama.cpp contributors. MIT License のもとでライセンスされています。"
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "音声区間検出モデル",
+          "details": "Copyright Silero Team. MIT License のもとでライセンスされています。"
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "ローカル音声認識ランタイム",
+          "details": "Copyright the transcribe.cpp authors. MIT License のもとでライセンスされています。"
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "TalkMate が使用するオープンソースソフトウェア",
+          "details": "Copyright CJ Pais and contributors. MIT License のもとでライセンスされています。",
+          "button": "GitHub で見る"
+        },
+        "thirdPartyNotices": "サードパーティの通知をすべて表示"
+      }
+    },
+    "shortcuts": {
+      "title": "ホットキー",
+      "change": "変更",
+      "remove": "ホットキーを削除",
+      "removed": "ホットキーを削除しました",
+      "notSet": "クリックしてホットキーを追加",
+      "reset": "デフォルトに戻す",
+      "doubleTap": "2回押し",
+      "pasteLastDictation": "最後の音声入力を貼り付け",
+      "pasteLastClipboard": "最後にコピーした項目を貼り付け",
+      "copy": "コピー",
+      "close": "閉じる",
+      "stopPhrase": {
+        "title": "停止フレーズ",
+        "description": "言うとハンズフリーの音声入力を終了します"
+      },
+      "pushToTalk": {
+        "title": "プッシュトゥトーク",
+        "description": "押している間、音声入力します"
+      },
+      "handsFree": {
+        "title": "ハンズフリー",
+        "description": "押して開始、もう一度押して停止"
+      },
+      "draw": {
+        "title": "描画",
+        "description": "音声入力中にキーを押しながらポインタを動かして描画します。キーを放すとスクリーンショットが追加されます。"
+      },
+      "cancel": {
+        "title": "キャンセル",
+        "description": "進行中の音声入力を破棄します"
+      },
+      "pasteAndSend": {
+        "title": "貼り付けて送信",
+        "description": "音声入力を終了し、貼り付け後に Enter キーを押します"
+      },
+      "alwaysPasteAndSend": {
+        "title": "常に貼り付けて送信",
+        "description": "音声入力のたびに Enter キーを押します"
+      },
+      "add": "別のホットキーを追加",
+      "changeShortcut": "ホットキーを変更",
+      "pressShortcut": "ホットキーを押してください"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "あなたの AI アカウント",
+        "model": "モデル",
+        "speechModel": "音声モデル",
+        "cleanupModel": "Cleanup モデル",
+        "effort": "推論強度",
+        "geminiTiming": "「ライブ」は話している間に文字を表示します（最長10分）。それより長い録音には、録音後に文字起こしする Gemini Transcribe 1 を選んでください。",
+        "timing": "ライブモデルは話している間に文字を表示します。その他のモデルは録音後に文字起こしします。",
+        "transcription": "文字起こし",
+        "smartTip": "「そのまま」は話した言葉を保ち、Cleanup を選べます。「スマート」は文章を自動で整えます。",
+        "verbatim": "そのまま",
+        "smart": "スマート",
+        "delay": "ライブ表示の遅延",
+        "delayTip": "低いほど文字が早く表示されます。高いほど精度が上がることがあります。",
+        "minimal": "最小",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "超高",
+        "max": "最大",
+        "ultra": "ウルトラ",
+        "persistent": "持続",
+        "cost": "「高速」は API クレジットを多く消費します。",
+        "credits": "「高速」は Claude の利用クレジットを消費します。",
+        "refused": "このアカウントでは Claude が「高速」を許可しませんでした。",
+        "unavailable": "「高速」には Claude の利用クレジットが必要です。",
+        "speed": "速度",
+        "normal": "標準",
+        "fast": "高速",
+        "stored": "保存済みのキー",
+        "replace": "置き換え",
+        "enter": "API キーを入力",
+        "key": "API キー",
+        "billing": "API の利用は別途請求されます。クレジットがなくなると料金が発生することがあります。",
+        "confirmRemove": "このコンピュータからこのキーを削除しますか？音声と Cleanup に影響します。",
+        "remove": "削除",
+        "cancel": "キャンセル",
+        "save": "保存",
+        "checking": "{{provider}} でキーを確認中…",
+        "checkingShort": "確認中…",
+        "keptKey": "保存済みのキーは変更されていません。",
+        "locked": "GPT-6.3 Astra は推論強度「低」で文字起こしと整形をまとめて行います。",
+        "gem": "Antigravity は文字起こしと整形をまとめて行います。"
+      },
+      "title": "AIモデル",
+      "speech": "音声",
+      "cleanup": "Cleanup",
+      "chooseModel": "モデルを選択",
+      "tags": {
+        "new": "新着",
+        "deprecated": "廃止予定"
+      },
+      "retires": "{{day}} に提供終了。以降は新しいモデルに切り替わります。",
+      "moreModels": "その他のモデル",
+      "moreModelsDetails": "利用できるすべてのモデルを見る。",
+      "onThisComputer": "このコンピュータ上",
+      "fromYourSubscription": "サブスクリプションから",
+      "off": "オフ",
+      "offDetails": "話したとおりに入力されます。",
+      "languagesCount_one": "{{count}}言語",
+      "languagesCount_other": "{{count}}言語",
+      "advanced": "詳細設定",
+      "cancelDownload": "{{name}}のダウンロードをキャンセル",
+      "delete": "{{name}}を削除",
+      "keptInUse": "{{name}} は使用中のため残しました",
+      "change": "変更",
+      "values": {
+        "yes": "はい",
+        "no": "いいえ"
+      },
+      "downloadFailed": "{{name}} をダウンロードできませんでした",
+      "modelsOn": "{{computer}} のモデル",
+      "notReachable": "{{computer}} に接続できません。このコンピュータのモデルを使用しています。",
+      "disconnectedBy": "{{computer}} がこのコンピュータを切断しました。このコンピュータのモデルを使用しています。",
+      "labels": {
+        "Speed": "速度",
+        "Accuracy": "精度",
+        "Languages": "言語",
+        "Memory": "メモリ使用量",
+        "Short messages": "短いメッセージ",
+        "Long dictation": "長い音声入力",
+        "Makes lists": "リスト作成",
+        "Writing style": "文体",
+        "Varies": "変動あり"
+      },
+      "speedNotes": {
+        "emberon2": "推定速度 · 短いサンプルで約40ミリ秒。コンピュータにより異なります。",
+        "s1Mini": "推定速度 · 短いサンプルで約52ミリ秒。コンピュータにより異なります。",
+        "chatgpt": "推定速度 · 短いサンプルで約2秒。モデルと接続により異なります。",
+        "codex": "推定速度 · 短いサンプルで約4.5秒。モデルと接続により異なります。",
+        "chatPlan": "推定速度。モデルと接続により異なります。"
+      },
+      "problems": {
+        "failed": "問題が発生しました",
+        "starting": "AI モデルを起動中です。しばらくしてからもう一度お試しください。",
+        "wrong_code": "コードが間違っているか、無効になっています",
+        "too_many_tries": "間違ったコードが続きました。新しいコードを取得してください。",
+        "this_computer_only": "モデルを実行するコンピュータでサインインしてください",
+        "not_available": "まだ利用できません",
+        "unreachable": "そのコンピュータから応答がありません。両方が同じ Wi‑Fi に接続されているか確認してください。",
+        "key_format": "有効な API キーではありません。確認してもう一度お試しください。",
+        "key_rejected": "{{provider}} がこのキーを受け付けませんでした。確認してもう一度お試しください。",
+        "key_restricted": "{{provider}} がモデル一覧へのアクセスを拒否しました。キーの権限を確認してください。",
+        "key_unreachable": "キーを確認するための {{provider}} への接続に失敗しました。接続を確認してもう一度お試しください。",
+        "key_unchecked": "{{provider}} は現在キーを確認できません。しばらくしてからもう一度お試しください。"
+      },
+      "plan": {
+        "notInstalled": "未インストール",
+        "notAvailable": "利用不可",
+        "signOut": "サインアウト",
+        "claudeSignOut": {
+          "title": "Claude からサインアウトしますか？",
+          "message": "このコンピュータの Claude Code からもサインアウトします。"
+        },
+        "cleanupLocked": "Cleanup を切り替えるには、音声を変更してください。",
+        "codexEstimateNote": "GPT‑6.3 Astra の推定 · 短い英語クリップ10件 · 約4.6秒 · 143語中2語の誤り。速度は接続により異なります。",
+        "codexTestedLanguages": "テスト済みの言語",
+        "update": {
+          "action": "今すぐアップデート",
+          "updating": "アップデート中…",
+          "retry": "再試行",
+          "failed": "アップデートできませんでした。",
+          "refresh": "更新"
+        },
+        "codeSignIn": {
+          "title": "{{agent}} にサインイン",
+          "howTo": "完了すると {{site}} にコードが表示されます。ここに貼り付けてください。",
+          "code": "{{site}} のコード",
+          "placeholder": "コード",
+          "finish": "完了",
+          "preparing": "サインインページを準備中…",
+          "checking": "サインインを確認中…",
+          "failed": "サインインできませんでした。もう一度お試しください。",
+          "openAgain": "もう一度開く",
+          "copyLink": "リンクをコピー"
+        },
+        "install": {
+          "starting": "開始中…",
+          "installing": "インストール中…",
+          "failed": "インストールできませんでした。",
+          "install": "インストール",
+          "retry": "再試行",
+          "showCommand": "コマンドを表示",
+          "hideCommand": "コマンドを隠す"
+        },
+        "actions": {
+          "sign_in": "サインイン",
+          "install": "インストール",
+          "check_again": "再確認"
+        }
+      },
+      "devices": {
+        "add": "デバイスを追加",
+        "disconnect": "接続を解除",
+        "activeNow": "現在使用中",
+        "activeAgo": "{{time}}に使用",
+        "phone": "スマートフォン",
+        "computer": "コンピュータ",
+        "addDevice": {
+          "question": "もう一方のデバイスに TalkMate はありますか？",
+          "yes": "はい、接続します",
+          "yesHint": "ワンタイムコードを表示",
+          "no": "いいえ、アプリを入手します",
+          "noHint": "iPhone またはコンピュータ",
+          "gotCode": "別のコンピュータのコードをお持ちですか？"
+        },
+        "getApp": {
+          "title": "アプリを入手",
+          "opensAppStore": "App Store が開きます",
+          "pointCamera": "スマートフォンのカメラをコードに向けてください。",
+          "openPage": "もう一方のコンピュータでこのページを開いてください。",
+          "install": "TalkMate をインストールしてから続けてください。"
+        },
+        "connect": {
+          "title": "デバイスを接続",
+          "scan": "TalkMate アプリでスキャン",
+          "expiresIn": "有効期限まで",
+          "expired": "このコードは期限切れです",
+          "newCode": "新しいコード",
+          "cancelCode": "コードをキャンセル",
+          "phoneStep1": "スマートフォンで TalkMate を開きます。",
+          "phoneStep2": "「Scan QR code」をタップします。",
+          "phoneStep3": "カメラをこの画面に向けます。",
+          "computerStep1": "もう一方のコンピュータで TalkMate を開きます。",
+          "computerStep2": "「設定 → デバイス」で、「モデルの共有」の「デバイスを追加」をクリックします。",
+          "computerStep3": "「コードを入力」をクリックし、このコードを入力します。",
+          "firewall": "接続できない場合は、Windows ファイアウォールで TalkMate を許可してください。"
+        },
+        "enterCode": {
+          "title": "コードを入力",
+          "onYourWifi": "同じ Wi‑Fi 上",
+          "looking": "コンピュータを探しています…",
+          "noneFound": "コンピュータが見つかりません",
+          "code": "コード",
+          "digit": "{{number}}桁目",
+          "connect": "接続"
+        }
+      },
+      "dictationLanguages": "音声入力の言語",
+      "autoDetect": "自動検出",
+      "noLanguage": "言語が見つかりません"
+    },
+    "devices": {
+      "title": "デバイス",
+      "networkAccess": {
+        "title": "ネットワークアクセス",
+        "problem": "TalkMate はネットワークアクセスを開始できませんでした。ファイアウォールを確認してもう一度お試しください。"
+      },
+      "synced": {
+        "title": "デバイスの同期",
+        "none": "デバイスはまだありません",
+        "remove": "削除",
+        "removeDevice": "{{name}} を削除",
+        "confirmRemove": "{{name}} を削除しますか？",
+        "removeNote": "どちらのデバイスのデータも残ります。もう一度同期するには、新しいコードでペアリングしてください。"
+      },
+      "state": {
+        "waiting": "同期待ち",
+        "syncing": "同期中…",
+        "up_to_date": "最新です",
+        "offline": "接続できません",
+        "off_there": "そのデバイスで同期がオフです",
+        "removed": "そのデバイスで削除されました",
+        "lastSynced": "{{time}}に同期"
+      },
+      "kinds": {
+        "title": "同期する項目"
+      },
+      "models": "モデルの共有",
+      "add": {
+        "show": "コードを表示",
+        "showHint": "iPhone または別のコンピュータ用",
+        "enter": "コードを入力",
+        "enterHint": "別のコンピュータに表示されたもの",
+        "bothOn": "両方のデバイスでネットワークアクセスをオンにする必要があります。"
+      },
+      "show": {
+        "title": "デバイスをペアリング",
+        "phoneStep1": "iPhone で TalkMate を開きます。",
+        "phoneStep2": "「Settings → Devices」で「Scan QR code」をタップします。",
+        "computerStep2": "「設定 → デバイス」で、「デバイスの同期」の「デバイスを追加」をクリックします。",
+        "computerStep3": "「コードを入力」をクリックし、このコードを入力します。",
+        "reachableAt": "ほかのデバイスは {{addresses}} でこのコンピュータに接続できます"
+      },
+      "enter": {
+        "title": "コードを入力",
+        "found": "このネットワーク上",
+        "address": "またはアドレスを入力",
+        "addressPlaceholder": "192.168.1.20 または desk-pc.tailnet.ts.net",
+        "pair": "ペアリング",
+        "paired": "{{name}} とペアリングしました"
+      },
+      "problems": {
+        "failed": "問題が発生しました",
+        "unreachable": "そのデバイスから応答がありません。アドレスと、そのデバイスでネットワークアクセスがオンになっているかを確認してください。",
+        "wrong_code": "コードが間違っているか、無効になっています。新しいコードを取得してください。",
+        "code_used": "このコードはすでに試されています。新しいコードを取得してください。",
+        "no_code": "そのデバイスにコードが表示されていません。新しいコードを取得してください。",
+        "bad_address": "アドレスの形式が正しくありません",
+        "removed": "そのデバイスがこのコンピュータを削除しました",
+        "sync_off": "そのデバイスで、このコンピュータとの同期がオフになっています",
+        "off": "そのデバイスでネットワークアクセスがオフになっています",
+        "unknown_device": "そのデバイスにこのコンピュータが登録されていません。もう一度ペアリングしてください。"
+      }
+    },
+    "search": {
+      "placeholder": "検索",
+      "label": "設定を検索",
+      "clear": "検索をクリア",
+      "noResults": "設定が見つかりません"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "アップデートを確認中…",
+    "updateAvailableShort": "アップデートあり",
+    "upToDate": "最新です",
+    "installedVersion": "TalkMate {{version}} がインストールされています。",
+    "upToDateMessage": "TalkMate {{version}} は最新バージョンです。",
+    "updateReadyMessage": "TalkMate {{version}} をインストールできます。",
+    "updateReadyWhenYouAre": "いつでもインストールできます。",
+    "downloading": "ダウンロード中… {{progress}}%",
+    "installing": "インストール中…",
+    "preparing": "準備中…",
+    "updateAndRestart": "アップデートして再起動",
+    "later": "あとで",
+    "checkFailed": "アップデートを確認できませんでした",
+    "updateFailed": "アップデートをインストールできませんでした",
+    "checkFailedMessage": "接続を確認してもう一度お試しください。",
+    "tryAgain": "再試行"
+  },
+  "whatsNew": {
+    "counter": "{{current}}/{{total}}",
+    "next": "次へ",
+    "gotIt": "OK",
+    "newSpeech": "新しい音声モデル",
+    "newCleanup": "新しい Cleanup モデル",
+    "download": "ダウンロード",
+    "downloaded": "ダウンロード済み",
+    "menu": "新機能",
+    "v1_0_58": {
+      "draw": {
+        "title": "話しながら描画",
+        "detail": "画面上のものを丸で囲むと、TalkMate が言葉に合わせて英字ラベル付きのスクリーンショットを貼り付けます。",
+        "caption": "「A を太くして、B の余白を広げて」"
+      }
+    }
+  },
+  "common": {
+    "close": "閉じる",
+    "noOptionsFound": "オプションが見つかりません",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "システム設定を開く",
+    "accessNeeded": "アクセシビリティの許可が必要です",
+    "fix": "修正"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "マイクへのアクセスが拒否されました",
+    "micPermissionDenied": {
+      "generic": "オペレーティングシステムによりマイクへのアクセスが拒否されました。システム設定でマイクの許可を付与してください。",
+      "windows": "設定 → プライバシーとセキュリティ → マイク(デスクトップアプリのアクセスを含む)でマイクへのアクセスを有効にしてください。",
+      "macos": "システム設定 → プライバシーとセキュリティ → マイクでマイクへのアクセスを許可してください。",
+      "linux": "システムのサウンドまたはプライバシー設定でマイクへのアクセスを許可してください。"
+    },
+    "noInputDeviceTitle": "マイクが見つかりません",
+    "noInputDevice": "オーディオ入力デバイスが検出されませんでした。マイクまたはヘッドセットを接続してから再試行してください。",
+    "recordingFailed": "録音の開始に失敗しました: {{error}}",
+    "modelLoadFailed": "モデルの読み込みに失敗しました: {{model}}",
+    "modelLoadFailedUnknown": "不明なモデル",
+    "pasteFailedTitle": "テキストの貼り付けに失敗しました",
+    "pasteFailed": "アクティブなアプリにテキストを貼り付けられませんでした。",
+    "transcriptionFailedTitle": "文字起こしに失敗しました"
+  },
+  "theme": {
+    "title": "アプリのテーマ",
+    "options": {
+      "system": "システム",
+      "light": "ライト",
+      "dark": "ダーク"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "準備中…",
+    "ready": "準備完了",
+    "failed": "AI モデルを読み込めませんでした",
+    "retry": "再試行"
+  },
+  "updateSetup": {
+    "title": "セットアップ中",
+    "finished": "きれいに仕上がりました",
+    "captions": {
+      "thread": "針に糸を通しています…",
+      "iron": "しわを伸ばしています…",
+      "snip": "ほつれ糸を切っています…"
+    }
+  },
+  "overlay": {
+    "transcribing": "文字起こし中…",
+    "processing": "処理中…",
+    "failed": "問題が発生しました",
+    "computerAway": "{{name}}に接続できません",
+    "usingThisComputer": "代わりにこのコンピュータを使用します"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} が1個のショートカットをブロックしている可能性があります",
+    "blockedWithCulprit_other": "{{name}} が{{count}}個のショートカットをブロックしている可能性があります",
+    "blockedNoCulprit_one": "macOS が一時的に1個のショートカットをブロックしています",
+    "blockedNoCulprit_other": "macOS が一時的に{{count}}個のショートカットをブロックしています",
+    "recorderBlockedWithCulprit": "{{name}} がショートカットの変更をブロックしている可能性があります",
+    "recorderBlockedNoCulprit": "macOS が一時的にショートカットの変更をブロックしています",
+    "learnMore": "解決方法",
+    "dismiss": "閉じる"
+  },
+  "pause": {
+    "title": "TalkMateは一時停止中です",
+    "description": "再開するまで、ホットキーとマイクはオフです。",
+    "resume": "再開"
+  },
+  "licence": {
+    "licensed": "ライセンス済み",
+    "title": "コミュニティライセンス",
+    "summary": "個人でも、あらゆる規模の組織での業務でも無料で利用できます。"
+  },
+  "windowControls": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "元に戻す",
+    "close": "閉じる"
+  },
+  "write": {
+    "name": "代わりに書く",
+    "duringDictation": "話し始めてから、音声入力中に W キーを押します。",
+    "switchUnavailable": "W キーを使用できません。音声入力を続けます。",
+    "quoted": "「{{text}}」",
+    "placeholder": {
+      "write": "書いてほしい内容を話してください",
+      "change": "変更するか、内容について質問してください"
+    },
+    "editRequest": "依頼を編集",
+    "sayInstead": "代わりに話す",
+    "typeInstead": "代わりに入力",
+    "listening": "聞いています…",
+    "send": "書く",
+    "replace": "置き換え",
+    "notice": {
+      "needsModel": "「代わりに書く」には指示に従える AI モデルが必要です。設定 → AIモデル の Cleanup で選んでください。",
+      "notReady": "Cleanup のモデルの準備ができていません。設定 → AIモデル で確認してください。",
+      "failed": "うまくいきませんでした。もう一度お試しください。",
+      "unclear": "返答がはっきりしなかったため、何も変更していません。もう一度お試しください。",
+      "notHeard": "聞き取れませんでした。ホットキーを押して、もう一度お試しください。",
+      "secureField": "TalkMate はパスワード欄を読み取りません。",
+      "privatePlace": "TalkMate は銀行、決済、パスワードのアプリを読み取りません。",
+      "holdsSecret": "パスワード、キー、カード番号が含まれているようなので、送信しませんでした。",
+      "tooLong": "一度に変更するにはテキストが長すぎます。短い範囲を選択してください。",
+      "noChange": "変更する箇所はありませんでした。",
+      "declined": "TalkMate には対応できませんでした。",
+      "notPasted": "ここには貼り付けできませんでした。結果はコピーできます。",
+      "openSettings": "設定を開く"
+    },
+    "settings": {
+      "screenText": {
+        "title": "「代わりに書く」で画面のテキストを使う",
+        "description": "返信が会話に合うように、「代わりに書く」がウインドウ内のテキストを読み取れるようにします。"
+      }
+    }
+  }
+}

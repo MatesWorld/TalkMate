@@ -1,0 +1,6 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "editor",
+  "windows": ["write_editor"],
+  "permissions": ["editor-commands"]
+}

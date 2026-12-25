@@ -1,0 +1,141 @@
+# Known advisories we have reviewed and accept for now. The security workflow
+# fails on any other finding, and again once an `ignoreUntil` date passes.
+#
+# When it reports a new finding:
+# 1. Update the package if a compatible fix exists. Fix ServeMate in its own
+#    repository, then move the pin here.
+# 2. Otherwise check whether shipped code can reach the problem. If it can't, add
+#    an entry with the reason and a review date at most three months away. Six
+#    months is fine for a package that is only unmaintained.
+# 3. When a date passes, check again. Extend it only if the reason still holds.
+#
+# An entry applies to every lockfile, so check each one that has the package.
+#
+# The scan cannot see code copied into the repository or bundled by a package:
+# ggml and miniz in src-tauri/vendor/transcribe-cpp-sys, the handy-keys copy in
+# src-tauri/vendor, and the SQLite inside libsqlite3-sys. Review their upstream
+# security notices when a review date passes and before changing them.
+#
+# To scan locally: osv-scanner scan source --config .github/osv-scanner.toml -r .
+
+# minimatch: bun.lock and ios/AppScreens/bun.lock. Reviewed in #93.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-25
+reason = "Lint and Expo build tooling only. Absent from the desktop app and the iOS export."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-25
+reason = "Lint and Expo build tooling only. Absent from the desktop app and the iOS export."
+
+# css-what and domutils: ios/AppScreens/bun.lock. Reviewed in #93.
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+ignoreUntil = 2027-03-25
+reason = "From react-native-svg's optional CSS support, which the iOS builds omit. Recheck if the app starts parsing SVG styles."
+
+# curve25519-dalek: src-tauri/Cargo.lock and server/Cargo.lock. Reviewed in #93.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-03-25
+reason = "Affects only the AVX-512 backend, which 4.1.3 builds on nightly Rust. Releases use stable Rust."
+
+# glib: src-tauri/Cargo.lock. Reviewed in #93.
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+ignoreUntil = 2027-03-25
+reason = "Linux only. No use of the affected string iterator was found. The fix needs a move off GTK 3."
+
+# Unmaintained packages with no known vulnerability. #93 left replacing them as
+# follow-up work. The first group is Linux only.
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0422"
+ignoreUntil = 2027-06-25
+reason = "gtk-layer-shell and proc-macro-error: part of the GTK 3 stack. Replace with the move off GTK 3."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0423"
+ignoreUntil = 2027-06-25
+reason = "gtk-layer-shell and proc-macro-error: part of the GTK 3 stack. Replace with the move off GTK 3."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-06-25
+reason = "gtk-layer-shell and proc-macro-error: part of the GTK 3 stack. Replace with the move off GTK 3."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-06-25
+reason = "zvariant and zbus_names: merged into zbus 6. They go when our dependencies move to it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-06-25
+reason = "zvariant and zbus_names: merged into zbus 6. They go when our dependencies move to it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-06-25
+reason = "zvariant and zbus_names: merged into zbus 6. They go when our dependencies move to it."
+
+# In the desktop app on every platform, except basic-toml.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-06-25
+reason = "chrono: a direct dependency of the desktop app. Replace it with jiff or time."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+ignoreUntil = 2027-06-25
+reason = "paste: used at build time by specta and tauri."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0441"
+ignoreUntil = 2027-06-25
+reason = "pin-utils: comes through hyper."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0374"
+ignoreUntil = 2027-06-25
+reason = "basic-toml: only in the tool that generates the iOS bridge bindings."

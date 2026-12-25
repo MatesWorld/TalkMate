@@ -1,0 +1,260 @@
+[package]
+name = "talkmate"
+version = "1.0.59"
+description = "TalkMate"
+authors = ["TalkMate maintainers"]
+edition = "2021"
+license-file = "../LICENSE"
+default-run = "talkmate"
+
+[profile.dev]
+incremental = true # Compile your binary in smaller steps.
+
+# Full-display Draw captures must keep up with the pointer even in dev builds.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[lib]
+# The suffix prevents a library and binary name collision on Windows.
+# https://github.com/rust-lang/cargo/issues/8519
+name = "talkmate_app_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+cc = "1"
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+[dependencies]
+# The text rules, shared with the iOS app. `specta` adds the TypeScript types.
+talkmate-core = { path = "../core", features = ["specta"] }
+once_cell = "1"
+tauri = { version = "2.12.5", features = [
+  "macos-private-api",
+  "tray-icon",
+  'image-png',
+] }
+tauri-plugin-log = "2.10.2"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-store = "2.5.1"
+tauri-plugin-os = "2.4.0"
+tauri-plugin-clipboard-manager = "2.5.0"
+tauri-plugin-macos-permissions = "2.3.0"
+tauri-plugin-process = "2.4.0"
+rusqlite_migration = "2.7"
+http-range = "0.1.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rdev = { git = "https://github.com/rustdesk-org/rdev" }
+uuid = { version = "1", features = ["v4"] }
+cpal = "0.18.2"
+anyhow = "1.0.95"
+rubato = "0.16.2"
+hound = "3.5.1"
+log = "0.4.25"
+env_filter = "0.1.0"
+tokio = { version = "1.43.0", features = ["net", "io-util", "sync", "time", "macros"] }
+enigo = "0.6.1"
+rodio = { version = "0.22.2", default-features = false, features = [
+  "playback",
+  "flac",
+  "mp3",
+  "mp4",
+  "vorbis",
+  "wav",
+] }
+# `stream` reads ServeMate's status as it changes.
+# rustls, with no root certificates: another computer's server is trusted
+# by its pinned key only (`server_pin.rs`).
+reqwest = { version = "0.12", features = ["json", "stream", "gzip", "brotli", "deflate", "rustls-tls-manual-roots-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+sha2 = "0.10"
+hmac = "0.12"
+spake2 = "0.4"
+# Network sync (`network_sync/`): this computer answers its paired devices
+# over TLS with a key of its own (rcgen), on any network they share.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+rcgen = "0.13"
+# This computer's addresses, to show and to advertise. The version mdns-sd uses.
+if-addrs = "0.15"
+getrandom = "0.2"
+
+futures-util = "0.3"
+rustfft = "6.4.0"
+regex = "1"
+# Tells English transcripts from others, which AI Text Cleanup skips.
+whatlang = "0.18"
+chrono = "0.4"
+# Orders side-by-side version folders on Windows (staged_update.rs).
+semver = "1"
+iana-time-zone = "0.1"
+# History reads the migration number as usize, which needs checked conversions.
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
+# Holds device keys: Keychain on macOS, Credential Manager on
+# Windows, Secret Service on Linux.
+keyring = "4"
+# Carries a recording's audio to a ServeMate.
+base64 = "0.22"
+# Finds the ServeMates on the same network, by name (mDNS), and names
+# this computer to one it pairs with. The versions ServeMate uses.
+mdns-sd = "0.22"
+whoami = { version = "2", default-features = false, features = ["std"] }
+handy-keys = "0.3.4"
+clap = { version = "4", features = ["derive"] }
+specta = "=2.0.0-rc.22"
+specta-typescript = "0.0.9"
+tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
+tauri-plugin-dialog = "2.8.4"
+tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+# 2.2 needs GTK 0.19, incompatible with Tauri 2.
+drag = "=2.1.1"
+png = "0.18"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
+libc = "0.2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Held at 2.5: later versions write the all-users Run key when elevated, which
+# a normal launch cannot remove, so "start at login" could stay on.
+tauri-plugin-autostart = "~2.5.1"
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-window-state = "2.5.0"
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5.4"
+windows = { version = "0.62.2", features = [
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ole",
+  "Win32_System_Memory",
+  "Win32_System_StationsAndDesktops",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Shell",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_System_Com",
+  # Context Awareness reads the window in front with Windows' own OCR.
+  "Win32_Storage_Xps",
+  "Foundation",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
+] }
+winreg = "0.55"
+
+# ServeMate (`../server`) runs the speech and text models. The app runs
+# one model itself, the voice activity detector, through transcribe.cpp on the
+# processor, and reads the server's transcripts as transcribe.cpp's (`serde`).
+# The features match the server's, because the server uses the copy of
+# transcribe.cpp's libraries that this build stages (see build.rs): dynamic
+# backends pick the CPU module for this machine's instruction set, and Vulkan
+# where present, at runtime.
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+transcribe-cpp = { version = "0.6.0", default-features = false, features = ["vulkan", "dynamic-backends", "serde"] }
+
+[target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
+transcribe-cpp = { version = "0.6.0", default-features = false, features = ["dynamic-backends", "serde"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3"
+tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
+# As the server's, which uses this build's copy of the library.
+transcribe-cpp = { version = "0.6.0", features = ["metal", "shared", "serde"] }
+# Used by the receipt-sequenced ("reliable") paste path for lazy NSPasteboard
+# promises. Versions track what Tauri already pulls in.
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-service-management = "0.3.2"
+# Focused Insertion Snapshot: AX (accessibility) APIs for capture and observation.
+objc2-application-services = { version = "0.3.2", features = [
+  "AXUIElement",
+  "AXValue",
+  "AXError",
+  "AXAttributeConstants",
+  "AXRoleConstants",
+  "AXValueConstants",
+  "AXNotificationConstants",
+] }
+objc2-core-foundation = "0.3"
+# Context Awareness: a picture of the window in front, read with Vision,
+# in memory only.
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "libc",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "SCScreenshotManager",
+  "SCShareableContent",
+  "SCStream",
+] }
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "VNObservation",
+  "VNRecognizeTextRequest",
+  "VNRequest",
+  "VNRequestHandler",
+  "VNTypes",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk-layer-shell = { version = "0.8", features = ["v0_6"] }
+gtk = "0.18"
+transcribe-cpp = { version = "0.6.0", default-features = false, features = ["vulkan", "dynamic-backends", "serde"] }
+
+[patch.crates-io]
+# Windows input fixes; see vendor/handy-keys/TALKMATE.md.
+handy-keys = { path = "vendor/handy-keys" }
+# TalkMate's models need its transcribe.cpp patch, and the server uses this
+# build's copy of the library; see vendor/transcribe-cpp-sys/TALKMATE.md.
+transcribe-cpp-sys = { path = "vendor/transcribe-cpp-sys" }
+
+[dev-dependencies]
+tempfile = "3"
+# The tests' multi-threaded runtime; normal builds run on Tauri's.
+tokio = { version = "1.43.0", features = ["macros", "net", "io-util", "sync", "time", "rt-multi-thread"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# The test TextRange provider implements the same COM interface as editors.
+windows-core = "0.62.2"
+
+[profile.release]
+# LTO stays off: the release link failed with "failed to get bitcode from
+# object file" while the app linked native model libraries, and it has not
+# been tried again since.
+lto = false
+codegen-units = 1
+strip = true
+panic = "unwind"

@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Thêm",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "continue": "Tiếp tục",
+      "copy": "Sao chép",
+      "delete": "Xóa",
+      "undo": "Hoàn tác",
+      "done": "Xong",
+      "edit": "Sửa",
+      "installed": "Đã cài đặt",
+      "notNow": "Để sau",
+      "required": "Bắt buộc",
+      "yes": "Có"
+    },
+    "onboarding": {
+      "title": "Thiết lập TalkMate",
+      "downloadModels": "Tải mô hình",
+      "downloadingSpeech": "Đang tải mô hình giọng nói",
+      "downloadingCleanup": "Đang tải mô hình chỉnh sửa"
+    },
+    "personalVocabulary": {
+      "title": "Vocabulary",
+      "newWord": "Từ mới",
+      "searchPlaceholder": "Tìm trong từ vựng",
+      "terms_one": "{{count}} thuật ngữ",
+      "terms_other": "{{count}} thuật ngữ",
+      "empty": "Chưa có từ nào",
+      "suggestedBadge": "TalkMate gợi ý từ nội dung bạn đọc",
+      "promo": {
+        "learns": " học từ ngữ *của bạn*",
+        "body": "Thêm tên riêng, thuật ngữ và từ viết tắt một lần. Từ đó TalkMate luôn viết đúng như vậy.",
+        "addThisTerm": "Thêm thuật ngữ này",
+        "reopen": "Xem thêm về Vocabulary"
+      },
+      "editor": {
+        "editTitle": "Sửa từ",
+        "addAction": "Thêm từ",
+        "editAction": "Lưu thay đổi",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Từ",
+        "misspellingToggle": "Sửa cách viết sai",
+        "misspellingLabel": "Cách viết sai",
+        "misspellingsLabel": "Cách viết sai",
+        "addMisspelling": "Thêm cách viết sai khác",
+        "removeMisspelling": "Xóa cách viết sai",
+        "removeNamedMisspelling": "Xóa “{{misspelling}}”",
+        "wordRequired": "Hãy nhập một từ trước",
+        "misspellingRequired": "Hãy nhập cách viết sai trước",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Không có thuật ngữ phù hợp"
+    },
+    "voiceShortcuts": {
+      "title": "Lối tắt",
+      "newShortcut": "Lối tắt mới",
+      "searchPlaceholder": "Tìm lối tắt",
+      "shortcuts_one": "{{count}} lối tắt",
+      "shortcuts_other": "{{count}} lối tắt",
+      "emptyTitle": "Chưa có lối tắt nào",
+      "emptyMessage": "Nói hoặc gõ một cụm từ ngắn để chèn toàn bộ văn bản.",
+      "noMatchesTitle": "Không có lối tắt phù hợp",
+      "noMatchesMessage": "Hãy thử từ khóa khác.",
+      "promo": {
+        "headline": "Nói hoặc gõ một từ để chèn cả cụm từ",
+        "body": "Lưu các cụm từ bạn thường viết. Sau đó, chỉ cần nói hoặc gõ một từ để chèn chúng.",
+        "addThisShortcut": "Thêm lối tắt này",
+        "reopen": "Tìm hiểu thêm về lối tắt"
+      },
+      "starters": {
+        "signOff": {
+          "say": "ký tên email",
+          "insert": "Trân trọng, [Tên của bạn]",
+          "spoken": "Cảm ơn bạn đã xem nhanh, ký tên email",
+          "inserted": "Cảm ơn bạn đã xem nhanh, Trân trọng, [Tên của bạn]"
+        },
+        "late": {
+          "say": "đến muộn",
+          "insert": "Mình sẽ đến muộn khoảng 10 phút. Xin lỗi vì để bạn chờ.",
+          "spoken": "Chào Linh, đến muộn",
+          "inserted": "Chào Linh, Mình sẽ đến muộn khoảng 10 phút. Xin lỗi vì để bạn chờ."
+        },
+        "linkedin": {
+          "say": "LinkedIn của tôi",
+          "insert": "linkedin.com/in/ten-cua-ban",
+          "spoken": "Đây là LinkedIn của tôi, bạn xem nhé",
+          "inserted": "Đây là linkedin.com/in/ten-cua-ban, bạn xem nhé"
+        }
+      },
+      "editor": {
+        "editTitle": "Sửa lối tắt",
+        "addAction": "Thêm lối tắt",
+        "editAction": "Lưu thay đổi",
+        "sayLabel": "Khi tôi nói",
+        "sayPlaceholder": "LinkedIn của tôi",
+        "misspellingPlaceholder": "linked in của tôi",
+        "insertLabel": "Chèn nội dung này",
+        "insertPlaceholder": "linkedin.com/in/ten-cua-ban",
+        "preview": "Xem trước",
+        "sayOrTypeLabel": "Khi tôi nói hoặc gõ",
+        "typeLabel": "Khi tôi gõ",
+        "typeShorter": "Gõ cụm ngắn hơn",
+        "removeType": "Xóa dạng gõ",
+        "typedClash": "Lối tắt “{{phrase}}” đã dùng “{{typed}}”."
+      },
+      "misspellings": {
+        "addTitle": "Thêm cách viết sai",
+        "editTitle": "Sửa cách viết sai"
+      },
+      "spaceKey": "Phím cách"
+    },
+    "fallback": {
+      "title": "Sao chép bản phiên âm",
+      "notPasted": "Không dán được vào đây",
+      "copied": "Đã sao chép",
+      "copyFailed": "Không sao chép được",
+      "saveToNotes": "Lưu vào Ghi chú",
+      "saveFailed": "Không lưu được"
+    },
+    "screenshots": {
+      "number": "Ảnh chụp màn hình {{number}}",
+      "ofTotal": "Ảnh chụp màn hình {{number}} trên {{total}}",
+      "count_one": "1 ảnh chụp màn hình",
+      "count_other": "{{count}} ảnh chụp màn hình",
+      "copy": "Sao chép ảnh chụp màn hình"
+    },
+    "suggestion": {
+      "undoFailed": "Không hoàn tác được",
+      "alias": "Luôn đổi <b>“{{heardText}}”</b> thành <b>“{{term}}”</b>?",
+      "failed": "Không cập nhật được Vocabulary. Hãy thử lại.",
+      "title": "Thêm <b>“{{term}}”</b> vào Vocabulary?",
+      "quoted": "“{{word}}”",
+      "wordsAdded": "Đã thêm <words/> vào Vocabulary",
+      "misspellingAdded": "Đã thêm <b>“{{misspelling}}”</b> làm cách viết sai của <b>“{{term}}”</b>"
+    },
+    "collection": {
+      "sort": "Sắp xếp",
+      "sortOrder": {
+        "newest": "Mới nhất",
+        "oldest": "Cũ nhất",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Ẩn. Bạn có thể hiện lại sau",
+      "promoHidden": "Đã ẩn. Bạn có thể hiện lại ở bên dưới",
+      "confirmDelete": "Có, xóa đi",
+      "toast": {
+        "added": "Đã thêm “{{name}}”",
+        "saved": "Đã lưu “{{name}}”",
+        "deleted": "Đã xóa “{{name}}”"
+      }
+    },
+    "notes": {
+      "title": "Ghi chú",
+      "newNote": "Ghi chú mới",
+      "searchPlaceholder": "Tìm ghi chú",
+      "count_one": "{{count}} ghi chú",
+      "count_other": "{{count}} ghi chú",
+      "emptyTitle": "Chưa có ghi chú nào",
+      "promo": {
+        "headline": "Nghĩ *thành tiếng*, giữ lại ngay",
+        "body": "Hãy nói ra một ý tưởng hay kế hoạch. TalkMate sẽ lưu lại thành ghi chú.",
+        "startThisNote": "Bắt đầu ghi chú này",
+        "reopen": "Xem thêm về Ghi chú"
+      },
+      "starters": {
+        "meeting": "Cuộc họp",
+        "todo": "Việc cần làm",
+        "journal": "Nhật ký"
+      },
+      "noMatchesTitle": "Không có ghi chú phù hợp",
+      "untitled": "Ghi chú trống",
+      "placeholder": "Bắt đầu gõ hoặc đọc chính tả…",
+      "allNotes": "Tất cả ghi chú",
+      "formatting": "Định dạng",
+      "history": "Lịch sử",
+      "noHistory": "Chưa có phiên bản cũ nào",
+      "copied": "Đã sao chép",
+      "restored": "Đã khôi phục phiên bản",
+      "saveFailed": "Không lưu được ghi chú này",
+      "format": {
+        "bold": "In đậm",
+        "italic": "In nghiêng",
+        "underline": "Gạch chân",
+        "strike": "Gạch ngang",
+        "code": "Mã",
+        "bulletList": "Danh sách dấu đầu dòng",
+        "orderedList": "Danh sách đánh số",
+        "taskList": "Danh sách kiểm tra",
+        "blockquote": "Trích dẫn",
+        "link": "Liên kết",
+        "linkPlaceholder": "Dán liên kết"
+      },
+      "version": {
+        "created": "Đã tạo",
+        "edited": "Đã sửa",
+        "restored": "Đã khôi phục"
+      }
+    }
+  },
+  "tray": {
+    "home": "Trang chủ",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Lối tắt",
+    "settings": "Cài đặt...",
+    "setupAssistant": "Trợ lý thiết lập",
+    "checkUpdates": "Kiểm tra cập nhật...",
+    "quit": "Thoát",
+    "cancel": "Hủy",
+    "permissionWarning": "⚠ Thiếu quyền: Trợ năng",
+    "secureInputWarning": "⚠ Phím tắt bị Secure Input chặn",
+    "pause": "Tạm dừng TalkMate",
+    "resume": "Tiếp tục TalkMate",
+    "paused": "Đã tạm dừng",
+    "writeForMe": "Viết giúp tôi…"
+  },
+  "talkmateBar": {
+    "hold": "Giữ {{key}} để đọc chính tả",
+    "press": "Nhấn {{key}} để đọc chính tả",
+    "doubleTap": "Nhấn đúp {{key}} để đọc chính tả",
+    "dictate": "Đọc chính tả",
+    "addVoiceShortcut": "Thêm lối tắt",
+    "voiceShortcuts": "Lối tắt",
+    "recentDictations": "Đọc chính tả gần đây",
+    "noRecentDictations": "Chưa có lần đọc chính tả nào",
+    "clipboard": "Bộ nhớ tạm",
+    "noClipboard": "Chưa sao chép gì",
+    "clipboardDeleted": "Đã xóa khỏi bộ nhớ tạm"
+  },
+  "usage": {
+    "title": "Mức sử dụng",
+    "tokens": "Token",
+    "cost": "Chi phí",
+    "api": "Ước tính API",
+    "total": "Tổng cộng",
+    "input": "Đầu vào",
+    "cached": "Đầu vào đã lưu đệm",
+    "output": "Đầu ra",
+    "breakdown": "Chi tiết",
+    "share": "Tỷ lệ",
+    "empty": "Không có hoạt động đám mây trong khoảng này.",
+    "error": "Không tải được mức sử dụng. Hãy thử làm mới.",
+    "rates": "USD theo giá API tiêu chuẩn. Không gồm gói đăng ký và mô hình chưa có giá.",
+    "pastDay": "24 giờ qua",
+    "period": "Khoảng thời gian",
+    "metric": "Chỉ số",
+    "providers": "Nhà cung cấp",
+    "allProviders": "Tất cả nhà cung cấp",
+    "noProviders": "Không có nhà cung cấp",
+    "close": "Đóng (Esc)",
+    "about": "Về ước tính API",
+    "subscription": "Gói đăng ký",
+    "tokenCount": "{{value}} token",
+    "audioMinuteCount": "{{value}} phút âm thanh",
+    "shareOfCost": "{{share}} chi phí",
+    "shareOfTokens": "{{share}} token",
+    "dailyCost": "Chi phí theo ngày",
+    "hourlyCost": "Chi phí theo giờ",
+    "dailyTokens": "Token đã xử lý theo ngày",
+    "hourlyTokens": "Token đã xử lý theo giờ",
+    "processedTokens": "Token đã xử lý",
+    "uncached": "Đầu vào không lưu đệm",
+    "audioMinutes": "Phút âm thanh",
+    "costByType": "Chi phí theo loại",
+    "tokensByType": "Token theo loại",
+    "day": "Ngày",
+    "hour": "Giờ",
+    "sum": "Tổng",
+    "requests_one": "{{value}} yêu cầu",
+    "requests_other": "{{value}} yêu cầu",
+    "days_one": "{{count}} ngày",
+    "days_other": "{{count}} ngày",
+    "providerCount_one": "{{count}} nhà cung cấp",
+    "providerCount_other": "{{count}} nhà cung cấp"
+  },
+  "sidebar": {
+    "home": "Trang chủ",
+    "notes": "Ghi chú",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Lối tắt",
+    "dictation": "Đọc chính tả",
+    "settings": "Cài đặt",
+    "help": "Trợ giúp",
+    "setupAssistant": "Trợ lý thiết lập",
+    "supportEmail": "Gửi email cho bộ phận hỗ trợ",
+    "supportEmailToast": "Đã mở thư nháp gửi {{email}}",
+    "toggle": "Ẩn/hiện thanh bên"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " đã sẵn sàng lắng nghe",
+      "hold": "Giữ phím {{key}}",
+      "doubleTap": "Nhấn đúp phím {{key}}",
+      "press": "Nhấn phím {{key}}",
+      "pressCombo": "Nhấn",
+      "andSpeak": "và nói",
+      "comboAndSpeak": "và nói"
+    },
+    "today": "Hôm nay",
+    "yesterday": "Hôm qua",
+    "searchPlaceholder": "Tìm kiếm",
+    "results": "Kết quả",
+    "noResults": "Không có bản đọc chính tả phù hợp",
+    "words": "từ",
+    "dictations_one": "{{count}} lần đọc chính tả",
+    "dictations_other": "{{count}} lần đọc chính tả",
+    "last7days": "7 ngày qua",
+    "streak_one": "Chuỗi {{count}} ngày",
+    "streak_other": "Chuỗi {{count}} ngày",
+    "streakTitle": "Chuỗi ngày",
+    "best": "Kỷ lục {{count}}",
+    "less": "Ít",
+    "more": "Nhiều hơn",
+    "moreActions": "Tùy chọn khác",
+    "undoAiEdit": "Hoàn tác chỉnh sửa của AI",
+    "redoAiEdit": "Làm lại chỉnh sửa của AI",
+    "savedToNotes": "Đã lưu vào Ghi chú"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Chỉ tiếng Anh. Mô hình tốt nhất cho người nói tiếng Anh."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Nhanh và chính xác"
+      }
+    },
+    "permissions": {
+      "title": "Cần cấp quyền",
+      "description": "TalkMate cần một số quyền để hoạt động bình thường.",
+      "microphone": {
+        "title": "Quyền truy cập Micrô",
+        "description": "Cần thiết để nghe giọng nói của bạn để chuyển đổi."
+      },
+      "accessibility": {
+        "title": "Quyền truy cập Trợ năng",
+        "description": "Cần thiết để nhập văn bản đã chuyển đổi vào các ứng dụng của bạn."
+      },
+      "grant": "Cấp quyền",
+      "granted": "Đã cấp",
+      "waiting": "Đang chờ...",
+      "allGranted": "Hoàn tất!",
+      "errors": {
+        "checkFailed": "Không thể kiểm tra quyền. Vui lòng thử lại.",
+        "requestFailed": "Không thể yêu cầu quyền. Vui lòng thử lại."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Bắt đầu",
+        "next": "Tiếp tục",
+        "back": "Quay lại"
+      },
+      "tabs": {
+        "welcome": "Chào mừng",
+        "microphone": "Micrô",
+        "accessibility": "Trợ năng",
+        "input": "Nhập liệu",
+        "practice": "Luyện tập"
+      },
+      "welcome": {
+        "line1": "Thôi gõ phím.",
+        "line2": "Hãy bắt đầu",
+        "highlight": "nói."
+      },
+      "mic": {
+        "speak": "Hãy nói <0>xin chào.</0>",
+        "heard": "Nghe <0>tốt.</0>",
+        "silent": "Không nghe thấy bạn. Hãy thử micrô khác.",
+        "off": "Hãy bật quyền truy cập micrô cho TalkMate trong Cài đặt Windows.",
+        "openSettings": "Mở Cài đặt Windows",
+        "ask": "Cho phép TalkMate <0>nghe bạn.</0>",
+        "allow": "Cho phép micrô",
+        "useRegular": "Dùng micrô thường"
+      },
+      "accessibility": {
+        "ask": "Để TalkMate <0>gõ thay bạn.</0>",
+        "granted": "Sẵn sàng <0>để gõ.</0>",
+        "help": "Trong Cài đặt hệ thống, vào Quyền riêng tư & Bảo mật → Trợ năng rồi bật TalkMate.",
+        "open": "Mở Cài đặt hệ thống"
+      },
+      "input": {
+        "ask": "Để TalkMate <0>gõ thay bạn.</0>",
+        "help": "Cho phép nhập từ bàn phím để TalkMate gõ tại vị trí con trỏ của bạn.",
+        "allow": "Cho phép"
+      },
+      "download": {
+        "downloading": "Đang chuẩn bị <0>đọc chính tả.</0>",
+        "paused": "Tải xuống <0>đã tạm dừng.</0>",
+        "checkConnection": "Hãy kiểm tra kết nối internet.",
+        "retry": "Thử lại",
+        "ready": "Mô hình AI đã <0>sẵn sàng</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Trả lời <0>Maya.</0>",
+          "email": "Viết email <0>rảnh tay.</0>",
+          "emailHold": "Viết một <0>email.</0>",
+          "list": "Lập <0>danh sách mua sắm.</0>"
+        },
+        "hold": "Giữ {{key}} và đọc to.",
+        "press": "Nhấn {{key}} và đọc to.",
+        "doubleTap": "Nhấn đúp {{key}} và đọc to.",
+        "either": "Giữ hoặc nhấn đúp {{key}} và đọc danh sách của bạn.",
+        "release": "Thả {{key}} để kết thúc.",
+        "tap": "Nhấn {{key}} để kết thúc.",
+        "pressAgain": "Nhấn lại {{key}} để kết thúc.",
+        "doubleTapAgain": "Nhấn đúp {{key}} lần nữa để kết thúc.",
+        "keepHolding": "Giữ phím trong khi nói.",
+        "doubleTapOnly": "Nhấn nhanh hai lần.",
+        "tapTwice": "Nhấn nhanh hai lần hoặc giữ để nói.",
+        "listening": "Đang nghe…",
+        "cleaning": "Đang chỉnh sửa văn bản…",
+        "stopRecording": "Dừng ghi âm",
+        "skip": "Bỏ qua luyện tập",
+        "examples": {
+          "question": {
+            "speech": "<0>ờ,</0> mình gặp nhau bên hồ lúc <0>năm, à không,</0> sáu giờ nhé",
+            "message": "Chào! Khi nào mình gặp nhau đi dạo?",
+            "focus": "Nhấp vào đây để trả lời"
+          },
+          "email": {
+            "speech": "chào jordan cảm ơn nhé <0>ờ</0> tối nay mình sẽ xem thân sam",
+            "to": "Đến:",
+            "subjectLabel": "Chủ đề:",
+            "subject": "Re: Đề xuất dự án",
+            "focus": "Nhấp vào đây để viết email"
+          },
+          "list": {
+            "speech": "những thứ cần mua ở cửa hàng trứng sữa bánh mì cà phê và nước rửa chén",
+            "title": "Danh sách mua sắm",
+            "focus": "Nhấp vào đây để bắt đầu danh sách"
+          }
+        }
+      },
+      "ready": {
+        "title": "Đã <0>sẵn sàng.</0>",
+        "where": "Nhấp vào nơi bạn thường gõ.",
+        "hold": "Giữ {{key}} và nói.",
+        "press": "Nhấn {{key}} và nói.",
+        "doubleTap": "Nhấn đúp {{key}} và nói."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Tùy chỉnh"
+  },
+  "settings": {
+    "general": {
+      "title": "Chung",
+      "privacy": "Quyền riêng tư",
+      "privacyPolicy": "Chính sách quyền riêng tư",
+      "dailyCount": "Để đếm số bản cài đặt hoạt động mỗi ngày, TalkMate gửi một mã định danh ngẫu nhiên đến gettalkmate.com. Cloudflare lưu mã này và thời điểm gửi trong ba tháng. Số liệu không bao gồm nội dung đọc chính tả hoặc thông tin công ty.",
+      "shortcut": {
+        "errors": {
+          "set": "Không thể đặt phím tắt: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Để tránh xung đột, hãy vào Cài đặt hệ thống → Bàn phím → Nhấn phím Fn/Quả địa cầu để → Không làm gì."
+      },
+      "aiTextCleanupEnglishOnly": "Các bản đọc chính tả không phải tiếng Anh sẽ được bỏ qua.",
+      "showDockIcon": "Hiện trong Dock",
+      "keepRunningOnClose": "Tiếp tục chạy khi đóng cửa sổ",
+      "automaticUpdates": "Cập nhật tự động",
+      "liveTranscription": "Phiên âm trực tiếp",
+      "draw": {
+        "permission": "Hãy cho phép TalkMate ghi màn hình trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật. Sau đó mở lại TalkMate.",
+        "failed": "Không chụp được ảnh màn hình",
+        "preview": "Xem trước ảnh chụp màn hình {{number}}",
+        "previous": "Ảnh chụp màn hình trước",
+        "next": "Ảnh chụp màn hình sau",
+        "more": "+{{count}} nữa"
+      },
+      "learnVocabulary": {
+        "title": "Học từ các lần sửa",
+        "description": "Chỉnh sửa văn bản qua đám mây có thể gửi các lần sửa đến nhà cung cấp của bạn và dùng tín dụng."
+      },
+      "contextAwareness": {
+        "title": "Nhận biết ngữ cảnh",
+        "description": "Viết tên và thuật ngữ đúng như ứng dụng bạn đang đọc chính tả hiển thị."
+      },
+      "screenshotRecognition": {
+        "title": "Nhận dạng ảnh chụp màn hình",
+        "description": "Đọc thêm tên từ ảnh chụp màn hình, cho các ứng dụng không chia sẻ văn bản."
+      },
+      "showTalkmateBar": "Luôn hiện TalkMate Bar",
+      "barPosition": {
+        "label": "Vị trí TalkMate Bar",
+        "options": {
+          "bottom": "Dưới",
+          "top": "Trên",
+          "left": "Trái",
+          "right": "Phải"
+        }
+      },
+      "endWithFullStop": "Kết thúc bản đọc chính tả bằng dấu chấm",
+      "spokenFormatting": "Định dạng bằng lời nói",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Định dạng",
+        "appearance": "Giao diện",
+        "startup": "Khởi động và đóng",
+        "audio": "Âm thanh",
+        "onScreen": "Trên màn hình",
+        "screenAccess": "Truy cập màn hình",
+        "history": "Lịch sử",
+        "pasting": "Dán",
+        "cleanup": "Chỉnh sửa văn bản bằng AI",
+        "serveMate": "ServeMate",
+        "typing": "Nhập liệu"
+      },
+      "indicator": {
+        "label": "Chỉ báo",
+        "orb": "Quả cầu",
+        "capsule": "Viên nang"
+      },
+      "showTaskbarIcon": "Hiện trên thanh tác vụ",
+      "cleanupStyle": {
+        "label": "Phong cách viết",
+        "options": {
+          "semi_casual": "rất thân mật",
+          "semi_formal": "Thân mật",
+          "formal": "Trang trọng."
+        }
+      },
+      "recordingRetention": {
+        "label": "Giữ bản ghi âm",
+        "description": "Văn bản đã phiên âm vẫn được lưu.",
+        "options": {
+          "one_day": "1 ngày",
+          "three_days": "3 ngày",
+          "seven_days": "7 ngày",
+          "thirty_days": "30 ngày",
+          "forever": "Mãi mãi"
+        }
+      },
+      "spokenExample": "“Hello comma Sam” → “Hello, Sam”",
+      "typedShortcuts": {
+        "title": "Lối tắt khi gõ",
+        "off": "Tắt",
+        "suggest_only": "Chỉ gợi ý",
+        "expand_on_space": "Mở rộng bằng phím cách",
+        "offDescription": "Lối tắt chỉ hoạt động khi bạn nói.",
+        "suggest_onlyDescription": "Nhấp vào gợi ý để chèn.",
+        "expand_on_spaceDescription": "Nhấn phím cách hoặc nhấp vào gợi ý để chèn."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Micrô",
+        "systemDefault": "Mặc định của hệ thống",
+        "placeholder": "Chọn micrô...",
+        "loading": "Đang tải..."
+      },
+      "dictation": {
+        "label": "Âm thanh khi đọc chính tả",
+        "keep_playing": "Tiếp tục phát",
+        "lower": "Giảm âm lượng",
+        "muffle": "Làm dịu âm cao",
+        "mute": "Tắt tiếng",
+        "permission": "Cho phép ghi âm thanh hệ thống để giảm giọng hát và giữ tiếng trầm. Nếu không có quyền, TalkMate sẽ giảm âm lượng."
+      },
+      "audioFeedback": {
+        "label": "Phản hồi âm thanh"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Khởi động cùng hệ thống"
+      }
+    },
+    "history": {
+      "empty": "Chưa có bản ghi nào. Bắt đầu ghi âm để xây dựng lịch sử của bạn!",
+      "copyToClipboard": "Sao chép bản ghi vào clipboard",
+      "delete": "Xóa mục",
+      "deleteError": "Không thể xóa mục. Vui lòng thử lại.",
+      "deleted": "Đã xóa bản đọc chính tả",
+      "retranscribe": "Phiên âm lại",
+      "playAudio": "Phát âm thanh",
+      "stopAudio": "Dừng âm thanh",
+      "audioError": "Không phát được bản ghi âm này.",
+      "retryError": "Phiên âm thất bại: {{reason}}",
+      "noTranscript": "Không có bản phiên âm",
+      "noSpeech": "Không phát hiện giọng nói",
+      "noSpeechHint": "Hãy ghi âm lại hoặc phiên âm lại âm thanh đã lưu.",
+      "transcriptionFailed": "Phiên âm thất bại. Bạn có thể phiên âm lại bằng biểu tượng thử lại."
+    },
+    "about": {
+      "title": "Giới thiệu",
+      "previewCode": "Mã bản xem trước",
+      "acknowledgments": {
+        "title": "Lời cảm ơn",
+        "label": "Lời cảm ơn",
+        "view": "Xem",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Các mô hình nhận dạng giọng nói trên thiết bị",
+          "details": "Cohere Transcribe 2 và Cohere Transcribe 2 Nano của Cohere Labs. Được cấp phép theo Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
+          "details": "Fluid Speech Pro của FluidVoice, xây dựng trên NVIDIA Parakeet TDT 0.6B v3 và Moondream Parakeet Ultra. Được cấp phép theo CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Mô hình nhận dạng giọng nói trên thiết bị (macOS)",
+          "details": "Qwen3-ASR 1.7B của nhóm Qwen tại Alibaba Cloud. Được cấp phép theo Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
+          "details": "Rumble 2 Flash của Reson8, bản tinh chỉnh từ Qwen3-ASR 0.6B. Được cấp phép theo Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
+          "details": "MiniDictate 01 của những người đóng góp cho MiniDictate, bản tinh chỉnh từ “S1-mini” của “Superwhisper”, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0 kèm điều khoản đặt tên của S1-mini."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
+          "details": "S1-mini của Superwhisper, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
+          "details": "Emberon-2 của Promethic Labs, bản tinh chỉnh từ LFM2.5-350M của Liquid AI để chỉnh sửa văn bản đọc chính tả. Được cấp phép theo LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Công cụ nhận dạng giọng nói trên thiết bị (macOS)",
+          "details": "Bản quyền thuộc về những người đóng góp cho FluidInference. Được cấp phép theo Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Môi trường chạy suy luận AI cục bộ",
+          "details": "Bản quyền thuộc về những người đóng góp cho llama.cpp. Được cấp phép theo MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Mô hình phát hiện giọng nói",
+          "details": "Bản quyền thuộc về Silero Team. Được cấp phép theo MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Môi trường chạy nhận dạng giọng nói cục bộ",
+          "details": "Bản quyền thuộc về các tác giả transcribe.cpp. Được cấp phép theo MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Phần mềm mã nguồn mở được TalkMate sử dụng",
+          "details": "Bản quyền thuộc về CJ Pais và những người đóng góp. Được cấp phép theo MIT License.",
+          "button": "Xem trên GitHub"
+        },
+        "thirdPartyNotices": "Xem đầy đủ thông báo của bên thứ ba"
+      }
+    },
+    "shortcuts": {
+      "title": "Phím tắt",
+      "change": "Thay đổi",
+      "remove": "Xóa phím tắt",
+      "removed": "Đã xóa phím tắt",
+      "notSet": "Nhấp để thêm phím tắt",
+      "reset": "Đặt lại về mặc định",
+      "doubleTap": "Nhấn đúp",
+      "pasteLastDictation": "Dán bản đọc chính tả gần nhất",
+      "pasteLastClipboard": "Dán mục gần nhất trong bộ nhớ tạm",
+      "copy": "Sao chép",
+      "close": "Đóng",
+      "stopPhrase": {
+        "title": "Câu dừng",
+        "description": "Nói câu này để kết thúc đọc chính tả rảnh tay"
+      },
+      "pushToTalk": {
+        "title": "Giữ để nói",
+        "description": "Giữ để đọc chính tả"
+      },
+      "handsFree": {
+        "title": "Rảnh tay",
+        "description": "Nhấn để bắt đầu, nhấn lại để dừng"
+      },
+      "draw": {
+        "title": "Vẽ",
+        "description": "Trong khi đọc chính tả, giữ phím và di chuyển con trỏ để vẽ. Thả phím để thêm ảnh chụp màn hình."
+      },
+      "cancel": {
+        "title": "Hủy",
+        "description": "Bỏ bản đọc chính tả đang thực hiện"
+      },
+      "pasteAndSend": {
+        "title": "Dán và gửi",
+        "description": "Kết thúc đọc chính tả và nhấn Enter sau khi dán"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Luôn dán và gửi",
+        "description": "Nhấn Enter sau mỗi lần đọc chính tả"
+      },
+      "add": "Thêm phím tắt khác",
+      "changeShortcut": "Đổi phím tắt",
+      "pressShortcut": "Nhấn một phím tắt"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Tài khoản AI của bạn",
+        "model": "Mô hình",
+        "speechModel": "Mô hình giọng nói",
+        "cleanupModel": "Mô hình chỉnh sửa",
+        "effort": "Mức suy luận",
+        "geminiTiming": "Live hiện chữ ngay khi bạn nói, tối đa 10 phút. Với bản ghi dài hơn, hãy chọn Gemini Transcribe 1 để phiên âm sau khi ghi.",
+        "timing": "Mô hình Live hiện chữ ngay khi bạn nói. Các mô hình khác phiên âm sau khi ghi.",
+        "transcription": "Phiên âm",
+        "smartTip": "“Nguyên văn” giữ đúng lời bạn nói và cho bạn chọn Chỉnh sửa văn bản. “Thông minh” tự chỉnh sửa văn bản giúp bạn.",
+        "verbatim": "Nguyên văn",
+        "smart": "Thông minh",
+        "delay": "Độ trễ văn bản trực tiếp",
+        "delayTip": "Thấp hơn thì chữ hiện sớm hơn. Cao hơn có thể chính xác hơn.",
+        "minimal": "Tối thiểu",
+        "low": "Thấp",
+        "medium": "Trung bình",
+        "high": "Cao",
+        "xhigh": "Rất cao",
+        "max": "Tối đa",
+        "ultra": "Siêu cao",
+        "persistent": "Bền bỉ",
+        "cost": "“Nhanh” dùng nhiều tín dụng API hơn.",
+        "credits": "“Nhanh” dùng tín dụng sử dụng Claude.",
+        "refused": "Claude không cho phép “Nhanh” trên tài khoản này.",
+        "unavailable": "“Nhanh” cần tín dụng sử dụng Claude.",
+        "speed": "Tốc độ",
+        "normal": "Bình thường",
+        "fast": "Nhanh",
+        "stored": "API key đã lưu",
+        "replace": "Thay thế",
+        "enter": "Nhập API key",
+        "key": "API key",
+        "billing": "Việc dùng API được tính phí riêng. Có thể phát sinh phí khi hết tín dụng.",
+        "confirmRemove": "Xóa API key này khỏi máy tính này? Việc này ảnh hưởng đến Giọng nói và Chỉnh sửa văn bản.",
+        "remove": "Xóa",
+        "cancel": "Hủy",
+        "save": "Lưu",
+        "checking": "Đang kiểm tra API key với {{provider}}…",
+        "checkingShort": "Đang kiểm tra…",
+        "keptKey": "API key đã lưu vẫn giữ nguyên.",
+        "locked": "GPT-6.3 Astra phiên âm và chỉnh sửa cùng lúc ở mức suy luận Thấp.",
+        "gem": "Antigravity phiên âm và chỉnh sửa cùng lúc."
+      },
+      "title": "Mô hình AI",
+      "speech": "Giọng nói",
+      "cleanup": "Chỉnh sửa văn bản",
+      "chooseModel": "Chọn mô hình",
+      "tags": {
+        "new": "Mới",
+        "deprecated": "Sắp ngừng hỗ trợ"
+      },
+      "retires": "Ngừng hoạt động vào {{day}}. Sau đó bạn sẽ chuyển sang mô hình mới hơn.",
+      "moreModels": "Thêm mô hình",
+      "moreModelsDetails": "Khám phá tất cả mô hình hiện có.",
+      "onThisComputer": "Trên máy tính này",
+      "fromYourSubscription": "Từ gói đăng ký của bạn",
+      "off": "Tắt",
+      "offDetails": "Lời bạn nói được nhập đúng như bạn đã nói.",
+      "languagesCount_one": "{{count}} ngôn ngữ",
+      "languagesCount_other": "{{count}} ngôn ngữ",
+      "advanced": "Cài đặt nâng cao",
+      "cancelDownload": "Hủy tải xuống {{name}}",
+      "delete": "Xóa {{name}}",
+      "keptInUse": "{{name}} đang được dùng nên đã được giữ lại",
+      "change": "Thay đổi",
+      "values": {
+        "yes": "Có",
+        "no": "Không"
+      },
+      "downloadFailed": "Không tải được {{name}}",
+      "modelsOn": "Mô hình trên {{computer}}",
+      "notReachable": "Không kết nối được với {{computer}}. Đang dùng mô hình của máy tính này.",
+      "disconnectedBy": "{{computer}} đã ngắt kết nối máy tính này. Đang dùng mô hình của máy tính này.",
+      "labels": {
+        "Speed": "Tốc độ",
+        "Accuracy": "Độ chính xác",
+        "Languages": "Ngôn ngữ",
+        "Memory": "Mức dùng bộ nhớ",
+        "Short messages": "Tin nhắn ngắn",
+        "Long dictation": "Đọc dài",
+        "Makes lists": "Tạo danh sách",
+        "Writing style": "Phong cách viết",
+        "Varies": "Thay đổi"
+      },
+      "speedNotes": {
+        "emberon2": "Tốc độ ước tính · khoảng 40 ms với mẫu ngắn. Thay đổi tùy máy tính.",
+        "s1Mini": "Tốc độ ước tính · khoảng 52 ms với mẫu ngắn. Thay đổi tùy máy tính.",
+        "chatgpt": "Tốc độ ước tính · khoảng 2 giây với mẫu ngắn. Thay đổi tùy mô hình và kết nối.",
+        "codex": "Tốc độ ước tính · khoảng 4,5 giây với mẫu ngắn. Thay đổi tùy mô hình và kết nối.",
+        "chatPlan": "Tốc độ ước tính. Thay đổi tùy mô hình và kết nối."
+      },
+      "problems": {
+        "failed": "Đã xảy ra lỗi",
+        "starting": "Các mô hình AI vẫn đang khởi động. Hãy thử lại sau giây lát.",
+        "wrong_code": "Mã đó sai hoặc không còn dùng được",
+        "too_many_tries": "Nhập sai mã quá nhiều lần. Hãy lấy mã mới.",
+        "this_computer_only": "Hãy đăng nhập trên máy tính chạy các mô hình",
+        "not_available": "Chưa dùng được",
+        "unreachable": "Máy tính đó không phản hồi. Hãy kiểm tra xem cả hai có cùng mạng Wi‑Fi không.",
+        "key_format": "Đây không phải API key hợp lệ. Hãy kiểm tra và thử lại.",
+        "key_rejected": "{{provider}} không chấp nhận API key này. Hãy kiểm tra và thử lại.",
+        "key_restricted": "{{provider}} từ chối quyền truy cập danh sách mô hình. Hãy kiểm tra quyền của API key.",
+        "key_unreachable": "Không kết nối được với {{provider}} để kiểm tra API key. Hãy kiểm tra kết nối và thử lại.",
+        "key_unchecked": "{{provider}} hiện chưa kiểm tra được API key. Hãy thử lại sau giây lát."
+      },
+      "plan": {
+        "notInstalled": "Chưa cài đặt",
+        "notAvailable": "Không khả dụng",
+        "signOut": "Đăng xuất",
+        "claudeSignOut": {
+          "title": "Đăng xuất khỏi Claude?",
+          "message": "Bạn cũng sẽ bị đăng xuất khỏi Claude Code trên máy tính này."
+        },
+        "cleanupLocked": "Hãy đổi Giọng nói để đổi cách chỉnh sửa văn bản.",
+        "codexEstimateNote": "Ước tính cho GPT‑6.3 Astra · 10 đoạn tiếng Anh ngắn · khoảng 4,6 giây · sai 2 từ trong 143 từ. Tốc độ thay đổi tùy kết nối.",
+        "codexTestedLanguages": "Ngôn ngữ đã thử nghiệm",
+        "update": {
+          "action": "Cập nhật ngay",
+          "updating": "Đang cập nhật…",
+          "retry": "Thử lại",
+          "failed": "Không cập nhật được.",
+          "refresh": "Làm mới"
+        },
+        "codeSignIn": {
+          "title": "Đăng nhập vào {{agent}}",
+          "howTo": "{{site}} sẽ hiện một mã khi bạn hoàn tất. Hãy dán mã vào đây.",
+          "code": "Mã từ {{site}}",
+          "placeholder": "Mã của bạn",
+          "finish": "Hoàn tất",
+          "preparing": "Đang chuẩn bị trang đăng nhập…",
+          "checking": "Đang kiểm tra đăng nhập…",
+          "failed": "Không đăng nhập được. Hãy thử lại.",
+          "openAgain": "Mở lại",
+          "copyLink": "Sao chép liên kết"
+        },
+        "install": {
+          "starting": "Đang bắt đầu…",
+          "installing": "Đang cài đặt…",
+          "failed": "Không cài đặt được.",
+          "install": "Cài đặt",
+          "retry": "Thử lại",
+          "showCommand": "Hiện lệnh",
+          "hideCommand": "Ẩn lệnh"
+        },
+        "actions": {
+          "sign_in": "Đăng nhập",
+          "install": "Cài đặt",
+          "check_again": "Kiểm tra lại"
+        }
+      },
+      "devices": {
+        "add": "Thêm thiết bị",
+        "disconnect": "Ngắt kết nối",
+        "activeNow": "Đang hoạt động",
+        "activeAgo": "Hoạt động {{time}}",
+        "phone": "Điện thoại",
+        "computer": "Máy tính",
+        "addDevice": {
+          "question": "Thiết bị kia đã có TalkMate chưa?",
+          "yes": "Có, kết nối ngay",
+          "yesHint": "Hiện mã dùng một lần",
+          "no": "Chưa, tải ứng dụng",
+          "noHint": "iPhone hoặc máy tính",
+          "gotCode": "Đã có mã từ máy tính khác?"
+        },
+        "getApp": {
+          "title": "Tải ứng dụng",
+          "opensAppStore": "Mở App Store",
+          "pointCamera": "Hướng camera điện thoại vào mã.",
+          "openPage": "Mở trang này trên máy tính kia.",
+          "install": "Cài đặt TalkMate rồi tiếp tục."
+        },
+        "connect": {
+          "title": "Kết nối thiết bị",
+          "scan": "Quét trong ứng dụng TalkMate",
+          "expiresIn": "Hết hạn sau",
+          "expired": "Mã này đã hết hạn",
+          "newCode": "Mã mới",
+          "cancelCode": "Hủy mã",
+          "phoneStep1": "Mở TalkMate trên điện thoại.",
+          "phoneStep2": "Chạm vào Scan QR code.",
+          "phoneStep3": "Hướng camera vào màn hình này.",
+          "computerStep1": "Mở TalkMate trên máy tính kia.",
+          "computerStep2": "Trong Cài đặt → Thiết bị, nhấp “Thêm thiết bị” ở mục Chia sẻ mô hình.",
+          "computerStep3": "Nhấp “Nhập mã” rồi gõ mã này.",
+          "firewall": "Không kết nối được? Hãy cho phép TalkMate trong Tường lửa Windows."
+        },
+        "enterCode": {
+          "title": "Nhập mã",
+          "onYourWifi": "Trên Wi‑Fi của bạn",
+          "looking": "Đang tìm máy tính…",
+          "noneFound": "Không tìm thấy máy tính nào",
+          "code": "Mã",
+          "digit": "Chữ số {{number}}",
+          "connect": "Kết nối"
+        }
+      },
+      "dictationLanguages": "Ngôn ngữ đọc chính tả",
+      "autoDetect": "Tự động phát hiện",
+      "noLanguage": "Không tìm thấy ngôn ngữ"
+    },
+    "devices": {
+      "title": "Thiết bị",
+      "networkAccess": {
+        "title": "Truy cập mạng",
+        "problem": "TalkMate không bật được truy cập mạng. Hãy kiểm tra tường lửa và thử lại."
+      },
+      "synced": {
+        "title": "Đồng bộ thiết bị",
+        "none": "Chưa có thiết bị nào",
+        "remove": "Xóa",
+        "removeDevice": "Xóa {{name}}",
+        "confirmRemove": "Xóa {{name}}?",
+        "removeNote": "Cả hai thiết bị vẫn giữ dữ liệu của mình. Để đồng bộ lại, hãy ghép đôi bằng mã mới."
+      },
+      "state": {
+        "waiting": "Đang chờ đồng bộ",
+        "syncing": "Đang đồng bộ…",
+        "up_to_date": "Đã cập nhật",
+        "offline": "Không kết nối được",
+        "off_there": "Đồng bộ đang tắt trên thiết bị đó",
+        "removed": "Đã bị xóa trên thiết bị đó",
+        "lastSynced": "Đã đồng bộ {{time}}"
+      },
+      "kinds": {
+        "title": "Nội dung đồng bộ"
+      },
+      "models": "Chia sẻ mô hình",
+      "add": {
+        "show": "Hiện mã",
+        "showHint": "Cho iPhone hoặc máy tính khác",
+        "enter": "Nhập mã",
+        "enterHint": "Hiện trên máy tính khác",
+        "bothOn": "Truy cập mạng phải được bật trên cả hai thiết bị."
+      },
+      "show": {
+        "title": "Ghép đôi thiết bị",
+        "phoneStep1": "Mở TalkMate trên iPhone.",
+        "phoneStep2": "Trong Settings → Devices, chạm vào Scan QR code.",
+        "computerStep2": "Trong Cài đặt → Thiết bị, nhấp “Thêm thiết bị” ở mục Đồng bộ thiết bị.",
+        "computerStep3": "Nhấp “Nhập mã” rồi gõ mã này.",
+        "reachableAt": "Thiết bị khác có thể kết nối với máy tính này tại {{addresses}}"
+      },
+      "enter": {
+        "title": "Nhập mã",
+        "found": "Trên mạng này",
+        "address": "Hoặc nhập địa chỉ",
+        "addressPlaceholder": "192.168.1.20 hoặc desk-pc.tailnet.ts.net",
+        "pair": "Ghép đôi",
+        "paired": "Đã ghép đôi với {{name}}"
+      },
+      "problems": {
+        "failed": "Đã xảy ra lỗi",
+        "unreachable": "Thiết bị đó không phản hồi. Hãy kiểm tra địa chỉ và xem Truy cập mạng đã bật trên thiết bị đó chưa.",
+        "wrong_code": "Mã đó sai hoặc không còn dùng được. Hãy lấy mã mới.",
+        "code_used": "Mã đó đã được thử rồi. Hãy lấy mã mới.",
+        "no_code": "Thiết bị đó không hiện mã nào. Hãy lấy mã mới.",
+        "bad_address": "Đó không phải là địa chỉ",
+        "removed": "Thiết bị đó đã xóa máy tính này",
+        "sync_off": "Đồng bộ với máy tính này đang tắt trên thiết bị đó",
+        "off": "Truy cập mạng đang tắt trên thiết bị đó",
+        "unknown_device": "Thiết bị đó không nhận ra máy tính này. Hãy ghép đôi lại."
+      }
+    },
+    "search": {
+      "placeholder": "Tìm kiếm",
+      "label": "Tìm kiếm cài đặt",
+      "clear": "Xóa tìm kiếm",
+      "noResults": "Không tìm thấy cài đặt"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Đang kiểm tra cập nhật...",
+    "updateAvailableShort": "Có bản cập nhật",
+    "upToDate": "Đã cập nhật",
+    "installedVersion": "TalkMate {{version}} đã được cài đặt.",
+    "upToDateMessage": "TalkMate {{version}} là phiên bản mới nhất.",
+    "updateReadyMessage": "TalkMate {{version}} đã sẵn sàng để cài đặt.",
+    "updateReadyWhenYouAre": "Sẵn sàng bất cứ khi nào bạn muốn.",
+    "downloading": "Đang tải... {{progress}}%",
+    "installing": "Đang cài đặt...",
+    "preparing": "Đang chuẩn bị...",
+    "updateAndRestart": "Cập nhật & khởi động lại",
+    "later": "Để sau",
+    "checkFailed": "Không thể kiểm tra cập nhật",
+    "updateFailed": "Không thể cài đặt bản cập nhật",
+    "checkFailedMessage": "Hãy kiểm tra kết nối và thử lại.",
+    "tryAgain": "Thử lại"
+  },
+  "whatsNew": {
+    "counter": "{{current}} trên {{total}}",
+    "next": "Tiếp theo",
+    "gotIt": "Đã hiểu",
+    "newSpeech": "Mô hình giọng nói mới",
+    "newCleanup": "Mô hình chỉnh sửa mới",
+    "download": "Tải xuống",
+    "downloaded": "Đã tải xuống",
+    "menu": "Có gì mới",
+    "v1_0_58": {
+      "draw": {
+        "title": "Vừa nói vừa vẽ",
+        "detail": "Khoanh vùng trên màn hình. TalkMate dán ảnh chụp màn hình gắn chữ cái, khớp với lời bạn nói.",
+        "caption": "“Làm A đậm hơn và cho B thêm chỗ.”"
+      }
+    }
+  },
+  "common": {
+    "close": "Đóng",
+    "noOptionsFound": "Không tìm thấy tùy chọn",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Mở Cài đặt Hệ thống",
+    "accessNeeded": "Cần quyền Trợ năng",
+    "fix": "Sửa"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Quyền truy cập micrô bị từ chối",
+    "micPermissionDenied": {
+      "generic": "Quyền truy cập micrô đã bị hệ điều hành từ chối. Vui lòng cấp quyền micrô trong cài đặt hệ thống.",
+      "windows": "Bật quyền truy cập micrô trong Cài đặt → Quyền riêng tư & bảo mật → Micrô (bao gồm quyền truy cập ứng dụng máy tính).",
+      "macos": "Cấp quyền truy cập micrô trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Micrô.",
+      "linux": "Cấp quyền truy cập micrô trong cài đặt âm thanh hoặc quyền riêng tư của hệ thống."
+    },
+    "noInputDeviceTitle": "Không tìm thấy micrô",
+    "noInputDevice": "Không phát hiện thiết bị đầu vào âm thanh nào. Vui lòng kết nối micrô hoặc tai nghe và thử lại.",
+    "recordingFailed": "Không thể bắt đầu ghi âm: {{error}}",
+    "modelLoadFailed": "Không thể tải mô hình: {{model}}",
+    "modelLoadFailedUnknown": "mô hình không xác định",
+    "pasteFailedTitle": "Không thể dán văn bản",
+    "pasteFailed": "Không thể dán văn bản vào ứng dụng đang hoạt động.",
+    "transcriptionFailedTitle": "Phiên âm thất bại"
+  },
+  "theme": {
+    "title": "Giao diện ứng dụng",
+    "options": {
+      "system": "Hệ thống",
+      "light": "Sáng",
+      "dark": "Tối"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Đang chuẩn bị…",
+    "ready": "Sẵn sàng",
+    "failed": "Không tải được các mô hình AI",
+    "retry": "Thử lại"
+  },
+  "updateSetup": {
+    "title": "Đang thiết lập",
+    "finished": "Đã may xong xuôi",
+    "captions": {
+      "thread": "Đang xâu kim…",
+      "iron": "Đang là phẳng nếp nhăn…",
+      "snip": "Đang cắt chỉ thừa…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Đang chuyển đổi...",
+    "processing": "Đang xử lý...",
+    "failed": "Đã xảy ra lỗi",
+    "computerAway": "Không kết nối được với {{name}}",
+    "usingThisComputer": "Đang dùng máy tính này"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} có thể đang chặn 1 phím tắt",
+    "blockedWithCulprit_other": "{{name}} có thể đang chặn {{count}} phím tắt",
+    "blockedNoCulprit_one": "macOS đang tạm thời chặn 1 phím tắt",
+    "blockedNoCulprit_other": "macOS đang tạm thời chặn {{count}} phím tắt",
+    "recorderBlockedWithCulprit": "{{name}} có thể đang chặn việc thay đổi phím tắt",
+    "recorderBlockedNoCulprit": "macOS đang tạm thời chặn việc thay đổi phím tắt",
+    "learnMore": "Cách khắc phục",
+    "dismiss": "Bỏ qua"
+  },
+  "pause": {
+    "title": "TalkMate đang tạm dừng",
+    "description": "Phím tắt và micrô tắt cho đến khi bạn tiếp tục.",
+    "resume": "Tiếp tục"
+  },
+  "licence": {
+    "licensed": "Đã kích hoạt",
+    "title": "Giấy phép cộng đồng",
+    "summary": "Miễn phí cho mục đích cá nhân và công việc tại các tổ chức ở mọi quy mô."
+  },
+  "windowControls": {
+    "minimize": "Thu nhỏ",
+    "maximize": "Phóng to",
+    "restore": "Khôi phục",
+    "close": "Đóng"
+  },
+  "write": {
+    "name": "Viết giúp tôi",
+    "duringDictation": "Bắt đầu nói, sau đó nhấn W trong khi đọc chính tả.",
+    "switchUnavailable": "Không thể dùng phím W. Bạn vẫn có thể tiếp tục đọc chính tả.",
+    "quoted": "“{{text}}”",
+    "placeholder": {
+      "write": "Hãy nói cần viết gì",
+      "change": "Sửa hoặc hỏi về nội dung này"
+    },
+    "editRequest": "Sửa yêu cầu",
+    "sayInstead": "Nói thay vì gõ",
+    "typeInstead": "Gõ thay vì nói",
+    "listening": "Đang nghe…",
+    "send": "Viết",
+    "replace": "Thay thế",
+    "notice": {
+      "needsModel": "Viết giúp tôi cần một mô hình AI làm theo hướng dẫn. Hãy chọn một mô hình cho Chỉnh sửa văn bản trong Cài đặt → Mô hình AI.",
+      "notReady": "Mô hình chỉnh sửa văn bản chưa sẵn sàng. Hãy kiểm tra trong Cài đặt → Mô hình AI.",
+      "failed": "Không thực hiện được. Hãy thử lại.",
+      "unclear": "Câu trả lời không rõ ràng nên không có gì thay đổi. Hãy thử lại.",
+      "notHeard": "Không nghe được gì. Hãy nhấn phím tắt và thử lại.",
+      "secureField": "TalkMate không đọc ô mật khẩu.",
+      "privatePlace": "TalkMate không đọc ứng dụng ngân hàng, thanh toán hoặc mật khẩu.",
+      "holdsSecret": "Văn bản đó có vẻ chứa mật khẩu, khóa hoặc số thẻ nên đã không được gửi.",
+      "tooLong": "Quá nhiều văn bản để sửa một lần. Hãy chọn một đoạn ngắn hơn.",
+      "noChange": "Không có gì cần thay đổi.",
+      "declined": "TalkMate không thể làm việc đó.",
+      "notPasted": "TalkMate không dán được vào đây. Bạn có thể sao chép kết quả.",
+      "openSettings": "Mở Cài đặt"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Văn bản trên màn hình trong Viết giúp tôi",
+        "description": "Cho phép Viết giúp tôi đọc văn bản trong cửa sổ, để câu trả lời khớp với cuộc trò chuyện."
+      }
+    }
+  }
+}

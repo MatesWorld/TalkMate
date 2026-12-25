@@ -1,0 +1,27 @@
+<!-- Icon source for macOS (icon.icns): the tile sits inside Apple's standard
+     margin so it matches other Dock icons. Same design as source.svg. -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="512"
+  height="512"
+  viewBox="0 0 512 512"
+>
+  <rect
+    x="51"
+    y="51"
+    width="410"
+    height="410"
+    rx="94"
+    fill="#0f0f0f"
+    stroke="#ffffff"
+    stroke-opacity="0.12"
+    stroke-width="4"
+  />
+  <g transform="translate(109.03 109.03) scale(4.593)" fill="#fafafa">
+    <rect x="4.5" y="23" width="7" height="18" rx="3.5" />
+    <rect x="16.5" y="14" width="7" height="36" rx="3.5" />
+    <rect x="28.5" y="3" width="7" height="58" rx="3.5" />
+    <rect x="40.5" y="14" width="7" height="36" rx="3.5" />
+    <rect x="52.5" y="23" width="7" height="18" rx="3.5" />
+  </g>
+</svg>

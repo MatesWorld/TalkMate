@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "setup",
+  "windows": ["setup"],
+  "permissions": [
+    "setup-commands",
+    "core:window:allow-hide",
+    "macos-permissions:allow-request-accessibility-permission",
+    "macos-permissions:allow-request-microphone-permission"
+  ]
+}

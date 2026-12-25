@@ -1,0 +1,33 @@
+TalkMate's iOS keyboard and dictation components — including Spatial autocorrect, Swipe typing,
+Adaptive touch, Retroactive word repair, Delete word swipe, Key haptics, Clipboard and Dictation
+undo helpers, Inline emoji suggestions, Whole-line typing language model (`HexTypingLM-38M-v1`),
+and keyboard dictation/microphone/memory coordination — are adapted from Hex.
+https://github.com/anomalyco/hex/tree/49bd2e3dcaf9284f87bc151b0b66c0c43543c7d7/ios
+
+Learning unfamiliar words through repeated typing also follows Hex's keyboard implementation.
+https://github.com/anomalyco/hex/blob/de371f6562756c39a92fc48a0e58cc24cead28ea/ios/HEXShared/FullKeyboard/Autocorrect/AutocorrectEngine+OwnWords.swift
+
+Dynamic hit targets for the letter keys also follow Hex's keyboard implementation.
+https://github.com/anomalyco/hex/blob/1989fe32b090d925cbaf7b24d005a9d8b388313c/ios/HEXShared/FullKeyboard/Engine/FullKeyboardEngine+Keys.swift
+
+MIT License
+
+Copyright (c) 2026 Christopher Langton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

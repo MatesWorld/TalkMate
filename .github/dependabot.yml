@@ -1,0 +1,32 @@
+version: 2
+updates:
+  # One PR a month moves the pinned actions to newer commits.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Leave time for a bad release to be noticed.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # Security fixes only: the limit of 0 turns off routine upgrades. GitHub has
+  # no security updates for Bun, so the security workflow reports those.
+  - package-ecosystem: cargo
+    directories:
+      - /core
+      - /ios/Bridge
+      - /src-tauri
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+      include: scope

@@ -1,0 +1,1159 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Přidat",
+      "cancel": "Zrušit",
+      "close": "Zavřít",
+      "continue": "Pokračovat",
+      "copy": "Kopírovat",
+      "delete": "Smazat",
+      "undo": "Zpět",
+      "done": "Hotovo",
+      "edit": "Upravit",
+      "installed": "Nainstalováno",
+      "notNow": "Teď ne",
+      "required": "Povinné",
+      "yes": "Ano"
+    },
+    "onboarding": {
+      "title": "Nastavte TalkMate",
+      "downloadModels": "Stáhnout modely",
+      "downloadingSpeech": "Stahuji model řeči",
+      "downloadingCleanup": "Stahuji model úpravy"
+    },
+    "personalVocabulary": {
+      "title": "Slovník",
+      "newWord": "Nové slovo",
+      "searchPlaceholder": "Hledat ve slovníku",
+      "terms_one": "1 výraz",
+      "terms_few": "{{count}} výrazy",
+      "terms_many": "{{count}} výrazu",
+      "terms_other": "{{count}} výrazů",
+      "empty": "Zatím žádná slova",
+      "suggestedBadge": "Návrh TalkMate podle vašeho diktování",
+      "promo": {
+        "learns": " se učí *vaše* slova",
+        "body": "Přidejte jména, odborné výrazy a zkratky jen jednou. TalkMate je pak vždy napíše stejně.",
+        "addThisTerm": "Přidat tento výraz",
+        "reopen": "Zobrazit více o Slovníku"
+      },
+      "editor": {
+        "editTitle": "Upravit slovo",
+        "addAction": "Přidat slovo",
+        "editAction": "Uložit změny",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Slovo",
+        "misspellingToggle": "Opravit chybný zápis",
+        "misspellingLabel": "Chybný zápis",
+        "misspellingsLabel": "Chybné zápisy",
+        "addMisspelling": "Přidat další chybný zápis",
+        "removeMisspelling": "Odebrat chybný zápis",
+        "removeNamedMisspelling": "Odebrat „{{misspelling}}“",
+        "wordRequired": "Nejdřív zadejte slovo",
+        "misspellingRequired": "Nejdřív zadejte chybný zápis",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Žádné odpovídající výrazy"
+    },
+    "voiceShortcuts": {
+      "title": "Zkratky",
+      "newShortcut": "Nová zkratka",
+      "searchPlaceholder": "Hledat ve zkratkách",
+      "shortcuts_one": "1 zkratka",
+      "shortcuts_few": "{{count}} zkratky",
+      "shortcuts_many": "{{count}} zkratky",
+      "shortcuts_other": "{{count}} zkratek",
+      "emptyTitle": "Zatím žádné zkratky",
+      "emptyMessage": "Celý text vložíte vyslovením nebo napsáním krátké fráze.",
+      "noMatchesTitle": "Žádné odpovídající zkratky",
+      "noMatchesMessage": "Zkuste hledat něco jiného.",
+      "promo": {
+        "headline": "Řekněte nebo napište slovo a vložte celou frázi",
+        "body": "Uložte si fráze, které často píšete. K jejich vložení pak stačí říct nebo napsat jediné slovo.",
+        "addThisShortcut": "Přidat tuto zkratku",
+        "reopen": "Další informace o zkratkách"
+      },
+      "starters": {
+        "signOff": {
+          "say": "podpis e-mailu",
+          "insert": "S pozdravem [Vaše jméno]",
+          "spoken": "Díky za rychlou kontrolu, podpis e-mailu",
+          "inserted": "Díky za rychlou kontrolu, S pozdravem [Vaše jméno]"
+        },
+        "late": {
+          "say": "mám zpoždění",
+          "insert": "Mám asi 10 minut zpoždění. Omlouvám se za zdržení.",
+          "spoken": "Ahoj Priyo, mám zpoždění",
+          "inserted": "Ahoj Priyo, Mám asi 10 minut zpoždění. Omlouvám se za zdržení."
+        },
+        "linkedin": {
+          "say": "můj LinkedIn",
+          "insert": "linkedin.com/in/vase-jmeno",
+          "spoken": "Tady je můj LinkedIn, podívejte se",
+          "inserted": "Tady je linkedin.com/in/vase-jmeno, podívejte se"
+        }
+      },
+      "editor": {
+        "editTitle": "Upravit zkratku",
+        "addAction": "Přidat zkratku",
+        "editAction": "Uložit změny",
+        "sayLabel": "Když řeknu",
+        "sayPlaceholder": "můj LinkedIn",
+        "misspellingPlaceholder": "můj linked in",
+        "insertLabel": "Vložit místo toho",
+        "insertPlaceholder": "linkedin.com/in/vase-jmeno",
+        "preview": "Náhled",
+        "sayOrTypeLabel": "Když řeknu nebo napíšu",
+        "typeLabel": "Když napíšu",
+        "typeShorter": "Psát něco kratšího",
+        "removeType": "Odstranit psanou verzi",
+        "typedClash": "Výraz „{{typed}}“ už používá zkratka „{{phrase}}“."
+      },
+      "misspellings": {
+        "addTitle": "Přidat chybný zápis",
+        "editTitle": "Upravit chybné zápisy"
+      },
+      "spaceKey": "Mezerník"
+    },
+    "fallback": {
+      "title": "Kopírovat přepis",
+      "notPasted": "Sem se nepodařilo vložit",
+      "copied": "Zkopírováno",
+      "copyFailed": "Nepodařilo se zkopírovat",
+      "saveToNotes": "Uložit do poznámek",
+      "saveFailed": "Nepodařilo se uložit"
+    },
+    "screenshots": {
+      "number": "Snímek obrazovky {{number}}",
+      "ofTotal": "Snímek {{number}} z {{total}}",
+      "count_one": "1 snímek obrazovky",
+      "count_few": "{{count}} snímky obrazovky",
+      "count_many": "{{count}} snímku obrazovky",
+      "count_other": "{{count}} snímků obrazovky",
+      "copy": "Kopírovat snímek obrazovky"
+    },
+    "suggestion": {
+      "undoFailed": "Nepodařilo se vrátit zpět",
+      "alias": "Vždy měnit <b>„{{heardText}}“</b> na <b>„{{term}}“</b>?",
+      "failed": "Slovník se nepodařilo aktualizovat. Zkuste to znovu.",
+      "title": "Přidat <b>„{{term}}“</b> do Slovníku?",
+      "quoted": "„{{word}}“",
+      "wordsAdded": "Do Slovníku přidáno: <words/>",
+      "misspellingAdded": "Přidáno: <b>„{{misspelling}}“</b> jako chybný zápis <b>„{{term}}“</b>"
+    },
+    "collection": {
+      "sort": "Seřadit",
+      "sortOrder": {
+        "newest": "Nejnovější",
+        "oldest": "Nejstarší",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Skrýt. Později to můžete vrátit",
+      "promoHidden": "Skryto. Vrátíte to níže",
+      "confirmDelete": "Ano, smazat",
+      "toast": {
+        "added": "Přidáno: „{{name}}“",
+        "saved": "Uloženo: „{{name}}“",
+        "deleted": "Smazáno: „{{name}}“"
+      }
+    },
+    "notes": {
+      "title": "Poznámky",
+      "newNote": "Nová poznámka",
+      "searchPlaceholder": "Hledat v poznámkách",
+      "count_one": "1 poznámka",
+      "count_few": "{{count}} poznámky",
+      "count_many": "{{count}} poznámky",
+      "count_other": "{{count}} poznámek",
+      "emptyTitle": "Zatím žádné poznámky",
+      "promo": {
+        "headline": "Přemýšlejte *nahlas*, nic se neztratí",
+        "body": "Proberte nahlas nápad nebo plán. TalkMate ho uloží jako poznámku.",
+        "startThisNote": "Začít tuto poznámku",
+        "reopen": "Zobrazit více o Poznámkách"
+      },
+      "starters": {
+        "meeting": "Schůzka",
+        "todo": "Seznam úkolů",
+        "journal": "Deník"
+      },
+      "noMatchesTitle": "Žádné odpovídající poznámky",
+      "untitled": "Prázdná poznámka",
+      "placeholder": "Začněte psát nebo diktovat…",
+      "allNotes": "Všechny poznámky",
+      "formatting": "Formátování",
+      "history": "Historie",
+      "noHistory": "Zatím žádné starší verze",
+      "copied": "Zkopírováno",
+      "restored": "Verze obnovena",
+      "saveFailed": "Poznámku se nepodařilo uložit",
+      "format": {
+        "bold": "Tučné",
+        "italic": "Kurzíva",
+        "underline": "Podtržení",
+        "strike": "Přeškrtnutí",
+        "code": "Kód",
+        "bulletList": "Seznam s odrážkami",
+        "orderedList": "Číslovaný seznam",
+        "taskList": "Kontrolní seznam",
+        "blockquote": "Citace",
+        "link": "Odkaz",
+        "linkPlaceholder": "Vložte odkaz"
+      },
+      "version": {
+        "created": "Vytvořeno",
+        "edited": "Upraveno",
+        "restored": "Obnoveno"
+      }
+    }
+  },
+  "tray": {
+    "home": "Domů",
+    "personalVocabulary": "Slovník",
+    "voiceShortcuts": "Zkratky",
+    "settings": "Nastavení...",
+    "setupAssistant": "Průvodce nastavením",
+    "checkUpdates": "Zkontrolovat aktualizace...",
+    "quit": "Ukončit",
+    "cancel": "Zrušit",
+    "permissionWarning": "⚠ Chybí: Zpřístupnění",
+    "secureInputWarning": "⚠ Zkratky blokuje Secure Input",
+    "pause": "Pozastavit TalkMate",
+    "resume": "Obnovit TalkMate",
+    "paused": "Pozastaveno",
+    "writeForMe": "Napiš za mě…"
+  },
+  "talkmateBar": {
+    "hold": "Podržte {{key}} a diktujte",
+    "press": "Stiskněte {{key}} a diktujte",
+    "doubleTap": "Dvakrát stiskněte {{key}} a diktujte",
+    "dictate": "Diktovat",
+    "addVoiceShortcut": "Přidat zkratku",
+    "voiceShortcuts": "Zkratky",
+    "recentDictations": "Nedávné diktáty",
+    "noRecentDictations": "Zatím žádné diktáty",
+    "clipboard": "Schránka",
+    "noClipboard": "Zatím nic nezkopírováno",
+    "clipboardDeleted": "Smazáno ze schránky"
+  },
+  "usage": {
+    "title": "Využití",
+    "tokens": "Tokeny",
+    "cost": "Cena",
+    "api": "Odhad API",
+    "total": "Celkem",
+    "input": "Vstup",
+    "cached": "V mezipaměti",
+    "output": "Výstup",
+    "breakdown": "Rozpis",
+    "share": "Podíl",
+    "empty": "V tomto období žádná aktivita v cloudu.",
+    "error": "Využití nelze načíst. Zkuste obnovit.",
+    "rates": "USD podle běžných sazeb API. Bez předplatného a modelů bez ceny.",
+    "pastDay": "Posledních 24 h",
+    "period": "Období",
+    "metric": "Ukazatel",
+    "providers": "Poskytovatelé",
+    "allProviders": "Všichni poskytovatelé",
+    "noProviders": "Žádní poskytovatelé",
+    "close": "Zavřít (Esc)",
+    "about": "O odhadu podle API",
+    "subscription": "Předplatné",
+    "tokenCount": "Tokeny: {{value}}",
+    "audioMinuteCount": "Minuty zvuku: {{value}}",
+    "shareOfCost": "{{share}} nákladů",
+    "shareOfTokens": "{{share}} tokenů",
+    "dailyCost": "Náklady po dnech",
+    "hourlyCost": "Náklady po hodinách",
+    "dailyTokens": "Zpracované tokeny po dnech",
+    "hourlyTokens": "Zpracované tokeny po hodinách",
+    "processedTokens": "Zpracované tokeny",
+    "uncached": "Vstup bez mezipaměti",
+    "audioMinutes": "Minuty zvuku",
+    "costByType": "Náklady podle typu",
+    "tokensByType": "Tokeny podle typu",
+    "day": "Den",
+    "hour": "Hodina",
+    "sum": "Celkem",
+    "requests_one": "{{value}} požadavek",
+    "requests_few": "{{value}} požadavky",
+    "requests_many": "{{value}} požadavku",
+    "requests_other": "{{value}} požadavků",
+    "days_one": "{{count}} den",
+    "days_few": "{{count}} dny",
+    "days_many": "{{count}} dne",
+    "days_other": "{{count}} dní",
+    "providerCount_one": "{{count}} poskytovatel",
+    "providerCount_few": "{{count}} poskytovatelé",
+    "providerCount_many": "{{count}} poskytovatele",
+    "providerCount_other": "{{count}} poskytovatelů"
+  },
+  "sidebar": {
+    "home": "Domů",
+    "notes": "Poznámky",
+    "personalVocabulary": "Slovník",
+    "voiceShortcuts": "Zkratky",
+    "dictation": "Diktování",
+    "settings": "Nastavení",
+    "help": "Nápověda",
+    "setupAssistant": "Průvodce nastavením",
+    "supportEmail": "Napsat podpoře",
+    "supportEmailToast": "Vytvořen koncept pro {{email}}",
+    "toggle": "Zobrazit nebo skrýt boční panel"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " čeká na váš hlas",
+      "hold": "Podržte klávesu {{key}}",
+      "doubleTap": "Dvakrát stiskněte klávesu {{key}}",
+      "press": "Stiskněte klávesu {{key}}",
+      "pressCombo": "Stiskněte",
+      "andSpeak": "a mluvte",
+      "comboAndSpeak": "a mluvte"
+    },
+    "today": "Dnes",
+    "yesterday": "Včera",
+    "searchPlaceholder": "Hledat v přepisech",
+    "results": "Výsledky",
+    "noResults": "Žádné odpovídající přepisy",
+    "words": "slov",
+    "dictations_one": "1 diktát",
+    "dictations_few": "{{count}} diktáty",
+    "dictations_many": "{{count}} diktátu",
+    "dictations_other": "{{count}} diktátů",
+    "last7days": "Posledních 7 dní",
+    "streak_one": "1 den v řadě",
+    "streak_few": "{{count}} dny v řadě",
+    "streak_many": "{{count}} dne v řadě",
+    "streak_other": "{{count}} dní v řadě",
+    "streakTitle": "Dny v řadě",
+    "best": "Rekord: {{count}}",
+    "less": "Méně",
+    "more": "Více",
+    "moreActions": "Další možnosti",
+    "undoAiEdit": "Vrátit úpravy AI",
+    "redoAiEdit": "Obnovit úpravy AI",
+    "savedToNotes": "Uloženo do poznámek"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Pouze angličtina. Nejlepší model pro anglicky mluvící."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Rychlý a přesný"
+      }
+    },
+    "permissions": {
+      "title": "Vyžadována oprávnění",
+      "description": "TalkMate potřebuje několik oprávnění pro správné fungování.",
+      "microphone": {
+        "title": "Přístup k mikrofonu",
+        "description": "Potřebný pro zachycení vašeho hlasu k přepisu."
+      },
+      "accessibility": {
+        "title": "Přístup k usnadnění",
+        "description": "Potřebný pro psaní přepsaného textu do vašich aplikací."
+      },
+      "grant": "Udělit oprávnění",
+      "granted": "Uděleno",
+      "waiting": "Čekání...",
+      "allGranted": "Vše připraveno!",
+      "errors": {
+        "checkFailed": "Nepodařilo se zkontrolovat oprávnění. Zkuste to prosím znovu.",
+        "requestFailed": "Nepodařilo se požádat o oprávnění. Zkuste to prosím znovu."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Začít",
+        "next": "Pokračovat",
+        "back": "Zpět"
+      },
+      "tabs": {
+        "welcome": "Vítejte",
+        "microphone": "Mikrofon",
+        "accessibility": "Zpřístupnění",
+        "input": "Psaní",
+        "practice": "Nácvik"
+      },
+      "welcome": {
+        "line1": "Přestaňte psát.",
+        "line2": "Začněte",
+        "highlight": "mluvit."
+      },
+      "mic": {
+        "speak": "Řekněte <0>ahoj.</0>",
+        "heard": "Zní to <0>dobře.</0>",
+        "silent": "Neslyšíme vás. Zkuste jiný mikrofon.",
+        "off": "Zapněte aplikaci TalkMate přístup k mikrofonu v Nastavení Windows.",
+        "openSettings": "Otevřít Nastavení Windows",
+        "ask": "Nechte TalkMate, <0>ať vás slyší.</0>",
+        "allow": "Povolit mikrofon",
+        "useRegular": "Použít běžný mikrofon"
+      },
+      "accessibility": {
+        "ask": "Nechte TalkMate <0>psát za vás.</0>",
+        "granted": "Připraveno <0>k psaní.</0>",
+        "help": "V Nastavení systému přejděte na Soukromí a zabezpečení → Zpřístupnění a zapněte TalkMate.",
+        "open": "Otevřít Nastavení systému"
+      },
+      "input": {
+        "ask": "Nechte TalkMate <0>psát za vás.</0>",
+        "help": "Povolte vstup z klávesnice, aby TalkMate mohl psát tam, kde máte kurzor.",
+        "allow": "Povolit"
+      },
+      "download": {
+        "downloading": "Připravujeme <0>diktování.</0>",
+        "paused": "Stahování <0>pozastaveno.</0>",
+        "checkConnection": "Zkontrolujte připojení k internetu.",
+        "retry": "Zkusit znovu",
+        "ready": "AI modely jsou <0>připravené</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Odpovězte <0>Maye.</0>",
+          "email": "Napište e-mail <0>bez rukou.</0>",
+          "emailHold": "Napište <0>e-mail.</0>",
+          "list": "Sepište <0>nákupní seznam.</0>"
+        },
+        "hold": "Podržte {{key}} a čtěte nahlas.",
+        "press": "Stiskněte {{key}} a čtěte nahlas.",
+        "doubleTap": "Dvakrát klepněte na {{key}} a čtěte nahlas.",
+        "either": "Podržte nebo dvakrát klepněte na {{key}} a přečtěte svůj seznam.",
+        "release": "Pro dokončení pusťte {{key}}.",
+        "tap": "Klepnutím na {{key}} skončíte.",
+        "pressAgain": "Pro dokončení znovu stiskněte {{key}}.",
+        "doubleTapAgain": "Pro dokončení znovu dvakrát stiskněte {{key}}.",
+        "keepHolding": "Během mluvení držte klávesu stisknutou.",
+        "doubleTapOnly": "Stiskněte klávesu dvakrát rychle za sebou.",
+        "tapTwice": "Rychle dvakrát klepněte, nebo podržte a mluvte.",
+        "listening": "Poslouchám…",
+        "cleaning": "Upravuji text…",
+        "stopRecording": "Zastavit nahrávání",
+        "skip": "Přeskočit cvičení",
+        "examples": {
+          "question": {
+            "speech": "<0>ehm,</0> můžeme se sejít u jezera v <0>pět, ne,</0> šest",
+            "message": "Ahoj! Kdy se sejdeme na procházku?",
+            "focus": "Kliknutím sem odpovíte"
+          },
+          "email": {
+            "speech": "ahoj jordan díky <0>ehm</0> projdu to dnes večer zdraví sam",
+            "to": "Komu:",
+            "subjectLabel": "Předmět:",
+            "subject": "Re: Návrh projektu",
+            "focus": "Kliknutím sem napíšete e-mail"
+          },
+          "list": {
+            "speech": "věci z obchodu vejce mléko chleba kávu a prostředek na nádobí",
+            "title": "Nákupní seznam",
+            "focus": "Kliknutím sem začnete seznam"
+          }
+        }
+      },
+      "ready": {
+        "title": "Vše je <0>připraveno.</0>",
+        "where": "Klikněte tam, kde obvykle píšete.",
+        "hold": "Podržte {{key}} a mluvte.",
+        "press": "Stiskněte {{key}} a mluvte.",
+        "doubleTap": "Dvakrát klepněte na {{key}} a mluvte."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Vlastní"
+  },
+  "settings": {
+    "general": {
+      "title": "Obecné",
+      "privacy": "Soukromí",
+      "privacyPolicy": "Zásady ochrany soukromí",
+      "dailyCount": "K počítání aktivních instalací za den odesílá TalkMate náhodné ID na gettalkmate.com. Cloudflare uchovává ID a čas odeslání tři měsíce. Do počtu se nezahrnuje diktovaný obsah ani údaje o firmě.",
+      "shortcut": {
+        "errors": {
+          "set": "Nepodařilo se nastavit zkratku: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Abyste předešli konfliktům, nastavte Nastavení systému → Klávesnice → Stisknutí klávesy Fn/zeměkoule → Nedělat nic."
+      },
+      "aiTextCleanupEnglishOnly": "Přeskakuje diktáty, které nejsou v angličtině.",
+      "showDockIcon": "Zobrazovat v Docku",
+      "keepRunningOnClose": "Po zavření okna běžet dál",
+      "automaticUpdates": "Automatické aktualizace",
+      "liveTranscription": "Živý přepis",
+      "draw": {
+        "permission": "Povolte TalkMate nahrávání obrazovky v Nastavení systému › Soukromí a zabezpečení. Pak TalkMate znovu otevřete.",
+        "failed": "Snímek obrazovky se nepodařilo pořídit",
+        "preview": "Náhled snímku obrazovky {{number}}",
+        "previous": "Předchozí snímek obrazovky",
+        "next": "Další snímek obrazovky",
+        "more": "+{{count}} dalších"
+      },
+      "learnVocabulary": {
+        "title": "Učit se z oprav",
+        "description": "Úprava v cloudu může opravy posílat vašemu poskytovateli a čerpat kredity."
+      },
+      "contextAwareness": {
+        "title": "Povědomí o kontextu",
+        "description": "Piš jména a pojmy tak, jak je ukazuje aplikace, do které diktuješ."
+      },
+      "screenshotRecognition": {
+        "title": "Rozpoznávání snímku obrazovky",
+        "description": "Čti jména i ze snímku obrazovky, u aplikací, které nesdílejí svůj text."
+      },
+      "showTalkmateBar": "Vždy zobrazovat TalkMate Bar",
+      "barPosition": {
+        "label": "Umístění TalkMate Bar",
+        "options": {
+          "bottom": "Dole",
+          "top": "Nahoře",
+          "left": "Vlevo",
+          "right": "Vpravo"
+        }
+      },
+      "endWithFullStop": "Končit diktáty tečkou",
+      "spokenFormatting": "Formátování hlasem",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Formátování",
+        "appearance": "Vzhled",
+        "startup": "Spuštění a zavření",
+        "audio": "Zvuk",
+        "onScreen": "Na obrazovce",
+        "screenAccess": "Přístup k obrazovce",
+        "history": "Historie",
+        "pasting": "Vkládání",
+        "cleanup": "AI úprava textu",
+        "serveMate": "ServeMate",
+        "typing": "Psaní"
+      },
+      "indicator": {
+        "label": "Indikátor",
+        "orb": "Koule",
+        "capsule": "Kapsle"
+      },
+      "showTaskbarIcon": "Zobrazovat na hlavním panelu",
+      "cleanupStyle": {
+        "label": "Styl psaní",
+        "options": {
+          "semi_casual": "velmi neformální",
+          "semi_formal": "Neformální",
+          "formal": "Formální."
+        }
+      },
+      "recordingRetention": {
+        "label": "Uchovávat zvukové nahrávky",
+        "description": "Přepisy zůstávají uložené.",
+        "options": {
+          "one_day": "1 den",
+          "three_days": "3 dny",
+          "seven_days": "7 dní",
+          "thirty_days": "30 dní",
+          "forever": "Napořád"
+        }
+      },
+      "spokenExample": "„Ahoj čárka Same“ → „Ahoj, Same“",
+      "typedShortcuts": {
+        "title": "Zkratky při psaní",
+        "off": "Vypnuto",
+        "suggest_only": "Jen návrhy",
+        "expand_on_space": "Rozbalit mezerníkem",
+        "offDescription": "Zkratky fungují jen při mluvení.",
+        "suggest_onlyDescription": "Kliknutím na návrh ho vložíte.",
+        "expand_on_spaceDescription": "Návrh vložíte stisknutím mezerníku nebo kliknutím."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Mikrofon",
+        "systemDefault": "Výchozí systémový",
+        "placeholder": "Vyberte mikrofon...",
+        "loading": "Načítání..."
+      },
+      "dictation": {
+        "label": "Zvuk při diktování",
+        "keep_playing": "Přehrávat dál",
+        "lower": "Ztišit",
+        "muffle": "Ztlumit výšky",
+        "mute": "Vypnout zvuk",
+        "permission": "Povolte nahrávání systémového zvuku pro potlačení zpěvu a zachování basů. Bez přístupu TalkMate sníží hlasitost."
+      },
+      "audioFeedback": {
+        "label": "Zvuková odezva"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Spouštět při startu"
+      }
+    },
+    "history": {
+      "empty": "Zatím žádné přepisy. Začněte nahrávat a vytvořte si historii!",
+      "copyToClipboard": "Kopírovat přepis do schránky",
+      "delete": "Smazat záznam",
+      "deleteError": "Nepodařilo se smazat záznam. Zkuste to prosím znovu.",
+      "deleted": "Diktát smazán",
+      "retranscribe": "Přepsat znovu",
+      "playAudio": "Přehrát nahrávku",
+      "stopAudio": "Zastavit přehrávání",
+      "audioError": "Tuto nahrávku se nepodařilo přehrát.",
+      "retryError": "Přepis selhal: {{reason}}",
+      "noTranscript": "Žádný přepis",
+      "noSpeech": "Nebyla rozpoznána žádná řeč",
+      "noSpeechHint": "Zkuste novou nahrávku, nebo uložený zvuk přepište znovu.",
+      "transcriptionFailed": "Přepis selhal. Můžete zkusit přepis znovu pomocí ikony opakování."
+    },
+    "about": {
+      "title": "O aplikaci",
+      "previewCode": "Kód předběžných verzí",
+      "acknowledgments": {
+        "title": "Poděkování",
+        "label": "Poděkování",
+        "view": "Zobrazit",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Modely rozpoznávání řeči běžící v zařízení",
+          "details": "Cohere Transcribe 2 a Cohere Transcribe 2 Nano od Cohere Labs. Pod licencí Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Model rozpoznávání řeči běžící v zařízení",
+          "details": "Fluid Speech Pro od FluidVoice, postavený na NVIDIA Parakeet TDT 0.6B v3 a Moondream Parakeet Ultra. Pod licencí CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Model rozpoznávání řeči běžící v zařízení (macOS)",
+          "details": "Qwen3-ASR 1.7B od týmu Qwen z Alibaba Cloud. Pod licencí Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Model rozpoznávání řeči běžící v zařízení",
+          "details": "Rumble 2 Flash od Reson8, doladěná verze Qwen3-ASR 0.6B. Pod licencí Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Model pro úpravu textu běžící v zařízení",
+          "details": "MiniDictate 01 od přispěvatelů MiniDictate, doladěná verze „S1-mini“ od „Superwhisper“, založená na Qwen3-0.6B. Pod licencí Apache License 2.0 s podmínkou S1-mini ohledně názvu."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Model pro úpravu textu běžící v zařízení",
+          "details": "S1-mini od Superwhisper, založený na Qwen3-0.6B. Pod licencí Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Model pro úpravu textu běžící v zařízení",
+          "details": "Emberon-2 od Promethic Labs, verze LFM2.5-350M od Liquid AI doladěná pro úpravu diktátů. Pod licencí LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Jádro rozpoznávání řeči běžící v zařízení (macOS)",
+          "details": "Copyright: přispěvatelé FluidInference. Pod licencí Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Lokální běhové prostředí pro AI",
+          "details": "Copyright: přispěvatelé llama.cpp. Pod licencí MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Model detekce hlasové aktivity",
+          "details": "Copyright: Silero Team. Pod licencí MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Lokální běhové prostředí pro rozpoznávání řeči",
+          "details": "Copyright: autoři transcribe.cpp. Pod licencí MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Open-source software, který TalkMate používá",
+          "details": "Copyright: CJ Pais a přispěvatelé. Pod licencí MIT License.",
+          "button": "Zobrazit na GitHubu"
+        },
+        "thirdPartyNotices": "Zobrazit úplná oznámení třetích stran"
+      }
+    },
+    "shortcuts": {
+      "title": "Klávesové zkratky",
+      "change": "Změnit",
+      "remove": "Odebrat klávesovou zkratku",
+      "removed": "Klávesová zkratka odebrána",
+      "notSet": "Kliknutím přidáte klávesovou zkratku",
+      "reset": "Obnovit výchozí",
+      "doubleTap": "Dvojí stisk",
+      "pasteLastDictation": "Vložit poslední diktát",
+      "pasteLastClipboard": "Vložit poslední položku schránky",
+      "copy": "Kopírovat",
+      "close": "Zavřít",
+      "stopPhrase": {
+        "title": "Ukončovací fráze",
+        "description": "Vyslovením ukončíte diktování bez rukou"
+      },
+      "pushToTalk": {
+        "title": "Podržet a mluvit",
+        "description": "Diktujte při podržení"
+      },
+      "handsFree": {
+        "title": "Bez rukou",
+        "description": "Stiskem začnete, dalším stiskem skončíte"
+      },
+      "draw": {
+        "title": "Kreslení",
+        "description": "Při diktování podržte klávesu a kreslete pohybem ukazatele. Uvolněním přidáte snímek obrazovky."
+      },
+      "cancel": {
+        "title": "Zrušit",
+        "description": "Zahodit probíhající diktát"
+      },
+      "pasteAndSend": {
+        "title": "Vložit a odeslat",
+        "description": "Ukončit diktování a po vložení stisknout Enter"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Vždy vložit a odeslat",
+        "description": "Po každém diktování stisknout Enter"
+      },
+      "add": "Přidat další klávesovou zkratku",
+      "changeShortcut": "Změnit klávesovou zkratku",
+      "pressShortcut": "Stiskněte klávesovou zkratku"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Vaše AI účty",
+        "model": "Model",
+        "speechModel": "Model řeči",
+        "cleanupModel": "Model úpravy",
+        "effort": "Úsilí",
+        "geminiTiming": "Live zobrazuje slova během mluvení, nejdéle 10 minut. Pro delší nahrávky zvolte Gemini Transcribe 1, který přepisuje až po nahrání.",
+        "timing": "Modely Live zobrazují slova během mluvení. Ostatní přepisují až po nahrání.",
+        "transcription": "Přepis",
+        "smartTip": "Doslovný zachová vaše formulace a nechá vás zvolit Úpravu. Chytrý text upraví sám.",
+        "verbatim": "Doslovný",
+        "smart": "Chytrý",
+        "delay": "Zpoždění živého textu",
+        "delayTip": "Nižší zobrazí slova dřív. Vyšší může zlepšit přesnost.",
+        "minimal": "Minimální",
+        "low": "Nízké",
+        "medium": "Střední",
+        "high": "Vysoké",
+        "xhigh": "Velmi vysoké",
+        "max": "Max",
+        "ultra": "Ultra",
+        "persistent": "Trvalé",
+        "cost": "Rychlý režim čerpá více kreditů API.",
+        "credits": "Rychlý režim čerpá kredity za využití Claude.",
+        "refused": "Claude na tomto účtu rychlý režim nepovolil.",
+        "unavailable": "Rychlý režim vyžaduje kredity za využití Claude.",
+        "speed": "Rychlost",
+        "normal": "Normální",
+        "fast": "Rychlá",
+        "stored": "Uložený klíč",
+        "replace": "Nahradit",
+        "enter": "Zadejte klíč API",
+        "key": "Klíč API",
+        "billing": "Využití API se účtuje zvlášť. Po vyčerpání kreditů mohou být účtovány poplatky.",
+        "confirmRemove": "Odebrat tento klíč z tohoto počítače? Ovlivní to Řeč i Úpravu.",
+        "remove": "Odebrat",
+        "cancel": "Zrušit",
+        "save": "Uložit",
+        "checking": "Ověřuji klíč u poskytovatele {{provider}}…",
+        "checkingShort": "Ověřuji…",
+        "keptKey": "Uložený klíč se nezměnil.",
+        "locked": "GPT-6.3 Astra přepisuje a upravuje text zároveň, s nízkým úsilím.",
+        "gem": "Antigravity přepisuje a upravuje text zároveň."
+      },
+      "title": "AI modely",
+      "speech": "Řeč",
+      "cleanup": "Úprava",
+      "chooseModel": "Vyberte model",
+      "tags": {
+        "new": "Nový",
+        "deprecated": "Zastaralý"
+      },
+      "retires": "Skončí {{day}}. Pak přejdete na novější model.",
+      "moreModels": "Další modely",
+      "moreModelsDetails": "Prozkoumejte všechny dostupné modely.",
+      "onThisComputer": "V tomto počítači",
+      "fromYourSubscription": "Z vašeho předplatného",
+      "off": "Vypnuto",
+      "offDetails": "Slova se vloží tak, jak jste je řekli.",
+      "languagesCount_one": "{{count}} jazyk",
+      "languagesCount_few": "{{count}} jazyky",
+      "languagesCount_many": "{{count}} jazyka",
+      "languagesCount_other": "{{count}} jazyků",
+      "advanced": "Pokročilá nastavení",
+      "cancelDownload": "Zrušit stahování {{name}}",
+      "delete": "Smazat {{name}}",
+      "keptInUse": "Model {{name}} se používá, takže zůstal zachován",
+      "change": "Změnit",
+      "values": {
+        "yes": "Ano",
+        "no": "Ne"
+      },
+      "downloadFailed": "Model {{name}} se nepodařilo stáhnout",
+      "modelsOn": "Modely z počítače {{computer}}",
+      "notReachable": "Počítač {{computer}} není dostupný. Používají se modely tohoto počítače.",
+      "disconnectedBy": "Počítač {{computer}} tento počítač odpojil. Používají se modely tohoto počítače.",
+      "labels": {
+        "Speed": "Rychlost",
+        "Accuracy": "Přesnost",
+        "Languages": "Jazyky",
+        "Memory": "Využití paměti",
+        "Short messages": "Krátké zprávy",
+        "Long dictation": "Dlouhé diktování",
+        "Makes lists": "Vytváří seznamy",
+        "Writing style": "Styl psaní",
+        "Varies": "Různě"
+      },
+      "speedNotes": {
+        "emberon2": "Odhad rychlosti · asi 40 ms u krátkých ukázek. Liší se podle počítače.",
+        "s1Mini": "Odhad rychlosti · asi 52 ms u krátkých ukázek. Liší se podle počítače.",
+        "chatgpt": "Odhad rychlosti · asi 2 s u krátkých ukázek. Liší se podle modelu a připojení.",
+        "codex": "Odhad rychlosti · asi 4,5 s u krátkých ukázek. Liší se podle modelu a připojení.",
+        "chatPlan": "Odhad rychlosti. Liší se podle modelu a připojení."
+      },
+      "problems": {
+        "failed": "Něco se pokazilo",
+        "starting": "AI modely se ještě spouštějí. Zkuste to za chvíli.",
+        "wrong_code": "Tento kód je chybný nebo už neplatí",
+        "too_many_tries": "Příliš mnoho chybných kódů. Vytvořte nový kód.",
+        "this_computer_only": "Přihlaste se na počítači, na kterém běží modely",
+        "not_available": "Zatím nedostupné",
+        "unreachable": "Počítač neodpověděl. Zkontrolujte, že jsou oba na stejné Wi‑Fi.",
+        "key_format": "Toto není platný klíč API. Zkontrolujte ho a zkuste to znovu.",
+        "key_rejected": "Poskytovatel {{provider}} tento klíč nepřijal. Zkontrolujte ho a zkuste to znovu.",
+        "key_restricted": "Poskytovatel {{provider}} odepřel přístup k seznamu modelů. Zkontrolujte oprávnění klíče.",
+        "key_unreachable": "Nepodařilo se spojit s poskytovatelem {{provider}} a ověřit klíč. Zkontrolujte připojení a zkuste to znovu.",
+        "key_unchecked": "Poskytovatel {{provider}} teď nemohl klíč ověřit. Zkuste to za chvíli."
+      },
+      "plan": {
+        "notInstalled": "Nenainstalováno",
+        "notAvailable": "Nedostupné",
+        "signOut": "Odhlásit se",
+        "claudeSignOut": {
+          "title": "Odhlásit se z Claude?",
+          "message": "Odhlásíte se tím i z Claude Code v tomto počítači."
+        },
+        "cleanupLocked": "Úpravu přepnete změnou Řeči.",
+        "codexEstimateNote": "Odhad pro GPT‑6.3 Astra · 10 krátkých anglických nahrávek · asi 4,6 s · 2 chybná slova ze 143. Rychlost se liší podle připojení.",
+        "codexTestedLanguages": "Testované jazyky",
+        "update": {
+          "action": "Aktualizovat",
+          "updating": "Aktualizuji…",
+          "retry": "Zkusit znovu",
+          "failed": "Aktualizace se nezdařila.",
+          "refresh": "Obnovit"
+        },
+        "codeSignIn": {
+          "title": "Přihlášení do {{agent}}",
+          "howTo": "{{site}} vám na konci zobrazí kód. Vložte ho sem.",
+          "code": "Kód z {{site}}",
+          "placeholder": "Váš kód",
+          "finish": "Dokončit",
+          "preparing": "Připravuji přihlašovací stránku…",
+          "checking": "Ověřuji přihlášení…",
+          "failed": "Přihlášení se nezdařilo. Zkuste to znovu.",
+          "openAgain": "Otevřít znovu",
+          "copyLink": "Kopírovat odkaz"
+        },
+        "install": {
+          "starting": "Spouštím…",
+          "installing": "Instaluji…",
+          "failed": "Instalace se nezdařila.",
+          "install": "Nainstalovat",
+          "retry": "Zkusit znovu",
+          "showCommand": "Zobrazit příkaz",
+          "hideCommand": "Skrýt příkaz"
+        },
+        "actions": {
+          "sign_in": "Přihlásit se",
+          "install": "Nainstalovat",
+          "check_again": "Zkontrolovat znovu"
+        }
+      },
+      "devices": {
+        "add": "Přidat zařízení",
+        "disconnect": "Odpojit",
+        "activeNow": "Právě aktivní",
+        "activeAgo": "Aktivní {{time}}",
+        "phone": "Telefon",
+        "computer": "Počítač",
+        "addDevice": {
+          "question": "Je na druhém zařízení TalkMate?",
+          "yes": "Ano, připojit",
+          "yesHint": "Zobrazí jednorázový kód",
+          "no": "Ne, získat aplikaci",
+          "noHint": "iPhone nebo počítač",
+          "gotCode": "Máte kód z jiného počítače?"
+        },
+        "getApp": {
+          "title": "Získat aplikaci",
+          "opensAppStore": "Otevře App Store",
+          "pointCamera": "Namiřte fotoaparát telefonu na kód.",
+          "openPage": "Otevřete tuto stránku na druhém počítači.",
+          "install": "Nainstalujte TalkMate a pak pokračujte."
+        },
+        "connect": {
+          "title": "Připojit zařízení",
+          "scan": "Naskenujte v aplikaci TalkMate",
+          "expiresIn": "Vyprší za",
+          "expired": "Platnost kódu vypršela",
+          "newCode": "Nový kód",
+          "cancelCode": "Zrušit kód",
+          "phoneStep1": "Otevřete TalkMate v telefonu.",
+          "phoneStep2": "Klepněte na Scan QR code.",
+          "phoneStep3": "Namiřte fotoaparát na tuto obrazovku.",
+          "computerStep1": "Otevřete TalkMate na druhém počítači.",
+          "computerStep2": "V Nastavení → Zařízení klikněte na Přidat zařízení u položky Sdílení modelů.",
+          "computerStep3": "Klikněte na Zadat kód a napište tento kód.",
+          "firewall": "Nejde se připojit? Povolte TalkMate v bráně Windows Firewall."
+        },
+        "enterCode": {
+          "title": "Zadat kód",
+          "onYourWifi": "Ve vaší Wi‑Fi",
+          "looking": "Hledám počítače…",
+          "noneFound": "Žádný počítač nenalezen",
+          "code": "Kód",
+          "digit": "Číslice {{number}}",
+          "connect": "Připojit"
+        }
+      },
+      "dictationLanguages": "Jazyky diktování",
+      "autoDetect": "Rozpoznat automaticky",
+      "noLanguage": "Žádný jazyk nenalezen"
+    },
+    "devices": {
+      "title": "Zařízení",
+      "networkAccess": {
+        "title": "Síťový přístup",
+        "problem": "TalkMate nemohl spustit síťový přístup. Zkontrolujte firewall a zkuste to znovu."
+      },
+      "synced": {
+        "title": "Synchronizace zařízení",
+        "none": "Zatím žádná zařízení",
+        "remove": "Odebrat",
+        "removeDevice": "Odebrat {{name}}",
+        "confirmRemove": "Odebrat {{name}}?",
+        "removeNote": "Obě zařízení si svá data ponechají. Pro další synchronizaci je spárujte novým kódem."
+      },
+      "state": {
+        "waiting": "Čeká na synchronizaci",
+        "syncing": "Synchronizace…",
+        "up_to_date": "Aktuální",
+        "offline": "Nedostupné",
+        "off_there": "Na druhém zařízení je synchronizace vypnutá",
+        "removed": "Odebráno na druhém zařízení",
+        "lastSynced": "Synchronizováno {{time}}"
+      },
+      "kinds": {
+        "title": "Co synchronizovat"
+      },
+      "models": "Sdílení modelů",
+      "add": {
+        "show": "Zobrazit kód",
+        "showHint": "Pro iPhone nebo jiný počítač",
+        "enter": "Zadat kód",
+        "enterHint": "Zobrazený na jiném počítači",
+        "bothOn": "Síťový přístup musí být zapnutý na obou zařízeních."
+      },
+      "show": {
+        "title": "Spárovat zařízení",
+        "phoneStep1": "Otevřete TalkMate na iPhonu.",
+        "phoneStep2": "V Settings → Devices klepněte na Scan QR code.",
+        "computerStep2": "V Nastavení → Zařízení klikněte na Přidat zařízení u položky Synchronizace zařízení.",
+        "computerStep3": "Klikněte na Zadat kód a napište tento kód.",
+        "reachableAt": "Ostatní zařízení se k tomuto počítači dostanou na adrese {{addresses}}"
+      },
+      "enter": {
+        "title": "Zadat kód",
+        "found": "V této síti",
+        "address": "Nebo zadejte jeho adresu",
+        "addressPlaceholder": "192.168.1.20 nebo desk-pc.tailnet.ts.net",
+        "pair": "Spárovat",
+        "paired": "Spárováno se zařízením {{name}}"
+      },
+      "problems": {
+        "failed": "Něco se pokazilo",
+        "unreachable": "Zařízení neodpovědělo. Zkontrolujte adresu a to, že je na něm zapnutý Síťový přístup.",
+        "wrong_code": "Tento kód je chybný nebo už neplatí. Vytvořte nový kód.",
+        "code_used": "Tento kód už byl použit. Vytvořte nový kód.",
+        "no_code": "Na druhém zařízení není zobrazený žádný kód. Vytvořte nový kód.",
+        "bad_address": "Toto není adresa",
+        "removed": "Druhé zařízení tento počítač odebralo",
+        "sync_off": "Na druhém zařízení je synchronizace s tímto počítačem vypnutá",
+        "off": "Na druhém zařízení je Síťový přístup vypnutý",
+        "unknown_device": "Druhé zařízení tento počítač nezná. Spárujte je znovu."
+      }
+    },
+    "search": {
+      "placeholder": "Hledat",
+      "label": "Hledat v nastavení",
+      "clear": "Vymazat hledání",
+      "noResults": "Nenalezena žádná nastavení"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Kontroluji aktualizace...",
+    "updateAvailableShort": "Dostupná aktualizace",
+    "upToDate": "Vše aktuální",
+    "installedVersion": "TalkMate {{version}} je nainstalován.",
+    "upToDateMessage": "TalkMate {{version}} je nejnovější verze.",
+    "updateReadyMessage": "TalkMate {{version}} je připraven k instalaci.",
+    "updateReadyWhenYouAre": "Je připravená, až budete chtít.",
+    "downloading": "Stahování... {{progress}}%",
+    "installing": "Instalace...",
+    "preparing": "Příprava...",
+    "updateAndRestart": "Aktualizovat a restartovat",
+    "later": "Později",
+    "checkFailed": "Aktualizace se nepodařilo zkontrolovat",
+    "updateFailed": "Aktualizaci se nepodařilo nainstalovat",
+    "checkFailedMessage": "Zkontrolujte připojení a zkuste to znovu.",
+    "tryAgain": "Zkusit znovu"
+  },
+  "whatsNew": {
+    "counter": "{{current}} z {{total}}",
+    "next": "Další",
+    "gotIt": "Rozumím",
+    "newSpeech": "Nový model řeči",
+    "newCleanup": "Nový model úpravy",
+    "download": "Stáhnout",
+    "downloaded": "Staženo",
+    "menu": "Co je nového",
+    "v1_0_58": {
+      "draw": {
+        "title": "Kreslete, zatímco mluvíte",
+        "detail": "Zakroužkujte věci na obrazovce. TalkMate vloží snímky označené písmeny podle vašich slov.",
+        "caption": "„Zvýrazni A a dej B víc místa.“"
+      }
+    }
+  },
+  "common": {
+    "close": "Zavřít",
+    "noOptionsFound": "Nenalezeny žádné možnosti",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Otevřít Nastavení systému",
+    "accessNeeded": "Je potřeba oprávnění Zpřístupnění",
+    "fix": "Opravit"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Přístup k mikrofonu byl odepřen",
+    "micPermissionDenied": {
+      "generic": "Přístup k mikrofonu byl odepřen operačním systémem. Povolte prosím přístup k mikrofonu v nastavení systému.",
+      "windows": "Povolte přístup k mikrofonu v Nastavení → Soukromí a zabezpečení → Mikrofon (včetně přístupu desktopových aplikací).",
+      "macos": "Povolte přístup k mikrofonu v Nastavení systému → Soukromí a zabezpečení → Mikrofon.",
+      "linux": "Povolte přístup k mikrofonu v nastavení zvuku nebo soukromí vašeho systému."
+    },
+    "noInputDeviceTitle": "Mikrofon nebyl nalezen",
+    "noInputDevice": "Nebylo detekováno žádné zvukové vstupní zařízení. Připojte mikrofon nebo sluchátka a zkuste to znovu.",
+    "recordingFailed": "Nepodařilo se spustit nahrávání: {{error}}",
+    "modelLoadFailed": "Nepodařilo se načíst model: {{model}}",
+    "modelLoadFailedUnknown": "neznámý model",
+    "pasteFailedTitle": "Vložení textu se nezdařilo",
+    "pasteFailed": "Text nebylo možné vložit do aktivní aplikace.",
+    "transcriptionFailedTitle": "Přepis selhal"
+  },
+  "theme": {
+    "title": "Motiv aplikace",
+    "options": {
+      "system": "Systém",
+      "light": "Světlý",
+      "dark": "Tmavý"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Připravuji…",
+    "ready": "Připraveno",
+    "failed": "AI modely se nepodařilo načíst",
+    "retry": "Zkusit znovu"
+  },
+  "updateSetup": {
+    "title": "Vše připravujeme",
+    "finished": "Hotovo, ušito na míru",
+    "captions": {
+      "thread": "Navlékáme jehlu…",
+      "iron": "Žehlíme záhyby…",
+      "snip": "Stříháme volné nitky…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Přepisuji...",
+    "processing": "Zpracovávám...",
+    "failed": "Něco se pokazilo",
+    "computerAway": "{{name}} není dostupný",
+    "usingThisComputer": "Používám tento počítač"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} může blokovat 1 zkratku",
+    "blockedWithCulprit_few": "{{name}} může blokovat {{count}} zkratky",
+    "blockedWithCulprit_many": "{{name}} může blokovat {{count}} zkratky",
+    "blockedWithCulprit_other": "{{name}} může blokovat {{count}} zkratek",
+    "blockedNoCulprit_one": "macOS dočasně blokuje 1 zkratku",
+    "blockedNoCulprit_few": "macOS dočasně blokuje {{count}} zkratky",
+    "blockedNoCulprit_many": "macOS dočasně blokuje {{count}} zkratky",
+    "blockedNoCulprit_other": "macOS dočasně blokuje {{count}} zkratek",
+    "recorderBlockedWithCulprit": "{{name}} může blokovat změny zkratek",
+    "recorderBlockedNoCulprit": "macOS dočasně blokuje změny zkratek",
+    "learnMore": "Jak to vyřešit",
+    "dismiss": "Zavřít"
+  },
+  "pause": {
+    "title": "TalkMate je pozastaven",
+    "description": "Klávesové zkratky a mikrofon jsou vypnuté, dokud TalkMate neobnovíte.",
+    "resume": "Obnovit"
+  },
+  "licence": {
+    "licensed": "Licencováno",
+    "title": "Komunitní licence",
+    "summary": "Zdarma pro osobní i pracovní použití v organizacích jakékoli velikosti."
+  },
+  "windowControls": {
+    "minimize": "Minimalizovat",
+    "maximize": "Maximalizovat",
+    "restore": "Obnovit",
+    "close": "Zavřít"
+  },
+  "write": {
+    "name": "Napiš za mě",
+    "duringDictation": "Začněte mluvit a během diktování stiskněte W.",
+    "switchUnavailable": "Klávesa W není dostupná. Diktování bude pokračovat.",
+    "quoted": "„{{text}}“",
+    "placeholder": {
+      "write": "Řekni, co napsat",
+      "change": "Změň to, nebo se na to zeptej"
+    },
+    "editRequest": "Upravit požadavek",
+    "sayInstead": "Řekni to místo toho",
+    "typeInstead": "Napsat ho",
+    "listening": "Poslouchám…",
+    "send": "Napsat",
+    "replace": "Nahradit",
+    "notice": {
+      "needsModel": "Napiš za mě potřebuje model AI, který se řídí pokyny. Vyber ho pro Úpravu v Nastavení → AI modely.",
+      "notReady": "Model pro Úpravu není připravený. Zkontroluj ho v Nastavení → AI modely.",
+      "failed": "Nepovedlo se. Zkus to znovu.",
+      "unclear": "Odpověď nebyla jasná, takže se nic nezměnilo. Zkus to znovu.",
+      "notHeard": "Nebylo nic slyšet. Stiskněte klávesovou zkratku a zkuste to znovu.",
+      "secureField": "TalkMate nečte pole pro hesla.",
+      "privatePlace": "TalkMate nečte bankovní, platební ani heslové aplikace.",
+      "holdsSecret": "Text nejspíš obsahuje heslo, klíč nebo číslo karty, takže nebyl odeslán.",
+      "tooLong": "To je příliš mnoho textu najednou. Vyber kratší část.",
+      "noChange": "Nebylo co měnit.",
+      "declined": "To TalkMate nedokázal.",
+      "notPasted": "TalkMate sem nemohl vložit. Výsledek si můžeš zkopírovat.",
+      "openSettings": "Otevřít Nastavení"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Text z obrazovky v Napiš za mě",
+        "description": "Dovol funkci Napiš za mě číst text v okně, aby odpovědi seděly ke konverzaci."
+      }
+    }
+  }
+}

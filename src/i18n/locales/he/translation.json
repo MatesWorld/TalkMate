@@ -1,0 +1,1147 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "הוספה",
+      "cancel": "ביטול",
+      "close": "סגירה",
+      "continue": "המשך",
+      "copy": "העתקה",
+      "delete": "מחיקה",
+      "undo": "ביטול הפעולה",
+      "done": "סיום",
+      "edit": "עריכה",
+      "installed": "מותקן",
+      "notNow": "לא עכשיו",
+      "required": "חובה",
+      "yes": "כן"
+    },
+    "onboarding": {
+      "title": "הגדרת TalkMate",
+      "downloadModels": "הורדת מודלים",
+      "downloadingSpeech": "מוריד את מודל הדיבור",
+      "downloadingCleanup": "מוריד את מודל שיפור הטקסט"
+    },
+    "personalVocabulary": {
+      "title": "אוצר מילים",
+      "newWord": "מילה חדשה",
+      "searchPlaceholder": "חיפוש באוצר המילים",
+      "terms_one": "מונח אחד",
+      "terms_two": "{{count}} מונחים",
+      "terms_other": "{{count}} מונחים",
+      "empty": "אין עדיין מילים",
+      "suggestedBadge": "הצעה של TalkMate מתוך ההכתבות שלכם",
+      "promo": {
+        "learns": " לומד את המילים *שלכם*",
+        "body": "הוסיפו שמות, מונחים מקצועיים וראשי תיבות פעם אחת. מכאן והלאה TalkMate יכתוב אותם תמיד באותה צורה.",
+        "addThisTerm": "הוספת המונח הזה",
+        "reopen": "עוד על אוצר המילים"
+      },
+      "editor": {
+        "editTitle": "עריכת מילה",
+        "addAction": "הוספת מילה",
+        "editAction": "שמירת השינויים",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "מילה",
+        "misspellingToggle": "תיקון שגיאת כתיב",
+        "misspellingLabel": "שגיאת כתיב",
+        "misspellingsLabel": "שגיאות כתיב",
+        "addMisspelling": "הוספת שגיאת כתיב נוספת",
+        "removeMisspelling": "הסרת שגיאת הכתיב",
+        "removeNamedMisspelling": "הסרת ”{{misspelling}}“",
+        "wordRequired": "הזינו קודם מילה",
+        "misspellingRequired": "הזינו קודם שגיאת כתיב",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "אין מונחים תואמים"
+    },
+    "voiceShortcuts": {
+      "title": "קיצורים",
+      "newShortcut": "קיצור חדש",
+      "searchPlaceholder": "חיפוש בקיצורים",
+      "shortcuts_one": "קיצור אחד",
+      "shortcuts_two": "{{count}} קיצורים",
+      "shortcuts_other": "{{count}} קיצורים",
+      "emptyTitle": "אין עדיין קיצורים",
+      "emptyMessage": "אומרים או מקלידים ביטוי קצר כדי להוסיף את הטקסט המלא.",
+      "noMatchesTitle": "אין קיצורים תואמים",
+      "noMatchesMessage": "נסו חיפוש אחר.",
+      "promo": {
+        "headline": "אומרים או מקלידים מילה ומקבלים משפט שלם",
+        "body": "שומרים ביטויים שכותבים שוב ושוב. אחר כך מספיק לומר או להקליד מילה כדי להוסיף אותם.",
+        "addThisShortcut": "הוספת הקיצור הזה",
+        "reopen": "מידע נוסף על קיצורים"
+      },
+      "starters": {
+        "signOff": {
+          "say": "חתימת מייל",
+          "insert": "בברכה, [השם שלך]",
+          "spoken": "תודה על הבדיקה המהירה, חתימת מייל",
+          "inserted": "תודה על הבדיקה המהירה, בברכה, [השם שלך]"
+        },
+        "late": {
+          "say": "אני באיחור",
+          "insert": "אני באיחור של כ-10 דקות. סליחה על העיכוב.",
+          "spoken": "היי Priya, אני באיחור",
+          "inserted": "היי Priya, אני באיחור של כ-10 דקות. סליחה על העיכוב."
+        },
+        "linkedin": {
+          "say": "הלינקדאין שלי",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "הנה הלינקדאין שלי, שווה להציץ",
+          "inserted": "הנה linkedin.com/in/your-name, שווה להציץ"
+        }
+      },
+      "editor": {
+        "editTitle": "עריכת קיצור",
+        "addAction": "הוספת קיצור",
+        "editAction": "שמירת השינויים",
+        "sayLabel": "כשאומרים",
+        "sayPlaceholder": "הלינקדאין שלי",
+        "misspellingPlaceholder": "הלינקד אין שלי",
+        "insertLabel": "להכניס במקום",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "תצוגה מקדימה",
+        "sayOrTypeLabel": "כשאומרים או מקלידים",
+        "typeLabel": "כשמקלידים",
+        "typeShorter": "הקלדת משהו קצר יותר",
+        "removeType": "הסרת הגרסה להקלדה",
+        "typedClash": "הקיצור „{{phrase}}” כבר משתמש ב־„{{typed}}”."
+      },
+      "misspellings": {
+        "addTitle": "הוספת שגיאת כתיב",
+        "editTitle": "עריכת שגיאות כתיב"
+      },
+      "spaceKey": "רווח"
+    },
+    "fallback": {
+      "title": "העתקת התמלול",
+      "notPasted": "לא ניתן להדביק כאן",
+      "copied": "הועתק",
+      "copyFailed": "ההעתקה נכשלה",
+      "saveToNotes": "שמירה בפתקים",
+      "saveFailed": "השמירה נכשלה"
+    },
+    "screenshots": {
+      "number": "צילום מסך {{number}}",
+      "ofTotal": "צילום מסך {{number}} מתוך {{total}}",
+      "count_one": "צילום מסך אחד",
+      "count_two": "{{count}} צילומי מסך",
+      "count_other": "{{count}} צילומי מסך",
+      "copy": "העתקת צילום המסך"
+    },
+    "suggestion": {
+      "undoFailed": "לא ניתן לבטל",
+      "alias": "להחליף תמיד את <b>”{{heardText}}“</b> ב<b>”{{term}}“</b>?",
+      "failed": "לא ניתן לעדכן את אוצר המילים. נסו שוב.",
+      "title": "להוסיף את <b>”{{term}}“</b> לאוצר המילים?",
+      "quoted": "”{{word}}“",
+      "wordsAdded": "נוסף לאוצר המילים: <words/>",
+      "misspellingAdded": "<b>”{{misspelling}}“</b> נוסף כשגיאת כתיב של <b>”{{term}}“</b>"
+    },
+    "collection": {
+      "sort": "מיון",
+      "sortOrder": {
+        "newest": "מהחדש לישן",
+        "oldest": "מהישן לחדש",
+        "alphabetical": "א–ת"
+      },
+      "promoHide": "הסתרה. אפשר להחזיר את זה",
+      "promoHidden": "הוסתר. אפשר להחזיר את זה למטה",
+      "confirmDelete": "כן, למחוק",
+      "toast": {
+        "added": "”{{name}}“ נוסף",
+        "saved": "”{{name}}“ נשמר",
+        "deleted": "”{{name}}“ נמחק"
+      }
+    },
+    "notes": {
+      "title": "פתקים",
+      "newNote": "פתק חדש",
+      "searchPlaceholder": "חיפוש בפתקים",
+      "count_one": "פתק אחד",
+      "count_two": "{{count}} פתקים",
+      "count_other": "{{count}} פתקים",
+      "emptyTitle": "אין עדיין פתקים",
+      "promo": {
+        "headline": "חושבים *בקול*, והכול נשמר",
+        "body": "דברו על רעיון או תוכנית. TalkMate ישמור אותם כפתק.",
+        "startThisNote": "התחלת הפתק הזה",
+        "reopen": "עוד על פתקים"
+      },
+      "starters": {
+        "meeting": "פגישה",
+        "todo": "רשימת משימות",
+        "journal": "יומן"
+      },
+      "noMatchesTitle": "אין פתקים תואמים",
+      "untitled": "פתק ריק",
+      "placeholder": "התחילו להקליד או להכתיב…",
+      "allNotes": "כל הפתקים",
+      "formatting": "עיצוב",
+      "history": "היסטוריה",
+      "noHistory": "אין עדיין גרסאות קודמות",
+      "copied": "הועתק",
+      "restored": "הגרסה שוחזרה",
+      "saveFailed": "לא ניתן לשמור את הפתק",
+      "format": {
+        "bold": "מודגש",
+        "italic": "נטוי",
+        "underline": "קו תחתון",
+        "strike": "קו חוצה",
+        "code": "קוד",
+        "bulletList": "רשימת תבליטים",
+        "orderedList": "רשימה ממוספרת",
+        "taskList": "רשימת משימות",
+        "blockquote": "ציטוט",
+        "link": "קישור",
+        "linkPlaceholder": "הדביקו קישור"
+      },
+      "version": {
+        "created": "נוצר",
+        "edited": "נערך",
+        "restored": "שוחזר"
+      }
+    }
+  },
+  "tray": {
+    "home": "בית",
+    "personalVocabulary": "אוצר מילים",
+    "voiceShortcuts": "קיצורים",
+    "settings": "הגדרות...",
+    "setupAssistant": "עוזר ההגדרה",
+    "checkUpdates": "בדוק עדכונים...",
+    "quit": "יציאה",
+    "cancel": "ביטול",
+    "permissionWarning": "⚠ חסרה הרשאה: נגישות",
+    "secureInputWarning": "⚠ קיצורי המקשים חסומים על ידי Secure Input",
+    "pause": "השהיית TalkMate",
+    "resume": "חידוש TalkMate",
+    "paused": "מושהה",
+    "writeForMe": "כתוב בשבילי…"
+  },
+  "talkmateBar": {
+    "hold": "החזיקו את {{key}} כדי להכתיב",
+    "press": "הקישו {{key}} כדי להכתיב",
+    "doubleTap": "הקישו פעמיים על {{key}} כדי להכתיב",
+    "dictate": "הכתבה",
+    "addVoiceShortcut": "הוספת קיצור",
+    "voiceShortcuts": "קיצורים",
+    "recentDictations": "הכתבות אחרונות",
+    "noRecentDictations": "אין עדיין הכתבות",
+    "clipboard": "לוח העריכה",
+    "noClipboard": "עדיין לא הועתק דבר",
+    "clipboardDeleted": "נמחק מלוח העריכה"
+  },
+  "usage": {
+    "title": "שימוש",
+    "tokens": "טוקנים",
+    "cost": "עלות",
+    "api": "אומדן API",
+    "total": "סך הכול",
+    "input": "קלט",
+    "cached": "קלט במטמון",
+    "output": "פלט",
+    "breakdown": "פירוט",
+    "share": "חלק יחסי",
+    "empty": "אין פעילות בענן בתקופה זו.",
+    "error": "לא ניתן לטעון את השימוש. נסו לרענן.",
+    "rates": "בדולרים לפי תעריפי API רגילים. לא כולל מינויים ומודלים ללא מחיר.",
+    "pastDay": "24 השעות האחרונות",
+    "period": "תקופה",
+    "metric": "מדד",
+    "providers": "ספקים",
+    "allProviders": "כל הספקים",
+    "noProviders": "אין ספקים",
+    "close": "סגירה (Esc)",
+    "about": "על הערכת ה־API",
+    "subscription": "מינוי",
+    "tokenCount": "{{value}} טוקנים",
+    "audioMinuteCount": "{{value}} דקות אודיו",
+    "shareOfCost": "{{share}} מהעלות",
+    "shareOfTokens": "{{share}} מהטוקנים",
+    "dailyCost": "עלות יומית",
+    "hourlyCost": "עלות שעתית",
+    "dailyTokens": "טוקנים מעובדים ביום",
+    "hourlyTokens": "טוקנים מעובדים בשעה",
+    "processedTokens": "טוקנים מעובדים",
+    "uncached": "קלט שלא נשמר במטמון",
+    "audioMinutes": "דקות אודיו",
+    "costByType": "עלות לפי סוג",
+    "tokensByType": "טוקנים לפי סוג",
+    "day": "יום",
+    "hour": "שעה",
+    "sum": "סה״כ",
+    "requests_one": "בקשה {{value}}",
+    "requests_two": "{{value}} בקשות",
+    "requests_other": "{{value}} בקשות",
+    "days_one": "יום {{count}}",
+    "days_two": "יומיים",
+    "days_other": "{{count}} ימים",
+    "providerCount_one": "ספק {{count}}",
+    "providerCount_two": "{{count}} ספקים",
+    "providerCount_other": "{{count}} ספקים"
+  },
+  "sidebar": {
+    "home": "בית",
+    "notes": "פתקים",
+    "personalVocabulary": "אוצר מילים",
+    "voiceShortcuts": "קיצורים",
+    "dictation": "הכתבה",
+    "settings": "הגדרות",
+    "help": "עזרה",
+    "setupAssistant": "עוזר ההגדרה",
+    "supportEmail": "מייל לתמיכה",
+    "supportEmailToast": "נפתחה טיוטה אל {{email}}",
+    "toggle": "הצגה או הסתרה של סרגל הצד"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " מוכן להקשיב",
+      "hold": "החזיקו את מקש {{key}}",
+      "doubleTap": "הקישו פעמיים על מקש {{key}}",
+      "press": "לחצו על מקש {{key}}",
+      "pressCombo": "לחצו על",
+      "andSpeak": "ודברו",
+      "comboAndSpeak": "ודברו"
+    },
+    "today": "היום",
+    "yesterday": "אתמול",
+    "searchPlaceholder": "חיפוש בתמלולים",
+    "results": "תוצאות",
+    "noResults": "אין תמלולים תואמים",
+    "words": "מילים",
+    "dictations_one": "הכתבה אחת",
+    "dictations_two": "{{count}} הכתבות",
+    "dictations_other": "{{count}} הכתבות",
+    "last7days": "7 הימים האחרונים",
+    "streak_one": "רצף של יום אחד",
+    "streak_two": "רצף של יומיים",
+    "streak_other": "רצף של {{count}} ימים",
+    "streakTitle": "רצף",
+    "best": "שיא {{count}}",
+    "less": "פחות",
+    "more": "יותר",
+    "moreActions": "אפשרויות נוספות",
+    "undoAiEdit": "ביטול עריכות ה-AI",
+    "redoAiEdit": "החזרת עריכות ה-AI",
+    "savedToNotes": "נשמר בפתקים"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "אנגלית בלבד. המודל הטוב ביותר לדוברי אנגלית."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "מהיר ומדויק"
+      }
+    },
+    "permissions": {
+      "title": "נדרשות הרשאות",
+      "description": "TalkMate צריך כמה הרשאות כדי לעבוד כמו שצריך.",
+      "microphone": {
+        "title": "גישה למיקרופון",
+        "description": "נדרש כדי לשמוע את הקול שלך לצורך תמלול."
+      },
+      "accessibility": {
+        "title": "גישת נגישות",
+        "description": "נדרש כדי להקליד את הטקסט המתומלל לתוך האפליקציות שלך."
+      },
+      "grant": "תן הרשאה",
+      "granted": "ניתנה",
+      "waiting": "ממתין...",
+      "allGranted": "הכול מוכן!",
+      "errors": {
+        "checkFailed": "בדיקת ההרשאות נכשלה. נסה שוב.",
+        "requestFailed": "בקשת ההרשאה נכשלה. נסה שוב."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "מתחילים",
+        "next": "המשך",
+        "back": "חזרה"
+      },
+      "tabs": {
+        "welcome": "ברוכים הבאים",
+        "microphone": "מיקרופון",
+        "accessibility": "נגישות",
+        "input": "הקלדה",
+        "practice": "תרגול"
+      },
+      "welcome": {
+        "line1": "די להקליד.",
+        "line2": "פשוט",
+        "highlight": "לדבר."
+      },
+      "mic": {
+        "speak": "תגיד <0>שלום.</0>",
+        "heard": "נשמע <0>טוב.</0>",
+        "silent": "לא שומעים אותך. נסה מיקרופון אחר.",
+        "off": "הפעל את הגישה למיקרופון עבור TalkMate בהגדרות Windows.",
+        "openSettings": "פתח את הגדרות Windows",
+        "ask": "תן ל-TalkMate <0>לשמוע אותך.</0>",
+        "allow": "אפשר מיקרופון",
+        "useRegular": "השתמש במיקרופון הרגיל"
+      },
+      "accessibility": {
+        "ask": "תן ל-TalkMate <0>להקליד בשבילך.</0>",
+        "granted": "מוכן <0>להקליד.</0>",
+        "help": "בהגדרות המערכת, עבור אל פרטיות ואבטחה ← נגישות והפעל את TalkMate.",
+        "open": "פתח את הגדרות המערכת"
+      },
+      "input": {
+        "ask": "תן ל-TalkMate <0>להקליד בשבילך.</0>",
+        "help": "אפשר קלט מקלדת כדי ש-TalkMate יוכל להקליד במקום שבו נמצא הסמן.",
+        "allow": "אפשר"
+      },
+      "download": {
+        "downloading": "מכין את <0>ההכתבה.</0>",
+        "paused": "ההורדה <0>מושהית.</0>",
+        "checkConnection": "בדוק את החיבור לאינטרנט.",
+        "retry": "נסה שוב",
+        "ready": "מודלי ה-AI <0>מוכנים</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "השיבו ל<0>Maya.</0>",
+          "email": "כתבו מייל <0>בלי ידיים.</0>",
+          "emailHold": "כתבו <0>מייל.</0>",
+          "list": "הכינו <0>רשימת קניות.</0>"
+        },
+        "hold": "החזק את {{key}} וקרא בקול.",
+        "press": "לחצו על {{key}} והקריאו בקול.",
+        "doubleTap": "הקישו פעמיים על {{key}} והקריאו בקול.",
+        "either": "החזיקו או הקישו פעמיים על {{key}} והקריאו את הרשימה.",
+        "release": "שחררו את {{key}} לסיום.",
+        "tap": "הקישו על {{key}} כדי לסיים.",
+        "pressAgain": "לחצו שוב על {{key}} לסיום.",
+        "doubleTapAgain": "לחצו שוב פעמיים על {{key}} לסיום.",
+        "keepHolding": "המשיכו ללחוץ על המקש בזמן הדיבור.",
+        "doubleTapOnly": "הקישו פעמיים במהירות.",
+        "tapTwice": "הקישו פעמיים מהר או החזיקו כדי לדבר.",
+        "listening": "מקשיב…",
+        "cleaning": "משפרים את הטקסט…",
+        "stopRecording": "עצירת ההקלטה",
+        "skip": "דלג על התרגול",
+        "examples": {
+          "question": {
+            "speech": "<0>אממ,</0> אפשר להיפגש ליד האגם בשעה <0>חמש, לא,</0> שש",
+            "message": "היי! מתי ניפגש להליכה?",
+            "focus": "לחצו כאן כדי להשיב"
+          },
+          "email": {
+            "speech": "היי jordan תודה <0>אממ</0> אעבור על זה הערב להתראות sam",
+            "to": "אל:",
+            "subjectLabel": "נושא:",
+            "subject": "השב: הצעת פרויקט",
+            "focus": "לחצו כאן כדי לכתוב את המייל"
+          },
+          "list": {
+            "speech": "דברים שאני צריך מהחנות ביצים חלב לחם קפה ו סבון כלים",
+            "title": "רשימת קניות",
+            "focus": "לחצו כאן כדי להתחיל את הרשימה"
+          }
+        }
+      },
+      "ready": {
+        "title": "הכול <0>מוכן.</0>",
+        "where": "לחצו במקום שבו אתם בדרך כלל מקלידים.",
+        "hold": "החזיקו את {{key}} ודברו.",
+        "press": "לחצו על {{key}} ודברו.",
+        "doubleTap": "הקישו פעמיים על {{key}} ודברו."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "מותאם אישית"
+  },
+  "settings": {
+    "general": {
+      "title": "כללי",
+      "privacy": "פרטיות",
+      "privacyPolicy": "מדיניות פרטיות",
+      "dailyCount": "כדי לספור התקנות פעילות מדי יום, TalkMate שולח מזהה אקראי אל gettalkmate.com. חברת Cloudflare שומרת את המזהה ואת זמן השליחה למשך שלושה חודשים. הספירה לא כוללת תוכן הכתבה או פרטי חברה.",
+      "shortcut": {
+        "errors": {
+          "set": "הגדרת קיצור הדרך נכשלה: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "כדי למנוע התנגשויות, בחרו בהגדרות המערכת ← מקלדת ← ”לחיצה על מקש Fn/גלובוס“ ← ”לא לעשות דבר“."
+      },
+      "aiTextCleanupEnglishOnly": "מדלג על הכתבות שאינן באנגלית.",
+      "showDockIcon": "הצגה ב-Dock",
+      "keepRunningOnClose": "להמשיך לפעול אחרי סגירה",
+      "automaticUpdates": "עדכונים אוטומטיים",
+      "liveTranscription": "תמלול חי",
+      "draw": {
+        "permission": "אפשרו ל-TalkMate להקליט את המסך בהגדרות המערכת ← פרטיות ואבטחה. אחר כך פתחו מחדש את TalkMate.",
+        "failed": "לא ניתן לצלם את המסך",
+        "preview": "תצוגה מקדימה של צילום מסך {{number}}",
+        "previous": "צילום המסך הקודם",
+        "next": "צילום המסך הבא",
+        "more": "עוד {{count}}"
+      },
+      "learnVocabulary": {
+        "title": "למידה מתיקונים",
+        "description": "שיפור טקסט בענן עשוי לשלוח תיקונים לספק שלכם ולהשתמש בקרדיטים."
+      },
+      "contextAwareness": {
+        "title": "מודעות להקשר",
+        "description": "כתוב שמות ומונחים כפי שהאפליקציה שאליה אתה מכתיב מציגה אותם."
+      },
+      "screenshotRecognition": {
+        "title": "זיהוי צילום מסך",
+        "description": "קרא שמות גם מצילום מסך, באפליקציות שלא משתפות את הטקסט שלהן."
+      },
+      "showTalkmateBar": "הצג תמיד את TalkMate Bar",
+      "barPosition": {
+        "label": "מיקום TalkMate Bar",
+        "options": {
+          "bottom": "למטה",
+          "top": "למעלה",
+          "left": "שמאל",
+          "right": "ימין"
+        }
+      },
+      "endWithFullStop": "סיים הכתבות בנקודה",
+      "spokenFormatting": "עיצוב בדיבור",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "עיצוב",
+        "appearance": "מראה",
+        "startup": "הפעלה וסגירה",
+        "audio": "שמע",
+        "onScreen": "על המסך",
+        "screenAccess": "גישה למסך",
+        "history": "היסטוריה",
+        "pasting": "הדבקה",
+        "cleanup": "שיפור טקסט ב-AI",
+        "serveMate": "ServeMate",
+        "typing": "הקלדה"
+      },
+      "indicator": {
+        "label": "מחוון",
+        "orb": "כדור",
+        "capsule": "קפסולה"
+      },
+      "showTaskbarIcon": "הצגה בשורת המשימות",
+      "cleanupStyle": {
+        "label": "סגנון כתיבה",
+        "options": {
+          "semi_casual": "מאוד יומיומי",
+          "semi_formal": "יומיומי",
+          "formal": "רשמי."
+        }
+      },
+      "recordingRetention": {
+        "label": "שמירת הקלטות שמע",
+        "description": "התמלולים נשארים שמורים.",
+        "options": {
+          "one_day": "יום אחד",
+          "three_days": "3 ימים",
+          "seven_days": "7 ימים",
+          "thirty_days": "30 יום",
+          "forever": "לתמיד"
+        }
+      },
+      "spokenExample": "”שלום פסיק סם“ ← ”שלום, סם“",
+      "typedShortcuts": {
+        "title": "קיצורים בזמן הקלדה",
+        "off": "כבוי",
+        "suggest_only": "הצעות בלבד",
+        "expand_on_space": "הרחבה עם רווח",
+        "offDescription": "הקיצורים פועלים רק בדיבור.",
+        "suggest_onlyDescription": "לחיצה על הצעה תוסיף אותה.",
+        "expand_on_spaceDescription": "כדי להוסיף הצעה, לוחצים על מקש הרווח או על ההצעה."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "מיקרופון",
+        "systemDefault": "ברירת המחדל של המערכת",
+        "placeholder": "בחר מיקרופון...",
+        "loading": "טוען..."
+      },
+      "dictation": {
+        "label": "צליל בזמן הכתבה",
+        "keep_playing": "המשך נגינה",
+        "lower": "הנמכה",
+        "muffle": "עמעום",
+        "mute": "השתקה",
+        "permission": "יש לאפשר הקלטת שמע של המערכת כדי לעמעם את השירה ולשמור על הבס. ללא הרשאה, TalkMate ינמיך את עוצמת הקול."
+      },
+      "audioFeedback": {
+        "label": "משוב קולי"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "הפעל עם עליית המערכת"
+      }
+    },
+    "history": {
+      "empty": "עדיין אין תמלולים. התחל להקליט כדי לבנות את ההיסטוריה שלך!",
+      "copyToClipboard": "העתק תמלול ללוח",
+      "delete": "מחק רשומה",
+      "deleteError": "מחיקת הרשומה נכשלה. נסה שוב.",
+      "deleted": "ההכתבה נמחקה",
+      "retranscribe": "תמלל מחדש",
+      "playAudio": "הפעלת השמע",
+      "stopAudio": "עצירת השמע",
+      "audioError": "לא ניתן להשמיע את ההקלטה הזו.",
+      "retryError": "התמלול נכשל: {{reason}}",
+      "noTranscript": "אין תמלול",
+      "noSpeech": "לא זוהה דיבור",
+      "noSpeechHint": "נסו הקלטה חדשה, או תמללו מחדש את השמע השמור.",
+      "transcriptionFailed": "התמלול נכשל. אפשר לתמלל מחדש באמצעות אייקון הניסיון החוזר."
+    },
+    "about": {
+      "title": "אודות",
+      "previewCode": "קוד תצוגה מקדימה",
+      "acknowledgments": {
+        "title": "תודות",
+        "label": "תודות",
+        "view": "הצגה",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "מודלים לזיהוי דיבור שפועלים במכשיר",
+          "details": "Cohere Transcribe 2 ו-Cohere Transcribe 2 Nano מבית Cohere Labs. ברישיון Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "מודל זיהוי דיבור שפועל במכשיר",
+          "details": "Fluid Speech Pro מבית FluidVoice, מבוסס על NVIDIA Parakeet TDT 0.6B v3 ועל Moondream Parakeet Ultra. ברישיון CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "מודל זיהוי דיבור שפועל במכשיר (macOS)",
+          "details": "Qwen3-ASR 1.7B מבית צוות Qwen ב-Alibaba Cloud. ברישיון Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "מודל זיהוי דיבור שפועל במכשיר",
+          "details": "Rumble 2 Flash מבית Reson8, כוונון עדין של Qwen3-ASR 0.6B. ברישיון Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "מודל לשיפור טקסט שפועל במכשיר",
+          "details": "MiniDictate 01 מבית התורמים של MiniDictate, כוונון עדין של ”S1-mini“ מבית ”Superwhisper“, מבוסס על Qwen3-0.6B. ברישיון Apache License 2.0 עם תנאי השם של S1-mini."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "מודל לשיפור טקסט שפועל במכשיר",
+          "details": "S1-mini מבית Superwhisper, מבוסס על Qwen3-0.6B. ברישיון Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "מודל לשיפור טקסט שפועל במכשיר",
+          "details": "Emberon-2 מבית Promethic Labs, כוונון עדין לשיפור הכתבות של LFM2.5-350M מבית Liquid AI. ברישיון LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "מנוע זיהוי דיבור שפועל במכשיר (macOS)",
+          "details": "זכויות יוצרים: התורמים של FluidInference. ברישיון Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "סביבת ריצה מקומית להסקת AI",
+          "details": "זכויות יוצרים: התורמים של llama.cpp. ברישיון MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "מודל לזיהוי פעילות קולית",
+          "details": "זכויות יוצרים: Silero Team. ברישיון MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "סביבת ריצה מקומית לזיהוי דיבור",
+          "details": "זכויות יוצרים: המחברים של transcribe.cpp. ברישיון MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "תוכנת קוד פתוח שמשמשת את TalkMate",
+          "details": "זכויות יוצרים: CJ Pais והתורמים. ברישיון MIT License.",
+          "button": "הצגה ב-GitHub"
+        },
+        "thirdPartyNotices": "הצגת כל הודעות צד שלישי"
+      }
+    },
+    "shortcuts": {
+      "title": "קיצורי מקשים",
+      "change": "שינוי",
+      "remove": "הסרת קיצור המקשים",
+      "removed": "קיצור המקשים הוסר",
+      "notSet": "לחצו להוספת קיצור מקשים",
+      "reset": "איפוס לברירת המחדל",
+      "doubleTap": "הקשה כפולה",
+      "pasteLastDictation": "הדבקת ההכתבה האחרונה",
+      "pasteLastClipboard": "הדבקת הפריט האחרון בלוח",
+      "copy": "העתקה",
+      "close": "סגירה",
+      "stopPhrase": {
+        "title": "ביטוי עצירה",
+        "description": "אמרו אותו כדי לסיים הכתבה ללא ידיים"
+      },
+      "pushToTalk": {
+        "title": "לחיצה לדיבור",
+        "description": "החזיקו כדי להכתיב"
+      },
+      "handsFree": {
+        "title": "ללא ידיים",
+        "description": "לחצו כדי להתחיל, ושוב כדי לעצור"
+      },
+      "draw": {
+        "title": "ציור",
+        "description": "בזמן ההכתבה, יש להחזיק את המקש ולהזיז את הסמן כדי לצייר. שחרור המקש יוסיף צילום מסך."
+      },
+      "cancel": {
+        "title": "ביטול",
+        "description": "ביטול ההכתבה הנוכחית"
+      },
+      "pasteAndSend": {
+        "title": "הדבקה ושליחה",
+        "description": "סיום ההכתבה ולחיצה על Enter אחרי ההדבקה"
+      },
+      "alwaysPasteAndSend": {
+        "title": "תמיד להדביק ולשלוח",
+        "description": "לחיצה על Enter אחרי כל הכתבה"
+      },
+      "add": "הוספת קיצור מקשים נוסף",
+      "changeShortcut": "שינוי קיצור המקשים",
+      "pressShortcut": "לחצו על קיצור מקשים"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "חשבונות ה-AI שלכם",
+        "model": "מודל",
+        "speechModel": "מודל דיבור",
+        "cleanupModel": "מודל שיפור טקסט",
+        "effort": "מאמץ",
+        "geminiTiming": "במצב חי המילים מופיעות תוך כדי דיבור, עד 10 דקות. להקלטות ארוכות יותר, בחרו ב-Gemini Transcribe 1 כדי לתמלל אחרי ההקלטה.",
+        "timing": "מודלים חיים מציגים מילים תוך כדי דיבור. מודלים אחרים מתמללים אחרי ההקלטה.",
+        "transcription": "תמלול",
+        "smartTip": "”מילה במילה“ שומר על הניסוח שלכם ומאפשר לבחור שיפור טקסט. ”חכם“ משפר את הטקסט בשבילכם.",
+        "verbatim": "מילה במילה",
+        "smart": "חכם",
+        "delay": "השהיית הטקסט החי",
+        "delayTip": "ערך נמוך מציג מילים מהר יותר. ערך גבוה עשוי לשפר את הדיוק.",
+        "minimal": "מזערי",
+        "low": "נמוך",
+        "medium": "בינוני",
+        "high": "גבוה",
+        "xhigh": "גבוה מאוד",
+        "max": "מרבי",
+        "ultra": "אולטרה",
+        "persistent": "מתמשך",
+        "cost": "מצב מהיר משתמש ביותר קרדיטים של API.",
+        "credits": "מצב מהיר משתמש בקרדיטי השימוש של Claude.",
+        "refused": "Claude לא אפשר מצב מהיר בחשבון הזה.",
+        "unavailable": "מצב מהיר דורש קרדיטי שימוש של Claude.",
+        "speed": "מהירות",
+        "normal": "רגיל",
+        "fast": "מהיר",
+        "stored": "מפתח שמור",
+        "replace": "החלפה",
+        "enter": "הזינו מפתח API",
+        "key": "מפתח API",
+        "billing": "השימוש ב-API מחויב בנפרד. ייתכנו חיובים כשהקרדיטים נגמרים.",
+        "confirmRemove": "להסיר את המפתח מהמחשב הזה? זה ישפיע על הדיבור ועל שיפור הטקסט.",
+        "remove": "הסרה",
+        "cancel": "ביטול",
+        "save": "שמירה",
+        "checking": "בודק את המפתח מול {{provider}}…",
+        "checkingShort": "בודק…",
+        "keptKey": "המפתח השמור שלכם לא השתנה.",
+        "locked": "GPT-6.3 Astra מתמלל ומשפר את הטקסט יחד, במאמץ נמוך.",
+        "gem": "Antigravity מתמלל ומשפר את הטקסט יחד."
+      },
+      "title": "מודלי AI",
+      "speech": "דיבור",
+      "cleanup": "שיפור טקסט",
+      "chooseModel": "בחרו מודל",
+      "tags": {
+        "new": "חדש",
+        "deprecated": "מיושן"
+      },
+      "retires": "יופסק ב-{{day}}. אחר כך תעברו למודל חדש יותר.",
+      "moreModels": "מודלים נוספים",
+      "moreModelsDetails": "כל המודלים הזמינים.",
+      "onThisComputer": "במחשב הזה",
+      "fromYourSubscription": "מהמינוי שלכם",
+      "off": "כבוי",
+      "offDetails": "המילים נכנסות כפי שאמרתם אותן.",
+      "languagesCount_one": "שפה אחת",
+      "languagesCount_two": "{{count}} שפות",
+      "languagesCount_other": "{{count}} שפות",
+      "advanced": "הגדרות מתקדמות",
+      "cancelDownload": "ביטול ההורדה של {{name}}",
+      "delete": "מחיקת {{name}}",
+      "keptInUse": "{{name}} בשימוש, ולכן נשמר",
+      "change": "שינוי",
+      "values": {
+        "yes": "כן",
+        "no": "לא"
+      },
+      "downloadFailed": "לא ניתן להוריד את {{name}}",
+      "modelsOn": "המודלים ב-{{computer}}",
+      "notReachable": "אין גישה אל {{computer}}. משתמשים במודלים של המחשב הזה.",
+      "disconnectedBy": "{{computer}} ניתק את המחשב הזה. משתמשים במודלים של המחשב הזה.",
+      "labels": {
+        "Speed": "מהירות",
+        "Accuracy": "דיוק",
+        "Languages": "שפות",
+        "Memory": "שימוש בזיכרון",
+        "Short messages": "הודעות קצרות",
+        "Long dictation": "הכתבה ארוכה",
+        "Makes lists": "יוצר רשימות",
+        "Writing style": "סגנון כתיבה",
+        "Varies": "משתנה"
+      },
+      "speedNotes": {
+        "emberon2": "מהירות משוערת · כ-40 אלפיות שנייה בדוגמאות קצרות. משתנה בין מחשבים.",
+        "s1Mini": "מהירות משוערת · כ-52 אלפיות שנייה בדוגמאות קצרות. משתנה בין מחשבים.",
+        "chatgpt": "מהירות משוערת · כ-2 שניות בדוגמאות קצרות. משתנה לפי המודל והחיבור.",
+        "codex": "מהירות משוערת · כ-4.5 שניות בדוגמאות קצרות. משתנה לפי המודל והחיבור.",
+        "chatPlan": "מהירות משוערת. משתנה לפי המודל והחיבור."
+      },
+      "problems": {
+        "failed": "משהו השתבש",
+        "starting": "מודלי ה-AI עדיין עולים. נסו שוב בעוד רגע.",
+        "wrong_code": "הקוד שגוי או שכבר אינו בתוקף",
+        "too_many_tries": "יותר מדי קודים שגויים. קבלו קוד חדש.",
+        "this_computer_only": "התחברו במחשב שמריץ את המודלים",
+        "not_available": "עדיין לא זמין",
+        "unreachable": "המחשב ההוא לא ענה. ודאו ששניהם באותה רשת Wi‑Fi.",
+        "key_format": "זה לא מפתח API תקין. בדקו אותו ונסו שוב.",
+        "key_rejected": "{{provider}} לא קיבל את המפתח הזה. בדקו אותו ונסו שוב.",
+        "key_restricted": "{{provider}} חסם את הגישה לרשימת המודלים שלו. בדקו את הרשאות המפתח.",
+        "key_unreachable": "לא ניתן להגיע אל {{provider}} כדי לבדוק את המפתח. בדקו את החיבור ונסו שוב.",
+        "key_unchecked": "{{provider}} לא הצליח לבדוק את המפתח כרגע. נסו שוב בעוד רגע."
+      },
+      "plan": {
+        "notInstalled": "לא מותקן",
+        "notAvailable": "לא זמין",
+        "signOut": "התנתקות",
+        "claudeSignOut": {
+          "title": "להתנתק מ-Claude?",
+          "message": "הפעולה תנתק אתכם גם מ-Claude Code במחשב הזה."
+        },
+        "cleanupLocked": "שנו את מודל הדיבור כדי להחליף את שיפור הטקסט.",
+        "codexEstimateNote": "הערכה ל-GPT‑6.3 Astra · 10 קטעים קצרים באנגלית · כ-4.6 שניות · 2 שגיאות ב-143 מילים. המהירות משתנה לפי החיבור.",
+        "codexTestedLanguages": "שפות שנבדקו",
+        "update": {
+          "action": "עדכון עכשיו",
+          "updating": "מעדכן…",
+          "retry": "ניסיון חוזר",
+          "failed": "העדכון נכשל.",
+          "refresh": "רענון"
+        },
+        "codeSignIn": {
+          "title": "התחברות ל-{{agent}}",
+          "howTo": "בסיום, {{site}} מציג קוד. הדביקו אותו כאן.",
+          "code": "הקוד מ-{{site}}",
+          "placeholder": "הקוד שלכם",
+          "finish": "סיום",
+          "preparing": "מכין את דף ההתחברות…",
+          "checking": "בודק את ההתחברות…",
+          "failed": "ההתחברות נכשלה. נסו שוב.",
+          "openAgain": "פתיחה מחדש",
+          "copyLink": "העתקת הקישור"
+        },
+        "install": {
+          "starting": "מתחיל…",
+          "installing": "מתקין…",
+          "failed": "ההתקנה נכשלה.",
+          "install": "התקנה",
+          "retry": "ניסיון חוזר",
+          "showCommand": "הצגת הפקודה",
+          "hideCommand": "הסתרת הפקודה"
+        },
+        "actions": {
+          "sign_in": "התחברות",
+          "install": "התקנה",
+          "check_again": "בדיקה חוזרת"
+        }
+      },
+      "devices": {
+        "add": "הוספת מכשיר",
+        "disconnect": "ניתוק",
+        "activeNow": "פעיל עכשיו",
+        "activeAgo": "פעיל {{time}}",
+        "phone": "טלפון",
+        "computer": "מחשב",
+        "addDevice": {
+          "question": "האם TalkMate מותקן במכשיר השני?",
+          "yes": "כן, לחבר אותו",
+          "yesHint": "הצגת קוד חד-פעמי",
+          "no": "לא, להוריד את האפליקציה",
+          "noHint": "iPhone או מחשב",
+          "gotCode": "יש לכם קוד ממחשב אחר?"
+        },
+        "getApp": {
+          "title": "הורדת האפליקציה",
+          "opensAppStore": "פותח את ה-App Store",
+          "pointCamera": "כוונו את מצלמת הטלפון אל הקוד.",
+          "openPage": "פתחו את הדף הזה במחשב השני.",
+          "install": "התקינו את TalkMate ואז המשיכו."
+        },
+        "connect": {
+          "title": "חיבור מכשיר",
+          "scan": "סרקו באפליקציית TalkMate",
+          "expiresIn": "יפוג בעוד",
+          "expired": "תוקף הקוד פג",
+          "newCode": "קוד חדש",
+          "cancelCode": "ביטול הקוד",
+          "phoneStep1": "פתחו את TalkMate בטלפון.",
+          "phoneStep2": "הקישו על Scan QR code.",
+          "phoneStep3": "כוונו את המצלמה אל המסך הזה.",
+          "computerStep1": "פתחו את TalkMate במחשב השני.",
+          "computerStep2": "בהגדרות ← מכשירים, לחצו על ”הוספת מכשיר“ תחת ”שיתוף מודלים“.",
+          "computerStep3": "לחצו על ”הזנת קוד“ והקלידו את הקוד הזה.",
+          "firewall": "לא מצליחים להתחבר? אפשרו את TalkMate בחומת האש של Windows."
+        },
+        "enterCode": {
+          "title": "הזנת קוד",
+          "onYourWifi": "ברשת ה-Wi‑Fi שלכם",
+          "looking": "מחפש מחשבים…",
+          "noneFound": "לא נמצא מחשב",
+          "code": "קוד",
+          "digit": "ספרה {{number}}",
+          "connect": "התחברות"
+        }
+      },
+      "dictationLanguages": "שפות הכתבה",
+      "autoDetect": "זיהוי אוטומטי",
+      "noLanguage": "לא נמצאה שפה"
+    },
+    "devices": {
+      "title": "מכשירים",
+      "networkAccess": {
+        "title": "גישה ברשת",
+        "problem": "TalkMate לא הצליח להפעיל גישה ברשת. בדקו את חומת האש ונסו שוב."
+      },
+      "synced": {
+        "title": "סנכרון מכשירים",
+        "none": "אין עדיין מכשירים",
+        "remove": "הסרה",
+        "removeDevice": "הסרת {{name}}",
+        "confirmRemove": "להסיר את {{name}}?",
+        "removeNote": "שני המכשירים שומרים על הנתונים שלהם. כדי לסנכרן שוב, צמדו אותם עם קוד חדש."
+      },
+      "state": {
+        "waiting": "ממתין לסנכרון",
+        "syncing": "מסנכרן…",
+        "up_to_date": "מעודכן",
+        "offline": "לא זמין",
+        "off_there": "הסנכרון כבוי במכשיר ההוא",
+        "removed": "הוסר במכשיר ההוא",
+        "lastSynced": "סונכרן {{time}}"
+      },
+      "kinds": {
+        "title": "מה לסנכרן"
+      },
+      "models": "שיתוף מודלים",
+      "add": {
+        "show": "הצגת קוד",
+        "showHint": "ל-iPhone שלכם או למחשב אחר",
+        "enter": "הזנת קוד",
+        "enterHint": "מוצג במחשב אחר",
+        "bothOn": "גישה ברשת צריכה לפעול בשני המכשירים."
+      },
+      "show": {
+        "title": "צימוד מכשיר",
+        "phoneStep1": "פתחו את TalkMate ב-iPhone.",
+        "phoneStep2": "ב-Settings ← Devices, הקישו על Scan QR code.",
+        "computerStep2": "בהגדרות ← מכשירים, לחצו על ”הוספת מכשיר“ תחת ”סנכרון מכשירים“.",
+        "computerStep3": "לחצו על ”הזנת קוד“ והקלידו את הקוד הזה.",
+        "reachableAt": "מכשירים אחרים יכולים להגיע למחשב הזה בכתובת {{addresses}}"
+      },
+      "enter": {
+        "title": "הזנת קוד",
+        "found": "ברשת הזו",
+        "address": "או הקלידו את הכתובת שלו",
+        "addressPlaceholder": "192.168.1.20 או desk-pc.tailnet.ts.net",
+        "pair": "צימוד",
+        "paired": "צומד עם {{name}}"
+      },
+      "problems": {
+        "failed": "משהו השתבש",
+        "unreachable": "המכשיר ההוא לא ענה. בדקו את הכתובת ושגישה ברשת פועלת בו.",
+        "wrong_code": "הקוד שגוי או שכבר אינו בתוקף. קבלו קוד חדש.",
+        "code_used": "כבר ניסו את הקוד הזה. קבלו קוד חדש.",
+        "no_code": "לא מוצג שם קוד. קבלו קוד חדש.",
+        "bad_address": "זו לא כתובת",
+        "removed": "המכשיר ההוא הסיר את המחשב הזה",
+        "sync_off": "הסנכרון עם המחשב הזה כבוי במכשיר ההוא",
+        "off": "גישה ברשת כבויה במכשיר ההוא",
+        "unknown_device": "המכשיר ההוא לא מכיר את המחשב הזה. צמדו אותם מחדש."
+      }
+    },
+    "search": {
+      "placeholder": "חיפוש",
+      "label": "חיפוש בהגדרות",
+      "clear": "ניקוי החיפוש",
+      "noResults": "לא נמצאו הגדרות"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "בודק עדכונים...",
+    "updateAvailableShort": "יש עדכון זמין",
+    "upToDate": "מעודכן",
+    "installedVersion": "TalkMate {{version}} מותקן.",
+    "upToDateMessage": "TalkMate {{version}} היא הגרסה העדכנית ביותר.",
+    "updateReadyMessage": "TalkMate {{version}} מוכן להתקנה.",
+    "updateReadyWhenYouAre": "הוא מוכן מתי שנוח לך.",
+    "downloading": "מוריד... {{progress}}%",
+    "installing": "מתקין...",
+    "preparing": "מכין...",
+    "updateAndRestart": "עדכון והפעלה מחדש",
+    "later": "אחר כך",
+    "checkFailed": "לא ניתן היה לבדוק עדכונים",
+    "updateFailed": "לא ניתן היה להתקין את העדכון",
+    "checkFailedMessage": "בדוק את החיבור ונסה שוב.",
+    "tryAgain": "נסה שוב"
+  },
+  "whatsNew": {
+    "counter": "{{current}} מתוך {{total}}",
+    "next": "הבא",
+    "gotIt": "הבנתי",
+    "newSpeech": "מודל דיבור חדש",
+    "newCleanup": "מודל חדש לשיפור טקסט",
+    "download": "הורדה",
+    "downloaded": "הורד",
+    "menu": "מה חדש",
+    "v1_0_58": {
+      "draw": {
+        "title": "ציור תוך כדי דיבור",
+        "detail": "מקיפים בעיגול דברים במסך. TalkMate מדביק צילומי מסך מסומנים באותיות, לפי מה שאמרתם.",
+        "caption": "”להבליט את A ולתת ל-B יותר מקום.“"
+      }
+    }
+  },
+  "common": {
+    "close": "סגור",
+    "noOptionsFound": "לא נמצאו אפשרויות",
+    "ok": "אישור"
+  },
+  "accessibility": {
+    "openSettings": "פתח את הגדרות המערכת",
+    "accessNeeded": "נדרשת גישת נגישות",
+    "fix": "תיקון"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "הגישה למיקרופון נדחתה",
+    "micPermissionDenied": {
+      "generic": "מערכת ההפעלה חסמה את הגישה למיקרופון. תן הרשאת מיקרופון בהגדרות המערכת.",
+      "windows": "הפעל גישה למיקרופון ב-Settings > Privacy & security > Microphone, כולל גישה לאפליקציות שולחן עבודה.",
+      "macos": "תן גישה למיקרופון ב-System Settings > Privacy & Security > Microphone.",
+      "linux": "תן גישה למיקרופון דרך הגדרות השמע או הפרטיות במערכת שלך."
+    },
+    "noInputDeviceTitle": "לא נמצא מיקרופון",
+    "noInputDevice": "לא זוהה התקן קלט שמע. חבר מיקרופון או אוזנייה ונסה שוב.",
+    "recordingFailed": "הפעלת ההקלטה נכשלה: {{error}}",
+    "modelLoadFailed": "טעינת המודל נכשלה: {{model}}",
+    "modelLoadFailedUnknown": "מודל לא ידוע",
+    "pasteFailedTitle": "ההדבקה נכשלה",
+    "pasteFailed": "לא ניתן היה להדביק את הטקסט ביישום הפעיל.",
+    "transcriptionFailedTitle": "התמלול נכשל"
+  },
+  "theme": {
+    "title": "ערכת נושא של האפליקציה",
+    "options": {
+      "system": "מערכת",
+      "light": "בהיר",
+      "dark": "כהה"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "מתכונן…",
+    "ready": "מוכן",
+    "failed": "לא ניתן לטעון את מודלי ה-AI",
+    "retry": "נסו שוב"
+  },
+  "updateSetup": {
+    "title": "מסדרים את הכול",
+    "finished": "הכול תפור",
+    "captions": {
+      "thread": "משחילים חוט במחט…",
+      "iron": "מגהצים את הקמטים…",
+      "snip": "גוזרים חוטים רופפים…"
+    }
+  },
+  "overlay": {
+    "transcribing": "מתמלל...",
+    "processing": "מעבד...",
+    "failed": "משהו השתבש",
+    "computerAway": "{{name}} לא זמין",
+    "usingThisComputer": "משתמשים במחשב הזה במקומו"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "ייתכן ש-{{name}} חוסם קיצור דרך אחד",
+    "blockedWithCulprit_two": "ייתכן ש-{{name}} חוסם {{count}} קיצורי דרך",
+    "blockedWithCulprit_other": "ייתכן ש-{{name}} חוסם {{count}} קיצורי דרך",
+    "blockedNoCulprit_one": "macOS חוסם זמנית קיצור דרך אחד",
+    "blockedNoCulprit_two": "macOS חוסם זמנית {{count}} קיצורי דרך",
+    "blockedNoCulprit_other": "macOS חוסם זמנית {{count}} קיצורי דרך",
+    "recorderBlockedWithCulprit": "ייתכן ש-{{name}} חוסם שינויים בקיצורי דרך",
+    "recorderBlockedNoCulprit": "macOS חוסם זמנית שינויים בקיצורי דרך",
+    "learnMore": "איך לתקן את זה",
+    "dismiss": "התעלם"
+  },
+  "pause": {
+    "title": "TalkMate מושהה",
+    "description": "קיצורי המקשים והמיקרופון כבויים עד שתחדשו.",
+    "resume": "חידוש"
+  },
+  "licence": {
+    "licensed": "מורשה",
+    "title": "רישיון קהילתי",
+    "summary": "השימוש האישי והמקצועי בחינם בארגונים בכל גודל."
+  },
+  "windowControls": {
+    "minimize": "מזעור",
+    "maximize": "הגדלה",
+    "restore": "שחזור",
+    "close": "סגירה"
+  },
+  "write": {
+    "name": "כתוב בשבילי",
+    "duringDictation": "מתחילים לדבר ואז לוחצים על W במהלך ההכתבה.",
+    "switchUnavailable": "המקש W אינו זמין. ההכתבה תימשך.",
+    "quoted": "”{{text}}“",
+    "placeholder": {
+      "write": "אמור מה לכתוב",
+      "change": "שנה את זה או שאל על זה"
+    },
+    "editRequest": "ערוך בקשה",
+    "sayInstead": "אמור את זה במקום",
+    "typeInstead": "להקליד במקום",
+    "listening": "מקשיב…",
+    "send": "כתוב",
+    "replace": "החלף",
+    "notice": {
+      "needsModel": "”כתוב בשבילי“ צריך מודל AI שמבצע הוראות. בחר מודל עבור ”שיפור טקסט“ בהגדרות ← מודלי AI.",
+      "notReady": "המודל של ”שיפור טקסט“ לא מוכן. בדוק אותו בהגדרות ← מודלי AI.",
+      "failed": "זה לא הצליח. נסה שוב.",
+      "unclear": "התשובה לא הייתה ברורה, ולכן דבר לא שונה. נסה שוב.",
+      "notHeard": "לא נשמע דבר. יש ללחוץ על קיצור המקשים ולנסות שוב.",
+      "secureField": "TalkMate לא קורא שדות סיסמה.",
+      "privatePlace": "TalkMate לא קורא אפליקציות בנק, תשלומים או סיסמאות.",
+      "holdsSecret": "נראה שהטקסט מכיל סיסמה, מפתח או מספר כרטיס, ולכן הוא לא נשלח.",
+      "tooLong": "זה יותר מדי טקסט לשינוי בבת אחת. בחר קטע קצר יותר.",
+      "noChange": "לא היה מה לשנות.",
+      "declined": "TalkMate לא הצליח לעשות את זה.",
+      "notPasted": "TalkMate לא הצליח להדביק כאן. אפשר להעתיק את התוצאה.",
+      "openSettings": "פתח הגדרות"
+    },
+    "settings": {
+      "screenText": {
+        "title": "טקסט מהמסך ב”כתוב בשבילי“",
+        "description": "אפשר ל”כתוב בשבילי“ לקרוא את הטקסט בחלון, כדי שהתשובות יתאימו לשיחה."
+      }
+    }
+  }
+}

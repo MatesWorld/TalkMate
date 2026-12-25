@@ -1,0 +1,252 @@
+import ObjectiveC
+import TalkMateCore
+import Testing
+import UIKit
+
+/// Types on the real keyboard with real touches, into a text field kept here.
+@MainActor
+final class TypedKeyboard {
+    final class Field: NSObject, UITextDocumentProxy {
+        var text = ""
+        @objc let documentIdentifier = UUID()
+        var documentContextBeforeInput: String? { text.isEmpty ? nil : text }
+        var documentContextAfterInput: String? { nil }
+        var selectedText: String? { nil }
+        var documentInputMode: UITextInputMode? { nil }
+        var hasText: Bool { !text.isEmpty }
+        var autocapitalizationType = UITextAutocapitalizationType.sentences
+        var autocorrectionType = UITextAutocorrectionType.default
+        var spellCheckingType = UITextSpellCheckingType.default
+        var keyboardType = UIKeyboardType.default
+        var textContentType: UITextContentType! = nil
+        func adjustTextPosition(byCharacterOffset offset: Int) {}
+        func setMarkedText(_ markedText: String, selectedRange: NSRange) {}
+        func unmarkText() {}
+        func insertText(_ text: String) { self.text += text }
+        func deleteBackward() { _ = text.popLast() }
+    }
+
+    private final class Touch: UITouch {
+        var point = CGPoint.zero
+        override func location(in view: UIView?) -> CGPoint { point }
+    }
+
+    private static var fields: [ObjectIdentifier: Field] = [:]
+    /// The system provides the text field only to a keyboard on screen, so tests answer for it.
+    private static let installed: Void = {
+        let answer: @convention(block) (UIInputViewController) -> UITextDocumentProxy = { controller in
+            MainActor.assumeIsolated { fields[ObjectIdentifier(controller)] ?? Field() }
+        }
+        class_addMethod(KeyboardViewController.self, #selector(getter: UIInputViewController.textDocumentProxy),
+                        imp_implementationWithBlock(answer), "@@:")
+    }()
+
+    let field = Field()
+    let controller = KeyboardViewController()
+    let keys: TypingKeyboardView
+
+    init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil) throws {
+        _ = Self.installed
+        Self.fields[ObjectIdentifier(controller)] = field
+        field.text = text
+        field.textContentType = contentType
+        controller.dictionary = dictionary ?? TypingDictionary(journalURL: nil)
+        let view = try #require(controller.view)
+        let stack = try #require(view.subviews.compactMap { $0 as? UIStackView }.first)
+        keys = try #require(stack.arrangedSubviews.compactMap { $0 as? TypingKeyboardView }.first)
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: 270)
+        controller.viewWillAppear(false)
+        view.layoutIfNeeded()
+        keys.previewEnabled = false
+    }
+
+    isolated deinit {
+        controller.viewWillDisappear(false)
+        Self.fields[ObjectIdentifier(controller)] = nil
+    }
+
+    var layout: LetterLayout { keys.letterLayout! }
+
+    func centre(_ key: Character) -> CGPoint {
+        let cap = key == " " ? layout.space! : layout.keys.first { $0.letter == Character(key.lowercased()) }!.cap
+        return CGPoint(x: cap.midX, y: cap.midY)
+    }
+
+    func tap(_ point: CGPoint) {
+        let touch = Touch()
+        touch.point = point
+        keys.touchesBegan([touch], with: nil)
+        keys.touchesEnded([touch], with: nil)
+    }
+
+    /// Taps each letter and space dead centre. A capital chooses Shift first, a lowercase letter
+    /// turns off a Shift the keyboard chose, and a mark comes from the 123 page.
+    func type(_ text: String) {
+        for character in text {
+            if character == " " || character.isLetter {
+                if character.isLetter, keys.isShifted != character.isUppercase { keys.onAction?(.shift) }
+                tap(centre(character))
+            } else {
+                keys.onAction?(.text(String(character)))
+            }
+        }
+    }
+
+    func delete() {
+        keys.onDeleteBegan?()
+        keys.onDeleteEnded?()
+    }
+}
+
+@MainActor
+struct TypingParityTests {
+    private func typed(_ text: String, after context: String = "we saw ") throws -> String {
+        let keyboard = try TypedKeyboard(context)
+        keyboard.type(text)
+        return SmartPunctuation.plain(String(keyboard.field.text.dropFirst(context.count)))
+    }
+
+    /// "deli", a tap `depth` of the way down the space bar under C, then "ate".
+    private func typeDelicate(depth: CGFloat, after context: String = "the ") throws -> TypedKeyboard {
+        let keyboard = try TypedKeyboard(context)
+        keyboard.type("deli")
+        keyboard.tap(edgeUnderC(keyboard, depth: depth))
+        #expect(keyboard.field.text == context + "deli ")
+        keyboard.type("ate ")
+        return keyboard
+    }
+
+    private func edgeUnderC(_ keyboard: TypedKeyboard, depth: CGFloat) -> CGPoint {
+        let space = keyboard.layout.space!
+        return CGPoint(x: keyboard.centre("c").x, y: space.minY + space.height * depth)
+    }
+
+    @Test func aSpaceTappedForTheLetterAboveJoinsTheWords() throws {
+        #expect(try typeDelicate(depth: 0.02).field.text == "the delicate ")
+        #expect(try typeDelicate(depth: 0.5).field.text == "the deli ate ")
+    }
+
+    @Test func aSpaceBeforeAWordsLastLetterJoinsToo() throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.type("I ha")
+        let space = try #require(keyboard.layout.space)
+        keyboard.tap(CGPoint(x: keyboard.centre("v").x, y: space.minY + space.height * 0.02))
+        keyboard.type("e ")
+        #expect(keyboard.field.text == "I have ")
+    }
+
+    @Test func undoingAJoinRestoresBothWordsAndKeepsThem() throws {
+        let keyboard = try typeDelicate(depth: 0.02)
+        keyboard.delete()
+        #expect(keyboard.field.text == "the deli ate")
+        keyboard.type(" the deli")
+        keyboard.tap(edgeUnderC(keyboard, depth: 0.02))
+        keyboard.type("ate ")
+        #expect(keyboard.field.text == "the deli ate the deli ate ")
+    }
+
+    @Test(arguments: ["@", "#", "example.org/", "`"])
+    func handlesLinksAndCodeAreNeverJoined(prefix: String) throws {
+        let keyboard = try typeDelicate(depth: 0.02, after: "see " + prefix)
+        #expect(keyboard.field.text == "see \(prefix)deli ate ")
+    }
+
+    @Test(arguments: [
+        ("andMary", "and Mary"), ("laterMary", "later Mary"), ("toJohn", "to John"), ("andI", "and I"),
+        ("Marys", "Mary's"), ("Melanies", "Melanie's"), ("mary", "Mary"), ("github", "GitHub"),
+        ("teh", "the"), ("dont", "don't"), ("i", "I"), ("im", "I'm"), ("DONT", "DON'T"), ("definately", "definitely"), ("irrelivant", "irrelevant"),
+    ])
+    func namesAndSureFixes(typed text: String, expected: String) throws {
+        #expect(try typed(text + " ") == expected + " ")
+    }
+
+    @Test(arguments: [
+        "getUserId", "fetchData", "parseJSON", "andData", "andMARY", "aMary", "Toms", "James", "Charles", "Lukas", "Windows",
+        "brb", "HTTP", "NAD", "Rima", "kubectl", "qa",
+        "https://example.org/teh", "@teh", "#teh", "user@teh", "snake_teh", "node.teh", ".github", "`teh", "`code teh",
+    ])
+    func wordsMeantAsTypedStay(_ text: String) throws {
+        #expect(try typed(text + " ") == text + " ")
+    }
+
+    @Test func theNextWordDecidesItsAndItIs() throws {
+        #expect(try typed("Its like ", after: "") == "It's like ")
+        #expect(try typed("Its color ", after: "") == "Its color ")
+        let keyboard = try TypedKeyboard()
+        keyboard.type("Its like ")
+        keyboard.delete()
+        #expect(keyboard.field.text == "Its like ")
+        keyboard.type("that. Its like ")
+        #expect(SmartPunctuation.plain(keyboard.field.text).hasSuffix("Its like "))
+        #expect(try typed("I think its color ", after: "") == "I think its color ")
+        #expect(try typed("I hope your day ", after: "") == "I hope your day ")
+        #expect(try typed("I think its like ", after: "") == "I think it's like ")
+    }
+
+    @Test(arguments: ["I am ill.", "See you next Wed.", "id.me", "I think its ", "Is that your "])
+    func aWordThatMayBeAContractionWaitsForTheNext(_ text: String) throws {
+        #expect(try typed(text, after: "") == text)
+    }
+
+    @Test(arguments: ["andMary.smith@example.com", "Marys.smith@example.com"])
+    func aPeriodInAnAddressDoesNotCorrectTheName(_ text: String) throws {
+        #expect(try typed(text) == text)
+    }
+
+    @Test func aRejectedCorrectionStaysRejected() throws {
+        let keyboard = try TypedKeyboard("we saw ")
+        keyboard.type("teh ")
+        #expect(keyboard.field.text == "we saw the ")
+        keyboard.delete()
+        #expect(keyboard.field.text == "we saw teh")
+        keyboard.type(" and teh ")
+        #expect(keyboard.field.text == "we saw teh and teh ")
+    }
+
+    @Test func usernamesAreNeverCorrected() throws {
+        let keyboard = try TypedKeyboard(contentType: .username)
+        keyboard.type("andMary ")
+        #expect(keyboard.field.text == "andMary ")
+    }
+
+    @Test func vocabularyStaysOutOfTheJournal() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let dictionary = TypingDictionary { url }
+        var settings = DictationSettings()
+        settings.vocabulary = [VocabularyTerm("HexaBright"), VocabularyTerm("Zorvia")]
+        let keyboard = try TypedKeyboard("we saw ", dictionary: dictionary)
+        dictionary.setVocabulary(settings)
+        keyboard.type("hexabrighx")
+        keyboard.delete()
+        keyboard.type("t ")
+        #expect(keyboard.field.text == "we saw HexaBright ")
+        keyboard.delete()
+        keyboard.type(" andZorvia Zorvias ")
+        #expect(SmartPunctuation.plain(keyboard.field.text).hasSuffix("and Zorvia Zorvia's "))
+        keyboard.type("wrod")
+        keyboard.delete(); keyboard.delete(); keyboard.delete()
+        keyboard.type("ord ")
+        dictionary.endSession()
+        // The last write has the last fix.
+        var saved = ""
+        for _ in 0..<100 where !saved.contains("wrod") {
+            try await Task.sleep(for: .milliseconds(20))
+            saved = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").lowercased()
+        }
+        #expect(saved.contains("wrod"))
+        #expect(!saved.contains("hexa") && !saved.contains("zorvia"))
+    }
+
+    @Test func vocabularyIsKeptAndSpelledTheUsersWay() {
+        let dictionary = TypingDictionary(journalURL: nil)
+        #expect(dictionary.suggestions(for: "teh", completing: true, before: "teh").autocorrection == "the")
+        var settings = DictationSettings()
+        settings.vocabulary = [VocabularyTerm("teh"), VocabularyTerm("HexaBright"), VocabularyTerm("Set Up")]
+        dictionary.setVocabulary(settings)
+        #expect(dictionary.suggestions(for: "teh", completing: true, before: "teh").autocorrection == nil)
+        #expect(dictionary.suggestions(for: "hexabright", completing: true, before: "hexabright").autocorrection == "HexaBright")
+        #expect(dictionary.suggestions(for: "hexabright", completing: true, before: "`code hexabright").autocorrection == nil)
+        #expect(dictionary.suggestions(for: "set", completing: true, before: "set").autocorrection == nil)
+    }
+}

@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Toevoegen",
+      "cancel": "Annuleren",
+      "close": "Sluiten",
+      "continue": "Doorgaan",
+      "copy": "Kopiëren",
+      "delete": "Verwijderen",
+      "undo": "Ongedaan maken",
+      "done": "Klaar",
+      "edit": "Bewerken",
+      "installed": "Geïnstalleerd",
+      "notNow": "Niet nu",
+      "required": "Vereist",
+      "yes": "Ja"
+    },
+    "onboarding": {
+      "title": "TalkMate instellen",
+      "downloadModels": "Modellen downloaden",
+      "downloadingSpeech": "Spraakmodel downloaden",
+      "downloadingCleanup": "Cleanup-model downloaden"
+    },
+    "personalVocabulary": {
+      "title": "Woordenlijst",
+      "newWord": "Nieuw woord",
+      "searchPlaceholder": "Zoek in je woordenlijst",
+      "terms_one": "1 term",
+      "terms_other": "{{count}} termen",
+      "empty": "Nog geen woorden",
+      "suggestedBadge": "Voorgesteld door TalkMate op basis van je dictaat",
+      "promo": {
+        "learns": " leert *jouw* woorden",
+        "body": "Voeg namen, vakjargon en afkortingen één keer toe. Daarna schrijft TalkMate ze altijd hetzelfde.",
+        "addThisTerm": "Deze term toevoegen",
+        "reopen": "Meer over je woordenlijst"
+      },
+      "editor": {
+        "editTitle": "Woord bewerken",
+        "addAction": "Woord toevoegen",
+        "editAction": "Wijzigingen bewaren",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Woord",
+        "misspellingToggle": "Spelfout corrigeren",
+        "misspellingLabel": "Spelfout",
+        "misspellingsLabel": "Spelfouten",
+        "addMisspelling": "Nog een spelfout toevoegen",
+        "removeMisspelling": "Spelfout verwijderen",
+        "removeNamedMisspelling": "“{{misspelling}}” verwijderen",
+        "wordRequired": "Vul eerst een woord in",
+        "misspellingRequired": "Vul eerst een spelfout in",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Geen overeenkomende termen"
+    },
+    "voiceShortcuts": {
+      "title": "Afkortingen",
+      "newShortcut": "Nieuwe afkorting",
+      "searchPlaceholder": "Zoek in je afkortingen",
+      "shortcuts_one": "1 afkorting",
+      "shortcuts_other": "{{count}} afkortingen",
+      "emptyTitle": "Nog geen afkortingen",
+      "emptyMessage": "Zeg of typ een paar woorden om de hele tekst in te voegen.",
+      "noMatchesTitle": "Geen overeenkomende afkortingen",
+      "noMatchesMessage": "Probeer een andere zoekopdracht.",
+      "promo": {
+        "headline": "Zeg of typ één woord voor een hele zin",
+        "body": "Bewaar zinnen die je vaak schrijft. Zeg of typ vervolgens een woord om ze in te voegen.",
+        "addThisShortcut": "Deze afkorting toevoegen",
+        "reopen": "Meer over afkortingen"
+      },
+      "starters": {
+        "signOff": {
+          "say": "mijn mailgroet",
+          "insert": "Met vriendelijke groet, [Je naam]",
+          "spoken": "Bedankt voor de snelle reactie, mijn mailgroet",
+          "inserted": "Bedankt voor de snelle reactie, Met vriendelijke groet, [Je naam]"
+        },
+        "late": {
+          "say": "ben wat later",
+          "insert": "Ik ben ongeveer 10 minuten later. Sorry voor het wachten.",
+          "spoken": "Hoi Priya, even kort: ben wat later",
+          "inserted": "Hoi Priya, even kort: Ik ben ongeveer 10 minuten later. Sorry voor het wachten."
+        },
+        "linkedin": {
+          "say": "mijn LinkedIn",
+          "insert": "linkedin.com/in/je-naam",
+          "spoken": "Hier is mijn LinkedIn, kijk maar even",
+          "inserted": "Hier is linkedin.com/in/je-naam, kijk maar even"
+        }
+      },
+      "editor": {
+        "editTitle": "Afkorting bewerken",
+        "addAction": "Afkorting toevoegen",
+        "editAction": "Wijzigingen bewaren",
+        "sayLabel": "Als ik zeg",
+        "sayPlaceholder": "mijn LinkedIn",
+        "misspellingPlaceholder": "mijn linked in",
+        "insertLabel": "Voeg dan dit in",
+        "insertPlaceholder": "linkedin.com/in/je-naam",
+        "preview": "Voorbeeld",
+        "sayOrTypeLabel": "Als ik zeg of typ",
+        "typeLabel": "Als ik typ",
+        "typeShorter": "Iets korters typen",
+        "removeType": "Getypte versie verwijderen",
+        "typedClash": "‘{{typed}}’ wordt al gebruikt door de afkorting ‘{{phrase}}’."
+      },
+      "misspellings": {
+        "addTitle": "Spelfout toevoegen",
+        "editTitle": "Spelfouten bewerken"
+      },
+      "spaceKey": "Spatie"
+    },
+    "fallback": {
+      "title": "Transcriptie kopiëren",
+      "notPasted": "Plakken is hier niet gelukt",
+      "copied": "Gekopieerd",
+      "copyFailed": "Kopiëren mislukt",
+      "saveToNotes": "Bewaar in Notities",
+      "saveFailed": "Bewaren mislukt"
+    },
+    "screenshots": {
+      "number": "Schermafbeelding {{number}}",
+      "ofTotal": "Schermafbeelding {{number}} van {{total}}",
+      "count_one": "1 schermafbeelding",
+      "count_other": "{{count}} schermafbeeldingen",
+      "copy": "Schermafbeelding kopiëren"
+    },
+    "suggestion": {
+      "undoFailed": "Ongedaan maken is niet gelukt",
+      "alias": "<b>“{{heardText}}”</b> altijd wijzigen in <b>“{{term}}”</b>?",
+      "failed": "Je woordenlijst kon niet worden bijgewerkt. Probeer het opnieuw.",
+      "title": "<b>“{{term}}”</b> aan je woordenlijst toevoegen?",
+      "quoted": "“{{word}}”",
+      "wordsAdded": "<words/> toegevoegd aan je woordenlijst",
+      "misspellingAdded": "<b>“{{misspelling}}”</b> toegevoegd als spelfout van <b>“{{term}}”</b>"
+    },
+    "collection": {
+      "sort": "Sorteren",
+      "sortOrder": {
+        "newest": "Nieuwste",
+        "oldest": "Oudste",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Verbergen (je kunt dit terughalen)",
+      "promoHidden": "Verborgen. Je haalt het hieronder terug.",
+      "confirmDelete": "Ja, verwijderen",
+      "toast": {
+        "added": "“{{name}}” toegevoegd",
+        "saved": "“{{name}}” bewaard",
+        "deleted": "“{{name}}” verwijderd"
+      }
+    },
+    "notes": {
+      "title": "Notities",
+      "newNote": "Nieuwe notitie",
+      "searchPlaceholder": "Zoek in notities",
+      "count_one": "1 notitie",
+      "count_other": "{{count}} notities",
+      "emptyTitle": "Nog geen notities",
+      "promo": {
+        "headline": "Denk *hardop*, bewaar het",
+        "body": "Praat een idee of een plan door. TalkMate bewaart het als notitie.",
+        "startThisNote": "Deze notitie beginnen",
+        "reopen": "Meer over Notities"
+      },
+      "starters": {
+        "meeting": "Vergadering",
+        "todo": "Takenlijst",
+        "journal": "Dagboek"
+      },
+      "noMatchesTitle": "Geen overeenkomende notities",
+      "untitled": "Lege notitie",
+      "placeholder": "Begin met typen of dicteren…",
+      "allNotes": "Alle notities",
+      "formatting": "Opmaak",
+      "history": "Geschiedenis",
+      "noHistory": "Nog geen eerdere versies",
+      "copied": "Gekopieerd",
+      "restored": "Versie hersteld",
+      "saveFailed": "Notitie bewaren mislukt",
+      "format": {
+        "bold": "Vet",
+        "italic": "Cursief",
+        "underline": "Onderstrepen",
+        "strike": "Doorhalen",
+        "code": "Code",
+        "bulletList": "Opsomming",
+        "orderedList": "Genummerde lijst",
+        "taskList": "Checklist",
+        "blockquote": "Citaat",
+        "link": "Link",
+        "linkPlaceholder": "Plak een link"
+      },
+      "version": {
+        "created": "Aangemaakt",
+        "edited": "Bewerkt",
+        "restored": "Hersteld"
+      }
+    }
+  },
+  "tray": {
+    "home": "Home",
+    "personalVocabulary": "Woordenlijst",
+    "voiceShortcuts": "Afkortingen",
+    "settings": "Instellingen...",
+    "setupAssistant": "Configuratie-assistent",
+    "checkUpdates": "Controleren op updates...",
+    "quit": "Afsluiten",
+    "cancel": "Annuleren",
+    "permissionWarning": "⚠ Ontbreekt: Toegankelijkheid",
+    "secureInputWarning": "⚠ Sneltoetsen geblokkeerd door Secure Input",
+    "pause": "TalkMate pauzeren",
+    "resume": "TalkMate hervatten",
+    "paused": "Gepauzeerd",
+    "writeForMe": "Schrijf voor mij…"
+  },
+  "talkmateBar": {
+    "hold": "Houd {{key}} ingedrukt om te dicteren",
+    "press": "Druk op {{key}} om te dicteren",
+    "doubleTap": "Tik twee keer op {{key}} om te dicteren",
+    "dictate": "Dicteren",
+    "addVoiceShortcut": "Afkorting toevoegen",
+    "voiceShortcuts": "Afkortingen",
+    "recentDictations": "Recente dictaten",
+    "noRecentDictations": "Nog geen dictaten",
+    "clipboard": "Klembord",
+    "noClipboard": "Nog niets gekopieerd",
+    "clipboardDeleted": "Verwijderd van klembord"
+  },
+  "usage": {
+    "title": "Gebruik",
+    "tokens": "Tokens",
+    "cost": "Kosten",
+    "api": "API-schatting",
+    "total": "Totalen",
+    "input": "Invoer",
+    "cached": "In cache",
+    "output": "Uitvoer",
+    "breakdown": "Uitsplitsing",
+    "share": "Aandeel",
+    "empty": "Geen cloudactiviteit in deze periode.",
+    "error": "Laden van gebruik mislukt. Vernieuw de pagina.",
+    "rates": "USD tegen standaard API-tarieven. Zonder abonnementen en modellen zonder prijs.",
+    "pastDay": "Afgelopen 24 u",
+    "period": "Periode",
+    "metric": "Maatstaf",
+    "providers": "Aanbieders",
+    "allProviders": "Alle aanbieders",
+    "noProviders": "Geen aanbieders",
+    "close": "Sluiten (Esc)",
+    "about": "Over de API-schatting",
+    "subscription": "Abonnement",
+    "tokenCount": "{{value}} tokens",
+    "audioMinuteCount": "{{value}} audiominuten",
+    "shareOfCost": "{{share}} van de kosten",
+    "shareOfTokens": "{{share}} van de tokens",
+    "dailyCost": "Kosten per dag",
+    "hourlyCost": "Kosten per uur",
+    "dailyTokens": "Verwerkte tokens per dag",
+    "hourlyTokens": "Verwerkte tokens per uur",
+    "processedTokens": "Verwerkte tokens",
+    "uncached": "Niet-gecachte invoer",
+    "audioMinutes": "Audiominuten",
+    "costByType": "Kosten per soort",
+    "tokensByType": "Tokens per soort",
+    "day": "Dag",
+    "hour": "Uur",
+    "sum": "Totaal",
+    "requests_one": "{{value}} verzoek",
+    "requests_other": "{{value}} verzoeken",
+    "days_one": "{{count}} dag",
+    "days_other": "{{count}} dagen",
+    "providerCount_one": "{{count}} aanbieder",
+    "providerCount_other": "{{count}} aanbieders"
+  },
+  "sidebar": {
+    "home": "Home",
+    "notes": "Notities",
+    "personalVocabulary": "Woordenlijst",
+    "voiceShortcuts": "Afkortingen",
+    "dictation": "Dicteren",
+    "settings": "Instellingen",
+    "help": "Help",
+    "setupAssistant": "Configuratie-assistent",
+    "supportEmail": "Support mailen",
+    "supportEmailToast": "Concept gestart aan {{email}}",
+    "toggle": "Zijbalk tonen of verbergen"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " is klaar om te luisteren",
+      "hold": "Blijf drukken op {{key}}",
+      "doubleTap": "Tik twee keer op {{key}}",
+      "press": "Druk op {{key}}",
+      "pressCombo": "Druk op",
+      "andSpeak": "en praat",
+      "comboAndSpeak": "en praat"
+    },
+    "today": "Vandaag",
+    "yesterday": "Gisteren",
+    "searchPlaceholder": "Zoeken",
+    "results": "Resultaten",
+    "noResults": "Geen overeenkomende transcripties",
+    "words": "woorden",
+    "dictations_one": "1 dictaat",
+    "dictations_other": "{{count}} dictaten",
+    "last7days": "Afgelopen 7 dagen",
+    "streak_one": "1 dag op rij",
+    "streak_other": "{{count}} dagen op rij",
+    "streakTitle": "Dagen op rij",
+    "best": "Record: {{count}}",
+    "less": "Minder",
+    "more": "Meer",
+    "moreActions": "Meer opties",
+    "undoAiEdit": "AI-wijzigingen ongedaan maken",
+    "redoAiEdit": "AI-wijzigingen opnieuw toepassen",
+    "savedToNotes": "Bewaard in Notities"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Alleen Engels. Het beste model voor Engelstaligen."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Snel en nauwkeurig."
+      }
+    },
+    "permissions": {
+      "title": "Machtigingen vereist",
+      "description": "TalkMate heeft een aantal machtigingen nodig om goed te kunnen werken.",
+      "microphone": {
+        "title": "Microfoontoegang",
+        "description": "Vereist om je stem op te nemen voor transcriptie."
+      },
+      "accessibility": {
+        "title": "Toegankelijkheid",
+        "description": "Vereist om getranscribeerde tekst in je applicaties te kunnen typen."
+      },
+      "grant": "Machtiging verlenen",
+      "granted": "Verleend",
+      "waiting": "Wachten...",
+      "allGranted": "Alles ingesteld!",
+      "errors": {
+        "checkFailed": "Machtigingen controleren mislukt. Probeer het opnieuw.",
+        "requestFailed": "Machtiging aanvragen mislukt. Probeer het opnieuw."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Aan de slag",
+        "next": "Doorgaan",
+        "back": "Terug"
+      },
+      "tabs": {
+        "welcome": "Welkom",
+        "microphone": "Microfoon",
+        "accessibility": "Toegankelijkheid",
+        "input": "Typen",
+        "practice": "Oefenen"
+      },
+      "welcome": {
+        "line1": "Stop met typen.",
+        "line2": "Begin met",
+        "highlight": "praten."
+      },
+      "mic": {
+        "speak": "Zeg <0>hallo.</0>",
+        "heard": "Klinkt <0>goed.</0>",
+        "silent": "We horen je niet. Probeer een andere microfoon.",
+        "off": "Zet microfoontoegang voor TalkMate aan in Windows-instellingen.",
+        "openSettings": "Windows-instellingen openen",
+        "ask": "Laat TalkMate <0>je horen.</0>",
+        "allow": "Microfoon toestaan",
+        "useRegular": "Gewone microfoon gebruiken"
+      },
+      "accessibility": {
+        "ask": "Laat TalkMate <0>voor je typen.</0>",
+        "granted": "Klaar om te <0>typen.</0>",
+        "help": "Ga in Systeeminstellingen naar Privacy en beveiliging → Toegankelijkheid en zet TalkMate aan.",
+        "open": "Systeeminstellingen openen"
+      },
+      "input": {
+        "ask": "Laat TalkMate <0>voor je typen.</0>",
+        "help": "Sta toetsenbordinvoer toe, zodat TalkMate kan typen waar je cursor staat.",
+        "allow": "Toestaan"
+      },
+      "download": {
+        "downloading": "Dicteren wordt <0>voorbereid.</0>",
+        "paused": "Download <0>gepauzeerd.</0>",
+        "checkConnection": "Controleer je internetverbinding.",
+        "retry": "Opnieuw proberen",
+        "ready": "AI-modellen <0>klaar</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Antwoord <0>Maya.</0>",
+          "email": "Schrijf een e-mail <0>handsfree.</0>",
+          "emailHold": "Schrijf een <0>e-mail.</0>",
+          "list": "Maak een <0>boodschappenlijst.</0>"
+        },
+        "hold": "Houd {{key}} ingedrukt en lees hardop voor.",
+        "press": "Druk op {{key}} en lees hardop voor.",
+        "doubleTap": "Tik twee keer op {{key}} en lees hardop voor.",
+        "either": "Houd {{key}} ingedrukt of tik twee keer en lees je lijst voor.",
+        "release": "Laat {{key}} los om te stoppen.",
+        "tap": "Tik op {{key}} om te stoppen.",
+        "pressAgain": "Druk nogmaals op {{key}} om te stoppen.",
+        "doubleTapAgain": "Tik nogmaals twee keer op {{key}} om te stoppen.",
+        "keepHolding": "Houd de toets ingedrukt terwijl je spreekt.",
+        "doubleTapOnly": "Druk twee keer snel achter elkaar.",
+        "tapTwice": "Tik snel twee keer of houd ingedrukt om te praten.",
+        "listening": "Luisteren…",
+        "cleaning": "Tekst wordt verbeterd…",
+        "stopRecording": "Opname stoppen",
+        "skip": "Oefening overslaan",
+        "examples": {
+          "question": {
+            "speech": "<0>eh,</0> kunnen we afspreken bij het meer om <0>vijf, nee,</0> zes uur",
+            "message": "Hoi! Wanneer zullen we afspreken voor onze wandeling?",
+            "focus": "Klik hier om te antwoorden"
+          },
+          "email": {
+            "speech": "hoi jordan bedankt <0>eh</0> ik kijk er vanavond naar groetjes sam",
+            "to": "Aan:",
+            "subjectLabel": "Onderwerp:",
+            "subject": "Re: Projectvoorstel",
+            "focus": "Klik hier om je e-mail te schrijven"
+          },
+          "list": {
+            "speech": "dingen die ik uit de winkel nodig heb eieren melk brood koffie en afwasmiddel",
+            "title": "Boodschappenlijst",
+            "focus": "Klik hier om je lijst te beginnen"
+          }
+        }
+      },
+      "ready": {
+        "title": "Je bent <0>klaar.</0>",
+        "where": "Klik waar je normaal typt.",
+        "hold": "Houd {{key}} ingedrukt en praat.",
+        "press": "Druk op {{key}} en praat.",
+        "doubleTap": "Tik twee keer op {{key}} en praat."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Aangepast"
+  },
+  "settings": {
+    "general": {
+      "title": "Algemeen",
+      "privacy": "Privacy",
+      "privacyPolicy": "Privacybeleid",
+      "dailyCount": "Om dagelijks actieve installaties te tellen, stuurt TalkMate een willekeurige ID naar gettalkmate.com. Cloudflare bewaart die ID en het tijdstip van de melding drie maanden. Dictaten en bedrijfsgegevens blijven buiten de telling.",
+      "shortcut": {
+        "errors": {
+          "set": "Instellen van sneltoets mislukt: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Voorkom conflicten: zet in Systeeminstellingen → Toetsenbord de actie voor de Fn-/wereldboltoets op “Doe niets”."
+      },
+      "aiTextCleanupEnglishOnly": "Slaat dictaten over die niet in het Engels zijn.",
+      "showDockIcon": "Toon in Dock",
+      "keepRunningOnClose": "Actief blijven na sluiten",
+      "automaticUpdates": "Automatische updates",
+      "liveTranscription": "Live transcriptie",
+      "draw": {
+        "permission": "Sta in Systeeminstellingen › Privacy en beveiliging toe dat TalkMate het scherm opneemt. Open TalkMate daarna opnieuw.",
+        "failed": "Schermafbeelding maken mislukt",
+        "preview": "Voorvertoning van schermafbeelding {{number}}",
+        "previous": "Vorige schermafbeelding",
+        "next": "Volgende schermafbeelding",
+        "more": "+{{count}} meer"
+      },
+      "learnVocabulary": {
+        "title": "Leren van correcties",
+        "description": "Cloud-cleanup kan correcties naar je aanbieder sturen en tegoed gebruiken."
+      },
+      "contextAwareness": {
+        "title": "Contextbewustzijn",
+        "description": "Schrijf namen en termen zoals de app waarin je dicteert ze toont."
+      },
+      "screenshotRecognition": {
+        "title": "Schermafbeelding herkennen",
+        "description": "Lees namen ook uit een schermafbeelding, voor apps die hun tekst niet delen."
+      },
+      "showTalkmateBar": "TalkMate Bar altijd tonen",
+      "barPosition": {
+        "label": "Positie van TalkMate Bar",
+        "options": {
+          "bottom": "Onder",
+          "top": "Boven",
+          "left": "Links",
+          "right": "Rechts"
+        }
+      },
+      "endWithFullStop": "Dictaten eindigen met een punt",
+      "spokenFormatting": "Gesproken opmaak",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Opmaak",
+        "appearance": "Weergave",
+        "startup": "Opstarten en sluiten",
+        "audio": "Audio",
+        "onScreen": "Op het scherm",
+        "screenAccess": "Schermtoegang",
+        "history": "Geschiedenis",
+        "pasting": "Plakken",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "Typen"
+      },
+      "indicator": {
+        "label": "Indicator",
+        "orb": "Bol",
+        "capsule": "Capsule"
+      },
+      "showTaskbarIcon": "Toon in taakbalk",
+      "cleanupStyle": {
+        "label": "Schrijfstijl",
+        "options": {
+          "semi_casual": "heel informeel",
+          "semi_formal": "Informeel",
+          "formal": "Formeel."
+        }
+      },
+      "recordingRetention": {
+        "label": "Audio-opnamen bewaren",
+        "description": "Transcripties blijven bewaard.",
+        "options": {
+          "one_day": "1 dag",
+          "three_days": "3 dagen",
+          "seven_days": "7 dagen",
+          "thirty_days": "30 dagen",
+          "forever": "Altijd"
+        }
+      },
+      "spokenExample": "“Hallo komma Sam” → “Hallo, Sam”",
+      "typedShortcuts": {
+        "title": "Afkortingen tijdens het typen",
+        "off": "Uit",
+        "suggest_only": "Alleen voorstellen",
+        "expand_on_space": "Invoegen met spatie",
+        "offDescription": "Afkortingen werken alleen als je spreekt.",
+        "suggest_onlyDescription": "Klik op een suggestie om die in te voegen.",
+        "expand_on_spaceDescription": "Druk op de spatiebalk of klik op een suggestie om die in te voegen."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Microfoon",
+        "systemDefault": "Systeemstandaard",
+        "placeholder": "Microfoon selecteren...",
+        "loading": "Laden..."
+      },
+      "dictation": {
+        "label": "Geluid tijdens dicteren",
+        "keep_playing": "Blijven afspelen",
+        "lower": "Zachter",
+        "muffle": "Dempen",
+        "mute": "Stil",
+        "permission": "Sta opname van systeemaudio toe om zang te dempen en de bas te behouden. Zonder toegang verlaagt TalkMate het volume."
+      },
+      "audioFeedback": {
+        "label": "Geluidsfeedback"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Starten bij opstarten"
+      }
+    },
+    "history": {
+      "empty": "Nog geen transcripties. Start met opnemen om je geschiedenis op te bouwen!",
+      "copyToClipboard": "Transcriptie naar klembord kopiëren",
+      "delete": "Item verwijderen",
+      "deleteError": "Item verwijderen mislukt. Probeer het opnieuw.",
+      "deleted": "Dictaat verwijderd",
+      "retranscribe": "Opnieuw transcriberen",
+      "playAudio": "Audio afspelen",
+      "stopAudio": "Audio stoppen",
+      "audioError": "Deze opname kon niet worden afgespeeld.",
+      "retryError": "Transcriptie mislukt: {{reason}}",
+      "noTranscript": "Geen transcriptie",
+      "noSpeech": "Geen spraak gedetecteerd",
+      "noSpeechHint": "Neem opnieuw op of transcribeer de bewaarde audio opnieuw.",
+      "transcriptionFailed": "Transcriptie mislukt. Je kunt het opnieuw proberen via het herlaad-pictogram."
+    },
+    "about": {
+      "title": "Over TalkMate",
+      "previewCode": "Previewcode",
+      "acknowledgments": {
+        "title": "Dankbetuigingen",
+        "label": "Dankbetuigingen",
+        "view": "Bekijken",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Lokale spraakherkenningsmodellen",
+          "details": "Cohere Transcribe 2 en Cohere Transcribe 2 Nano van Cohere Labs. Gelicentieerd onder de Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Lokaal spraakherkenningsmodel",
+          "details": "Fluid Speech Pro van FluidVoice, gebouwd op NVIDIA Parakeet TDT 0.6B v3 en Moondream Parakeet Ultra. Gelicentieerd onder CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Lokaal spraakherkenningsmodel (macOS)",
+          "details": "Qwen3-ASR 1.7B van het Qwen-team bij Alibaba Cloud. Gelicentieerd onder de Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Lokaal spraakherkenningsmodel",
+          "details": "Rumble 2 Flash van Reson8, een fine-tune van Qwen3-ASR 0.6B. Gelicentieerd onder de Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Lokaal cleanup-model",
+          "details": "MiniDictate 01 van de MiniDictate-bijdragers, een fine-tune van “S1-mini” van “Superwhisper”, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0 met de naamgevingsvoorwaarde van S1-mini."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Lokaal cleanup-model",
+          "details": "S1-mini van Superwhisper, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Lokaal cleanup-model",
+          "details": "Emberon-2 van Promethic Labs, een fine-tune van LFM2.5-350M van Liquid AI voor het opschonen van dictaten. Gelicentieerd onder de LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Lokale spraakherkenningsengine (macOS)",
+          "details": "Copyright FluidInference-bijdragers. Gelicentieerd onder de Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Lokale runtime voor AI-inferentie",
+          "details": "Copyright llama.cpp-bijdragers. Gelicentieerd onder de MIT-licentie."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Model voor spraakdetectie",
+          "details": "Copyright Silero Team. Gelicentieerd onder de MIT-licentie."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Lokale runtime voor spraakherkenning",
+          "details": "Copyright de auteurs van transcribe.cpp. Gelicentieerd onder de MIT-licentie."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Opensourcesoftware die TalkMate gebruikt",
+          "details": "Copyright CJ Pais en bijdragers. Gelicentieerd onder de MIT-licentie.",
+          "button": "Bekijk op GitHub"
+        },
+        "thirdPartyNotices": "Alle kennisgevingen van derden bekijken"
+      }
+    },
+    "shortcuts": {
+      "title": "Sneltoetsen",
+      "change": "Wijzigen",
+      "remove": "Sneltoets verwijderen",
+      "removed": "Sneltoets verwijderd",
+      "notSet": "Klik om een sneltoets toe te voegen",
+      "reset": "Standaard herstellen",
+      "doubleTap": "Twee keer tikken",
+      "pasteLastDictation": "Laatste dictaat plakken",
+      "pasteLastClipboard": "Laatste klemborditem plakken",
+      "copy": "Kopiëren",
+      "close": "Sluiten",
+      "stopPhrase": {
+        "title": "Stopzin",
+        "description": "Zeg hem om een handsfree dictaat te beëindigen"
+      },
+      "pushToTalk": {
+        "title": "Push-to-talk",
+        "description": "Houd ingedrukt om te dicteren"
+      },
+      "handsFree": {
+        "title": "Handsfree",
+        "description": "Druk om te starten, druk nogmaals om te stoppen"
+      },
+      "draw": {
+        "title": "Tekenen",
+        "description": "Houd de toets ingedrukt tijdens het dicteren en beweeg de aanwijzer om te tekenen. Laat los om een schermafbeelding toe te voegen."
+      },
+      "cancel": {
+        "title": "Annuleren",
+        "description": "Het lopende dictaat weggooien"
+      },
+      "pasteAndSend": {
+        "title": "Plakken en verzenden",
+        "description": "Dictaat beëindigen en na het plakken op Enter drukken"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Altijd plakken en verzenden",
+        "description": "Druk op Enter na elk dictaat"
+      },
+      "add": "Nog een sneltoets toevoegen",
+      "changeShortcut": "Sneltoets wijzigen",
+      "pressShortcut": "Druk op een sneltoets"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Je AI-accounts",
+        "model": "Model",
+        "speechModel": "Spraakmodel",
+        "cleanupModel": "Cleanup-model",
+        "effort": "Inspanning",
+        "geminiTiming": "Live toont woorden terwijl je praat, tot 10 minuten lang. Kies voor langere opnamen Gemini Transcribe 1 om na het opnemen te transcriberen.",
+        "timing": "Live-modellen tonen woorden terwijl je praat. Andere modellen transcriberen na het opnemen.",
+        "transcription": "Transcriptie",
+        "smartTip": "Letterlijk behoudt je woorden en laat je Cleanup kiezen. Slim verbetert de tekst voor je.",
+        "verbatim": "Letterlijk",
+        "smart": "Slim",
+        "delay": "Vertraging live tekst",
+        "delayTip": "Lager toont woorden sneller. Hoger kan nauwkeuriger zijn.",
+        "minimal": "Minimaal",
+        "low": "Laag",
+        "medium": "Gemiddeld",
+        "high": "Hoog",
+        "xhigh": "Extra hoog",
+        "max": "Max",
+        "ultra": "Ultra",
+        "persistent": "Blijvend",
+        "cost": "Snel gebruikt meer API-tegoed.",
+        "credits": "Snel gebruikt Claude-gebruikstegoed.",
+        "refused": "Claude staat Snel niet toe voor dit account.",
+        "unavailable": "Voor Snel is Claude-gebruikstegoed nodig.",
+        "speed": "Snelheid",
+        "normal": "Normaal",
+        "fast": "Snel",
+        "stored": "Bewaarde sleutel",
+        "replace": "Vervangen",
+        "enter": "API-sleutel invoeren",
+        "key": "API-sleutel",
+        "billing": "API-gebruik wordt apart gefactureerd. Als je tegoed op is, kunnen er kosten volgen.",
+        "confirmRemove": "Deze sleutel van deze computer verwijderen? Dit heeft gevolgen voor Spraak en Cleanup.",
+        "remove": "Verwijderen",
+        "cancel": "Annuleren",
+        "save": "Bewaren",
+        "checking": "Sleutel controleren bij {{provider}}…",
+        "checkingShort": "Controleren…",
+        "keptKey": "Je bewaarde sleutel is niet gewijzigd.",
+        "locked": "GPT-6.3 Astra transcribeert en verbetert in één keer, met lage inspanning.",
+        "gem": "Antigravity transcribeert en verbetert in één keer."
+      },
+      "title": "AI-modellen",
+      "speech": "Spraak",
+      "cleanup": "Cleanup",
+      "chooseModel": "Kies een model",
+      "tags": {
+        "new": "Nieuw",
+        "deprecated": "Verouderd"
+      },
+      "retires": "Stopt op {{day}}. Daarna stap je over op een nieuwer model.",
+      "moreModels": "Meer modellen",
+      "moreModelsDetails": "Bekijk alle beschikbare modellen.",
+      "onThisComputer": "Op deze computer",
+      "fromYourSubscription": "Uit je abonnement",
+      "off": "Uit",
+      "offDetails": "Je woorden worden ingevoegd zoals je ze zei.",
+      "languagesCount_one": "{{count}} taal",
+      "languagesCount_other": "{{count}} talen",
+      "advanced": "Geavanceerde instellingen",
+      "cancelDownload": "Download van {{name}} annuleren",
+      "delete": "{{name}} verwijderen",
+      "keptInUse": "{{name}} is in gebruik en is dus bewaard",
+      "change": "Wijzigen",
+      "values": {
+        "yes": "Ja",
+        "no": "Nee"
+      },
+      "downloadFailed": "Downloaden van {{name}} mislukt",
+      "modelsOn": "Modellen op {{computer}}",
+      "notReachable": "{{computer}} is niet bereikbaar. De modellen van deze computer worden gebruikt.",
+      "disconnectedBy": "{{computer}} heeft deze computer ontkoppeld. De modellen van deze computer worden gebruikt.",
+      "labels": {
+        "Speed": "Snelheid",
+        "Accuracy": "Nauwkeurigheid",
+        "Languages": "Talen",
+        "Memory": "Geheugengebruik",
+        "Short messages": "Korte berichten",
+        "Long dictation": "Lang dicteren",
+        "Makes lists": "Maakt lijsten",
+        "Writing style": "Schrijfstijl",
+        "Varies": "Wisselt"
+      },
+      "speedNotes": {
+        "emberon2": "Geschatte snelheid · ongeveer 40 ms bij korte voorbeelden. Verschilt per computer.",
+        "s1Mini": "Geschatte snelheid · ongeveer 52 ms bij korte voorbeelden. Verschilt per computer.",
+        "chatgpt": "Geschatte snelheid · ongeveer 2 s bij korte voorbeelden. Verschilt per model en verbinding.",
+        "codex": "Geschatte snelheid · ongeveer 4,5 s bij korte voorbeelden. Verschilt per model en verbinding.",
+        "chatPlan": "Geschatte snelheid. Verschilt per model en verbinding."
+      },
+      "problems": {
+        "failed": "Er ging iets mis",
+        "starting": "De AI-modellen zijn nog aan het opstarten. Probeer het zo opnieuw.",
+        "wrong_code": "Die code klopt niet of werkt niet meer",
+        "too_many_tries": "Te veel verkeerde codes. Vraag een nieuwe code aan.",
+        "this_computer_only": "Log in op de computer waarop de modellen draaien",
+        "not_available": "Nog niet beschikbaar",
+        "unreachable": "Die computer reageerde niet. Controleer of beide op hetzelfde wifi-netwerk zitten.",
+        "key_format": "Dit is geen geldige API-sleutel. Controleer hem en probeer het opnieuw.",
+        "key_rejected": "{{provider}} accepteert deze sleutel niet. Controleer hem en probeer het opnieuw.",
+        "key_restricted": "{{provider}} gaf geen toegang tot de modellenlijst. Controleer de rechten van de sleutel.",
+        "key_unreachable": "Kan {{provider}} niet bereiken om de sleutel te controleren. Controleer je verbinding en probeer het opnieuw.",
+        "key_unchecked": "{{provider}} kon de sleutel nu niet controleren. Probeer het zo opnieuw."
+      },
+      "plan": {
+        "notInstalled": "Niet geïnstalleerd",
+        "notAvailable": "Niet beschikbaar",
+        "signOut": "Uitloggen",
+        "claudeSignOut": {
+          "title": "Uitloggen bij Claude?",
+          "message": "Je wordt dan ook uitgelogd bij Claude Code op deze computer."
+        },
+        "cleanupLocked": "Wijzig Spraak om van cleanup te wisselen.",
+        "codexEstimateNote": "Schatting voor GPT‑6.3 Astra · 10 korte Engelse fragmenten · ongeveer 4,6 s · 2 woordfouten op 143 woorden. Snelheid verschilt per verbinding.",
+        "codexTestedLanguages": "Geteste talen",
+        "update": {
+          "action": "Nu bijwerken",
+          "updating": "Bijwerken…",
+          "retry": "Opnieuw proberen",
+          "failed": "Bijwerken mislukt.",
+          "refresh": "Vernieuwen"
+        },
+        "codeSignIn": {
+          "title": "Log in bij {{agent}}",
+          "howTo": "{{site}} toont een code als je klaar bent. Plak die hier.",
+          "code": "Code van {{site}}",
+          "placeholder": "Je code",
+          "finish": "Voltooien",
+          "preparing": "Inlogpagina voorbereiden…",
+          "checking": "Je login controleren…",
+          "failed": "Inloggen mislukt. Probeer het opnieuw.",
+          "openAgain": "Opnieuw openen",
+          "copyLink": "Link kopiëren"
+        },
+        "install": {
+          "starting": "Starten…",
+          "installing": "Installeren…",
+          "failed": "Installeren mislukt.",
+          "install": "Installeren",
+          "retry": "Opnieuw proberen",
+          "showCommand": "Commando tonen",
+          "hideCommand": "Commando verbergen"
+        },
+        "actions": {
+          "sign_in": "Inloggen",
+          "install": "Installeren",
+          "check_again": "Opnieuw controleren"
+        }
+      },
+      "devices": {
+        "add": "Apparaat toevoegen",
+        "disconnect": "Ontkoppelen",
+        "activeNow": "Nu actief",
+        "activeAgo": "Actief {{time}}",
+        "phone": "Telefoon",
+        "computer": "Computer",
+        "addDevice": {
+          "question": "Staat TalkMate op het andere apparaat?",
+          "yes": "Ja, verbinden",
+          "yesHint": "Toon een eenmalige code",
+          "no": "Nee, app ophalen",
+          "noHint": "iPhone of computer",
+          "gotCode": "Heb je een code van een andere computer?"
+        },
+        "getApp": {
+          "title": "App ophalen",
+          "opensAppStore": "Opent de App Store",
+          "pointCamera": "Richt de camera van je telefoon op de code.",
+          "openPage": "Open deze pagina op de andere computer.",
+          "install": "Installeer TalkMate en ga dan verder."
+        },
+        "connect": {
+          "title": "Apparaat verbinden",
+          "scan": "Scan in de TalkMate-app",
+          "expiresIn": "Verloopt over",
+          "expired": "Deze code is verlopen",
+          "newCode": "Nieuwe code",
+          "cancelCode": "Code annuleren",
+          "phoneStep1": "Open TalkMate op je telefoon.",
+          "phoneStep2": "Tik op ‘Scan QR code’.",
+          "phoneStep3": "Richt de camera op dit scherm.",
+          "computerStep1": "Open TalkMate op de andere computer.",
+          "computerStep2": "Klik in Instellingen → Apparaten op Apparaat toevoegen onder Modellen delen.",
+          "computerStep3": "Klik op Code invoeren en typ deze code.",
+          "firewall": "Lukt verbinden niet? Sta TalkMate toe in Windows Firewall."
+        },
+        "enterCode": {
+          "title": "Code invoeren",
+          "onYourWifi": "Op je wifi",
+          "looking": "Computers zoeken…",
+          "noneFound": "Geen computer gevonden",
+          "code": "Code",
+          "digit": "Cijfer {{number}}",
+          "connect": "Verbinden"
+        }
+      },
+      "dictationLanguages": "Dicteertalen",
+      "autoDetect": "Automatisch detecteren",
+      "noLanguage": "Geen taal gevonden"
+    },
+    "devices": {
+      "title": "Apparaten",
+      "networkAccess": {
+        "title": "Netwerktoegang",
+        "problem": "TalkMate kon de netwerktoegang niet starten. Controleer je firewall en probeer het opnieuw."
+      },
+      "synced": {
+        "title": "Apparaten synchroniseren",
+        "none": "Nog geen apparaten",
+        "remove": "Verwijderen",
+        "removeDevice": "{{name}} verwijderen",
+        "confirmRemove": "{{name}} verwijderen?",
+        "removeNote": "Beide apparaten houden hun gegevens. Koppel ze met een nieuwe code om weer te synchroniseren."
+      },
+      "state": {
+        "waiting": "Wacht op synchronisatie",
+        "syncing": "Synchroniseren…",
+        "up_to_date": "Up-to-date",
+        "offline": "Niet bereikbaar",
+        "off_there": "Synchronisatie staat uit op dat apparaat",
+        "removed": "Verwijderd op dat apparaat",
+        "lastSynced": "Gesynchroniseerd {{time}}"
+      },
+      "kinds": {
+        "title": "Wat je synchroniseert"
+      },
+      "models": "Modellen delen",
+      "add": {
+        "show": "Code tonen",
+        "showHint": "Voor je iPhone of een andere computer",
+        "enter": "Code invoeren",
+        "enterHint": "Te zien op een andere computer",
+        "bothOn": "Netwerktoegang moet op beide apparaten aanstaan."
+      },
+      "show": {
+        "title": "Apparaat koppelen",
+        "phoneStep1": "Open TalkMate op je iPhone.",
+        "phoneStep2": "Tik in Settings → Devices op ‘Scan QR code’.",
+        "computerStep2": "Klik in Instellingen → Apparaten op Apparaat toevoegen onder Apparaten synchroniseren.",
+        "computerStep3": "Klik op Code invoeren en typ deze code.",
+        "reachableAt": "Andere apparaten kunnen deze computer bereiken op {{addresses}}"
+      },
+      "enter": {
+        "title": "Code invoeren",
+        "found": "Op dit netwerk",
+        "address": "Of typ het adres",
+        "addressPlaceholder": "192.168.1.20 of desk-pc.tailnet.ts.net",
+        "pair": "Koppelen",
+        "paired": "Gekoppeld met {{name}}"
+      },
+      "problems": {
+        "failed": "Er ging iets mis",
+        "unreachable": "Dat apparaat reageerde niet. Controleer het adres en of Netwerktoegang daar aanstaat.",
+        "wrong_code": "Die code klopt niet of werkt niet meer. Vraag een nieuwe code aan.",
+        "code_used": "Die code is al geprobeerd. Vraag een nieuwe code aan.",
+        "no_code": "Daar is geen code te zien. Vraag een nieuwe code aan.",
+        "bad_address": "Dat is geen adres",
+        "removed": "Dat apparaat heeft deze computer verwijderd",
+        "sync_off": "Synchronisatie met deze computer staat uit op dat apparaat",
+        "off": "Netwerktoegang staat uit op dat apparaat",
+        "unknown_device": "Dat apparaat kent deze computer niet. Koppel ze opnieuw."
+      }
+    },
+    "search": {
+      "placeholder": "Zoeken",
+      "label": "Instellingen doorzoeken",
+      "clear": "Zoekopdracht wissen",
+      "noResults": "Geen instellingen gevonden"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Controleren op updates...",
+    "updateAvailableShort": "Update beschikbaar",
+    "upToDate": "Up-to-date",
+    "installedVersion": "TalkMate {{version}} is geïnstalleerd.",
+    "upToDateMessage": "TalkMate {{version}} is de nieuwste versie.",
+    "updateReadyMessage": "TalkMate {{version}} is klaar om te installeren.",
+    "updateReadyWhenYouAre": "Hij staat klaar wanneer jij dat bent.",
+    "downloading": "Downloaden... {{progress}}%",
+    "installing": "Installeren...",
+    "preparing": "Voorbereiden...",
+    "updateAndRestart": "Bijwerken en herstarten",
+    "later": "Later",
+    "checkFailed": "Kon niet controleren op updates",
+    "updateFailed": "Kon de update niet installeren",
+    "checkFailedMessage": "Controleer je verbinding en probeer het opnieuw.",
+    "tryAgain": "Opnieuw proberen"
+  },
+  "whatsNew": {
+    "counter": "{{current}} van {{total}}",
+    "next": "Volgende",
+    "gotIt": "Begrepen",
+    "newSpeech": "Nieuw spraakmodel",
+    "newCleanup": "Nieuw Cleanup-model",
+    "download": "Downloaden",
+    "downloaded": "Gedownload",
+    "menu": "Wat is er nieuw",
+    "v1_0_58": {
+      "draw": {
+        "title": "Teken terwijl je praat",
+        "detail": "Omcirkel iets. TalkMate plakt schermafbeeldingen met letters die bij je woorden passen.",
+        "caption": "“Maak A vetter en geef B meer ruimte.”"
+      }
+    }
+  },
+  "common": {
+    "close": "Sluiten",
+    "noOptionsFound": "Geen opties gevonden",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Systeeminstellingen openen",
+    "accessNeeded": "Toegang tot Toegankelijkheid nodig",
+    "fix": "Oplossen"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Microfoontoegang geweigerd",
+    "micPermissionDenied": {
+      "generic": "Microfoontoegang is geweigerd door het besturingssysteem. Verleen microfoonmachtiging in je systeeminstellingen.",
+      "windows": "Schakel microfoontoegang in via Instellingen → Privacy & beveiliging → Microfoon (inclusief toegang voor desktop-apps).",
+      "macos": "Verleen microfoontoegang via Systeeminstellingen → Privacy & Beveiliging → Microfoon.",
+      "linux": "Verleen microfoontoegang in de geluids- of privacyinstellingen van je systeem."
+    },
+    "noInputDeviceTitle": "Geen microfoon gevonden",
+    "noInputDevice": "Er is geen audio-invoerapparaat gedetecteerd. Sluit een microfoon of headset aan en probeer het opnieuw.",
+    "recordingFailed": "Opname starten mislukt: {{error}}",
+    "modelLoadFailed": "Model laden mislukt: {{model}}",
+    "modelLoadFailedUnknown": "onbekend model",
+    "pasteFailedTitle": "Tekst plakken mislukt",
+    "pasteFailed": "Tekst kon niet worden geplakt in de actieve applicatie.",
+    "transcriptionFailedTitle": "Transcriptie mislukt"
+  },
+  "theme": {
+    "title": "App-thema",
+    "options": {
+      "system": "Systeem",
+      "light": "Licht",
+      "dark": "Donker"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Voorbereiden…",
+    "ready": "Klaar",
+    "failed": "AI-modellen laden mislukt",
+    "retry": "Opnieuw proberen"
+  },
+  "updateSetup": {
+    "title": "Bezig met instellen",
+    "finished": "Alles zit als gegoten",
+    "captions": {
+      "thread": "Draad in de naald steken…",
+      "iron": "Kreukels gladstrijken…",
+      "snip": "Losse draadjes afknippen…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transcriberen...",
+    "processing": "Verwerken...",
+    "failed": "Er ging iets mis",
+    "computerAway": "{{name}} is niet beschikbaar",
+    "usingThisComputer": "In plaats daarvan wordt deze computer gebruikt"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} blokkeert mogelijk 1 sneltoets",
+    "blockedWithCulprit_other": "{{name}} blokkeert mogelijk {{count}} sneltoetsen",
+    "blockedNoCulprit_one": "macOS blokkeert tijdelijk 1 sneltoets",
+    "blockedNoCulprit_other": "macOS blokkeert tijdelijk {{count}} sneltoetsen",
+    "recorderBlockedWithCulprit": "{{name}} blokkeert mogelijk wijzigingen aan sneltoetsen",
+    "recorderBlockedNoCulprit": "macOS blokkeert tijdelijk wijzigingen aan sneltoetsen",
+    "learnMore": "Hoe je dit oplost",
+    "dismiss": "Sluiten"
+  },
+  "pause": {
+    "title": "TalkMate is gepauzeerd",
+    "description": "Sneltoetsen en de microfoon staan uit tot je hervat.",
+    "resume": "Hervatten"
+  },
+  "licence": {
+    "licensed": "Gelicentieerd",
+    "title": "Communitylicentie",
+    "summary": "Gratis voor persoonlijk en professioneel gebruik in organisaties van elke omvang."
+  },
+  "windowControls": {
+    "minimize": "Minimaliseren",
+    "maximize": "Maximaliseren",
+    "restore": "Vorige grootte",
+    "close": "Sluiten"
+  },
+  "write": {
+    "name": "Schrijf voor mij",
+    "duringDictation": "Begin met spreken en druk tijdens het dicteren op W.",
+    "switchUnavailable": "W is niet beschikbaar. Het dicteren gaat door.",
+    "quoted": "“{{text}}”",
+    "placeholder": {
+      "write": "Zeg wat er geschreven moet worden",
+      "change": "Wijzig het of stel er een vraag over"
+    },
+    "editRequest": "Verzoek bewerken",
+    "sayInstead": "Zeg het liever",
+    "typeInstead": "Typ het in plaats daarvan",
+    "listening": "Luisteren…",
+    "send": "Schrijven",
+    "replace": "Vervangen",
+    "notice": {
+      "needsModel": "Schrijf voor mij heeft een AI-model nodig dat instructies volgt. Kies er een voor Cleanup in Instellingen → AI-modellen.",
+      "notReady": "Het Cleanup-model is niet klaar. Controleer het in Instellingen → AI-modellen.",
+      "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+      "unclear": "Het antwoord was niet duidelijk, dus er is niets veranderd. Probeer het opnieuw.",
+      "notHeard": "Er was niets te horen. Druk op de sneltoets en probeer het opnieuw.",
+      "secureField": "TalkMate leest geen wachtwoordvelden.",
+      "privatePlace": "TalkMate leest geen bank-, betaal- of wachtwoordapps.",
+      "holdsSecret": "Die tekst lijkt een wachtwoord, sleutel of kaartnummer te bevatten en is dus niet verstuurd.",
+      "tooLong": "Dat is te veel tekst om in één keer te veranderen. Selecteer een korter stuk.",
+      "noChange": "Er hoefde niets te veranderen.",
+      "declined": "Dat kon TalkMate niet doen.",
+      "notPasted": "TalkMate kon hier niet plakken. Je kunt het resultaat kopiëren.",
+      "openSettings": "Instellingen openen"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Schermtekst in Schrijf voor mij",
+        "description": "Laat Schrijf voor mij de tekst in het venster lezen, zodat antwoorden bij het gesprek passen."
+      }
+    }
+  }
+}

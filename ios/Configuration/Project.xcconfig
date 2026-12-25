@@ -1,0 +1,4 @@
+TALKMATE_BUNDLE_ID = local.talkmate.prototype
+TALKMATE_APP_GROUP = group.local.talkmate.prototype
+// Copy Local.xcconfig.example to Local.xcconfig for owned signing identifiers.
+#include? "Local.xcconfig"

@@ -1,0 +1,803 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = 1;
+	"classes" = {
+	};
+	"objectVersion" = 60;
+	"objects" = {
+        "5C2EE500000000000000SH01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ScreenHost.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500000000000000SH02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500000000000000SH01"; };
+        "5C2EE500000000000000BR01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/BridgeRouter.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500000000000000BR02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500000000000000BR01"; };
+        "5C2EE500000000000000FV01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ScreenFailureView.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500000000000000FV02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500000000000000FV01"; };
+        "5C2EE500000000000000SP01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ScreenProof.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500000000000000SP02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500000000000000SP01"; };
+        "5C2EE5000B6A51EAC9A12C01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/NativePresenter.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5000B6A51EAC9A12C02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5000B6A51EAC9A12C01"; };
+        "5C2EE5001A429681338A2F01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/NativePresenting.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5001A429681338A2F02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5001A429681338A2F01"; };
+        "5C2EE500000000000000CT01" = { "isa" = "XCLocalSwiftPackageReference"; "relativePath" = "Packages/TalkMateScreenContract"; };
+        "5C2EE500000000000000CT02" = { "isa" = "XCSwiftPackageProductDependency"; "productName" = "TalkMateScreenContract"; };
+        "5C2EE500000000000000CT03" = { "isa" = "PBXBuildFile"; "productRef" = "5C2EE500000000000000CT02"; };
+        "5C2EE500000000000000EX01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.json"; "path" = "AppScreens/contract/examples.json"; "sourceTree" = "<group>"; };
+        "5C2EE500000000000000EX02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500000000000000EX01"; };
+        "5C2EE50027BE0BF9B4747401" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/AppHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE50027BE0BF9B4747402" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE50027BE0BF9B4747401"; };
+        "5C2EE50065EDC1E816E41001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/DeletesHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE50065EDC1E816E41002" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE50065EDC1E816E41001"; };
+        "5C2EE5002307F0AC1D5CDC01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/DictationHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5002307F0AC1D5CDC02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5002307F0AC1D5CDC01"; };
+        "5C2EE500EBC04418E8172001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/HistoryHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500EBC04418E8172002" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500EBC04418E8172001"; };
+        "5C2EE5008BCC3C8D00DC5001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/NotesHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5008BCC3C8D00DC5002" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5008BCC3C8D00DC5001"; };
+        "5C2EE500643452C660FB1E01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ShortcutsHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500643452C660FB1E02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500643452C660FB1E01"; };
+        "5C2EE500F996B48F1E3C3801" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/UIHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500F996B48F1E3C3802" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500F996B48F1E3C3801"; };
+        "5C2EE5005DD8284D9C5A4F01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/VocabularyHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5005DD8284D9C5A4F02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5005DD8284D9C5A4F01"; };
+        "5C2EE500D7EBDB919AF5E901" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/APIHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500D7EBDB919AF5E902" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500D7EBDB919AF5E901"; };
+        "5C2EE5006D62B69D418F3201" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/AboutHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5006D62B69D418F3202" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5006D62B69D418F3201"; };
+        "5C2EE50057A2216DDF22D501" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ComputerHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE50057A2216DDF22D502" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE50057A2216DDF22D501"; };
+        "5C2EE500DF895DB0A8D23001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/DevicesHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500DF895DB0A8D23002" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500DF895DB0A8D23001"; };
+        "5C2EE5009EE51DAC7C45B401" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/KeyboardHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE5009EE51DAC7C45B402" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE5009EE51DAC7C45B401"; };
+        "5C2EE500182F57563350FA01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/ModelsHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500182F57563350FA02" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500182F57563350FA01"; };
+        "5C2EE500EE04F8EB36828201" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/SettingsHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500EE04F8EB36828202" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500EE04F8EB36828201"; };
+        "5C2EE500F66D2CD72F178401" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ScreenHost/UsageHandler.swift"; "sourceTree" = "<group>"; };
+        "5C2EE500F66D2CD72F178402" = { "isa" = "PBXBuildFile"; "fileRef" = "5C2EE500F66D2CD72F178401"; };
+        "5C2EE500000000000000PK01" = { "isa" = "XCLocalSwiftPackageReference"; "relativePath" = "Packages/TalkMateScreens"; };
+        "5C2EE500000000000000PK02" = { "isa" = "XCSwiftPackageProductDependency"; "productName" = "TalkMateScreens"; };
+        "5C2EE500000000000000PK03" = { "isa" = "PBXBuildFile"; "productRef" = "5C2EE500000000000000PK02"; };
+        "019AFEED0000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/TypingAssistant.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000001"; };
+
+        "D1C7A7E0000000000000KD01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardDictation.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000KD02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000KD01"; };
+        "D1C7A7E0000000000000KM01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardMicrophone.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000KM02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000KM01"; };
+        "D1C7A7E0000000000000GE01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardGPUEngine.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000GE02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000GE01"; };
+        "D1C7A7E0000000000000GE03" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000GE01"; };
+        "D1C7A7E0000000000000GF01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder"; "path" = "Resources/GPUEngine"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000GF02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000GF01"; };
+        "D1C7A7E0000000000000GH01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/GPUEngineHarness.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000GH02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000GH01"; };
+        "D1C7A7E0000000000000RH01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/RecordingsHarness.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000RH02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000RH01"; };
+        "D1C7A7E0000000000000LH01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/LoopsHarness.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000LH02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000LH01"; };
+        "D1C7A7E0000000000000CA01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/ContainingAppOpener.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000CA02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000CA01"; };
+        "D1C7A7E0000000000000AS01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/AppleSpeechRecognizer.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000AS02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000AS01"; };
+        "D1C7A7E0000000000000NL01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardNeuralLM.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000NL02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000NL01"; };
+        "D1C7A7E0000000000000DL01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Adapters/TypingLMDownloader.swift"; "sourceTree" = "<group>"; };
+        "D1C7A7E0000000000000DL02" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000DL01"; };
+        "D1C7A7E0000000000000SR02" = { "isa" = "PBXBuildFile"; "fileRef" = "6402368222A94B1AEBEA70C5"; };
+        "D1C7A7E0000000000000TC02" = { "isa" = "PBXBuildFile"; "fileRef" = "BC5BF6F638CF07201D0F1E15"; };
+        "D1C7A7E0000000000000FA01" = { "isa" = "XCSwiftPackageProductDependency"; "productName" = "FluidAudio"; };
+        "D1C7A7E0000000000000FA02" = { "isa" = "PBXBuildFile"; "productRef" = "D1C7A7E0000000000000FA01"; };
+        "D1C7A7E0000000000000LL02" = { "isa" = "PBXBuildFile"; "fileRef" = "AD4BA4CC53B9913BEEBD2B92"; };
+        "019AFEED0000000000000011" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/EmojiKeyboardView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000012" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000011"; };
+
+        "019AFEED0000000000000021" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardBarView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000022" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000021"; };
+        "019AFEED0000000000000023" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000021"; };
+        "019AFEED0000000000000041" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/KeyboardBarViews.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000042" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000041"; };
+        "019AFEED0000000000000043" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000041"; };
+        "019AFEED0000000000000051" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/Theme.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000052" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000051"; };
+        "019AFEED0000000000000053" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/RootView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000054" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000053"; };
+        "019AFEED00000000000000F1" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/OnboardingView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED00000000000000F2" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED00000000000000F1"; };
+        "019AFEED00000000000000F3" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/OnboardingArt.swift"; "sourceTree" = "<group>"; };
+        "019AFEED00000000000000F4" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED00000000000000F3"; };
+        "7A1C0DE0000000000000NS01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Adapters/NetworkSync.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000NS02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000NS01"; };
+        "7A1C0DE0000000000000DV01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/DevicesView.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000DV02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000DV01"; };
+        "019AFEED0000000000000081" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Adapters/NoteEditorPage.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000082" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000081"; };
+        "019AFEED0000000000000083" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/NotesView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000084" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000083"; };
+        "019AFEED0000000000000085" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder"; "path" = "Resources/NoteEditor"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000086" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000085"; };
+        "019AFEED0000000000000055" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/HomeView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000056" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000055"; };
+        "019AFEED0000000000000057" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/CollectionViews.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000058" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000057"; };
+        "019AFEED0000000000000059" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/VocabularyView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED000000000000005A" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000059"; };
+        "019AFEED000000000000005B" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/ShortcutsView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED000000000000005C" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED000000000000005B"; };
+        "019AFEED000000000000005D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/SettingsView.swift"; "sourceTree" = "<group>"; };
+        "019AFEED000000000000005E" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED000000000000005D"; };
+        "019AFEED0000000000000061" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "image.jpeg"; "path" = "Resources/Backdrops/backdrop-home.jpg"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000062" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000061"; };
+        "019AFEED0000000000000063" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "image.jpeg"; "path" = "Resources/Backdrops/backdrop-vocab.jpg"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000064" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000063"; };
+        "019AFEED0000000000000065" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "image.jpeg"; "path" = "Resources/Backdrops/backdrop-shortcuts.jpg"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000066" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000065"; };
+        "019AFEED0000000000000067" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "image.jpeg"; "path" = "Resources/Backdrops/backdrop-notes.jpg"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000068" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000067"; };
+        "019AFEED0000000000000031" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/ModelBenchmark.swift"; "sourceTree" = "<group>"; };
+        "019AFEED0000000000000032" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000031"; };
+
+        "7A1C0DE0000000000000AS01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.assetcatalog"; "path" = "Resources/Assets.xcassets"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000AS02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000AS01"; };
+        "7A1C0DE0000000000000IC01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.assetcatalog"; "path" = "Resources/Icons.xcassets"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000IC02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000IC01"; };
+        "7A1C0DE0000000000000IC03" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000IC01"; };
+        "7A1C0DE0000000000000IC11" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/Icons.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000IC12" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000IC11"; };
+        "7A1C0DE0000000000000IC13" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000IC11"; };
+        "7A1C0DE0000000000000HS01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Configuration/ComputerLink.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000HS02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000HS01"; };
+        "7A1C0DE0000000000000HS03" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000HS01"; };
+        "7A1C0DE0000000000000HS31" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/ComputerView.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000HS32" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000HS31"; };
+        "7A1C0DE0000000000000PA01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Configuration/PersonalAPILink.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000PA02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PA01"; };
+        "7A1C0DE0000000000000PA03" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PA01"; };
+        "7A1C0DE0000000000000PA04" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PA01"; };
+        "7A1C0DE0000000000000PV01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/APIKeysView.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000PV02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PV01"; };
+        "6E8CAD19AA314203AEFF9101" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/UsageView.swift"; "sourceTree" = "<group>"; };
+        "6E8CAD19AA314203AEFF9102" = { "isa" = "PBXBuildFile"; "fileRef" = "6E8CAD19AA314203AEFF9101"; };
+        "7A1C0DE0000000000000UP01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Screens/UpdatePromptView.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000UP02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000UP01"; };
+        "7A1C0DE0000000000000RL01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateApp/Adapters/RemoteLists.swift"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000RL02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000RL01"; };
+        "7A1C0DE0000000000000PR01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.xml"; "path" = "Configuration/PrivacyInfo.xcprivacy"; "sourceTree" = "<group>"; };
+        "7A1C0DE0000000000000PR02" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PR01"; };
+        "7A1C0DE0000000000000PR03" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000PR01"; };
+        "739142A11EDB4092BA11EF10" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "image.png"; "path" = "Resources/Keyboard/record-logo.png"; "sourceTree" = "<group>"; };
+        "739142A11EDB4092BA11EF11" = { "isa" = "PBXBuildFile"; "fileRef" = "739142A11EDB4092BA11EF10"; };
+		"92740A2E11DB4092BA11EF10" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateKeyboard/TypingKeyboardView.swift";
+			"sourceTree" = "<group>";
+		};
+		"92740A2E11DB4092BA11EF11" = { "isa" = "PBXBuildFile"; "fileRef" = "92740A2E11DB4092BA11EF10"; };
+		"92740A2E11DB4092BA11EF12" = { "isa" = "PBXBuildFile"; "fileRef" = "92740A2E11DB4092BA11EF10"; };
+		"5ADC0DE0000000000000PK01" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboard/PadKeyboardLayout.swift"; "sourceTree" = "<group>"; };
+		"5ADC0DE0000000000000PK02" = { "isa" = "PBXBuildFile"; "fileRef" = "5ADC0DE0000000000000PK01"; };
+		"5ADC0DE0000000000000PK03" = { "isa" = "PBXBuildFile"; "fileRef" = "5ADC0DE0000000000000PK01"; };
+		"EC0B76E11F8289874E06F5C7" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateApp/DictationCoordinator.swift";
+			"sourceTree" = "<group>";
+		};
+		"1C53169FA3D904453197DEF8" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateApp/TalkMateApp.swift";
+			"sourceTree" = "<group>";
+		};
+		"6402368222A94B1AEBEA70C5" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateApp/Adapters/SpeechRecognizer.swift";
+			"sourceTree" = "<group>";
+		};
+		"BC5BF6F638CF07201D0F1E15" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateApp/Adapters/TextCleaner.swift";
+			"sourceTree" = "<group>";
+		};
+		"CA8CFEA96C3741A9DFDE88D1" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateApp/Adapters/ModelInstaller.swift";
+			"sourceTree" = "<group>";
+		};
+		"1E23F6E54A640AD67D816D94" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "TalkMateKeyboard/KeyboardViewController.swift";
+			"sourceTree" = "<group>";
+		};
+		"A771AF0A8F99AAC187599621" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Packages/TalkMateCore/Tests/TalkMateCoreTests/DictationTests.swift";
+			"sourceTree" = "<group>";
+		};
+		"B6FD0A033B372D1203DAEFCB" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Configuration/SharedContainer.swift";
+			"sourceTree" = "<group>";
+		};
+		"EC924530BEAF9F65F151A51B" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.json";
+			"path" = "Resources/model-manifest.json";
+			"sourceTree" = "<group>";
+		};
+		"7A1C0DE0000000000000FN01" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder";
+			"path" = "Resources/Fonts";
+			"sourceTree" = "<group>";
+		};
+		"7A1C0DE0000000000000FN02" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "7A1C0DE0000000000000FN01";
+		};
+		"9B1CA4C33C8B4856AEBFAF01" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "../LICENSE";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"9B1CA4C33C8B4856AEBFAF02" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "9B1CA4C33C8B4856AEBFAF01";
+		};
+		"0334B1D1B0CE68E145E9D8C6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder";
+			"path" = "Resources/Notices";
+			"sourceTree" = "<group>";
+		};
+		"93DF8E037C2D55D63E035F72" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xcconfig";
+			"path" = "Configuration/Project.xcconfig";
+			"sourceTree" = "<group>";
+		};
+		"AD4BA4CC53B9913BEEBD2B92" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "wrapper.xcframework";
+			"path" = ".build-support/llama.cpp/build-apple/llama.xcframework";
+			"sourceTree" = "<group>";
+		};
+		"F698BF8F65662C073BE69673" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "Packages/TalkMateCore";
+		};
+		"CE00E6992DF2BFEC74FC3018" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "Packages/TalkMateStorage";
+		};
+		"3AF3828AF310456564A91EB1" = {
+			"isa" = "XCRemoteSwiftPackageReference";
+			"repositoryURL" = "https://github.com/FluidInference/FluidAudio";
+			"requirement" = {
+				"kind" = "revision";
+				"revision" = "752caf5e20e48a576f131a50edc7c15db1cde424";
+			};
+		};
+		"894AACCB110AD26078D44CFA" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = 0;
+			"path" = "TalkMate.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"9BF5741679AB8CCD9C20EBA5" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "TalkMateCore";
+		};
+		"B07C514FB58CD396BD31776D" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "TalkMateStorage";
+		};
+		"508AF1818979B961878A2118" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "FluidAudio";
+		};
+		"378DBE9FAE60D0417BBD704B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "EC0B76E11F8289874E06F5C7";
+		};
+		"2CE01A3E43312ADA666016F2" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "1C53169FA3D904453197DEF8";
+		};
+		"5B49248E3DE4C2A6C3D8E860" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "6402368222A94B1AEBEA70C5";
+		};
+		"7D128969E360229E507319DF" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "BC5BF6F638CF07201D0F1E15";
+		};
+		"0514FCBEDC8EC57208DF7C98" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "CA8CFEA96C3741A9DFDE88D1";
+		};
+		"99002B0973887A147419F5F8" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B6FD0A033B372D1203DAEFCB";
+		};
+		"FAC8E11B02D8C739C63C3437" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("5C2EE500000000000000SH02", "5C2EE500000000000000BR02", "5C2EE500000000000000FV02", "5C2EE500000000000000SP02", "92740A2E11DB4092BA11EF11", "5ADC0DE0000000000000PK02", "019AFEED0000000000000023", "019AFEED0000000000000043", "7A1C0DE0000000000000IC13", "019AFEED0000000000000052", "019AFEED0000000000000054", "019AFEED00000000000000F2", "019AFEED00000000000000F4",   "7A1C0DE0000000000000NS02", "7A1C0DE0000000000000DV02",  "019AFEED0000000000000082", "019AFEED0000000000000084", "019AFEED0000000000000056", "019AFEED0000000000000058", "019AFEED000000000000005A", "019AFEED000000000000005C", "019AFEED000000000000005E", "019AFEED0000000000000032", "378DBE9FAE60D0417BBD704B", "2CE01A3E43312ADA666016F2", "5B49248E3DE4C2A6C3D8E860", "7D128969E360229E507319DF", "0514FCBEDC8EC57208DF7C98", "99002B0973887A147419F5F8", "7A1C0DE0000000000000HS02", "7A1C0DE0000000000000PA02", "7A1C0DE0000000000000PV02", "6E8CAD19AA314203AEFF9102", "7A1C0DE0000000000000UP02", "7A1C0DE0000000000000RL02", "7A1C0DE0000000000000HS32", "D1C7A7E0000000000000DL02", "D1C7A7E0000000000000GE03", "D1C7A7E0000000000000LH02", "D1C7A7E0000000000000RH02", "D1C7A7E0000000000000GH02", "5C2EE5000B6A51EAC9A12C02", "5C2EE5001A429681338A2F02", "5C2EE50027BE0BF9B4747402", "5C2EE50065EDC1E816E41002", "5C2EE5002307F0AC1D5CDC02", "5C2EE500EBC04418E8172002", "5C2EE5008BCC3C8D00DC5002", "5C2EE500643452C660FB1E02", "5C2EE500F996B48F1E3C3802", "5C2EE5005DD8284D9C5A4F02", "5C2EE500D7EBDB919AF5E902", "5C2EE5006D62B69D418F3202",  "5C2EE50057A2216DDF22D502", "5C2EE500DF895DB0A8D23002", "5C2EE5009EE51DAC7C45B402", "5C2EE500182F57563350FA02", "5C2EE500EE04F8EB36828202", "5C2EE500F66D2CD72F178402");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"14ADB199149E918E38A489BC" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "9BF5741679AB8CCD9C20EBA5";
+		};
+		"782FAAE4F17FF55B5FBBC160" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "B07C514FB58CD396BD31776D";
+		};
+		"EF65527B8B8459B5EEEA4721" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "508AF1818979B961878A2118";
+		};
+		"32665B19839DFD33D4FECF42" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "AD4BA4CC53B9913BEEBD2B92";
+		};
+		"4597F14D874771A163B705EA" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("14ADB199149E918E38A489BC", "782FAAE4F17FF55B5FBBC160", "EF65527B8B8459B5EEEA4721", "32665B19839DFD33D4FECF42", "5C2EE500000000000000PK03", "5C2EE500000000000000CT03");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"530661F75BCB42B2C2764976" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "EC924530BEAF9F65F151A51B";
+		};
+		"C1D171777435A2E944ADA5B3" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "0334B1D1B0CE68E145E9D8C6";
+		};
+		"76CB86A0FA23DBA0AE7E0F08" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("530661F75BCB42B2C2764976", "C1D171777435A2E944ADA5B3", "9B1CA4C33C8B4856AEBFAF02", "019AFEED0000000000000062", "019AFEED0000000000000064", "019AFEED0000000000000066", "019AFEED0000000000000068", "7A1C0DE0000000000000PR02", "7A1C0DE0000000000000AS02", "7A1C0DE0000000000000IC02", "7A1C0DE0000000000000FN02", "019AFEED0000000000000086", "5C2EE500000000000000EX02");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"458011B010A3447BA137AAB6" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID)";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"INFOPLIST_FILE" = "Configuration/App-Info.plist";
+				"SCREENS_LDFLAGS" = ("-Wl,-delay_framework,ExpoBrownfield", "-Wl,-delay_framework,ExpoFileSystem", "-Wl,-delay_framework,ExpoFont", "-Wl,-delay_framework,ExpoModulesCore", "-Wl,-delay_framework,ExpoModulesJSI", "-Wl,-delay_framework,ExpoModulesWorklets", "-Wl,-delay_framework,React", "-Wl,-delay_framework,ReactNativeDependencies", "-Wl,-delay_framework,TalkMateScreens", "-Wl,-delay_framework,hermesvm");
+				"OTHER_LDFLAGS" = ("$(inherited)", "$(SCREENS_LDFLAGS)");
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TalkMate.entitlements";
+			};
+			"name" = "Debug";
+		};
+		"6CEA10FA4C4969FA33A730BD" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID)";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_TESTABILITY" = "NO";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "";
+				"EXCLUDED_SOURCE_FILE_NAMES" = "examples.json";
+				"INFOPLIST_FILE" = "Configuration/App-Info.plist";
+				"SCREENS_LDFLAGS" = ("-Wl,-delay_framework,ExpoBrownfield", "-Wl,-delay_framework,ExpoFileSystem", "-Wl,-delay_framework,ExpoFont", "-Wl,-delay_framework,ExpoModulesCore", "-Wl,-delay_framework,ExpoModulesJSI", "-Wl,-delay_framework,ExpoModulesWorklets", "-Wl,-delay_framework,React", "-Wl,-delay_framework,ReactNativeDependencies", "-Wl,-delay_framework,TalkMateScreens", "-Wl,-delay_framework,hermesvm");
+				"OTHER_LDFLAGS" = ("$(inherited)", "$(SCREENS_LDFLAGS)");
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TalkMate.entitlements";
+			};
+			"name" = "Release";
+		};
+		"B234A97ACF1E04538D4CC35D" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("458011B010A3447BA137AAB6", "6CEA10FA4C4969FA33A730BD");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"973C2CCD66497A605B7AC8E3" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "B234A97ACF1E04538D4CC35D";
+			"buildPhases" = ("FAC8E11B02D8C739C63C3437", "4597F14D874771A163B705EA", "76CB86A0FA23DBA0AE7E0F08", "6F852008FF923940DD0B471A", "2CE417D6E64CB4A61C3C102C");
+			"buildRules" = ();
+			"dependencies" = ("F6C254067D7B52FEC2B6F664");
+			"name" = "TalkMate";
+			"packageProductDependencies" = ("9BF5741679AB8CCD9C20EBA5", "B07C514FB58CD396BD31776D", "508AF1818979B961878A2118", "5C2EE500000000000000PK02", "5C2EE500000000000000CT02");
+			"productName" = "TalkMate";
+			"productReference" = "894AACCB110AD26078D44CFA";
+			"productType" = "com.apple.product-type.application";
+		};
+		"740E4FBADB377F4FAFEF3DBE" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = 0;
+			"path" = "TalkMateKeyboard.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"2BA0DA3EFEAAF4B734C694D7" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "TalkMateCore";
+		};
+		"B85AD07206945F100FA27D32" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "TalkMateStorage";
+		};
+		"A3FC84B10822BA65B08D4250" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "1E23F6E54A640AD67D816D94";
+		};
+		"4ED8D41562BA0573427ECAB1" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B6FD0A033B372D1203DAEFCB";
+		};
+		"B180990BA86F7C52487CF77A" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = (
+                "019AFEED0000000000000002",
+                "019AFEED0000000000000012","019AFEED0000000000000022","019AFEED0000000000000042","7A1C0DE0000000000000IC12","92740A2E11DB4092BA11EF12", "5ADC0DE0000000000000PK03", "A3FC84B10822BA65B08D4250", "4ED8D41562BA0573427ECAB1", "D1C7A7E0000000000000KD02", "D1C7A7E0000000000000KM02", "D1C7A7E0000000000000GE02", "D1C7A7E0000000000000CA02", "D1C7A7E0000000000000AS02", "D1C7A7E0000000000000NL02", "D1C7A7E0000000000000SR02", "D1C7A7E0000000000000TC02", "7A1C0DE0000000000000HS03", "7A1C0DE0000000000000PA03");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"DC89DEF677A365DA5CCB390E" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "2BA0DA3EFEAAF4B734C694D7";
+		};
+		"FC24DCF790F9F310BA6CF667" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "B85AD07206945F100FA27D32";
+		};
+		"8A59D2BDB0F951DBE97552B1" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("DC89DEF677A365DA5CCB390E", "FC24DCF790F9F310BA6CF667", "D1C7A7E0000000000000FA02", "D1C7A7E0000000000000LL02");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"2488252860B7BF19736B61E4" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("739142A11EDB4092BA11EF11", "7A1C0DE0000000000000PR03", "7A1C0DE0000000000000IC03", "D1C7A7E0000000000000GF02");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"FE102B5B9B51DCC8777A2D74" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID).keyboard";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG TALKMATE_KEYBOARD";
+				"INFOPLIST_FILE" = "Configuration/Keyboard-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TalkMate.entitlements";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"6137A2DF7F7B5D1EB371076D" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID).keyboard";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_TESTABILITY" = "NO";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "TALKMATE_KEYBOARD";
+				"INFOPLIST_FILE" = "Configuration/Keyboard-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TalkMate.entitlements";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+			};
+			"name" = "Release";
+		};
+		"A08106CAFA46C1AF5629FC7E" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("FE102B5B9B51DCC8777A2D74", "6137A2DF7F7B5D1EB371076D");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"9A9656C7076C0BAF9204AA09" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "A08106CAFA46C1AF5629FC7E";
+			"buildPhases" = ("B180990BA86F7C52487CF77A", "8A59D2BDB0F951DBE97552B1", "2488252860B7BF19736B61E4");
+			"buildRules" = ();
+			"dependencies" = ();
+			"name" = "TalkMateKeyboard";
+			"packageProductDependencies" = ("2BA0DA3EFEAAF4B734C694D7", "B85AD07206945F100FA27D32", "D1C7A7E0000000000000FA01");
+			"productName" = "TalkMateKeyboard";
+			"productReference" = "740E4FBADB377F4FAFEF3DBE";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"92684CB0F300E519884A5E64" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = 0;
+			"path" = "TalkMateTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+        "D19800000000000000000014" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboardTests/KeyboardRetranscriptionTests.swift"; "sourceTree" = "<group>"; };
+        "D19800000000000000000015" = { "isa" = "PBXBuildFile"; "fileRef" = "D19800000000000000000014"; };
+        "D19800000000000000000023" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboardTests/KeyboardAutocorrectTests.swift"; "sourceTree" = "<group>"; };
+        "D19800000000000000000000" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboardTests/KeyboardMemoryLifecycleTests.swift"; "sourceTree" = "<group>"; };
+        "D19800000000000000000024" = { "isa" = "PBXBuildFile"; "fileRef" = "D19800000000000000000023"; };
+        "D19800000000000000000025" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TalkMateKeyboardTests/TypingParityTests.swift"; "sourceTree" = "<group>"; };
+        "D19800000000000000000026" = { "isa" = "PBXBuildFile"; "fileRef" = "D19800000000000000000025"; };
+        "D19800000000000000000001" = { "isa" = "PBXBuildFile"; "fileRef" = "D19800000000000000000000"; };
+        "D1C7A7E0000000000000DL03" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000DL01"; };
+        "D19800000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000001"; };
+        "D19800000000000000000003" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000011"; };
+        "D19800000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000021"; };
+        "D19800000000000000000005" = { "isa" = "PBXBuildFile"; "fileRef" = "019AFEED0000000000000041"; };
+        "D19800000000000000000006" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000IC11"; };
+        "D19800000000000000000007" = { "isa" = "PBXBuildFile"; "fileRef" = "92740A2E11DB4092BA11EF10"; };
+        "D19800000000000000000008" = { "isa" = "PBXBuildFile"; "fileRef" = "5ADC0DE0000000000000PK01"; };
+        "D19800000000000000000009" = { "isa" = "PBXBuildFile"; "fileRef" = "1E23F6E54A640AD67D816D94"; };
+        "D1980000000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "B6FD0A033B372D1203DAEFCB"; };
+        "D1980000000000000000000B" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000KD01"; };
+        "D1980000000000000000000C" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000KM01"; };
+        "D1980000000000000000000D" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000GE01"; };
+        "D1980000000000000000000E" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000CA01"; };
+        "D1980000000000000000000F" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000AS01"; };
+        "D19800000000000000000010" = { "isa" = "PBXBuildFile"; "fileRef" = "D1C7A7E0000000000000NL01"; };
+        "D19800000000000000000011" = { "isa" = "PBXBuildFile"; "fileRef" = "6402368222A94B1AEBEA70C5"; };
+        "D19800000000000000000012" = { "isa" = "PBXBuildFile"; "fileRef" = "BC5BF6F638CF07201D0F1E15"; };
+        "D19800000000000000000013" = { "isa" = "PBXBuildFile"; "fileRef" = "7A1C0DE0000000000000HS01"; };
+        "D1980000000000000000001E" = { "isa" = "XCSwiftPackageProductDependency"; "productName" = "TalkMateStorage"; };
+        "D1980000000000000000001F" = { "isa" = "XCSwiftPackageProductDependency"; "productName" = "FluidAudio"; };
+        "D19800000000000000000020" = { "isa" = "PBXBuildFile"; "productRef" = "D1980000000000000000001E"; };
+        "D19800000000000000000021" = { "isa" = "PBXBuildFile"; "productRef" = "D1980000000000000000001F"; };
+        "D19800000000000000000022" = { "isa" = "PBXBuildFile"; "fileRef" = "AD4BA4CC53B9913BEEBD2B92"; };
+		"0748D187E48AF7F0D8B21046" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "TalkMateCore";
+		};
+		"8CAB6B01161536C7AF7DC679" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A771AF0A8F99AAC187599621";
+		};
+		"1A4CFA8C1BE3F2F2570E348E" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("8CAB6B01161536C7AF7DC679",
+                "D19800000000000000000015", "D19800000000000000000024", "D19800000000000000000026", "D19800000000000000000001", "D1C7A7E0000000000000DL03", "D19800000000000000000002", "D19800000000000000000003", "D19800000000000000000004", "D19800000000000000000005", "D19800000000000000000006", "D19800000000000000000007", "D19800000000000000000008", "D19800000000000000000009", "D1980000000000000000000A", "D1980000000000000000000B", "D1980000000000000000000C", "D1980000000000000000000D", "D1980000000000000000000E", "D1980000000000000000000F", "D19800000000000000000010", "D19800000000000000000011", "D19800000000000000000012", "D19800000000000000000013", "7A1C0DE0000000000000PA04");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"463A0190F97EBB889FA22AE0" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "0748D187E48AF7F0D8B21046";
+		};
+		"27FA61FF4C78F72CCD4F3C62" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("463A0190F97EBB889FA22AE0", "D19800000000000000000020", "D19800000000000000000021", "D19800000000000000000022");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"09080E55DC89571CBFF2D2DB" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"84B983A87557E6D8251E3224" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID).tests";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"85B978B682B4F1830FAB31DD" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "93DF8E037C2D55D63E035F72";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(TALKMATE_BUNDLE_ID).tests";
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_STRICT_CONCURRENCY" = "complete";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_TESTABILITY" = "NO";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+			"name" = "Release";
+		};
+		"730168157371FD7FB757C3A2" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("84B983A87557E6D8251E3224", "85B978B682B4F1830FAB31DD");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"9223AAA1F13B19BC6CA08A39" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "730168157371FD7FB757C3A2";
+			"buildPhases" = ("1A4CFA8C1BE3F2F2570E348E", "27FA61FF4C78F72CCD4F3C62", "09080E55DC89571CBFF2D2DB");
+			"buildRules" = ();
+			"dependencies" = ();
+			"name" = "TalkMateTests";
+			"packageProductDependencies" = ("0748D187E48AF7F0D8B21046", "D1980000000000000000001E", "D1980000000000000000001F");
+			"productName" = "TalkMateTests";
+			"productReference" = "92684CB0F300E519884A5E64";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+		};
+		"931564B6B0F22A3E0538CD49" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "98F54143AB4E86B28C3AFEE0";
+			"proxyType" = 1;
+			"remoteGlobalIDString" = "9A9656C7076C0BAF9204AA09";
+			"remoteInfo" = "TalkMateKeyboard";
+		};
+		"F6C254067D7B52FEC2B6F664" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "9A9656C7076C0BAF9204AA09";
+			"targetProxy" = "931564B6B0F22A3E0538CD49";
+		};
+		"3C0F5574DDB566B564CD2DB4" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "740E4FBADB377F4FAFEF3DBE";
+			"settings" = {
+				"ATTRIBUTES" = ("RemoveHeadersOnCopy");
+			};
+		};
+		"6F852008FF923940DD0B471A" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"dstPath" = "";
+			"dstSubfolderSpec" = 13;
+			"files" = ("3C0F5574DDB566B564CD2DB4");
+			"name" = "Embed App Extensions";
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"C485D7610038B061A292DC5F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "AD4BA4CC53B9913BEEBD2B92";
+			"settings" = {
+				"ATTRIBUTES" = ("CodeSignOnCopy", "RemoveHeadersOnCopy");
+			};
+		};
+		"2CE417D6E64CB4A61C3C102C" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"dstPath" = "";
+			"dstSubfolderSpec" = 10;
+			"files" = ("C485D7610038B061A292DC5F");
+			"name" = "Embed Frameworks";
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"FBDC4F23F93125BBEEAE800C" = {
+			"isa" = "PBXGroup";
+			"children" = ("894AACCB110AD26078D44CFA", "740E4FBADB377F4FAFEF3DBE", "92684CB0F300E519884A5E64");
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"B28B7AF69320201D1CF206EB" = {
+			"isa" = "PBXGroup";
+			"children" = (
+                "5C2EE500000000000000SH01", "5C2EE500000000000000BR01", "5C2EE500000000000000FV01", "5C2EE500000000000000SP01",
+                "D19800000000000000000023", "D19800000000000000000025", "D19800000000000000000000", "D19800000000000000000014",
+                "019AFEED0000000000000001", "9B1CA4C33C8B4856AEBFAF01",
+                "019AFEED0000000000000011","D1C7A7E0000000000000KD01","D1C7A7E0000000000000KM01","D1C7A7E0000000000000GE01","D1C7A7E0000000000000GF01","D1C7A7E0000000000000GH01","D1C7A7E0000000000000LH01","D1C7A7E0000000000000RH01","D1C7A7E0000000000000CA01","D1C7A7E0000000000000AS01","D1C7A7E0000000000000NL01","D1C7A7E0000000000000DL01","019AFEED0000000000000021","019AFEED0000000000000041","019AFEED0000000000000051","019AFEED0000000000000053","019AFEED00000000000000F1","019AFEED00000000000000F3","7A1C0DE0000000000000NS01","7A1C0DE0000000000000DV01","019AFEED0000000000000081","019AFEED0000000000000083","019AFEED0000000000000085","019AFEED0000000000000055","019AFEED0000000000000057","019AFEED0000000000000059","019AFEED000000000000005B","019AFEED000000000000005D","019AFEED0000000000000061","019AFEED0000000000000063","019AFEED0000000000000065","019AFEED0000000000000067","019AFEED0000000000000031","739142A11EDB4092BA11EF10", "92740A2E11DB4092BA11EF10", "5ADC0DE0000000000000PK01", "EC0B76E11F8289874E06F5C7", "1C53169FA3D904453197DEF8", "6402368222A94B1AEBEA70C5", "BC5BF6F638CF07201D0F1E15", "CA8CFEA96C3741A9DFDE88D1", "1E23F6E54A640AD67D816D94", "A771AF0A8F99AAC187599621", "B6FD0A033B372D1203DAEFCB", "EC924530BEAF9F65F151A51B", "0334B1D1B0CE68E145E9D8C6", "7A1C0DE0000000000000FN01", "93DF8E037C2D55D63E035F72", "AD4BA4CC53B9913BEEBD2B92", "FBDC4F23F93125BBEEAE800C", "7A1C0DE0000000000000PR01", "7A1C0DE0000000000000AS01", "7A1C0DE0000000000000IC01", "7A1C0DE0000000000000IC11", "7A1C0DE0000000000000HS01", "7A1C0DE0000000000000HS31", "7A1C0DE0000000000000PA01", "7A1C0DE0000000000000PV01", "6E8CAD19AA314203AEFF9101", "7A1C0DE0000000000000UP01", "7A1C0DE0000000000000RL01");
+			"sourceTree" = "<group>";
+		};
+		"89E1FD6268CC0F221A2BE178" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"ONLY_ACTIVE_ARCH[sdk=iphonesimulator*]" = "YES";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"SWIFT_VERSION" = "6.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+			};
+			"name" = "Debug";
+		};
+		"E6DE6C99132752C914FEF632" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"SWIFT_VERSION" = "6.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+			};
+			"name" = "Release";
+		};
+		"862894B703A6DEDF96A9DD6C" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("89E1FD6268CC0F221A2BE178", "E6DE6C99132752C914FEF632");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"98F54143AB4E86B28C3AFEE0" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "YES";
+				"LastUpgradeCheck" = "2650";
+			};
+			"buildConfigurationList" = "862894B703A6DEDF96A9DD6C";
+			"compatibilityVersion" = "Xcode 15.0";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = 0;
+			"knownRegions" = ("en", "Base");
+			"mainGroup" = "B28B7AF69320201D1CF206EB";
+			"packageReferences" = ("F698BF8F65662C073BE69673", "CE00E6992DF2BFEC74FC3018", "3AF3828AF310456564A91EB1", "5C2EE500000000000000PK01", "5C2EE500000000000000CT01");
+			"productRefGroup" = "FBDC4F23F93125BBEEAE800C";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = ("973C2CCD66497A605B7AC8E3", "9A9656C7076C0BAF9204AA09", "9223AAA1F13B19BC6CA08A39");
+		};
+	};
+	"rootObject" = "98F54143AB4E86B28C3AFEE0";
+}

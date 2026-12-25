@@ -1,0 +1,209 @@
+/* TalkMate Motion
+ *
+ * How popups arrive and leave. Menus, pickers, tips and toasts are UI SDK
+ * popups: the SDK marks their first frame (`data-starting-style`) and their
+ * last moments (`data-ending-style`), and the transitions here run between.
+ * A modal is open while it is mounted, so it arrives with a plain CSS
+ * animation, and leaves as the copy that `useExitAnimation` puts in its
+ * place, marked `data-leaving`.
+ *
+ * Everything here is short and animates only opacity and transform, which the
+ * browser draws without re-laying-out the page. Arriving eases out so a popup
+ * answers the click at once; leaving is quicker still so it never lingers.
+ */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-panel-in {
+  from {
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes modal-panel-out {
+  to {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Modals: the dimmed backdrop fades while the panel settles into place. */
+  .modal-backdrop {
+    animation: motion-fade-in 180ms ease-out;
+  }
+  .modal-panel {
+    animation: modal-panel-in 220ms var(--ease-out);
+  }
+}
+
+/* Menus and pickers grow from the corner nearest their button. The UI SDK
+   marks their first frame and their last moments, and keeps a closing one on
+   the page until its transition ends. */
+.popover-menu {
+  transform-origin: var(--transform-origin);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .popover-menu {
+    transition:
+      opacity 140ms var(--ease-out),
+      scale 140ms var(--ease-out);
+  }
+  .popover-menu[data-starting-style] {
+    opacity: 0;
+    scale: 0.96;
+  }
+  .popover-menu[data-ending-style] {
+    opacity: 0;
+    scale: 0.98;
+    transition-duration: 100ms;
+    transition-timing-function: var(--ease-in);
+  }
+}
+
+/* Hover labels wait a moment before they show, unless the pointer just left
+   another one: then the next shows at once. Tips fade out as they close. */
+.tip {
+  animation: motion-fade-in 120ms ease-out 300ms backwards;
+  transition: opacity 80ms var(--ease-in);
+}
+.tip.tip-warm {
+  animation: none;
+}
+.tip[data-ending-style] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    transition: none;
+  }
+}
+
+/* A leaving copy is a still picture: nothing in it moves or reacts, apart
+   from the exit animations below. */
+[data-leaving] {
+  pointer-events: none;
+}
+[data-leaving] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.modal-backdrop[data-leaving] {
+  animation: motion-fade-out 150ms var(--ease-in) forwards;
+}
+.modal-panel[data-leaving] {
+  animation:
+    modal-panel-out 150ms var(--ease-in) forwards,
+    motion-fade-out 150ms var(--ease-in) forwards;
+}
+
+/* A modal is as tall as its content unless a class gives it a height. */
+@layer components {
+  .modal-panel {
+    height: fit-content;
+  }
+}
+
+@keyframes draw-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(100%) scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .draw-thumb {
+    animation: draw-arrive 210ms var(--ease-out);
+  }
+}
+
+/* What's New. Each card's picture fades and rises in, then loops: Draw's
+   marks draw themselves, their letters pop in and the caption types out.
+   Unlike the rest of this file, these loops also draw strokes and widen the
+   caption. Every part rests on its last frame, which is all that reduced
+   motion shows. */
+.tour-mark {
+  stroke-dasharray: 1;
+}
+.tour-typed {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+@keyframes tour-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes tour-mark {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  30%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tour-pop {
+  0%,
+  25% {
+    transform: scale(0);
+  }
+  33% {
+    transform: scale(1.15);
+  }
+  38%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes tour-typed {
+  0%,
+  38% {
+    max-width: 0;
+  }
+  75%,
+  100% {
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-card-in {
+    animation: tour-rise 350ms var(--ease-out);
+  }
+  .tour-mark {
+    animation: tour-mark 4.5s ease-in-out infinite backwards;
+  }
+  .tour-pop {
+    animation: tour-pop 4.5s ease-out infinite backwards;
+  }
+  .tour-typed {
+    animation: tour-typed 4.5s steps(48) infinite;
+  }
+  /* The second mark and its letter, hidden until they start. */
+  .tour-later {
+    animation-delay: 600ms;
+  }
+}

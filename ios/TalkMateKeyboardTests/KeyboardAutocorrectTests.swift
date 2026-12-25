@@ -1,0 +1,211 @@
+import TalkMateCore
+import Testing
+import UIKit
+
+@MainActor
+struct KeyboardAutocorrectTests {
+    @Test func repeatedWordsAreProtectedOnlyAfterThreeEligibleSessions() throws {
+        let dictionary = TypingDictionary(journalURL: nil)
+        let word = "bilkulji"
+        let keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated().flatMap { row, letters in
+            letters.enumerated().map { index, letter in
+                let rect = CGRect(x: index * 40, y: row * 50, width: 40, height: 50)
+                return LetterKey(letter: letter, cap: rect, hitArea: rect, row: row)
+            }
+        }
+        let layout = LetterLayout(keys: keys, space: nil, context: "test")
+        let taps = try word.map { letter in
+            let key = try #require(keys.first { $0.letter == letter })
+            let point = CGPoint(x: key.cap.midX, y: key.cap.midY)
+            return try #require(KeyTap(letter: String(letter), point: point, down: point, slid: false))
+        }
+        var document = UUID()
+        let reading = TapReading(taps: taps, layout: layout)
+        func typeWord(then next: String = " hai", interrupted: Bool = false) {
+            var proxy = RetroactiveWordRepair.ProxySnapshot(document: document, rawBefore: word, after: nil, selectedText: nil, now: 1)
+            dictionary.considerWord(word, separator: " ", reading: reading, in: proxy)
+            if interrupted { dictionary.interruptTyping() }
+            proxy.rawBefore = word + next
+            dictionary.confirmPreviousWord(in: proxy)
+        }
+        dictionary.setLexicon([(word, word)])
+        dictionary.setVocabulary(nil)
+        typeWord()
+        dictionary.endSession()
+        dictionary.setLexicon([])
+        var settings = DictationSettings()
+        settings.vocabulary = [VocabularyTerm(word)]
+        dictionary.setVocabulary(settings)
+        typeWord()
+        dictionary.endSession()
+        dictionary.setVocabulary(nil)
+        dictionary.spatialEnabled = false
+        typeWord()
+        dictionary.spatialEnabled = true
+        dictionary.learnEnabled = false
+        typeWord()
+        dictionary.learnEnabled = true
+        typeWord(then: " ")
+        dictionary.endSession()
+        // Dictation, paste and shortcut insertion all interrupt an unfinished candidate.
+        dictionary.setVocabulary(nil)
+        typeWord(interrupted: true)
+        dictionary.endSession()
+        let firstField = document, secondField = UUID()
+        for session in 1...3 {
+            dictionary.setVocabulary(nil)
+            #expect(dictionary.suggestions(for: word, completing: true, before: word, reading: reading).autocorrection == nil)
+            for field in [firstField, secondField, firstField] {
+                document = field
+                typeWord()
+            }
+            dictionary.endSession()
+            #expect(dictionary.ownWords.contains(word) == (session == 3))
+        }
+        #expect(dictionary.suggestions(for: word, completing: true).autocorrection == nil)
+        #expect(dictionary.retroactiveProtection().rejected.contains(word))
+        dictionary.learnEnabled = false
+        #expect(!dictionary.ownWords.contains(word))
+    }
+
+    @Test func restoringAWordProtectsItOnSpaceAndInLaterSessions() {
+        let dictionary = TypingDictionary(journalURL: nil)
+        let proxy = RetroactiveWordRepair.ProxySnapshot(document: UUID(), rawBefore: "kal", after: nil, selectedText: nil, now: 1)
+        for attempt in 1...2 {
+            dictionary.recordAutocorrected(typed: "kal", final: "pal", separator: " ", in: proxy)
+            var edit = proxy
+            if attempt == 1 {
+                edit.rawBefore = "pal"
+                dictionary.willErase(in: edit)
+            } else {
+                edit.rawBefore = ""
+                edit.selectedText = "pal"
+                edit.after = " "
+                dictionary.checkPendingEdits(in: edit)
+                dictionary.willReplaceSelection(in: edit)
+            }
+            #expect(dictionary.suggestions(for: "kal", completing: true).autocorrection == nil)
+            dictionary.didFinish("kal")
+            #expect(dictionary.retroactiveProtection().suppressedInSession.contains("kal"))
+            #expect(dictionary.suggestions(for: "kal", completing: true).autocorrection == nil)
+            dictionary.endSession()
+            #expect(dictionary.retroactiveProtection().rejected.contains("kal") == (attempt == 2))
+        }
+        #expect(dictionary.retroactiveProtection().suppressedInSession.isEmpty)
+        #expect(dictionary.suggestions(for: "Kal", completing: true).autocorrection == nil)
+        dictionary.learnEnabled = false
+        #expect(dictionary.retroactiveProtection().rejected.isEmpty)
+        var field = proxy
+        field.rawBefore = "hai"
+        dictionary.recordAutocorrected(typed: "hai", final: "hat", separator: " ", in: field)
+        field.rawBefore = "hat"
+        dictionary.willErase(in: field)
+        dictionary.didFinish("hai")
+        #expect(dictionary.retroactiveProtection().suppressedInSession.isEmpty)
+    }
+
+    @Test func restoringInASlidingContextWindowCountsAsARejection() {
+        let dictionary = TypingDictionary(journalURL: nil)
+        let original = RetroactiveWordRepair.ProxySnapshot(
+            document: UUID(), rawBefore: "a long message says kal", after: " after lunch", selectedText: nil, now: 1
+        )
+        for _ in 0..<2 {
+            dictionary.recordAutocorrected(typed: "kal", final: "pal", separator: " ", in: original)
+            var edit = original
+            edit.rawBefore = " long message says pal "
+            edit.after = " after lunc"
+            dictionary.checkPendingEdits(in: edit)
+            edit.rawBefore = "long message says pal"
+            dictionary.willErase(in: edit)
+            for tail in ["pa", "p", "", "k", "ka", "kal"] {
+                edit.rawBefore = "message says " + tail
+                dictionary.checkPendingEdits(in: edit)
+            }
+            dictionary.didFinish("kal")
+            #expect(dictionary.retroactiveProtection().suppressedInSession.contains("kal"))
+            dictionary.endSession()
+        }
+        #expect(dictionary.retroactiveProtection().rejected.contains("kal"))
+    }
+
+    @Test func editingAnotherOccurrenceDoesNotRejectTheCorrection() {
+        let dictionary = TypingDictionary(journalURL: nil)
+        let original = RetroactiveWordRepair.ProxySnapshot(document: UUID(), rawBefore: "pal and kal", after: nil, selectedText: nil, now: 1)
+        for selecting in [false, true] {
+            dictionary.recordAutocorrected(typed: "kal", final: "pal", separator: " ", in: original)
+            var other = original
+            other.rawBefore = selecting ? "" : "pal"
+            other.after = " and pal "
+            if selecting {
+                other.selectedText = "pal"
+                dictionary.willReplaceSelection(in: other)
+            } else {
+                dictionary.willErase(in: other)
+            }
+            dictionary.didFinish("kal")
+            #expect(!dictionary.retroactiveProtection().suppressedInSession.contains("kal"))
+        }
+        #expect(!dictionary.retroactiveProtection().rejected.contains("kal"))
+    }
+
+    @Test func aLegacySuggestionsFileStillAllowsNewLearning() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(#"{"entries":[],"kept":[]}"#.utf8).write(to: url)
+        let dictionary = TypingDictionary(journalURL: { url })
+        for _ in 0..<2 { dictionary.recordKept("hai", undone: "hat") }
+        dictionary.endSession()
+        let reopened = TypingDictionary(journalURL: { url })
+        #expect(reopened.ownWords.contains("hai"))
+    }
+
+    @Test func anUnreadableJournalIsPreservedAndRetriedNextSession() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let unreadable = Data("invalid".utf8)
+        try unreadable.write(to: url)
+        let dictionary = TypingDictionary(journalURL: { url })
+        dictionary.recordKept("hai", undone: "hat")
+        dictionary.endSession()
+        // A fresh load runs behind any queued writes.
+        let other = TypingDictionary(journalURL: { url })
+        #expect(other.ownWords.isEmpty)
+        #expect(try Data(contentsOf: url) == unreadable)
+        var saved = TypingJournal()
+        for _ in 0..<2 { saved.record(.undone, typed: "pal", final: "kal") }
+        try JSONEncoder().encode(saved).write(to: url)
+        dictionary.learnEnabled = true
+        #expect(dictionary.ownWords.contains("kal"))
+    }
+
+    @Test func dynamicHitTargetsFollowTheWordAndTeachTheKeysNothing() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let dictionary = TypingDictionary(journalURL: { url })
+        let keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated().flatMap { row, letters in
+            letters.enumerated().map { index, letter in
+                let rect = CGRect(x: index * 40, y: row * 50, width: 40, height: 50)
+                return LetterKey(letter: letter, cap: rect, hitArea: rect, row: row)
+            }
+        }
+        let layout = LetterLayout(keys: keys, space: nil, context: "test")
+        // On D's key, just under E's.
+        let high = CGPoint(x: 100, y: 52)
+        #expect(dictionary.letter(at: high, under: "d", layout: layout, readsWord: true, before: "say th") == "e")
+        #expect(dictionary.letter(at: high, under: "d", layout: layout, readsWord: true, before: "we ha") == "d")
+        #expect(dictionary.letter(at: high, under: "d", layout: layout, readsWord: false, before: "say th") == "d")
+        #expect(dictionary.letter(at: CGPoint(x: 100, y: 75), under: "d", layout: layout, readsWord: true, before: "say th") == "d")
+        // Learn how I type takes where the finger landed on the key under it, never on a claimed key.
+        let own = try #require(KeyTap(letter: "d", point: high, down: high, slid: false))
+        let claimed = try #require(KeyTap(letter: "e", point: high, down: high, slid: false, claimed: true))
+        for _ in 0..<20 {
+            dictionary.recordTap(own, layout: layout)
+            dictionary.recordTap(claimed, layout: layout)
+        }
+        dictionary.endSession()
+        // A fresh load runs behind the queued save.
+        _ = TypingDictionary(journalURL: { url }).ownWords
+        let offsets = try JSONDecoder().decode(TypingJournal.self, from: Data(contentsOf: url)).offsets(on: layout)
+        #expect(offsets["d"] != nil && offsets["e"] == nil)
+    }
+}

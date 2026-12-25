@@ -1,0 +1,36 @@
+[package]
+name = "talkmate-bridge"
+version = "0.1.0"
+description = "Lets Swift call talkmate-core"
+edition = "2021"
+license-file = "../../LICENSE"
+publish = false
+
+[lib]
+name = "talkmate_bridge"
+crate-type = ["staticlib"]
+
+[features]
+# Builds the tool that writes the Swift side. Host only.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+minisign-verify = "0.3"
+serde = "1"
+serde_json = "1"
+talkmate-core = { path = "../../core" }
+uniffi = "0.32"
+
+[dev-dependencies]
+minisign = "0.7"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

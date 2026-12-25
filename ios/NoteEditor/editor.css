@@ -1,0 +1,103 @@
+/* The note editor's page: the desktop's notes.css, with the app's colours and typefaces. */
+:root {
+  color-scheme: light dark;
+  --text: #201d1d;
+  --secondary: #424245;
+  --muted: #646262;
+  --accent: #201d1d;
+  --border: rgba(15, 0, 0, 0.12);
+  --border-strong: rgba(15, 0, 0, 0.2);
+  --sunk: #e4dfdf;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #fdfcfc;
+    --secondary: #d4d0d0;
+    --muted: #a8a5a5;
+    --accent: #fdfcfc;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --sunk: #322e2e;
+  }
+}
+
+@font-face { font-family: "Inter"; font-weight: 400; src: url("../Fonts/Inter-Regular.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("../Fonts/Inter-Medium.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("../Fonts/Inter-SemiBold.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("../Fonts/Inter-Bold.ttf"); }
+
+/* The body text style, so the note grows with the user's text size. */
+html { font: -apple-system-body; -webkit-text-size-adjust: none; }
+html, body { margin: 0; min-height: 100%; background: transparent; }
+body {
+  font-family: "Inter", -apple-system, sans-serif;
+  padding: 8px 16px 32px;
+  box-sizing: border-box;
+  min-height: 100vh;
+  -webkit-tap-highlight-color: transparent;
+}
+#note { max-width: 720px; }
+
+.ProseMirror {
+  outline: none;
+  line-height: 1.6;
+  color: var(--text);
+  caret-color: var(--accent);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ProseMirror > * { margin: 0; }
+.ProseMirror > * + * { margin-top: 0.6em; }
+.ProseMirror p { margin-block: 0; }
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted);
+}
+
+.ProseMirror h1 { font-size: 1.6em; font-weight: 700; line-height: 1.25; }
+.ProseMirror h2 { font-size: 1.3em; font-weight: 700; }
+.ProseMirror h3 { font-size: 1.1em; font-weight: 600; }
+
+.ProseMirror ul, .ProseMirror ol { padding-inline-start: 1.4em; margin-block: 0; }
+.ProseMirror ul { list-style: disc; }
+.ProseMirror ol { list-style: decimal; }
+.ProseMirror li + li { margin-top: 0.2em; }
+
+.ProseMirror ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.1em; }
+.ProseMirror ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 0.5em; }
+.ProseMirror ul[data-type="taskList"] li > label { flex: none; margin-top: 0.25em; user-select: none; -webkit-user-select: none; }
+.ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.ProseMirror ul[data-type="taskList"] input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--muted); text-decoration: line-through; }
+
+.ProseMirror blockquote {
+  margin-inline: 0;
+  border-inline-start: 3px solid var(--border-strong);
+  padding-inline-start: 0.9em;
+  color: var(--secondary);
+}
+
+.ProseMirror code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.88em;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+.ProseMirror pre {
+  font-family: ui-monospace, monospace;
+  font-size: 0.88em;
+  padding: 0.8em 1em;
+  border-radius: 8px;
+  background: var(--sunk);
+  overflow-x: auto;
+}
+.ProseMirror pre code { padding: 0; background: none; font-size: 1em; }
+
+.ProseMirror a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+.ProseMirror hr { border: 0; border-top: 1px solid var(--border); }

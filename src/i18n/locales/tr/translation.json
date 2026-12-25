@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Ekle",
+      "cancel": "İptal",
+      "close": "Kapat",
+      "continue": "Devam",
+      "copy": "Kopyala",
+      "delete": "Sil",
+      "undo": "Geri al",
+      "done": "Bitti",
+      "edit": "Düzenle",
+      "installed": "Yüklü",
+      "notNow": "Şimdi değil",
+      "required": "Gerekli",
+      "yes": "Evet"
+    },
+    "onboarding": {
+      "title": "TalkMate’i kurun",
+      "downloadModels": "Modelleri indir",
+      "downloadingSpeech": "Konuşma modeli indiriliyor",
+      "downloadingCleanup": "Cleanup modeli indiriliyor"
+    },
+    "personalVocabulary": {
+      "title": "Vocabulary",
+      "newWord": "Yeni kelime",
+      "searchPlaceholder": "Sözlüğünüzde arayın",
+      "terms_one": "1 terim",
+      "terms_other": "{{count}} terim",
+      "empty": "Henüz kelime yok",
+      "suggestedBadge": "TalkMate bunu diktenizden önerdi",
+      "promo": {
+        "learns": " *sizin* kelimelerinizi öğrenir",
+        "body": "Adları, jargonu ve kısaltmaları bir kez ekleyin. TalkMate bundan sonra hep aynı şekilde yazar.",
+        "addThisTerm": "Bu terimi ekle",
+        "reopen": "Vocabulary hakkında daha fazlası"
+      },
+      "editor": {
+        "editTitle": "Kelimeyi düzenle",
+        "addAction": "Kelime ekle",
+        "editAction": "Değişiklikleri kaydet",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Kelime",
+        "misspellingToggle": "Yanlış yazımı düzelt",
+        "misspellingLabel": "Yanlış yazım",
+        "misspellingsLabel": "Yanlış yazımlar",
+        "addMisspelling": "Başka bir yanlış yazım ekle",
+        "removeMisspelling": "Yanlış yazımı kaldır",
+        "removeNamedMisspelling": "“{{misspelling}}” yazımını kaldır",
+        "wordRequired": "Önce bir kelime girin",
+        "misspellingRequired": "Önce yanlış yazımı girin",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Eşleşen terim yok"
+    },
+    "voiceShortcuts": {
+      "title": "Kısayollar",
+      "newShortcut": "Yeni kısayol",
+      "searchPlaceholder": "Kısayollarınızda arayın",
+      "shortcuts_one": "1 kısayol",
+      "shortcuts_other": "{{count}} kısayol",
+      "emptyTitle": "Henüz kısayol yok",
+      "emptyMessage": "Metnin tamamını eklemek için kısa bir ifade söyle veya yaz.",
+      "noMatchesTitle": "Eşleşen kısayol yok",
+      "noMatchesMessage": "Başka bir arama deneyin.",
+      "promo": {
+        "headline": "Bir kelime söyle veya yaz, tüm ifadeyi ekle",
+        "body": "Sık yazdığın ifadeleri kaydet. Sonra bunları eklemek için bir kelime söylemen veya yazman yeterli.",
+        "addThisShortcut": "Bu kısayolu ekle",
+        "reopen": "Kısayollar hakkında daha fazla bilgi"
+      },
+      "starters": {
+        "signOff": {
+          "say": "e-posta imzası",
+          "insert": "Saygılarımla, [Adınız]",
+          "spoken": "Hızlı incelemeniz için teşekkürler, e-posta imzası",
+          "inserted": "Hızlı incelemeniz için teşekkürler, Saygılarımla, [Adınız]"
+        },
+        "late": {
+          "say": "geç kalıyorum",
+          "insert": "Yaklaşık 10 dakika gecikeceğim. Kusura bakma.",
+          "spoken": "Selam Priya, geç kalıyorum",
+          "inserted": "Selam Priya, Yaklaşık 10 dakika gecikeceğim. Kusura bakma."
+        },
+        "linkedin": {
+          "say": "LinkedIn profilim",
+          "insert": "linkedin.com/in/adiniz",
+          "spoken": "İşte LinkedIn profilim, bir göz atın",
+          "inserted": "İşte linkedin.com/in/adiniz, bir göz atın"
+        }
+      },
+      "editor": {
+        "editTitle": "Kısayolu düzenle",
+        "addAction": "Kısayol ekle",
+        "editAction": "Değişiklikleri kaydet",
+        "sayLabel": "Şunu dediğimde",
+        "sayPlaceholder": "LinkedIn profilim",
+        "misspellingPlaceholder": "linked in profilim",
+        "insertLabel": "Yerine bunu ekle",
+        "insertPlaceholder": "linkedin.com/in/adiniz",
+        "preview": "Önizleme",
+        "sayOrTypeLabel": "Söylediğim veya yazdığım ifade",
+        "typeLabel": "Yazdığım ifade",
+        "typeShorter": "Daha kısa bir şey yaz",
+        "removeType": "Yazılı biçimi kaldır",
+        "typedClash": "“{{typed}}” zaten “{{phrase}}” kısayolunda kullanılıyor."
+      },
+      "misspellings": {
+        "addTitle": "Yanlış yazım ekle",
+        "editTitle": "Yanlış yazımları düzenle"
+      },
+      "spaceKey": "Boşluk"
+    },
+    "fallback": {
+      "title": "Transkripsiyonu kopyala",
+      "notPasted": "Buraya yapıştırılamadı",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı",
+      "saveToNotes": "Notlara kaydet",
+      "saveFailed": "Kaydedilemedi"
+    },
+    "screenshots": {
+      "number": "Ekran görüntüsü {{number}}",
+      "ofTotal": "Ekran görüntüsü {{number}}/{{total}}",
+      "count_one": "1 ekran görüntüsü",
+      "count_other": "{{count}} ekran görüntüsü",
+      "copy": "Ekran görüntüsünü kopyala"
+    },
+    "suggestion": {
+      "undoFailed": "Geri alınamadı",
+      "alias": "<b>“{{heardText}}”</b> her zaman <b>“{{term}}”</b> olarak değiştirilsin mi?",
+      "failed": "Vocabulary güncellenemedi. Tekrar deneyin.",
+      "title": "<b>“{{term}}”</b> Vocabulary’ye eklensin mi?",
+      "quoted": "“{{word}}”",
+      "wordsAdded": "<words/> Vocabulary’ye eklendi",
+      "misspellingAdded": "<b>“{{misspelling}}”</b>, <b>“{{term}}”</b> için yanlış yazım olarak eklendi"
+    },
+    "collection": {
+      "sort": "Sırala",
+      "sortOrder": {
+        "newest": "En yeni",
+        "oldest": "En eski",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Gizle (sonra geri getirebilirsiniz)",
+      "promoHidden": "Gizlendi. Aşağıdan geri getirebilirsiniz.",
+      "confirmDelete": "Evet, sil",
+      "toast": {
+        "added": "“{{name}}” eklendi",
+        "saved": "“{{name}}” kaydedildi",
+        "deleted": "“{{name}}” silindi"
+      }
+    },
+    "notes": {
+      "title": "Notlar",
+      "newNote": "Yeni not",
+      "searchPlaceholder": "Notlarda arayın",
+      "count_one": "1 not",
+      "count_other": "{{count}} not",
+      "emptyTitle": "Henüz not yok",
+      "promo": {
+        "headline": "*Sesli* düşünün, kayıtlı kalsın",
+        "body": "Bir fikri ya da planı sesli anlatın. TalkMate onu not olarak saklar.",
+        "startThisNote": "Bu nota başla",
+        "reopen": "Notlar hakkında daha fazlası"
+      },
+      "starters": {
+        "meeting": "Toplantı",
+        "todo": "Yapılacaklar listesi",
+        "journal": "Günlük"
+      },
+      "noMatchesTitle": "Eşleşen not yok",
+      "untitled": "Boş not",
+      "placeholder": "Yazmaya veya dikte etmeye başlayın…",
+      "allNotes": "Tüm notlar",
+      "formatting": "Biçimlendirme",
+      "history": "Geçmiş",
+      "noHistory": "Henüz önceki sürüm yok",
+      "copied": "Kopyalandı",
+      "restored": "Sürüm geri yüklendi",
+      "saveFailed": "Bu not kaydedilemedi",
+      "format": {
+        "bold": "Kalın",
+        "italic": "İtalik",
+        "underline": "Altı çizili",
+        "strike": "Üstü çizili",
+        "code": "Kod",
+        "bulletList": "Madde işaretli liste",
+        "orderedList": "Numaralı liste",
+        "taskList": "Yapılacaklar listesi",
+        "blockquote": "Alıntı",
+        "link": "Bağlantı",
+        "linkPlaceholder": "Bir bağlantı yapıştırın"
+      },
+      "version": {
+        "created": "Oluşturuldu",
+        "edited": "Düzenlendi",
+        "restored": "Geri yüklendi"
+      }
+    }
+  },
+  "tray": {
+    "home": "Ana Sayfa",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Kısayollar",
+    "settings": "Ayarlar...",
+    "setupAssistant": "Kurulum yardımcısı",
+    "checkUpdates": "Güncellemeleri Kontrol Et...",
+    "quit": "Çıkış",
+    "cancel": "İptal",
+    "permissionWarning": "⚠ Eksik: Erişilebilirlik",
+    "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
+    "pause": "TalkMate'i duraklat",
+    "resume": "TalkMate'i sürdür",
+    "paused": "Duraklatıldı",
+    "writeForMe": "Benim için yaz…"
+  },
+  "talkmateBar": {
+    "hold": "Dikte etmek için {{key}} tuşunu basılı tutun",
+    "press": "Dikte etmek için {{key}} tuşuna basın",
+    "doubleTap": "Dikte etmek için {{key}} tuşuna iki kez basın",
+    "dictate": "Dikte et",
+    "addVoiceShortcut": "Kısayol ekle",
+    "voiceShortcuts": "Kısayollar",
+    "recentDictations": "Son dikteler",
+    "noRecentDictations": "Henüz dikte yok",
+    "clipboard": "Pano",
+    "noClipboard": "Henüz bir şey kopyalanmadı",
+    "clipboardDeleted": "Panodan silindi"
+  },
+  "usage": {
+    "title": "Kullanım",
+    "tokens": "Token",
+    "cost": "Maliyet",
+    "api": "API tahmini",
+    "total": "Toplam",
+    "input": "Girdi",
+    "cached": "Önbellekteki girdi",
+    "output": "Çıktı",
+    "breakdown": "Dağılım",
+    "share": "Pay",
+    "empty": "Bu dönemde bulut etkinliği yok.",
+    "error": "Kullanım yüklenemedi. Yenilemeyi deneyin.",
+    "rates": "Standart API ücretleriyle USD. Abonelikler ve fiyatı bilinmeyen modeller hariç.",
+    "pastDay": "Son 24 saat",
+    "period": "Dönem",
+    "metric": "Ölçü",
+    "providers": "Sağlayıcılar",
+    "allProviders": "Tüm sağlayıcılar",
+    "noProviders": "Sağlayıcı yok",
+    "close": "Kapat (Esc)",
+    "about": "API tahmini hakkında",
+    "subscription": "Abonelik",
+    "tokenCount": "{{value}} token",
+    "audioMinuteCount": "{{value}} ses dakikası",
+    "shareOfCost": "Maliyetin {{share}} kadarı",
+    "shareOfTokens": "Token’ların {{share}} kadarı",
+    "dailyCost": "Günlük maliyet",
+    "hourlyCost": "Saatlik maliyet",
+    "dailyTokens": "Günlük işlenen token",
+    "hourlyTokens": "Saatlik işlenen token",
+    "processedTokens": "İşlenen token",
+    "uncached": "Önbelleğe alınmamış girdi",
+    "audioMinutes": "Ses dakikası",
+    "costByType": "Türe göre maliyet",
+    "tokensByType": "Türe göre token",
+    "day": "Gün",
+    "hour": "Saat",
+    "sum": "Toplam",
+    "requests_one": "{{value}} istek",
+    "requests_other": "{{value}} istek",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "providerCount_one": "{{count}} sağlayıcı",
+    "providerCount_other": "{{count}} sağlayıcı"
+  },
+  "sidebar": {
+    "home": "Ana Sayfa",
+    "notes": "Notlar",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Kısayollar",
+    "dictation": "Dikte",
+    "settings": "Ayarlar",
+    "help": "Yardım",
+    "setupAssistant": "Kurulum yardımcısı",
+    "supportEmail": "Desteğe e-posta gönder",
+    "supportEmailToast": "{{email}} adresine taslak açıldı",
+    "toggle": "Kenar çubuğunu aç/kapat"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " dinlemeye hazır",
+      "hold": "Basılı tutun: {{key}}",
+      "doubleTap": "İki kez basın: {{key}}",
+      "press": "Basın: {{key}}",
+      "pressCombo": "Basın:",
+      "andSpeak": "ve konuşun",
+      "comboAndSpeak": "ve konuşun"
+    },
+    "today": "Bugün",
+    "yesterday": "Dün",
+    "searchPlaceholder": "Ara",
+    "results": "Sonuçlar",
+    "noResults": "Eşleşen transkripsiyon yok",
+    "words": "kelime",
+    "dictations_one": "1 dikte",
+    "dictations_other": "{{count}} dikte",
+    "last7days": "Son 7 gün",
+    "streak_one": "1 günlük seri",
+    "streak_other": "{{count}} günlük seri",
+    "streakTitle": "Seri",
+    "best": "En iyi: {{count}}",
+    "less": "Az",
+    "more": "Çok",
+    "moreActions": "Diğer seçenekler",
+    "undoAiEdit": "Yapay zekâ düzeltmelerini geri al",
+    "redoAiEdit": "Yapay zekâ düzeltmelerini yinele",
+    "savedToNotes": "Notlara kaydedildi"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Yalnızca İngilizce. İngilizce konuşanlar için en iyi model."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Hızlı ve doğru."
+      }
+    },
+    "permissions": {
+      "title": "İzinler Gerekli",
+      "description": "TalkMate'nin düzgün çalışabilmesi için birkaç izne ihtiyacı var.",
+      "microphone": {
+        "title": "Mikrofon Erişimi",
+        "description": "Sesinizi transkripsiyon için alabilmek için gereklidir."
+      },
+      "accessibility": {
+        "title": "Erişilebilirlik Erişimi",
+        "description": "Transkribe edilen metni uygulamalarınıza yazabilmek için gereklidir."
+      },
+      "grant": "İzin Ver",
+      "granted": "Verildi",
+      "waiting": "Bekleniyor...",
+      "allGranted": "Her şey hazır!",
+      "errors": {
+        "checkFailed": "İzinler kontrol edilemedi. Lütfen tekrar deneyin.",
+        "requestFailed": "İzin isteği başarısız oldu. Lütfen tekrar deneyin."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Başlayın",
+        "next": "Devam",
+        "back": "Geri"
+      },
+      "tabs": {
+        "welcome": "Hoş geldiniz",
+        "microphone": "Mikrofon",
+        "accessibility": "Erişilebilirlik",
+        "input": "Yazma",
+        "practice": "Alıştırma"
+      },
+      "welcome": {
+        "line1": "Yazmayı bırakın.",
+        "line2": "Hemen",
+        "highlight": "konuşun."
+      },
+      "mic": {
+        "speak": "<0>Merhaba</0> deyin.",
+        "heard": "Ses <0>iyi.</0>",
+        "silent": "Sizi duyamıyoruz. Başka bir mikrofon deneyin.",
+        "off": "Windows Ayarları’nda TalkMate için mikrofon erişimini açın.",
+        "openSettings": "Windows Ayarları’nı aç",
+        "ask": "TalkMate <0>sizi duysun.</0>",
+        "allow": "Mikrofona izin ver",
+        "useRegular": "Normal mikrofonu kullan"
+      },
+      "accessibility": {
+        "ask": "TalkMate <0>sizin için yazsın.</0>",
+        "granted": "Yazmaya <0>hazır.</0>",
+        "help": "Sistem Ayarları’nda Gizlilik ve Güvenlik → Erişilebilirlik bölümüne gidin ve TalkMate’i açın.",
+        "open": "Sistem Ayarları’nı aç"
+      },
+      "input": {
+        "ask": "TalkMate <0>sizin için yazsın.</0>",
+        "help": "TalkMate’in imlecin olduğu yere yazabilmesi için klavye girişine izin verin.",
+        "allow": "İzin ver"
+      },
+      "download": {
+        "downloading": "Dikte <0>hazırlanıyor.</0>",
+        "paused": "İndirme <0>duraklatıldı.</0>",
+        "checkConnection": "İnternet bağlantınızı kontrol edin.",
+        "retry": "Tekrar dene",
+        "ready": "Yapay zekâ modelleri <0>hazır</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "<0>Maya'ya</0> yanıt verin.",
+          "email": "<0>Elleriniz serbest</0> e-posta yazın.",
+          "emailHold": "Bir <0>e-posta</0> yazın.",
+          "list": "Bir <0>alışveriş listesi</0> yapın."
+        },
+        "hold": "{{key}} tuşunu basılı tutun ve sesli okuyun.",
+        "press": "{{key}} tuşuna basın ve yüksek sesle okuyun.",
+        "doubleTap": "{{key}} tuşuna iki kez dokunun ve yüksek sesle okuyun.",
+        "either": "{{key}} tuşunu basılı tutun ya da iki kez dokunun ve listenizi okuyun.",
+        "release": "Bitirmek için {{key}} tuşunu bırakın.",
+        "tap": "Bitirmek için {{key}} tuşuna dokunun.",
+        "pressAgain": "Bitirmek için {{key}} tuşuna tekrar basın.",
+        "doubleTapAgain": "Bitirmek için {{key}} tuşuna tekrar iki kez basın.",
+        "keepHolding": "Konuşurken tuşu basılı tutun.",
+        "doubleTapOnly": "Hızlıca iki kez basın.",
+        "tapTwice": "Konuşmak için hızlıca iki kez dokunun veya basılı tutun.",
+        "listening": "Dinliyor…",
+        "cleaning": "Metin düzeltiliyor…",
+        "stopRecording": "Kaydı durdur",
+        "skip": "Alıştırmayı atla",
+        "examples": {
+          "question": {
+            "speech": "<0>ıı,</0> göl kenarında saat <0>beşte, yok,</0> altıda buluşabilir miyiz",
+            "message": "Selam! Yürüyüş için ne zaman buluşalım?",
+            "focus": "Yanıtlamak için buraya tıklayın"
+          },
+          "email": {
+            "speech": "selam jordan teşekkürler <0>ıı</0> bu akşam bakarım görüşürüz sam",
+            "to": "Kime:",
+            "subjectLabel": "Konu:",
+            "subject": "Ynt: Proje önerisi",
+            "focus": "E-postanızı yazmak için buraya tıklayın"
+          },
+          "list": {
+            "speech": "marketten alınacaklar yumurta süt ekmek kahve ve bulaşık deterjanı",
+            "title": "Alışveriş listesi",
+            "focus": "Listenize başlamak için buraya tıklayın"
+          }
+        }
+      },
+      "ready": {
+        "title": "Her şey <0>hazır.</0>",
+        "where": "Normalde yazdığınız yere tıklayın.",
+        "hold": "{{key}} tuşunu basılı tutun ve konuşun.",
+        "press": "{{key}} tuşuna basın ve konuşun.",
+        "doubleTap": "{{key}} tuşuna iki kez dokunun ve konuşun."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Özel"
+  },
+  "settings": {
+    "general": {
+      "title": "Genel",
+      "privacy": "Gizlilik",
+      "privacyPolicy": "Gizlilik politikası",
+      "dailyCount": "TalkMate, günlük etkin kurulumları saymak için gettalkmate.com adresine rastgele bir kimlik gönderir. Cloudflare bu kimliği ve gönderim zamanını üç ay saklar. Dikte içeriği ve şirket bilgileri sayıma dahil edilmez.",
+      "shortcut": {
+        "errors": {
+          "set": "Kısayol ayarlanamadı: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Çakışmaları önlemek için Sistem Ayarları → Klavye bölümünde “Fn/Dünya tuşuna basınca” seçeneğini “Hiçbir Şey Yapma” olarak ayarlayın."
+      },
+      "aiTextCleanupEnglishOnly": "İngilizce olmayan dikteler atlanır.",
+      "showDockIcon": "Dock’ta göster",
+      "keepRunningOnClose": "Pencere kapanınca çalışmayı sürdür",
+      "automaticUpdates": "Otomatik güncellemeler",
+      "liveTranscription": "Canlı yazıya dökme",
+      "draw": {
+        "permission": "Sistem Ayarları › Gizlilik ve Güvenlik bölümünde TalkMate’in ekranı kaydetmesine izin verin. Ardından TalkMate’i yeniden açın.",
+        "failed": "Ekran görüntüsü alınamadı",
+        "preview": "{{number}}. ekran görüntüsünü önizle",
+        "previous": "Önceki ekran görüntüsü",
+        "next": "Sonraki ekran görüntüsü",
+        "more": "+{{count}} daha"
+      },
+      "learnVocabulary": {
+        "title": "Düzeltmelerden öğren",
+        "description": "Buluttaki Cleanup, düzeltmeleri sağlayıcınıza gönderebilir ve kredi kullanabilir."
+      },
+      "contextAwareness": {
+        "title": "Bağlam farkındalığı",
+        "description": "Adları ve terimleri, dikte ettiğin uygulamanın gösterdiği gibi yazar."
+      },
+      "screenshotRecognition": {
+        "title": "Ekran görüntüsü tanıma",
+        "description": "Metnini paylaşmayan uygulamalarda adları ekran görüntüsünden de okur."
+      },
+      "showTalkmateBar": "TalkMate Bar'ı her zaman göster",
+      "barPosition": {
+        "label": "TalkMate Bar konumu",
+        "options": {
+          "bottom": "Alt",
+          "top": "Üst",
+          "left": "Sol",
+          "right": "Sağ"
+        }
+      },
+      "endWithFullStop": "Dikteleri nokta ile bitir",
+      "spokenFormatting": "Sözlü biçimlendirme",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Biçimlendirme",
+        "appearance": "Görünüm",
+        "startup": "Başlangıç ve kapanış",
+        "audio": "Ses",
+        "onScreen": "Ekranda",
+        "screenAccess": "Ekran erişimi",
+        "history": "Geçmiş",
+        "pasting": "Yapıştırma",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "Yazma"
+      },
+      "indicator": {
+        "label": "Gösterge",
+        "orb": "Küre",
+        "capsule": "Kapsül"
+      },
+      "showTaskbarIcon": "Görev çubuğunda göster",
+      "cleanupStyle": {
+        "label": "Yazı stili",
+        "options": {
+          "semi_casual": "çok samimi",
+          "semi_formal": "Samimi",
+          "formal": "Resmî."
+        }
+      },
+      "recordingRetention": {
+        "label": "Ses kayıtlarını sakla",
+        "description": "Transkripsiyonlar kayıtlı kalır.",
+        "options": {
+          "one_day": "1 gün",
+          "three_days": "3 gün",
+          "seven_days": "7 gün",
+          "thirty_days": "30 gün",
+          "forever": "Süresiz"
+        }
+      },
+      "spokenExample": "“Merhaba virgül Sam” → “Merhaba, Sam”",
+      "typedShortcuts": {
+        "title": "Yazarken kısayollar",
+        "off": "Kapalı",
+        "suggest_only": "Yalnızca öner",
+        "expand_on_space": "Boşlukla genişlet",
+        "offDescription": "Kısayollar yalnızca konuşurken çalışır.",
+        "suggest_onlyDescription": "Eklemek için bir öneriye tıkla.",
+        "expand_on_spaceDescription": "Eklemek için Boşluk tuşuna bas veya bir öneriye tıkla."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Mikrofon",
+        "systemDefault": "Sistem varsayılanı",
+        "placeholder": "Mikrofon seçin...",
+        "loading": "Yükleniyor..."
+      },
+      "dictation": {
+        "label": "Dikte sırasında ses",
+        "keep_playing": "Çalmaya devam et",
+        "lower": "Sesi kıs",
+        "muffle": "Sesi boğuklaştır",
+        "mute": "Sessize al",
+        "permission": "Vokalleri azaltıp bası korumak için sistem sesinin kaydına izin verin. İzin vermezseniz TalkMate sesi kısar."
+      },
+      "audioFeedback": {
+        "label": "Sesli Geri Bildirim"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Başlangıçta Çalıştır"
+      }
+    },
+    "history": {
+      "empty": "Henüz transkripsiyon yok. Geçmişinizi oluşturmak için kayda başlayın!",
+      "copyToClipboard": "Transkripsiyonu panoya kopyala",
+      "delete": "Kaydı sil",
+      "deleteError": "Kayıt silinemedi. Lütfen tekrar deneyin.",
+      "deleted": "Dikte silindi",
+      "retranscribe": "Yeniden transkribe et",
+      "playAudio": "Sesi çal",
+      "stopAudio": "Sesi durdur",
+      "audioError": "Bu kayıt çalınamadı.",
+      "retryError": "Transkripsiyon başarısız oldu: {{reason}}",
+      "noTranscript": "Transkripsiyon yok",
+      "noSpeech": "Konuşma algılanmadı",
+      "noSpeechHint": "Yeni bir kayıt yapın ya da kayıtlı sesi yeniden transkribe edin.",
+      "transcriptionFailed": "Transkripsiyon başarısız oldu. Yeniden deneme simgesini kullanarak tekrar transkribe edebilirsiniz."
+    },
+    "about": {
+      "title": "Hakkında",
+      "previewCode": "Önizleme kodu",
+      "acknowledgments": {
+        "title": "Teşekkürler",
+        "label": "Teşekkürler",
+        "view": "Görüntüle",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Cihaz üzerinde çalışan konuşma tanıma modelleri",
+          "details": "Cohere Transcribe 2 ve Cohere Transcribe 2 Nano, Cohere Labs tarafından geliştirildi. Apache License 2.0 ile lisanslıdır."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli",
+          "details": "Fluid Speech Pro, FluidVoice tarafından NVIDIA Parakeet TDT 0.6B v3 ve Moondream Parakeet Ultra temel alınarak geliştirildi. CC BY 4.0 ile lisanslıdır."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli (macOS)",
+          "details": "Qwen3-ASR 1.7B, Alibaba Cloud’daki Qwen ekibi tarafından geliştirildi. Apache License 2.0 ile lisanslıdır."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli",
+          "details": "Rumble 2 Flash, Reson8 tarafından geliştirilen bir Qwen3-ASR 0.6B ince ayarıdır. Apache License 2.0 ile lisanslıdır."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
+          "details": "MiniDictate 01, MiniDictate katkıcıları tarafından geliştirildi. “Superwhisper”ın Qwen3-0.6B tabanlı “S1-mini” modelinin ince ayarıdır. S1-mini’nin adlandırma koşuluyla birlikte Apache License 2.0 ile lisanslıdır."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
+          "details": "S1-mini, Superwhisper tarafından Qwen3-0.6B temel alınarak geliştirildi. Apache License 2.0 ile lisanslıdır."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
+          "details": "Emberon-2, Promethic Labs tarafından geliştirildi. Liquid AI’ın LFM2.5-350M modelinin dikte düzeltme için ince ayarıdır. LFM Open License v1.0 ile lisanslıdır."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Cihaz üzerinde çalışan konuşma tanıma motoru (macOS)",
+          "details": "Telif hakkı FluidInference katkıcılarına aittir. Apache License 2.0 ile lisanslıdır."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Yerel yapay zekâ çıkarım motoru",
+          "details": "Telif hakkı llama.cpp katkıcılarına aittir. MIT License ile lisanslıdır."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Ses etkinliği algılama modeli",
+          "details": "Telif hakkı Silero Team’e aittir. MIT License ile lisanslıdır."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Yerel konuşma tanıma motoru",
+          "details": "Telif hakkı transcribe.cpp yazarlarına aittir. MIT License ile lisanslıdır."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "TalkMate’in kullandığı açık kaynak yazılım",
+          "details": "Telif hakkı CJ Pais ve katkıcılara aittir. MIT License ile lisanslıdır.",
+          "button": "GitHub’da görüntüle"
+        },
+        "thirdPartyNotices": "Tüm üçüncü taraf bildirimlerini görüntüle"
+      }
+    },
+    "shortcuts": {
+      "title": "Kısayol tuşları",
+      "change": "Değiştir",
+      "remove": "Kısayol tuşunu kaldır",
+      "removed": "Kısayol tuşu kaldırıldı",
+      "notSet": "Kısayol tuşu eklemek için tıkla",
+      "reset": "Varsayılana sıfırla",
+      "doubleTap": "İki kez basma",
+      "pasteLastDictation": "Son dikteyi yapıştır",
+      "pasteLastClipboard": "Son pano öğesini yapıştır",
+      "copy": "Kopyala",
+      "close": "Kapat",
+      "stopPhrase": {
+        "title": "Durdurma ifadesi",
+        "description": "Eller serbest dikteyi bitirmek için söyleyin"
+      },
+      "pushToTalk": {
+        "title": "Bas konuş",
+        "description": "Dikte etmek için basılı tutun"
+      },
+      "handsFree": {
+        "title": "Eller serbest",
+        "description": "Başlatmak için basın, durdurmak için tekrar basın"
+      },
+      "draw": {
+        "title": "Çiz",
+        "description": "Dikte ederken tuşu basılı tutup işaretçiyi hareket ettirerek çizin. Ekran görüntüsü eklemek için tuşu bırakın."
+      },
+      "cancel": {
+        "title": "İptal",
+        "description": "Süren dikteyi atar"
+      },
+      "pasteAndSend": {
+        "title": "Yapıştır ve gönder",
+        "description": "Dikteyi bitirir, yapıştırdıktan sonra Enter’a basar"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Her zaman yapıştır ve gönder",
+        "description": "Her dikteden sonra Enter'a bas"
+      },
+      "add": "Başka bir kısayol tuşu ekle",
+      "changeShortcut": "Kısayol tuşunu değiştir",
+      "pressShortcut": "Bir kısayol tuşuna bas"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Yapay zekâ hesaplarınız",
+        "model": "Model",
+        "speechModel": "Konuşma modeli",
+        "cleanupModel": "Cleanup modeli",
+        "effort": "Efor",
+        "geminiTiming": "Live, kelimeleri siz konuşurken gösterir (en fazla 10 dakika). Daha uzun kayıtları kayıt bitince yazıya dökmek için Gemini Transcribe 1’i seçin.",
+        "timing": "Live modeller kelimeleri siz konuşurken gösterir. Diğer modeller kayıt bitince yazıya döker.",
+        "transcription": "Transkripsiyon",
+        "smartTip": "Aynen, sözlerinizi olduğu gibi bırakır ve Cleanup’ı seçmenize izin verir. Akıllı, metni sizin için düzeltir.",
+        "verbatim": "Aynen",
+        "smart": "Akıllı",
+        "delay": "Canlı metin gecikmesi",
+        "delayTip": "Düşük değerde kelimeler daha çabuk görünür. Yüksek değer doğruluğu artırabilir.",
+        "minimal": "En düşük",
+        "low": "Düşük",
+        "medium": "Orta",
+        "high": "Yüksek",
+        "xhigh": "Çok yüksek",
+        "max": "En yüksek",
+        "ultra": "Ultra",
+        "persistent": "Kalıcı",
+        "cost": "Hızlı, daha fazla API kredisi kullanır.",
+        "credits": "Hızlı, Claude kullanım kredilerini kullanır.",
+        "refused": "Claude bu hesapta Hızlı’ya izin vermedi.",
+        "unavailable": "Hızlı için Claude kullanım kredisi gerekir.",
+        "speed": "Hız",
+        "normal": "Normal",
+        "fast": "Hızlı",
+        "stored": "Kayıtlı anahtar",
+        "replace": "Değiştir",
+        "enter": "API anahtarı girin",
+        "key": "API anahtarı",
+        "billing": "API kullanımı ayrıca faturalandırılır. Krediler bitince ücret alınabilir.",
+        "confirmRemove": "Bu anahtar bu bilgisayardan kaldırılsın mı? Konuşma ve Cleanup bundan etkilenir.",
+        "remove": "Kaldır",
+        "cancel": "İptal",
+        "save": "Kaydet",
+        "checking": "Anahtar {{provider}} ile doğrulanıyor…",
+        "checkingShort": "Doğrulanıyor…",
+        "keptKey": "Kayıtlı anahtarınız değişmedi.",
+        "locked": "GPT-6.3 Astra, Düşük eforla hem yazıya döker hem düzeltir.",
+        "gem": "Antigravity hem yazıya döker hem düzeltir."
+      },
+      "title": "Yapay Zekâ Modelleri",
+      "speech": "Konuşma",
+      "cleanup": "Cleanup",
+      "chooseModel": "Bir model seçin",
+      "tags": {
+        "new": "Yeni",
+        "deprecated": "Kullanımdan kalkıyor"
+      },
+      "retires": "{{day}} tarihinde kullanımdan kalkacak. Sonra daha yeni bir modele geçeceksiniz.",
+      "moreModels": "Diğer modeller",
+      "moreModelsDetails": "Kullanılabilir tüm modellere göz atın.",
+      "onThisComputer": "Bu bilgisayarda",
+      "fromYourSubscription": "Aboneliğinizden",
+      "off": "Kapalı",
+      "offDetails": "Sözleriniz söylediğiniz gibi yazılır.",
+      "languagesCount_one": "{{count}} dil",
+      "languagesCount_other": "{{count}} dil",
+      "advanced": "Gelişmiş ayarlar",
+      "cancelDownload": "{{name}} indirmesini iptal et",
+      "delete": "{{name}} sil",
+      "keptInUse": "{{name}} kullanımda olduğu için silinmedi",
+      "change": "Değiştir",
+      "values": {
+        "yes": "Evet",
+        "no": "Hayır"
+      },
+      "downloadFailed": "{{name}} indirilemedi",
+      "modelsOn": "{{computer}} üzerindeki modeller",
+      "notReachable": "{{computer}} bilgisayarına ulaşılamıyor. Bu bilgisayarın modelleri kullanılıyor.",
+      "disconnectedBy": "{{computer}} bu bilgisayarın bağlantısını kesti. Bu bilgisayarın modelleri kullanılıyor.",
+      "labels": {
+        "Speed": "Hız",
+        "Accuracy": "Doğruluk",
+        "Languages": "Diller",
+        "Memory": "Bellek kullanımı",
+        "Short messages": "Kısa mesajlar",
+        "Long dictation": "Uzun dikte",
+        "Makes lists": "Liste oluşturur",
+        "Writing style": "Yazı stili",
+        "Varies": "Değişir"
+      },
+      "speedNotes": {
+        "emberon2": "Tahmini hız · kısa örneklerde yaklaşık 40 ms. Bilgisayara göre değişir.",
+        "s1Mini": "Tahmini hız · kısa örneklerde yaklaşık 52 ms. Bilgisayara göre değişir.",
+        "chatgpt": "Tahmini hız · kısa örneklerde yaklaşık 2 sn. Modele ve bağlantıya göre değişir.",
+        "codex": "Tahmini hız · kısa örneklerde yaklaşık 4,5 sn. Modele ve bağlantıya göre değişir.",
+        "chatPlan": "Tahmini hız. Modele ve bağlantıya göre değişir."
+      },
+      "problems": {
+        "failed": "Bir şeyler ters gitti",
+        "starting": "Yapay zekâ modelleri hâlâ başlatılıyor. Birazdan tekrar deneyin.",
+        "wrong_code": "Bu kod yanlış veya artık geçerli değil",
+        "too_many_tries": "Çok fazla yanlış kod girildi. Yeni bir kod alın.",
+        "this_computer_only": "Modelleri çalıştıran bilgisayarda oturum açın",
+        "not_available": "Henüz kullanılamıyor",
+        "unreachable": "O bilgisayar yanıt vermedi. İkisinin de aynı Wi‑Fi ağında olduğunu kontrol edin.",
+        "key_format": "Bu geçerli bir API anahtarı değil. Kontrol edip tekrar deneyin.",
+        "key_rejected": "{{provider}} bu anahtarı kabul etmedi. Kontrol edip tekrar deneyin.",
+        "key_restricted": "{{provider}} model listesine erişimi reddetti. Anahtarın izinlerini kontrol edin.",
+        "key_unreachable": "Anahtarı doğrulamak için {{provider}} hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+        "key_unchecked": "{{provider}} şu anda anahtarı doğrulayamıyor. Birazdan tekrar deneyin."
+      },
+      "plan": {
+        "notInstalled": "Yüklü değil",
+        "notAvailable": "Kullanılamıyor",
+        "signOut": "Oturumu kapat",
+        "claudeSignOut": {
+          "title": "Claude oturumu kapatılsın mı?",
+          "message": "Bu bilgisayardaki Claude Code oturumunuz da kapanır."
+        },
+        "cleanupLocked": "Cleanup’ı değiştirmek için Konuşma’yı değiştirin.",
+        "codexEstimateNote": "GPT‑6.3 Astra tahmini · 10 kısa İngilizce klip · yaklaşık 4,6 sn · 143 kelimede 2 hatalı kelime. Hız bağlantıya göre değişir.",
+        "codexTestedLanguages": "Test edilen diller",
+        "update": {
+          "action": "Şimdi güncelle",
+          "updating": "Güncelleniyor…",
+          "retry": "Tekrar dene",
+          "failed": "Güncellenemedi.",
+          "refresh": "Yenile"
+        },
+        "codeSignIn": {
+          "title": "{{agent}} oturumu açın",
+          "howTo": "{{site}}, işlem bitince bir kod gösterir. Kodu buraya yapıştırın.",
+          "code": "{{site}} kodu",
+          "placeholder": "Kodunuz",
+          "finish": "Bitir",
+          "preparing": "Oturum açma sayfası hazırlanıyor…",
+          "checking": "Oturumunuz doğrulanıyor…",
+          "failed": "Oturum açılamadı. Tekrar deneyin.",
+          "openAgain": "Yeniden aç",
+          "copyLink": "Bağlantıyı kopyala"
+        },
+        "install": {
+          "starting": "Başlatılıyor…",
+          "installing": "Yükleniyor…",
+          "failed": "Yüklenemedi.",
+          "install": "Yükle",
+          "retry": "Tekrar dene",
+          "showCommand": "Komutu göster",
+          "hideCommand": "Komutu gizle"
+        },
+        "actions": {
+          "sign_in": "Oturum aç",
+          "install": "Yükle",
+          "check_again": "Yeniden kontrol et"
+        }
+      },
+      "devices": {
+        "add": "Cihaz ekle",
+        "disconnect": "Bağlantıyı kes",
+        "activeNow": "Şu anda etkin",
+        "activeAgo": "{{time}} etkindi",
+        "phone": "Telefon",
+        "computer": "Bilgisayar",
+        "addDevice": {
+          "question": "Diğer cihazda TalkMate var mı?",
+          "yes": "Evet, bağla",
+          "yesHint": "Tek kullanımlık kod göster",
+          "no": "Hayır, uygulamayı indir",
+          "noHint": "iPhone veya bilgisayar",
+          "gotCode": "Başka bir bilgisayardan kod mu aldınız?"
+        },
+        "getApp": {
+          "title": "Uygulamayı indir",
+          "opensAppStore": "App Store’u açar",
+          "pointCamera": "Telefonun kamerasını koda tutun.",
+          "openPage": "Bu sayfayı diğer bilgisayarda açın.",
+          "install": "TalkMate’i yükleyin, sonra devam edin."
+        },
+        "connect": {
+          "title": "Cihaz bağla",
+          "scan": "TalkMate uygulamasında tarayın",
+          "expiresIn": "Kalan süre:",
+          "expired": "Bu kodun süresi doldu",
+          "newCode": "Yeni kod",
+          "cancelCode": "Kodu iptal et",
+          "phoneStep1": "Telefonunuzda TalkMate’i açın.",
+          "phoneStep2": "Scan QR code düğmesine dokunun.",
+          "phoneStep3": "Kamerayı bu ekrana tutun.",
+          "computerStep1": "Diğer bilgisayarda TalkMate’i açın.",
+          "computerStep2": "Ayarlar → Cihazlar bölümünde, Model paylaşımı altındaki Cihaz ekle’ye tıklayın.",
+          "computerStep3": "Kod gir’e tıklayın ve bu kodu yazın.",
+          "firewall": "Bağlanamıyor musunuz? Windows Güvenlik Duvarı’nda TalkMate’e izin verin."
+        },
+        "enterCode": {
+          "title": "Kod gir",
+          "onYourWifi": "Wi‑Fi ağınızda",
+          "looking": "Bilgisayarlar aranıyor…",
+          "noneFound": "Bilgisayar bulunamadı",
+          "code": "Kod",
+          "digit": "{{number}}. rakam",
+          "connect": "Bağlan"
+        }
+      },
+      "dictationLanguages": "Dikte dilleri",
+      "autoDetect": "Otomatik algıla",
+      "noLanguage": "Dil bulunamadı"
+    },
+    "devices": {
+      "title": "Cihazlar",
+      "networkAccess": {
+        "title": "Ağ erişimi",
+        "problem": "TalkMate ağ erişimini başlatamadı. Güvenlik duvarınızı kontrol edip tekrar deneyin."
+      },
+      "synced": {
+        "title": "Cihaz eşitleme",
+        "none": "Henüz cihaz yok",
+        "remove": "Kaldır",
+        "removeDevice": "{{name}} cihazını kaldır",
+        "confirmRemove": "{{name}} kaldırılsın mı?",
+        "removeNote": "İki cihaz da verilerini korur. Yeniden eşitlemek için yeni bir kodla eşleyin."
+      },
+      "state": {
+        "waiting": "Eşitleme bekleniyor",
+        "syncing": "Eşitleniyor…",
+        "up_to_date": "Güncel",
+        "offline": "Ulaşılamıyor",
+        "off_there": "O cihazda eşitleme kapalı",
+        "removed": "O cihazda kaldırıldı",
+        "lastSynced": "{{time}} eşitlendi"
+      },
+      "kinds": {
+        "title": "Neler eşitlensin"
+      },
+      "models": "Model paylaşımı",
+      "add": {
+        "show": "Kod göster",
+        "showHint": "iPhone’unuz veya başka bir bilgisayar için",
+        "enter": "Kod gir",
+        "enterHint": "Başka bir bilgisayarda gösterilen kod",
+        "bothOn": "Ağ erişimi iki cihazda da açık olmalı."
+      },
+      "show": {
+        "title": "Cihaz eşle",
+        "phoneStep1": "iPhone’unuzda TalkMate’i açın.",
+        "phoneStep2": "Settings → Devices bölümünde Scan QR code düğmesine dokunun.",
+        "computerStep2": "Ayarlar → Cihazlar bölümünde, Cihaz eşitleme altındaki Cihaz ekle’ye tıklayın.",
+        "computerStep3": "Kod gir’e tıklayın ve bu kodu yazın.",
+        "reachableAt": "Diğer cihazlar bu bilgisayara şuradan ulaşabilir: {{addresses}}"
+      },
+      "enter": {
+        "title": "Kod gir",
+        "found": "Bu ağda",
+        "address": "Ya da adresini yazın",
+        "addressPlaceholder": "192.168.1.20 veya desk-pc.tailnet.ts.net",
+        "pair": "Eşle",
+        "paired": "{{name}} ile eşlendi"
+      },
+      "problems": {
+        "failed": "Bir şeyler ters gitti",
+        "unreachable": "O cihaz yanıt vermedi. Adresi ve orada Ağ erişimi’nin açık olduğunu kontrol edin.",
+        "wrong_code": "Bu kod yanlış veya artık geçerli değil. Yeni bir kod alın.",
+        "code_used": "Bu kod daha önce denendi. Yeni bir kod alın.",
+        "no_code": "Orada gösterilen bir kod yok. Yeni bir kod alın.",
+        "bad_address": "Bu bir adres değil",
+        "removed": "O cihaz bu bilgisayarı kaldırdı",
+        "sync_off": "O cihazda bu bilgisayarla eşitleme kapalı",
+        "off": "O cihazda ağ erişimi kapalı",
+        "unknown_device": "O cihaz bu bilgisayarı tanımıyor. Yeniden eşleyin."
+      }
+    },
+    "search": {
+      "placeholder": "Ara",
+      "label": "Ayarlarda ara",
+      "clear": "Aramayı temizle",
+      "noResults": "Ayar bulunamadı"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Güncellemeler kontrol ediliyor...",
+    "updateAvailableShort": "Güncelleme mevcut",
+    "upToDate": "Güncel",
+    "installedVersion": "TalkMate {{version}} yüklü.",
+    "upToDateMessage": "TalkMate {{version}} en güncel sürüm.",
+    "updateReadyMessage": "TalkMate {{version}} yüklenmeye hazır.",
+    "updateReadyWhenYouAre": "Siz hazır olduğunuzda o da hazır.",
+    "downloading": "İndiriliyor... %{{progress}}",
+    "installing": "Yükleniyor...",
+    "preparing": "Hazırlanıyor...",
+    "updateAndRestart": "Güncelle ve yeniden başlat",
+    "later": "Sonra",
+    "checkFailed": "Güncellemeler denetlenemedi",
+    "updateFailed": "Güncelleme yüklenemedi",
+    "checkFailedMessage": "Bağlantınızı kontrol edip yeniden deneyin.",
+    "tryAgain": "Yeniden dene"
+  },
+  "whatsNew": {
+    "counter": "{{current}}/{{total}}",
+    "next": "İleri",
+    "gotIt": "Anladım",
+    "newSpeech": "Yeni konuşma modeli",
+    "newCleanup": "Yeni Cleanup modeli",
+    "download": "İndir",
+    "downloaded": "İndirildi",
+    "menu": "Yenilikler",
+    "v1_0_58": {
+      "draw": {
+        "title": "Konuşurken çizin",
+        "detail": "Ekrandakileri daire içine alın. TalkMate, sözlerinize uyan harfli ekran görüntüleri yapıştırır.",
+        "caption": "“A’yı kalınlaştır, B’ye yer aç.”"
+      }
+    }
+  },
+  "common": {
+    "close": "Kapat",
+    "noOptionsFound": "Seçenek bulunamadı",
+    "ok": "Tamam"
+  },
+  "accessibility": {
+    "openSettings": "Sistem Ayarlarını Aç",
+    "accessNeeded": "Erişilebilirlik izni gerekli",
+    "fix": "Düzelt"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Mikrofon erişimi reddedildi",
+    "micPermissionDenied": {
+      "generic": "Mikrofon erişimi işletim sistemi tarafından reddedildi. Lütfen sistem ayarlarından mikrofon iznini verin.",
+      "windows": "Ayarlar → Gizlilik ve güvenlik → Mikrofon (masaüstü uygulama erişimi dahil) bölümünden mikrofon erişimini etkinleştirin.",
+      "macos": "Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon bölümünden mikrofon erişimini verin.",
+      "linux": "Sisteminizin ses veya gizlilik ayarlarından mikrofon erişimini verin."
+    },
+    "noInputDeviceTitle": "Mikrofon bulunamadı",
+    "noInputDevice": "Ses giriş aygıtı algılanamadı. Lütfen bir mikrofon veya kulaklık bağlayın ve tekrar deneyin.",
+    "recordingFailed": "Kayıt başlatılamadı: {{error}}",
+    "modelLoadFailed": "Model yüklenemedi: {{model}}",
+    "modelLoadFailedUnknown": "bilinmeyen model",
+    "pasteFailedTitle": "Metin yapıştırılamadı",
+    "pasteFailed": "Metin etkin uygulamaya yapıştırılamadı.",
+    "transcriptionFailedTitle": "Transkripsiyon başarısız oldu"
+  },
+  "theme": {
+    "title": "Uygulama Teması",
+    "options": {
+      "system": "Sistem",
+      "light": "Açık",
+      "dark": "Koyu"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Hazırlanıyor…",
+    "ready": "Hazır",
+    "failed": "Yapay zekâ modelleri yüklenemedi",
+    "retry": "Tekrar dene"
+  },
+  "updateSetup": {
+    "title": "Her şey hazırlanıyor",
+    "finished": "Son dikiş de atıldı",
+    "captions": {
+      "thread": "İğneye iplik geçiriliyor…",
+      "iron": "Kırışıklıklar ütüleniyor…",
+      "snip": "Sarkan iplikler kesiliyor…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transkribe ediliyor...",
+    "processing": "İşleniyor...",
+    "failed": "Bir şeyler ters gitti",
+    "computerAway": "{{name}} kullanılamıyor",
+    "usingThisComputer": "Bunun yerine bu bilgisayar kullanılıyor"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} 1 kısayolu engelliyor olabilir",
+    "blockedWithCulprit_other": "{{name}} {{count}} kısayolu engelliyor olabilir",
+    "blockedNoCulprit_one": "macOS geçici olarak 1 kısayolu engelliyor",
+    "blockedNoCulprit_other": "macOS geçici olarak {{count}} kısayolu engelliyor",
+    "recorderBlockedWithCulprit": "{{name}} kısayol değişikliklerini engelliyor olabilir",
+    "recorderBlockedNoCulprit": "macOS geçici olarak kısayol değişikliklerini engelliyor",
+    "learnMore": "Bu nasıl düzeltilir",
+    "dismiss": "Kapat"
+  },
+  "pause": {
+    "title": "TalkMate duraklatıldı",
+    "description": "Sürdürene kadar kısayol tuşları ve mikrofon kapalı.",
+    "resume": "Sürdür"
+  },
+  "licence": {
+    "licensed": "Lisanslı",
+    "title": "Topluluk Lisansı",
+    "summary": "Her büyüklükteki kuruluşta kişisel ve profesyonel kullanım ücretsizdir."
+  },
+  "windowControls": {
+    "minimize": "Simge durumuna küçült",
+    "maximize": "Ekranı kapla",
+    "restore": "Önceki boyuta getir",
+    "close": "Kapat"
+  },
+  "write": {
+    "name": "Benim için yaz",
+    "duringDictation": "Konuşmaya başlayın, ardından dikte sırasında W tuşuna basın.",
+    "switchUnavailable": "W kullanılamıyor. Dikte devam edecek.",
+    "quoted": "“{{text}}”",
+    "placeholder": {
+      "write": "Ne yazılacağını söyle",
+      "change": "Değiştir ya da hakkında sor"
+    },
+    "editRequest": "İsteği düzenle",
+    "sayInstead": "Bunun yerine söyle",
+    "typeInstead": "Bunun yerine yazın",
+    "listening": "Dinliyor…",
+    "send": "Yaz",
+    "replace": "Değiştir",
+    "notice": {
+      "needsModel": "Benim için yaz, talimatları izleyen bir yapay zekâ modeli gerektirir. Ayarlar → Yapay Zekâ Modelleri bölümünde Cleanup için bir model seç.",
+      "notReady": "Cleanup modeli hazır değil. Ayarlar → Yapay Zekâ Modelleri bölümünden kontrol et.",
+      "failed": "Olmadı. Tekrar dene.",
+      "unclear": "Yanıt net değildi, bu yüzden hiçbir şey değiştirilmedi. Tekrar dene.",
+      "notHeard": "Hiçbir şey duyulmadı. Klavye kısayoluna basıp tekrar deneyin.",
+      "secureField": "TalkMate parola alanlarını okumaz.",
+      "privatePlace": "TalkMate bankacılık, ödeme ve parola uygulamalarını okumaz.",
+      "holdsSecret": "Bu metin parola, anahtar ya da kart numarası içeriyor gibi görünüyor, bu yüzden gönderilmedi.",
+      "tooLong": "Bu, tek seferde değiştirmek için çok fazla metin. Daha kısa bir bölüm seç.",
+      "noChange": "Değiştirilecek bir şey yoktu.",
+      "declined": "TalkMate bunu yapamadı.",
+      "notPasted": "TalkMate buraya yapıştıramadı. Sonucu kopyalayabilirsin.",
+      "openSettings": "Ayarları aç"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Benim için yaz’da ekran metni",
+        "description": "Yanıtlar konuşmaya uysun diye Benim için yaz penceredeki metni okuyabilsin."
+      }
+    }
+  }
+}

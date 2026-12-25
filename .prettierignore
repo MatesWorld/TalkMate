@@ -1,0 +1,29 @@
+# Dependencies
+node_modules
+src-tauri/vendor
+bun.lock
+package-lock.json
+
+# Build outputs
+dist
+target
+.build
+*.bundle.*
+
+# ServeMate: a git submodule, with its own tooling
+server
+
+# Tauri
+src-tauri/target
+src-tauri/gen
+
+# Generated files
+src/bindings.ts
+src-tauri/src/catalog/catalog.json
+
+# iOS app (Swift, has its own tooling)
+ios
+
+# Misc
+.DS_Store
+*.log

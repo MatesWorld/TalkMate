@@ -1,0 +1,29 @@
+<!-- Source for background.png, the picture behind the macOS installer (DMG)
+     window. The picture area is 660x400 (the window is 428 tall with its title
+     bar); tauri.conf.json places the app icon at
+     (170,190) and the Applications folder at (490,190). Mid-grey keeps Finder's
+     own icon names readable in light mode (black) and dark mode (white).
+     background.png is this file rendered at 2x (1320x800, 144 dpi) with the
+     app's DM Sans font. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="0%" r="100%" gradientTransform="translate(-0.1 0) scale(1.2 0.9)">
+      <stop offset="0" stop-color="#b3b8c0" />
+      <stop offset="0.55" stop-color="#989da6" />
+      <stop offset="1" stop-color="#858a93" />
+    </radialGradient>
+  </defs>
+  <rect width="660" height="400" fill="url(#bg)" />
+  <text x="330" y="72" text-anchor="middle" font-family="'DM Sans', sans-serif" font-size="20" fill="#1d1f23">Drag <tspan font-weight="700">TalkMate</tspan> to <tspan font-weight="700">Applications</tspan></text>
+  <!-- Waveform that turns into an arrow, between the two icons. -->
+  <g transform="translate(266 166) scale(0.8)" fill="#1d1f23">
+    <rect x="6" y="24" width="7" height="12" rx="3.5" opacity="0.18" />
+    <rect x="22" y="18" width="7" height="24" rx="3.5" opacity="0.28" />
+    <rect x="38" y="9" width="7" height="42" rx="3.5" opacity="0.4" />
+    <rect x="54" y="19" width="7" height="22" rx="3.5" opacity="0.52" />
+    <rect x="70" y="13" width="7" height="34" rx="3.5" opacity="0.64" />
+    <rect x="86" y="22" width="7" height="16" rx="3.5" opacity="0.76" />
+    <rect x="102" y="25" width="7" height="10" rx="3.5" opacity="0.88" />
+    <path d="M124 14l18 16-18 16" fill="none" stroke="#1d1f23" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "थप्नुहोस्",
+      "cancel": "रद्द गर्नुहोस्",
+      "close": "बन्द गर्नुहोस्",
+      "continue": "जारी राख्नुहोस्",
+      "copy": "कपी गर्नुहोस्",
+      "delete": "मेटाउनुहोस्",
+      "undo": "अन्डू",
+      "done": "भयो",
+      "edit": "सम्पादन",
+      "installed": "इन्स्टल भएको",
+      "notNow": "अहिले होइन",
+      "required": "आवश्यक",
+      "yes": "हो"
+    },
+    "onboarding": {
+      "title": "TalkMate सेटअप गर्नुहोस्",
+      "downloadModels": "मोडेलहरू डाउनलोड गर्नुहोस्",
+      "downloadingSpeech": "स्पिच मोडेल डाउनलोड हुँदैछ",
+      "downloadingCleanup": "पाठ सुधार मोडेल डाउनलोड हुँदैछ"
+    },
+    "personalVocabulary": {
+      "title": "शब्दावली",
+      "newWord": "नयाँ शब्द",
+      "searchPlaceholder": "शब्दावलीमा खोज्नुहोस्",
+      "terms_one": "{{count}} शब्द",
+      "terms_other": "{{count}} शब्द",
+      "empty": "अहिलेसम्म कुनै शब्द छैन",
+      "suggestedBadge": "TalkMate ले तपाईंको डिक्टेसनबाट सुझाएको",
+      "promo": {
+        "learns": " ले *तपाईंका* शब्दहरू सिक्छ",
+        "body": "नाम, प्राविधिक शब्द र संक्षिप्त रूपहरू एक पटक थप्नुहोस्। त्यसपछि TalkMate ले तिनलाई सधैँ उस्तै लेख्छ।",
+        "addThisTerm": "यो शब्द थप्नुहोस्",
+        "reopen": "शब्दावलीबारे थप हेर्नुहोस्"
+      },
+      "editor": {
+        "editTitle": "शब्द सम्पादन",
+        "addAction": "शब्द थप्नुहोस्",
+        "editAction": "परिवर्तन सुरक्षित गर्नुहोस्",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "शब्द",
+        "misspellingToggle": "गलत हिज्जे सच्याउनुहोस्",
+        "misspellingLabel": "गलत हिज्जे",
+        "misspellingsLabel": "गलत हिज्जेहरू",
+        "addMisspelling": "अर्को गलत हिज्जे थप्नुहोस्",
+        "removeMisspelling": "गलत हिज्जे हटाउनुहोस्",
+        "removeNamedMisspelling": "“{{misspelling}}” हटाउनुहोस्",
+        "wordRequired": "पहिले शब्द लेख्नुहोस्",
+        "misspellingRequired": "पहिले गलत हिज्जे लेख्नुहोस्",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "मिल्ने शब्दहरू छैनन्"
+    },
+    "voiceShortcuts": {
+      "title": "सर्टकटहरू",
+      "newShortcut": "नयाँ सर्टकट",
+      "searchPlaceholder": "सर्टकटहरूमा खोज्नुहोस्",
+      "shortcuts_one": "{{count}} सर्टकट",
+      "shortcuts_other": "{{count}} सर्टकट",
+      "emptyTitle": "अहिलेसम्म कुनै सर्टकट छैन",
+      "emptyMessage": "पूरै पाठ राख्न केही शब्द बोल्नुहोस् वा टाइप गर्नुहोस्।",
+      "noMatchesTitle": "मिल्ने सर्टकट छैन",
+      "noMatchesMessage": "अर्को खोज प्रयास गर्नुहोस्।",
+      "promo": {
+        "headline": "एउटा शब्द बोल्नुहोस् वा टाइप गर्नुहोस् र पूरै वाक्य राख्नुहोस्",
+        "body": "बारम्बार लेख्ने वाक्यहरू सेभ गर्नुहोस्। त्यसपछि ती वाक्य राख्न एउटा शब्द बोल्नुहोस् वा टाइप गर्नुहोस्।",
+        "addThisShortcut": "यो सर्टकट थप्नुहोस्",
+        "reopen": "सर्टकटहरूबारे थप जान्नुहोस्"
+      },
+      "starters": {
+        "signOff": {
+          "say": "इमेलको बिदाइ",
+          "insert": "शुभकामनासहित, [तपाईंको नाम]",
+          "spoken": "छिटो हेरिदिनुभएकोमा धन्यवाद, इमेलको बिदाइ",
+          "inserted": "छिटो हेरिदिनुभएकोमा धन्यवाद, शुभकामनासहित, [तपाईंको नाम]"
+        },
+        "late": {
+          "say": "ढिलो हुँदैछ",
+          "insert": "मलाई करिब १० मिनेट ढिलो हुँदैछ। ढिलाइका लागि माफ गर्नुहोला।",
+          "spoken": "नमस्ते Priya, ढिलो हुँदैछ",
+          "inserted": "नमस्ते Priya, मलाई करिब १० मिनेट ढिलो हुँदैछ। ढिलाइका लागि माफ गर्नुहोला।"
+        },
+        "linkedin": {
+          "say": "मेरो LinkedIn",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "यो मेरो LinkedIn हो, हेर्नुहोला",
+          "inserted": "यो linkedin.com/in/your-name हो, हेर्नुहोला"
+        }
+      },
+      "editor": {
+        "editTitle": "सर्टकट सम्पादन",
+        "addAction": "सर्टकट थप्नुहोस्",
+        "editAction": "परिवर्तन सुरक्षित गर्नुहोस्",
+        "sayLabel": "मैले यो भन्दा",
+        "sayPlaceholder": "मेरो LinkedIn",
+        "misspellingPlaceholder": "मेरो लिंक्डइन",
+        "insertLabel": "यसको सट्टा यो राख्नुहोस्",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "पूर्वावलोकन",
+        "sayOrTypeLabel": "मैले बोल्दा वा टाइप गर्दा",
+        "typeLabel": "मैले टाइप गर्दा",
+        "typeShorter": "अझ छोटो टाइप गर्नुहोस्",
+        "removeType": "टाइप गर्ने रूप हटाउनुहोस्",
+        "typedClash": "“{{typed}}” पहिले नै “{{phrase}}” सर्टकटमा प्रयोग भएको छ।"
+      },
+      "misspellings": {
+        "addTitle": "गलत हिज्जे थप्नुहोस्",
+        "editTitle": "गलत हिज्जेहरू सम्पादन"
+      },
+      "spaceKey": "स्पेस"
+    },
+    "fallback": {
+      "title": "ट्रान्सक्रिप्सन कपी गर्नुहोस्",
+      "notPasted": "यहाँ पेस्ट गर्न सकिएन",
+      "copied": "कपी भयो",
+      "copyFailed": "कपी गर्न सकिएन",
+      "saveToNotes": "नोटहरूमा सुरक्षित गर्नुहोस्",
+      "saveFailed": "सुरक्षित गर्न सकिएन"
+    },
+    "screenshots": {
+      "number": "स्क्रिनसट {{number}}",
+      "ofTotal": "{{total}} मध्ये स्क्रिनसट {{number}}",
+      "count_one": "१ स्क्रिनसट",
+      "count_other": "{{count}} स्क्रिनसट",
+      "copy": "स्क्रिनसट प्रतिलिपि गर्नुहोस्"
+    },
+    "suggestion": {
+      "undoFailed": "पूर्ववत् गर्न सकिएन",
+      "alias": "<b>“{{heardText}}”</b> लाई सधैँ <b>“{{term}}”</b> मा बदल्ने हो?",
+      "failed": "शब्दावली अपडेट गर्न सकिएन। फेरि प्रयास गर्नुहोस्।",
+      "title": "<b>“{{term}}”</b> लाई शब्दावलीमा थप्ने हो?",
+      "quoted": "“{{word}}”",
+      "wordsAdded": "शब्दावलीमा <words/> थपियो",
+      "misspellingAdded": "<b>“{{misspelling}}”</b> लाई <b>“{{term}}”</b> को गलत हिज्जेका रूपमा थपियो"
+    },
+    "collection": {
+      "sort": "क्रम",
+      "sortOrder": {
+        "newest": "नयाँ पहिले",
+        "oldest": "पुरानो पहिले",
+        "alphabetical": "अ–ज्ञ"
+      },
+      "promoHide": "लुकाउनुहोस्। पछि फेरि देखाउन सकिन्छ",
+      "promoHidden": "लुकाइयो। तलबाट फेरि देखाउन सकिन्छ",
+      "confirmDelete": "हो, मेटाउनुहोस्",
+      "toast": {
+        "added": "“{{name}}” थपियो",
+        "saved": "“{{name}}” सुरक्षित भयो",
+        "deleted": "“{{name}}” मेटाइयो"
+      }
+    },
+    "notes": {
+      "title": "नोटहरू",
+      "newNote": "नयाँ नोट",
+      "searchPlaceholder": "नोटहरूमा खोज्नुहोस्",
+      "count_one": "{{count}} नोट",
+      "count_other": "{{count}} नोट",
+      "emptyTitle": "अहिलेसम्म कुनै नोट छैन",
+      "promo": {
+        "headline": "*ठूलो स्वरमा* सोच्नुहोस्, सुरक्षित राख्नुहोस्",
+        "body": "कुनै विचार वा योजनाबारे बोल्नुहोस्। TalkMate ले त्यसलाई नोटका रूपमा राख्छ।",
+        "startThisNote": "यो नोट सुरु गर्नुहोस्",
+        "reopen": "नोटहरूबारे थप हेर्नुहोस्"
+      },
+      "starters": {
+        "meeting": "बैठक",
+        "todo": "कामको सूची",
+        "journal": "दैनिकी"
+      },
+      "noMatchesTitle": "मिल्ने नोट छैन",
+      "untitled": "खाली नोट",
+      "placeholder": "टाइप गर्न वा बोल्न सुरु गर्नुहोस्…",
+      "allNotes": "सबै नोटहरू",
+      "formatting": "ढाँचा",
+      "history": "इतिहास",
+      "noHistory": "अहिलेसम्म कुनै पुरानो संस्करण छैन",
+      "copied": "कपी भयो",
+      "restored": "संस्करण पुनर्स्थापना भयो",
+      "saveFailed": "यो नोट सुरक्षित गर्न सकिएन",
+      "format": {
+        "bold": "बोल्ड",
+        "italic": "इटालिक",
+        "underline": "अन्डरलाइन",
+        "strike": "काटिएको पाठ",
+        "code": "कोड",
+        "bulletList": "बुलेट सूची",
+        "orderedList": "नम्बर सूची",
+        "taskList": "चेकलिस्ट",
+        "blockquote": "उद्धरण",
+        "link": "लिङ्क",
+        "linkPlaceholder": "लिङ्क टाँस्नुहोस्"
+      },
+      "version": {
+        "created": "सिर्जना गरियो",
+        "edited": "सम्पादन गरियो",
+        "restored": "पुनर्स्थापना गरियो"
+      }
+    }
+  },
+  "tray": {
+    "home": "गृह",
+    "personalVocabulary": "शब्दावली",
+    "voiceShortcuts": "सर्टकटहरू",
+    "settings": "सेटिङहरू...",
+    "setupAssistant": "सेटअप सहायक",
+    "checkUpdates": "अपडेटहरू जाँच गर्नुहोस्...",
+    "quit": "बाहिर निस्कनुहोस्",
+    "cancel": "रद्द गर्नुहोस्",
+    "permissionWarning": "⚠ अनुमति छैन: एक्सेसिबिलिटी",
+    "secureInputWarning": "⚠ Secure Input ले सर्टकटहरू रोकेको छ",
+    "pause": "TalkMate रोक्नुहोस्",
+    "resume": "TalkMate फेरि सुरु गर्नुहोस्",
+    "paused": "रोकिएको",
+    "writeForMe": "मेरो लागि लेख्नुहोस्…"
+  },
+  "talkmateBar": {
+    "hold": "बोलेर लेख्न {{key}} थिचिराख्नुहोस्",
+    "press": "बोलेर लेख्न {{key}} थिच्नुहोस्",
+    "doubleTap": "बोलेर लेख्न {{key}} दुई पटक थिच्नुहोस्",
+    "dictate": "बोलेर लेख्नुहोस्",
+    "addVoiceShortcut": "सर्टकट थप्नुहोस्",
+    "voiceShortcuts": "सर्टकटहरू",
+    "recentDictations": "हालका डिक्टेसनहरू",
+    "noRecentDictations": "अहिलेसम्म कुनै डिक्टेसन छैन",
+    "clipboard": "क्लिपबोर्ड",
+    "noClipboard": "अहिलेसम्म केही कपी गरिएको छैन",
+    "clipboardDeleted": "क्लिपबोर्डबाट मेटाइयो"
+  },
+  "usage": {
+    "title": "प्रयोग",
+    "tokens": "टोकन",
+    "cost": "लागत",
+    "api": "API अनुमान",
+    "total": "जम्मा",
+    "input": "इनपुट",
+    "cached": "क्यास गरिएको इनपुट",
+    "output": "आउटपुट",
+    "breakdown": "विवरण",
+    "share": "हिस्सा",
+    "empty": "यस अवधिमा क्लाउड गतिविधि छैन।",
+    "error": "प्रयोग लोड गर्न सकिएन। फेरि रिफ्रेस गर्नुहोस्।",
+    "rates": "मानक API दरमा USD। सदस्यता र मूल्य नखुलेका मोडेल समावेश छैनन्।",
+    "pastDay": "पछिल्लो २४ घण्टा",
+    "period": "अवधि",
+    "metric": "मापन",
+    "providers": "प्रदायकहरू",
+    "allProviders": "सबै प्रदायक",
+    "noProviders": "कुनै प्रदायक छैन",
+    "close": "बन्द गर्नुहोस् (Esc)",
+    "about": "API अनुमानबारे",
+    "subscription": "सदस्यता",
+    "tokenCount": "{{value}} टोकन",
+    "audioMinuteCount": "{{value}} अडियो मिनेट",
+    "shareOfCost": "लागतको {{share}}",
+    "shareOfTokens": "टोकनको {{share}}",
+    "dailyCost": "दैनिक लागत",
+    "hourlyCost": "प्रतिघण्टा लागत",
+    "dailyTokens": "दैनिक प्रशोधित टोकन",
+    "hourlyTokens": "प्रतिघण्टा प्रशोधित टोकन",
+    "processedTokens": "प्रशोधित टोकन",
+    "uncached": "क्यास नगरिएको इनपुट",
+    "audioMinutes": "अडियो मिनेट",
+    "costByType": "प्रकारअनुसार लागत",
+    "tokensByType": "प्रकारअनुसार टोकन",
+    "day": "दिन",
+    "hour": "घण्टा",
+    "sum": "जम्मा",
+    "requests_one": "{{value}} अनुरोध",
+    "requests_other": "{{value}} अनुरोध",
+    "days_one": "{{count}} दिन",
+    "days_other": "{{count}} दिन",
+    "providerCount_one": "{{count}} प्रदायक",
+    "providerCount_other": "{{count}} प्रदायक"
+  },
+  "sidebar": {
+    "home": "गृह",
+    "notes": "नोटहरू",
+    "personalVocabulary": "शब्दावली",
+    "voiceShortcuts": "सर्टकटहरू",
+    "dictation": "डिक्टेसन",
+    "settings": "सेटिङहरू",
+    "help": "मद्दत",
+    "setupAssistant": "सेटअप सहायक",
+    "supportEmail": "सपोर्टलाई इमेल गर्नुहोस्",
+    "supportEmailToast": "{{email}} लाई ड्राफ्ट सुरु भयो",
+    "toggle": "साइडबार देखाउनुहोस् वा लुकाउनुहोस्"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " सुन्न तयार छ",
+      "hold": "नछोडी {{key}}",
+      "doubleTap": "दुई पटक {{key}}",
+      "press": "{{key}}",
+      "pressCombo": "सर्टकट",
+      "andSpeak": "कुञ्जी थिचेर बोल्नुहोस्",
+      "comboAndSpeak": "थिचेर बोल्नुहोस्"
+    },
+    "today": "आज",
+    "yesterday": "हिजो",
+    "searchPlaceholder": "खोज्नुहोस्",
+    "results": "नतिजाहरू",
+    "noResults": "मिल्ने ट्रान्सक्रिप्ट छैन",
+    "words": "शब्द",
+    "dictations_one": "{{count}} डिक्टेसन",
+    "dictations_other": "{{count}} डिक्टेसन",
+    "last7days": "पछिल्ला ७ दिन",
+    "streak_one": "लगातार {{count}} दिन",
+    "streak_other": "लगातार {{count}} दिन",
+    "streakTitle": "लगातार दिन",
+    "best": "उत्कृष्ट {{count}}",
+    "less": "कम",
+    "more": "बढी",
+    "moreActions": "थप विकल्पहरू",
+    "undoAiEdit": "AI का सम्पादन अन्डू गर्नुहोस्",
+    "redoAiEdit": "AI का सम्पादन फेरि लागू गर्नुहोस्",
+    "savedToNotes": "नोटहरूमा सुरक्षित गरियो"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "अङ्ग्रेजी मात्र। अङ्ग्रेजी वक्ताहरूका लागि उत्कृष्ट मोडेल।"
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "छिटो र सटीक"
+      }
+    },
+    "permissions": {
+      "title": "अनुमतिहरू आवश्यक छन्",
+      "description": "TalkMate लाई राम्रोसँग काम गर्न केही अनुमतिहरू चाहिन्छ।",
+      "microphone": {
+        "title": "माइक्रोफोन पहुँच",
+        "description": "ट्रान्सक्रिप्सनका लागि तपाईंको आवाज सुन्न आवश्यक छ।"
+      },
+      "accessibility": {
+        "title": "एक्सेसिबिलिटी पहुँच",
+        "description": "ट्रान्सक्राइब गरिएको टेक्स्ट तपाईंका एपहरूमा टाइप गर्न आवश्यक छ।"
+      },
+      "grant": "अनुमति दिनुहोस्",
+      "granted": "अनुमति दिइयो",
+      "waiting": "प्रतीक्षा गरिँदैछ...",
+      "allGranted": "सबै तयार!",
+      "errors": {
+        "checkFailed": "अनुमतिहरू जाँच गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।",
+        "requestFailed": "अनुमति अनुरोध गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।"
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "सुरु गर्नुहोस्",
+        "next": "जारी राख्नुहोस्",
+        "back": "पछाडि"
+      },
+      "tabs": {
+        "welcome": "स्वागत छ",
+        "microphone": "माइक्रोफोन",
+        "accessibility": "एक्सेसिबिलिटी",
+        "input": "टाइपिङ",
+        "practice": "अभ्यास"
+      },
+      "welcome": {
+        "line1": "टाइप गर्न छोड्नुहोस्।",
+        "line2": "बस",
+        "highlight": "बोल्नुहोस्।"
+      },
+      "mic": {
+        "speak": "<0>नमस्ते</0> भन्नुहोस्।",
+        "heard": "<0>राम्रो</0> सुनियो।",
+        "silent": "तपाईंको आवाज सुनिएन। अर्को माइक्रोफोन प्रयोग गर्नुहोस्।",
+        "off": "Windows सेटिङमा TalkMate का लागि माइक्रोफोन पहुँच खोल्नुहोस्।",
+        "openSettings": "Windows सेटिङ खोल्नुहोस्",
+        "ask": "TalkMate लाई <0>तपाईंलाई सुन्न दिनुहोस्।</0>",
+        "allow": "माइक्रोफोन अनुमति दिनुहोस्",
+        "useRegular": "सामान्य माइक्रोफोन प्रयोग गर्नुहोस्"
+      },
+      "accessibility": {
+        "ask": "TalkMate लाई <0>तपाईंको लागि टाइप गर्न दिनुहोस्।</0>",
+        "granted": "टाइप गर्न <0>तयार।</0>",
+        "help": "System Settings मा Privacy & Security → Accessibility मा गएर TalkMate खोल्नुहोस्।",
+        "open": "सिस्टम सेटिङ खोल्नुहोस्"
+      },
+      "input": {
+        "ask": "TalkMate लाई <0>तपाईंको लागि टाइप गर्न दिनुहोस्।</0>",
+        "help": "किबोर्ड इनपुटलाई अनुमति दिनुहोस्, ताकि TalkMate ले तपाईंको कर्सर भएको ठाउँमा टाइप गर्न सकोस्।",
+        "allow": "अनुमति दिनुहोस्"
+      },
+      "download": {
+        "downloading": "डिक्टेसन <0>तयार हुँदैछ।</0>",
+        "paused": "डाउनलोड <0>रोकिएको छ।</0>",
+        "checkConnection": "आफ्नो इन्टरनेट जडान जाँच गर्नुहोस्।",
+        "retry": "फेरि प्रयास गर्नुहोस्",
+        "ready": "AI मोडेलहरू <0>तयार</0> छन्"
+      },
+      "practice": {
+        "headlines": {
+          "question": "<0>Maya</0> लाई जवाफ दिनुहोस्।",
+          "email": "<0>हात नचलाई</0> इमेल लेख्नुहोस्।",
+          "emailHold": "<0>इमेल</0> लेख्नुहोस्।",
+          "list": "<0>किनमेलको सूची</0> बनाउनुहोस्।"
+        },
+        "hold": "{{key}} थिचिराख्नुहोस् र ठूलो स्वरमा पढ्नुहोस्।",
+        "press": "{{key}} थिच्नुहोस् र ठूलो स्वरमा पढ्नुहोस्।",
+        "doubleTap": "{{key}} दुई पटक थिच्नुहोस् र ठूलो स्वरमा पढ्नुहोस्।",
+        "either": "{{key}} थिचिराख्नुहोस् वा दुई पटक थिच्नुहोस् र आफ्नो सूची पढ्नुहोस्।",
+        "release": "सक्नका लागि {{key}} छोड्नुहोस्।",
+        "tap": "सकाउन {{key}} थिच्नुहोस्।",
+        "pressAgain": "सक्नका लागि फेरि {{key}} थिच्नुहोस्।",
+        "doubleTapAgain": "सक्नका लागि फेरि {{key}} दुई पटक थिच्नुहोस्।",
+        "keepHolding": "बोल्दा कुञ्जी थिचिराख्नुहोस्।",
+        "doubleTapOnly": "छिटो दुई पटक थिच्नुहोस्।",
+        "tapTwice": "बोल्न छिटो दुई पटक थिच्नुहोस् वा थिचिराख्नुहोस्।",
+        "listening": "सुन्दैछ…",
+        "cleaning": "पाठ सुधार्दै…",
+        "stopRecording": "रेकर्डिङ रोक्नुहोस्",
+        "skip": "अभ्यास छोड्नुहोस्",
+        "examples": {
+          "question": {
+            "speech": "<0>अँ,</0> के हामी तालको छेउमा <0>पाँच, होइन,</0> छ बजे भेट्न सक्छौं",
+            "message": "हाइ! हामी घुम्न कहिले भेटौं?",
+            "focus": "जवाफ दिन यहाँ क्लिक गर्नुहोस्"
+          },
+          "email": {
+            "speech": "नमस्ते jordan धन्यवाद <0>अँ</0> म आज राति हेर्छु शुभकामना sam",
+            "to": "प्रापक:",
+            "subjectLabel": "विषय:",
+            "subject": "Re: परियोजना प्रस्ताव",
+            "focus": "इमेल लेख्न यहाँ क्लिक गर्नुहोस्"
+          },
+          "list": {
+            "speech": "पसलबाट ल्याउनुपर्ने कुरा अण्डा दूध पाउरोटी कफी र भाँडा माझ्ने साबुन",
+            "title": "किनमेलको सूची",
+            "focus": "सूची सुरु गर्न यहाँ क्लिक गर्नुहोस्"
+          }
+        }
+      },
+      "ready": {
+        "title": "सबै <0>तयार छ।</0>",
+        "where": "तपाईं सामान्यतया टाइप गर्ने ठाउँमा क्लिक गर्नुहोस्।",
+        "hold": "{{key}} थिचिराख्नुहोस् र बोल्नुहोस्।",
+        "press": "{{key}} थिच्नुहोस् र बोल्नुहोस्।",
+        "doubleTap": "{{key}} दुई पटक थिच्नुहोस् र बोल्नुहोस्।"
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "कस्टम"
+  },
+  "settings": {
+    "general": {
+      "title": "सामान्य",
+      "privacy": "गोपनीयता",
+      "privacyPolicy": "गोपनीयता नीति",
+      "dailyCount": "हरेक दिन सक्रिय इन्स्टलेसन गन्न TalkMate ले gettalkmate.com मा अनियमित रूपमा बनाइएको आईडी पठाउँछ। Cloudflare ले आईडी र पठाएको समय तीन महिनासम्म राख्छ। गणनामा डिक्टेसनको सामग्री वा कम्पनीको विवरण समावेश हुँदैन।",
+      "shortcut": {
+        "errors": {
+          "set": "सर्टकट सेट गर्न सकिएन: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "द्वन्द्व हुन नदिन System Settings → Keyboard → Press Fn/Globe key to → Do Nothing छान्नुहोस्।"
+      },
+      "aiTextCleanupEnglishOnly": "अङ्ग्रेजीमा नभएका डिक्टेसनहरू छोडिन्छन्।",
+      "showDockIcon": "Dock मा देखाउनुहोस्",
+      "keepRunningOnClose": "बन्द गर्दा पनि चलिरहोस्",
+      "automaticUpdates": "स्वचालित अपडेट",
+      "liveTranscription": "लाइभ ट्रान्सक्रिप्सन",
+      "draw": {
+        "permission": "System Settings › Privacy & Security मा TalkMate लाई स्क्रिन रेकर्ड गर्न दिनुहोस्। त्यसपछि TalkMate फेरि खोल्नुहोस्।",
+        "failed": "स्क्रिनसट लिन सकिएन",
+        "preview": "स्क्रिनसट {{number}} को पूर्वावलोकन",
+        "previous": "अघिल्लो स्क्रिनसट",
+        "next": "अर्को स्क्रिनसट",
+        "more": "थप {{count}}"
+      },
+      "learnVocabulary": {
+        "title": "सच्याइबाट सिक्नुहोस्",
+        "description": "क्लाउड पाठ सुधारले सच्याइहरू तपाईंको प्रदायकलाई पठाउन र क्रेडिट खर्च गर्न सक्छ।"
+      },
+      "contextAwareness": {
+        "title": "सन्दर्भ सजगता",
+        "description": "तपाईंले डिक्टेट गर्ने एपले देखाए जस्तै नाम र शब्दहरू लेख्नुहोस्।"
+      },
+      "screenshotRecognition": {
+        "title": "स्क्रिनसट पहिचान",
+        "description": "आफ्नो पाठ साझा नगर्ने एपहरूका लागि स्क्रिनसटबाट पनि नामहरू पढ्नुहोस्।"
+      },
+      "showTalkmateBar": "TalkMate Bar सधैं देखाउनुहोस्",
+      "barPosition": {
+        "label": "TalkMate Bar को स्थान",
+        "options": {
+          "bottom": "तल",
+          "top": "माथि",
+          "left": "बायाँ",
+          "right": "दायाँ"
+        }
+      },
+      "endWithFullStop": "डिक्टेसनलाई पूर्णविरामले अन्त्य गर्नुहोस्",
+      "spokenFormatting": "बोलेर ढाँचा",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "ढाँचा",
+        "appearance": "देखावट",
+        "startup": "सुरु र बन्द",
+        "audio": "अडियो",
+        "onScreen": "स्क्रिनमा",
+        "screenAccess": "स्क्रिन पहुँच",
+        "history": "इतिहास",
+        "pasting": "टाँस्ने",
+        "cleanup": "AI पाठ सुधार",
+        "serveMate": "ServeMate",
+        "typing": "टाइपिङ"
+      },
+      "indicator": {
+        "label": "सूचक",
+        "orb": "गोला",
+        "capsule": "क्याप्सुल"
+      },
+      "showTaskbarIcon": "टास्कबारमा देखाउनुहोस्",
+      "cleanupStyle": {
+        "label": "लेखन शैली",
+        "options": {
+          "semi_casual": "एकदम अनौपचारिक",
+          "semi_formal": "अनौपचारिक",
+          "formal": "औपचारिक।"
+        }
+      },
+      "recordingRetention": {
+        "label": "अडियो रेकर्डिङ राख्ने अवधि",
+        "description": "ट्रान्सक्रिप्टहरू सुरक्षित रहन्छन्।",
+        "options": {
+          "one_day": "१ दिन",
+          "three_days": "३ दिन",
+          "seven_days": "७ दिन",
+          "thirty_days": "३० दिन",
+          "forever": "सधैँ"
+        }
+      },
+      "spokenExample": "“नमस्ते अल्पविराम साम” → “नमस्ते, साम”",
+      "typedShortcuts": {
+        "title": "टाइप गर्दाका सर्टकटहरू",
+        "off": "बन्द",
+        "suggest_only": "सुझाव मात्र दिनुहोस्",
+        "expand_on_space": "स्पेस थिच्दा विस्तार गर्नुहोस्",
+        "offDescription": "सर्टकटहरूले बोल्दा मात्र काम गर्छन्।",
+        "suggest_onlyDescription": "सुझाव राख्न त्यसमा क्लिक गर्नुहोस्।",
+        "expand_on_spaceDescription": "सुझाव राख्न स्पेस थिच्नुहोस् वा सुझावमा क्लिक गर्नुहोस्।"
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "माइक्रोफोन",
+        "systemDefault": "सिस्टम डिफल्ट",
+        "placeholder": "माइक्रोफोन चयन गर्नुहोस्...",
+        "loading": "लोड गरिँदैछ..."
+      },
+      "dictation": {
+        "label": "बोल्दा बज्ने ध्वनि",
+        "keep_playing": "बजिरहन दिने",
+        "lower": "आवाज घटाउने",
+        "muffle": "आवाज दबाउने",
+        "mute": "म्युट गर्ने",
+        "permission": "स्वर कम गरेर बास कायम राख्न सिस्टम अडियो रेकर्ड गर्ने अनुमति दिनुहोस्। अनुमति नभए TalkMate ले आवाज घटाउँछ।"
+      },
+      "audioFeedback": {
+        "label": "अडियो फिडब्याक"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "स्टार्टअपमा सुरु गर्नुहोस्"
+      }
+    },
+    "history": {
+      "empty": "अहिलेसम्म कुनै ट्रान्सक्रिप्सन छैन। हिस्ट्री बनाउन रेकर्डिङ सुरु गर्नुहोस्!",
+      "copyToClipboard": "ट्रान्सक्रिप्सन क्लिपबोर्डमा कपी गर्नुहोस्",
+      "delete": "प्रविष्टि मेटाउनुहोस्",
+      "deleteError": "प्रविष्टि मेटाउन सकिएन। कृपया फेरि प्रयास गर्नुहोस्।",
+      "deleted": "डिक्टेसन मेटाइयो",
+      "retranscribe": "फेरि ट्रान्सक्राइब गर्नुहोस्",
+      "playAudio": "अडियो बजाउनुहोस्",
+      "stopAudio": "अडियो रोक्नुहोस्",
+      "audioError": "यो रेकर्डिङ बजाउन सकिएन।",
+      "retryError": "ट्रान्सक्रिप्सन गर्न सकिएन: {{reason}}",
+      "noTranscript": "ट्रान्सक्रिप्ट छैन",
+      "noSpeech": "बोली भेटिएन",
+      "noSpeechHint": "नयाँ रेकर्डिङ गर्नुहोस्, वा सुरक्षित अडियो फेरि ट्रान्सक्राइब गर्नुहोस्।",
+      "transcriptionFailed": "ट्रान्सक्रिप्सन गर्न सकिएन। रिट्राई आइकन प्रयोग गरेर फेरि ट्रान्सक्राइब गर्न सक्नुहुन्छ।"
+    },
+    "about": {
+      "title": "बारेमा",
+      "previewCode": "प्रिभ्यु कोड",
+      "acknowledgments": {
+        "title": "आभार",
+        "label": "आभार",
+        "view": "हेर्नुहोस्",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेलहरू",
+          "details": "Cohere Labs का Cohere Transcribe 2 र Cohere Transcribe 2 Nano। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
+          "details": "FluidVoice को Fluid Speech Pro, NVIDIA Parakeet TDT 0.6B v3 र Moondream Parakeet Ultra मा आधारित। CC BY 4.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल (macOS)",
+          "details": "Alibaba Cloud को Qwen टोलीको Qwen3-ASR 1.7B। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
+          "details": "Reson8 को Rumble 2 Flash, Qwen3-ASR 0.6B को फाइन-ट्युन। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
+          "details": "MiniDictate योगदानकर्ताहरूको MiniDictate 01, “Superwhisper” को “S1-mini” को फाइन-ट्युन, Qwen3-0.6B मा आधारित। S1-mini को नामसम्बन्धी सर्तसहित Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
+          "details": "Superwhisper को S1-mini, Qwen3-0.6B मा आधारित। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
+          "details": "Promethic Labs को Emberon-2, Liquid AI को LFM2.5-350M को डिक्टेसन सुधार फाइन-ट्युन। LFM Open License v1.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "डिभाइसमै चल्ने स्पिच पहिचान इन्जिन (macOS)",
+          "details": "प्रतिलिपि अधिकार FluidInference योगदानकर्ताहरू। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "स्थानीय AI इन्फरेन्स रनटाइम",
+          "details": "प्रतिलिपि अधिकार llama.cpp योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "आवाज गतिविधि पत्ता लगाउने मोडेल",
+          "details": "प्रतिलिपि अधिकार Silero Team। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "स्थानीय स्पिच पहिचान रनटाइम",
+          "details": "प्रतिलिपि अधिकार transcribe.cpp का लेखकहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "TalkMate ले प्रयोग गर्ने ओपन-सोर्स सफ्टवेयर",
+          "details": "प्रतिलिपि अधिकार CJ Pais र योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।",
+          "button": "GitHub मा हेर्नुहोस्"
+        },
+        "thirdPartyNotices": "तेस्रो-पक्षका सबै सूचना हेर्नुहोस्"
+      }
+    },
+    "shortcuts": {
+      "title": "हटकीहरू",
+      "change": "बदल्नुहोस्",
+      "remove": "हटकी हटाउनुहोस्",
+      "removed": "हटकी हटाइयो",
+      "notSet": "हटकी थप्न क्लिक गर्नुहोस्",
+      "reset": "डिफल्टमा फर्काउनुहोस्",
+      "doubleTap": "दुई पटक",
+      "pasteLastDictation": "पछिल्लो डिक्टेसन टाँस्नुहोस्",
+      "pasteLastClipboard": "क्लिपबोर्डको पछिल्लो कुरा टाँस्नुहोस्",
+      "copy": "कपी गर्नुहोस्",
+      "close": "बन्द गर्नुहोस्",
+      "stopPhrase": {
+        "title": "रोक्ने वाक्यांश",
+        "description": "हात नचलाई गरिएको डिक्टेसन सक्न यो भन्नुहोस्"
+      },
+      "pushToTalk": {
+        "title": "थिचेर बोल्ने",
+        "description": "बोलेर लेख्न थिचिराख्नुहोस्"
+      },
+      "handsFree": {
+        "title": "हात नचलाई",
+        "description": "सुरु गर्न थिच्नुहोस्, रोक्न फेरि थिच्नुहोस्"
+      },
+      "draw": {
+        "title": "कोर्नुहोस्",
+        "description": "बोल्दा सर्टकट थिचिराखेर सूचक सार्दै कोर्नुहोस्। स्क्रिनसट थप्न छोड्नुहोस्।"
+      },
+      "cancel": {
+        "title": "रद्द गर्नुहोस्",
+        "description": "चलिरहेको डिक्टेसन छोड्नुहोस्"
+      },
+      "pasteAndSend": {
+        "title": "टाँसेर पठाउनुहोस्",
+        "description": "डिक्टेसन सकेर टाँसेपछि Enter थिच्नुहोस्"
+      },
+      "alwaysPasteAndSend": {
+        "title": "सधैँ टाँसेर पठाउनुहोस्",
+        "description": "हरेक डिक्टेसनपछि Enter थिच्नुहोस्"
+      },
+      "add": "अर्को हटकी थप्नुहोस्",
+      "changeShortcut": "हटकी बदल्नुहोस्",
+      "pressShortcut": "कुनै हटकी थिच्नुहोस्"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "तपाईंका AI खाताहरू",
+        "model": "मोडेल",
+        "speechModel": "स्पिच मोडेल",
+        "cleanupModel": "पाठ सुधार मोडेल",
+        "effort": "प्रयास",
+        "geminiTiming": "लाइभले तपाईं बोल्दै गर्दा १० मिनेटसम्म शब्दहरू देखाउँछ। लामो रेकर्डिङका लागि, रेकर्डिङपछि ट्रान्सक्राइब गर्न Gemini Transcribe 1 छान्नुहोस्।",
+        "timing": "लाइभ मोडेलहरूले तपाईं बोल्दै गर्दा शब्दहरू देखाउँछन्। अरू मोडेलहरूले रेकर्डिङपछि ट्रान्सक्राइब गर्छन्।",
+        "transcription": "ट्रान्सक्रिप्सन",
+        "smartTip": "“शब्दशः” ले तपाईंका शब्द जस्ताको तस्तै राख्छ र पाठ सुधार छान्न दिन्छ। “स्मार्ट” ले पाठ आफैँ सुधार्छ।",
+        "verbatim": "शब्दशः",
+        "smart": "स्मार्ट",
+        "delay": "लाइभ पाठको ढिलाइ",
+        "delayTip": "कम राख्दा शब्दहरू छिटो देखिन्छन्। बढी राख्दा शुद्धता बढ्न सक्छ।",
+        "minimal": "न्यूनतम",
+        "low": "कम",
+        "medium": "मध्यम",
+        "high": "उच्च",
+        "xhigh": "अति उच्च",
+        "max": "अधिकतम",
+        "ultra": "अल्ट्रा",
+        "persistent": "निरन्तर",
+        "cost": "छिटो मोडले बढी API क्रेडिट खर्च गर्छ।",
+        "credits": "छिटो मोडले Claude प्रयोग क्रेडिट खर्च गर्छ।",
+        "refused": "Claude ले यो खातामा छिटो मोड दिएन।",
+        "unavailable": "छिटो मोडका लागि Claude प्रयोग क्रेडिट चाहिन्छ।",
+        "speed": "गति",
+        "normal": "सामान्य",
+        "fast": "छिटो",
+        "stored": "कुञ्जी सुरक्षित छ",
+        "replace": "बदल्नुहोस्",
+        "enter": "API कुञ्जी हाल्नुहोस्",
+        "key": "API कुञ्जी",
+        "billing": "API प्रयोगको बिल छुट्टै आउँछ। क्रेडिट सकिएपछि शुल्क लाग्न सक्छ।",
+        "confirmRemove": "यो कुञ्जी यो कम्प्युटरबाट हटाउने हो? यसले स्पिच र पाठ सुधार दुवैलाई असर गर्छ।",
+        "remove": "हटाउनुहोस्",
+        "cancel": "रद्द गर्नुहोस्",
+        "save": "सुरक्षित गर्नुहोस्",
+        "checking": "{{provider}} सँग कुञ्जी जाँच्दै…",
+        "checkingShort": "जाँच्दै…",
+        "keptKey": "तपाईंको सुरक्षित कुञ्जी बदलिएको छैन।",
+        "locked": "GPT-6.3 Astra ले कम प्रयासमा ट्रान्सक्राइब र पाठ सुधार सँगै गर्छ।",
+        "gem": "Antigravity ले ट्रान्सक्राइब र पाठ सुधार सँगै गर्छ।"
+      },
+      "title": "AI मोडेलहरू",
+      "speech": "स्पिच",
+      "cleanup": "पाठ सुधार",
+      "chooseModel": "मोडेल छान्नुहोस्",
+      "tags": {
+        "new": "नयाँ",
+        "deprecated": "पुरानो"
+      },
+      "retires": "{{day}} मा बन्द हुन्छ। त्यसपछि तपाईं नयाँ मोडेलमा सर्नुहुन्छ।",
+      "moreModels": "थप मोडेलहरू",
+      "moreModelsDetails": "उपलब्ध सबै मोडेल हेर्नुहोस्।",
+      "onThisComputer": "यो कम्प्युटरमा",
+      "fromYourSubscription": "तपाईंको सदस्यताबाट",
+      "off": "बन्द",
+      "offDetails": "तपाईंले भनेजस्तै शब्दहरू लेखिन्छन्।",
+      "languagesCount_one": "{{count}} भाषा",
+      "languagesCount_other": "{{count}} भाषा",
+      "advanced": "उन्नत सेटिङहरू",
+      "cancelDownload": "{{name}} को डाउनलोड रद्द गर्नुहोस्",
+      "delete": "{{name}} मेटाउनुहोस्",
+      "keptInUse": "{{name}} प्रयोगमा छ, त्यसैले राखियो",
+      "change": "परिवर्तन गर्नुहोस्",
+      "values": {
+        "yes": "हो",
+        "no": "होइन"
+      },
+      "downloadFailed": "{{name}} डाउनलोड गर्न सकिएन",
+      "modelsOn": "{{computer}} मा भएका मोडेलहरू",
+      "notReachable": "{{computer}} सम्म पुग्न सकिएन। यो कम्प्युटरका मोडेल प्रयोग हुँदैछन्।",
+      "disconnectedBy": "{{computer}} ले यो कम्प्युटरको जडान हटायो। यो कम्प्युटरका मोडेल प्रयोग हुँदैछन्।",
+      "labels": {
+        "Speed": "गति",
+        "Accuracy": "शुद्धता",
+        "Languages": "भाषाहरू",
+        "Memory": "मेमोरी प्रयोग",
+        "Short messages": "छोटा सन्देश",
+        "Long dictation": "लामो डिक्टेसन",
+        "Makes lists": "सूची बनाउँछ",
+        "Writing style": "लेखन शैली",
+        "Varies": "फरक पर्छ"
+      },
+      "speedNotes": {
+        "emberon2": "अनुमानित गति · छोटा नमुनामा करिब 40 ms। कम्प्युटरअनुसार फरक पर्छ।",
+        "s1Mini": "अनुमानित गति · छोटा नमुनामा करिब 52 ms। कम्प्युटरअनुसार फरक पर्छ।",
+        "chatgpt": "अनुमानित गति · छोटा नमुनामा करिब 2 सेकेन्ड। मोडेल र जडानअनुसार फरक पर्छ।",
+        "codex": "अनुमानित गति · छोटा नमुनामा करिब 4.5 सेकेन्ड। मोडेल र जडानअनुसार फरक पर्छ।",
+        "chatPlan": "अनुमानित गति। मोडेल र जडानअनुसार फरक पर्छ।"
+      },
+      "problems": {
+        "failed": "केही गडबड भयो",
+        "starting": "AI मोडेलहरू अझै सुरु हुँदैछन्। एकछिनमा फेरि प्रयास गर्नुहोस्।",
+        "wrong_code": "त्यो कोड गलत छ वा अब काम गर्दैन",
+        "too_many_tries": "धेरै पटक गलत कोड हालियो। नयाँ कोड लिनुहोस्।",
+        "this_computer_only": "मोडेल चलाउने कम्प्युटरमा साइन इन गर्नुहोस्",
+        "not_available": "अहिलेसम्म उपलब्ध छैन",
+        "unreachable": "त्यो कम्प्युटरले जवाफ दिएन। दुवै एउटै Wi‑Fi मा छन् कि जाँच्नुहोस्।",
+        "key_format": "यो मान्य API कुञ्जी होइन। जाँचेर फेरि प्रयास गर्नुहोस्।",
+        "key_rejected": "{{provider}} ले यो कुञ्जी स्वीकार गरेन। जाँचेर फेरि प्रयास गर्नुहोस्।",
+        "key_restricted": "{{provider}} ले आफ्नो मोडेल सूचीमा पहुँच दिएन। कुञ्जीका अनुमतिहरू जाँच्नुहोस्।",
+        "key_unreachable": "कुञ्जी जाँच्न {{provider}} सम्म पुग्न सकिएन। आफ्नो जडान जाँचेर फेरि प्रयास गर्नुहोस्।",
+        "key_unchecked": "{{provider}} ले अहिले कुञ्जी जाँच्न सकेन। एकछिनमा फेरि प्रयास गर्नुहोस्।"
+      },
+      "plan": {
+        "notInstalled": "इन्स्टल गरिएको छैन",
+        "notAvailable": "उपलब्ध छैन",
+        "signOut": "साइन आउट",
+        "claudeSignOut": {
+          "title": "Claude बाट साइन आउट गर्ने हो?",
+          "message": "यसले तपाईंलाई यो कम्प्युटरको Claude Code बाट पनि साइन आउट गर्छ।"
+        },
+        "cleanupLocked": "पाठ सुधार बदल्न स्पिच मोडेल बदल्नुहोस्।",
+        "codexEstimateNote": "GPT‑6.3 Astra अनुमान · 10 छोटा अङ्ग्रेजी क्लिप · करिब 4.6 सेकेन्ड · 143 शब्दमा 2 शब्द गल्ती। गति जडानअनुसार फरक पर्छ।",
+        "codexTestedLanguages": "परीक्षण गरिएका भाषाहरू",
+        "update": {
+          "action": "अहिले अपडेट गर्नुहोस्",
+          "updating": "अपडेट हुँदैछ…",
+          "retry": "फेरि प्रयास गर्नुहोस्",
+          "failed": "अपडेट गर्न सकिएन।",
+          "refresh": "रिफ्रेस गर्नुहोस्"
+        },
+        "codeSignIn": {
+          "title": "{{agent}} मा साइन इन",
+          "howTo": "सकिएपछि {{site}} ले एउटा कोड देखाउँछ। त्यसलाई यहाँ टाँस्नुहोस्।",
+          "code": "{{site}} को कोड",
+          "placeholder": "तपाईंको कोड",
+          "finish": "सक्नुहोस्",
+          "preparing": "साइन इन पेज तयार हुँदैछ…",
+          "checking": "तपाईंको साइन इन जाँच्दै…",
+          "failed": "साइन इन गर्न सकिएन। फेरि प्रयास गर्नुहोस्।",
+          "openAgain": "फेरि खोल्नुहोस्",
+          "copyLink": "लिङ्क कपी गर्नुहोस्"
+        },
+        "install": {
+          "starting": "सुरु हुँदैछ…",
+          "installing": "इन्स्टल हुँदैछ…",
+          "failed": "इन्स्टल गर्न सकिएन।",
+          "install": "इन्स्टल गर्नुहोस्",
+          "retry": "फेरि प्रयास गर्नुहोस्",
+          "showCommand": "कमान्ड देखाउनुहोस्",
+          "hideCommand": "कमान्ड लुकाउनुहोस्"
+        },
+        "actions": {
+          "sign_in": "साइन इन",
+          "install": "इन्स्टल गर्नुहोस्",
+          "check_again": "फेरि जाँच्नुहोस्"
+        }
+      },
+      "devices": {
+        "add": "डिभाइस थप्नुहोस्",
+        "disconnect": "जडान हटाउनुहोस्",
+        "activeNow": "अहिले सक्रिय",
+        "activeAgo": "{{time}} सक्रिय",
+        "phone": "फोन",
+        "computer": "कम्प्युटर",
+        "addDevice": {
+          "question": "अर्को डिभाइसमा TalkMate छ?",
+          "yes": "छ, जडान गर्नुहोस्",
+          "yesHint": "एक पटक चल्ने कोड देखाउनुहोस्",
+          "no": "छैन, एप लिनुहोस्",
+          "noHint": "iPhone वा कम्प्युटर",
+          "gotCode": "अर्को कम्प्युटरबाट कोड पाउनुभयो?"
+        },
+        "getApp": {
+          "title": "एप लिनुहोस्",
+          "opensAppStore": "App Store खोल्छ",
+          "pointCamera": "फोनको क्यामेरा कोडतिर देखाउनुहोस्।",
+          "openPage": "यो पेज अर्को कम्प्युटरमा खोल्नुहोस्।",
+          "install": "TalkMate इन्स्टल गरेर अगाडि बढ्नुहोस्।"
+        },
+        "connect": {
+          "title": "डिभाइस जडान गर्नुहोस्",
+          "scan": "TalkMate एपमा स्क्यान गर्नुहोस्",
+          "expiresIn": "बाँकी समय:",
+          "expired": "यो कोडको म्याद सकियो",
+          "newCode": "नयाँ कोड",
+          "cancelCode": "कोड रद्द गर्नुहोस्",
+          "phoneStep1": "आफ्नो फोनमा TalkMate खोल्नुहोस्।",
+          "phoneStep2": "Scan QR code मा ट्याप गर्नुहोस्।",
+          "phoneStep3": "क्यामेरा यो स्क्रिनतिर देखाउनुहोस्।",
+          "computerStep1": "अर्को कम्प्युटरमा TalkMate खोल्नुहोस्।",
+          "computerStep2": "सेटिङहरू → डिभाइसहरू मा “मोडेल साझेदारी” मुनिको “डिभाइस थप्नुहोस्” मा क्लिक गर्नुहोस्।",
+          "computerStep3": "“कोड हाल्नुहोस्” मा क्लिक गरेर यो कोड टाइप गर्नुहोस्।",
+          "firewall": "जडान भएन? Windows Firewall मा TalkMate लाई अनुमति दिनुहोस्।"
+        },
+        "enterCode": {
+          "title": "कोड हाल्नुहोस्",
+          "onYourWifi": "तपाईंको Wi‑Fi मा",
+          "looking": "कम्प्युटरहरू खोज्दै…",
+          "noneFound": "कुनै कम्प्युटर भेटिएन",
+          "code": "कोड",
+          "digit": "अङ्क {{number}}",
+          "connect": "जडान गर्नुहोस्"
+        }
+      },
+      "dictationLanguages": "डिक्टेसनका भाषाहरू",
+      "autoDetect": "आफैँ पत्ता लगाउने",
+      "noLanguage": "कुनै भाषा भेटिएन"
+    },
+    "devices": {
+      "title": "डिभाइसहरू",
+      "networkAccess": {
+        "title": "नेटवर्क पहुँच",
+        "problem": "TalkMate ले नेटवर्क पहुँच सुरु गर्न सकेन। आफ्नो फायरवाल जाँचेर फेरि प्रयास गर्नुहोस्।"
+      },
+      "synced": {
+        "title": "डिभाइस सिंक",
+        "none": "अहिलेसम्म कुनै डिभाइस छैन",
+        "remove": "हटाउनुहोस्",
+        "removeDevice": "{{name}} हटाउनुहोस्",
+        "confirmRemove": "{{name}} हटाउने हो?",
+        "removeNote": "दुवै डिभाइसमा आ-आफ्नो डेटा रहन्छ। फेरि सिंक गर्न नयाँ कोडले पेयर गर्नुहोस्।"
+      },
+      "state": {
+        "waiting": "सिंकको प्रतीक्षामा",
+        "syncing": "सिंक हुँदैछ…",
+        "up_to_date": "अद्यावधिक छ",
+        "offline": "पुग्न सकिएन",
+        "off_there": "त्यो डिभाइसमा सिंक बन्द छ",
+        "removed": "त्यो डिभाइसमा हटाइएको छ",
+        "lastSynced": "{{time}} सिंक भयो"
+      },
+      "kinds": {
+        "title": "के सिंक गर्ने"
+      },
+      "models": "मोडेल साझेदारी",
+      "add": {
+        "show": "कोड देखाउनुहोस्",
+        "showHint": "तपाईंको iPhone वा अर्को कम्प्युटरका लागि",
+        "enter": "कोड हाल्नुहोस्",
+        "enterHint": "अर्को कम्प्युटरमा देखाइएको",
+        "bothOn": "दुवै डिभाइसमा नेटवर्क पहुँच खुला हुनुपर्छ।"
+      },
+      "show": {
+        "title": "डिभाइस पेयर गर्नुहोस्",
+        "phoneStep1": "आफ्नो iPhone मा TalkMate खोल्नुहोस्।",
+        "phoneStep2": "Settings → Devices मा Scan QR code मा ट्याप गर्नुहोस्।",
+        "computerStep2": "सेटिङहरू → डिभाइसहरू मा “डिभाइस सिंक” मुनिको “डिभाइस थप्नुहोस्” मा क्लिक गर्नुहोस्।",
+        "computerStep3": "“कोड हाल्नुहोस्” मा क्लिक गरेर यो कोड टाइप गर्नुहोस्।",
+        "reachableAt": "अरू डिभाइसहरू {{addresses}} मार्फत यो कम्प्युटरसम्म पुग्न सक्छन्"
+      },
+      "enter": {
+        "title": "कोड हाल्नुहोस्",
+        "found": "यो नेटवर्कमा",
+        "address": "वा यसको ठेगाना टाइप गर्नुहोस्",
+        "addressPlaceholder": "192.168.1.20 वा desk-pc.tailnet.ts.net",
+        "pair": "पेयर गर्नुहोस्",
+        "paired": "{{name}} सँग पेयर भयो"
+      },
+      "problems": {
+        "failed": "केही गडबड भयो",
+        "unreachable": "त्यो डिभाइसले जवाफ दिएन। ठेगाना र त्यहाँ नेटवर्क पहुँच खुला छ कि जाँच्नुहोस्।",
+        "wrong_code": "त्यो कोड गलत छ वा अब काम गर्दैन। नयाँ कोड लिनुहोस्।",
+        "code_used": "त्यो कोड पहिल्यै प्रयोग भइसक्यो। नयाँ कोड लिनुहोस्।",
+        "no_code": "त्यहाँ कुनै कोड देखिएको छैन। नयाँ कोड लिनुहोस्।",
+        "bad_address": "त्यो ठेगाना होइन",
+        "removed": "त्यो डिभाइसले यो कम्प्युटर हटायो",
+        "sync_off": "त्यो डिभाइसमा यो कम्प्युटरसँगको सिंक बन्द छ",
+        "off": "त्यो डिभाइसमा नेटवर्क पहुँच बन्द छ",
+        "unknown_device": "त्यो डिभाइसले यो कम्प्युटर चिन्दैन। फेरि पेयर गर्नुहोस्।"
+      }
+    },
+    "search": {
+      "placeholder": "खोज्नुहोस्",
+      "label": "सेटिङहरू खोज्नुहोस्",
+      "clear": "खोज खाली गर्नुहोस्",
+      "noResults": "कुनै सेटिङ फेला परेन"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "अपडेटहरू जाँच गरिँदैछ...",
+    "updateAvailableShort": "अपडेट उपलब्ध छ",
+    "upToDate": "अद्यावधिक छ",
+    "installedVersion": "TalkMate {{version}} इन्स्टल गरिएको छ।",
+    "upToDateMessage": "TalkMate {{version}} नै पछिल्लो संस्करण हो।",
+    "updateReadyMessage": "TalkMate {{version}} इन्स्टल गर्न तयार छ।",
+    "updateReadyWhenYouAre": "तपाईं तयार हुँदा यो तयार छ।",
+    "downloading": "डाउनलोड गरिँदैछ... {{progress}}%",
+    "installing": "इन्स्टल गरिँदैछ...",
+    "preparing": "तयारी गरिँदैछ...",
+    "updateAndRestart": "अपडेट र रिस्टार्ट",
+    "later": "पछि",
+    "checkFailed": "अपडेट जाँच गर्न सकिएन",
+    "updateFailed": "अपडेट इन्स्टल गर्न सकिएन",
+    "checkFailedMessage": "आफ्नो जडान जाँच गरी फेरि प्रयास गर्नुहोस्।",
+    "tryAgain": "फेरि प्रयास गर्नुहोस्"
+  },
+  "whatsNew": {
+    "counter": "{{total}} मध्ये {{current}}",
+    "next": "अर्को",
+    "gotIt": "बुझेँ",
+    "newSpeech": "नयाँ स्पिच मोडेल",
+    "newCleanup": "नयाँ पाठ सुधार मोडेल",
+    "download": "डाउनलोड गर्नुहोस्",
+    "downloaded": "डाउनलोड भयो",
+    "menu": "नयाँ के छ",
+    "v1_0_58": {
+      "draw": {
+        "title": "बोल्दै कोर्नुहोस्",
+        "detail": "स्क्रिनका कुरामा गोलो लगाउनुहोस्। TalkMate ले तपाईंका शब्दसँग मिल्ने अक्षरसहितका स्क्रिनसट टाँस्छ।",
+        "caption": "“A लाई अझ बोल्ड गर, B लाई थप ठाउँ देऊ।”"
+      }
+    }
+  },
+  "common": {
+    "close": "बन्द गर्नुहोस्",
+    "noOptionsFound": "कुनै विकल्प भेटिएन",
+    "ok": "ठिक छ"
+  },
+  "accessibility": {
+    "openSettings": "सिस्टम सेटिङहरू खोल्नुहोस्",
+    "accessNeeded": "एक्सेसिबिलिटी पहुँच चाहिन्छ",
+    "fix": "ठिक गर्नुहोस्"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "माइक्रोफोन पहुँच अस्वीकृत गरियो",
+    "micPermissionDenied": {
+      "generic": "अपरेटिङ सिस्टमले माइक्रोफोन पहुँच अस्वीकार गर्‍यो। कृपया सिस्टम सेटिङहरूमा माइक्रोफोन अनुमति दिनुहोस्।",
+      "windows": "Settings → Privacy & security → Microphone मा माइक्रोफोन पहुँच अन गर्नुहोस् (डेस्कटप एप पहुँचसहित)।",
+      "macos": "System Settings → Privacy & Security → Microphone मा माइक्रोफोन पहुँच दिनुहोस्।",
+      "linux": "आफ्नो सिस्टमको साउन्ड वा गोपनीयता सेटिङहरूमा माइक्रोफोन पहुँच दिनुहोस्।"
+    },
+    "noInputDeviceTitle": "कुनै माइक्रोफोन भेटिएन",
+    "noInputDevice": "कुनै अडियो इनपुट डिभाइस भेटिएन। कृपया माइक्रोफोन वा हेडसेट जोडेर फेरि प्रयास गर्नुहोस्।",
+    "recordingFailed": "रेकर्डिङ सुरु गर्न सकिएन: {{error}}",
+    "modelLoadFailed": "मोडेल लोड गर्न सकिएन: {{model}}",
+    "modelLoadFailedUnknown": "अज्ञात मोडेल",
+    "pasteFailedTitle": "टेक्स्ट पेस्ट गर्न सकिएन",
+    "pasteFailed": "सक्रिय एपमा टेक्स्ट पेस्ट गर्न सकिएन।",
+    "transcriptionFailedTitle": "ट्रान्सक्रिप्सन गर्न सकिएन"
+  },
+  "theme": {
+    "title": "अनुप्रयोगको थिम",
+    "options": {
+      "system": "सिस्टम",
+      "light": "उज्यालो",
+      "dark": "अँध्यारो"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "तयार हुँदैछ…",
+    "ready": "तयार",
+    "failed": "AI मोडेलहरू लोड गर्न सकिएन",
+    "retry": "फेरि प्रयास गर्नुहोस्"
+  },
+  "updateSetup": {
+    "title": "सबै कुरा मिलाउँदैछौँ",
+    "finished": "सिलाइ सकियो",
+    "captions": {
+      "thread": "सियोमा धागो हाल्दै…",
+      "iron": "खुम्चिएको ठाउँ इस्त्री गर्दै…",
+      "snip": "बढी भएका धागा काट्दै…"
+    }
+  },
+  "overlay": {
+    "transcribing": "ट्रान्सक्राइब गरिँदैछ...",
+    "processing": "प्रशोधन गरिँदैछ...",
+    "failed": "केही गडबड भयो",
+    "computerAway": "{{name}} उपलब्ध छैन",
+    "usingThisComputer": "त्यसको सट्टा यही कम्प्युटर प्रयोग हुँदैछ"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} ले 1 सर्टकट रोकिरहेको हुन सक्छ",
+    "blockedWithCulprit_other": "{{name}} ले {{count}} सर्टकटहरू रोकिरहेको हुन सक्छ",
+    "blockedNoCulprit_one": "macOS ले अस्थायी रूपमा 1 सर्टकट रोकिरहेको छ",
+    "blockedNoCulprit_other": "macOS ले अस्थायी रूपमा {{count}} सर्टकटहरू रोकिरहेको छ",
+    "recorderBlockedWithCulprit": "{{name}} ले सर्टकट परिवर्तन रोकिरहेको हुन सक्छ",
+    "recorderBlockedNoCulprit": "macOS ले अस्थायी रूपमा सर्टकट परिवर्तन रोकिरहेको छ",
+    "learnMore": "यसलाई कसरी ठिक गर्ने",
+    "dismiss": "हटाउनुहोस्"
+  },
+  "pause": {
+    "title": "TalkMate रोकिएको छ",
+    "description": "तपाईंले फेरि सुरु नगरेसम्म हटकी र माइक्रोफोन बन्द छन्।",
+    "resume": "फेरि सुरु गर्नुहोस्"
+  },
+  "licence": {
+    "licensed": "लाइसेन्स प्राप्त",
+    "title": "सामुदायिक इजाजतपत्र",
+    "summary": "जुनसुकै आकारका संस्थामा व्यक्तिगत र व्यावसायिक प्रयोग निःशुल्क छ।"
+  },
+  "windowControls": {
+    "minimize": "सानो बनाउनुहोस्",
+    "maximize": "ठूलो बनाउनुहोस्",
+    "restore": "पुनर्स्थापना गर्नुहोस्",
+    "close": "बन्द गर्नुहोस्"
+  },
+  "write": {
+    "name": "मेरो लागि लेख्नुहोस्",
+    "duringDictation": "बोल्न सुरु गर्नुहोस्, त्यसपछि बोल्दै गर्दा W थिच्नुहोस्।",
+    "switchUnavailable": "W उपलब्ध छैन। डिक्टेसन जारी रहनेछ।",
+    "quoted": "“{{text}}”",
+    "placeholder": {
+      "write": "के लेख्ने भन्नुहोस्",
+      "change": "यसलाई बदल्नुहोस् वा यसबारे सोध्नुहोस्"
+    },
+    "editRequest": "अनुरोध सम्पादन गर्नुहोस्",
+    "sayInstead": "बरु बोल्नुहोस्",
+    "typeInstead": "बरु टाइप गर्नुहोस्",
+    "listening": "सुन्दैछ…",
+    "send": "लेख्नुहोस्",
+    "replace": "बदल्नुहोस्",
+    "notice": {
+      "needsModel": "मेरो लागि लेख्नुहोस् लाई निर्देशन मान्ने AI मोडेल चाहिन्छ। सेटिङहरू → AI मोडेलहरू मा पाठ सुधार का लागि एउटा छान्नुहोस्।",
+      "notReady": "पाठ सुधार मोडेल तयार छैन। सेटिङहरू → AI मोडेलहरू मा जाँच्नुहोस्।",
+      "failed": "यो भएन। फेरि प्रयास गर्नुहोस्।",
+      "unclear": "जवाफ स्पष्ट थिएन, त्यसैले केही बदलिएन। फेरि प्रयास गर्नुहोस्।",
+      "notHeard": "केही सुनिएन। हटकी थिच्नुहोस् र फेरि प्रयास गर्नुहोस्।",
+      "secureField": "TalkMate ले पासवर्ड फिल्ड पढ्दैन।",
+      "privatePlace": "TalkMate ले बैंकिङ, भुक्तानी वा पासवर्ड एपहरू पढ्दैन।",
+      "holdsSecret": "त्यो पाठमा पासवर्ड, कुञ्जी वा कार्ड नम्बर जस्तो देखिन्छ, त्यसैले पठाइएन।",
+      "tooLong": "एकैपटक बदल्न यो धेरै पाठ भयो। छोटो भाग छान्नुहोस्।",
+      "noChange": "बदल्नुपर्ने केही थिएन।",
+      "declined": "TalkMate ले त्यो गर्न सकेन।",
+      "notPasted": "TalkMate ले यहाँ पेस्ट गर्न सकेन। तपाईं नतिजा कपी गर्न सक्नुहुन्छ।",
+      "openSettings": "सेटिङहरू खोल्नुहोस्"
+    },
+    "settings": {
+      "screenText": {
+        "title": "मेरो लागि लेख्नुहोस् मा स्क्रिनको पाठ",
+        "description": "मेरो लागि लेख्नुहोस् लाई विन्डोको पाठ पढ्न दिनुहोस्, ताकि जवाफ कुराकानीसँग मिलोस्।"
+      }
+    }
+  }
+}

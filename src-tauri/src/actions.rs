@@ -1,0 +1,2780 @@
+use crate::asr::{SegmentCache, SpeechModel, TalkMateAsr};
+use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
+use crate::audio_toolkit::{
+    constants::ASR_SAMPLE_RATE, is_microphone_access_denied, is_no_input_device_error, VadPolicy,
+};
+use crate::cleanup::{CleanupDecision, NoCleanup, TextMode};
+use crate::dictation_pipeline::{cleanup_prompt_start, process_dictation, ProcessedDictation};
+use crate::dictation_session::{
+    DictationSession, DictationSessionStore, RecoverableDictationStore,
+};
+use crate::insertion::{FocusedInsertionService, TextInsertionFormatter};
+use crate::live_transcription::{
+    settled_in_background, LiveTranscript, LiveTranscription, TranscriptSink, TranscriptWatch,
+};
+use crate::managers::audio::AudioRecordingManager;
+use crate::managers::history::{HistoryManager, Screenshot};
+use crate::model_readiness::{DictationReadiness, ModelReadiness};
+use crate::settings::{
+    get_settings, CloudSpeech, OverlayStyle, PASTE_CLIPBOARD_ID, PASTE_DICTATION_ID,
+};
+use crate::shortcut;
+use crate::stores::TalkMateStores;
+use crate::talkmate_server::{ServerCleanupTarget, ServerError, ServerLink, ServerProblem};
+use crate::tray::{set_tray_state, TrayIconState};
+use crate::utils::{
+    self, show_processing_overlay, show_recording_overlay, show_transcribing_overlay,
+};
+use crate::TranscriptionCoordinator;
+use log::{debug, error, info, warn};
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use talkmate_core::cleanup::practice::{self, PracticeRound};
+use tauri::Manager;
+use tauri::{AppHandle, Emitter};
+
+/// Practice uses its own microphone meter and receives the cleaned text directly.
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(crate) enum Practice<'a> {
+    FirstTap,
+    Listening { binding_id: &'a str },
+    Latched,
+    Interrupted,
+    Processing,
+    Result { said: &'a str, text: &'a str },
+    Empty,
+    Cancelled,
+}
+
+impl Practice<'_> {
+    pub(crate) fn emit(self, app: &AppHandle) {
+        let _ = app.emit_to("setup", "practice-dictation", self);
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct PracticeLesson {
+    pub round: PracticeRound,
+    pub double_tap_binding: Option<String>,
+}
+
+pub(crate) static ONBOARDING_PRACTICE: std::sync::Mutex<Option<PracticeLesson>> =
+    std::sync::Mutex::new(None);
+
+/// Only the focused email lesson can require a double-tap to start.
+pub(crate) fn practice_double_tap(app: &AppHandle) -> Option<String> {
+    let lesson = ONBOARDING_PRACTICE.lock().unwrap().clone()?;
+    lesson.double_tap_binding.filter(|_| {
+        lesson.round == PracticeRound::Email && crate::window_presentation::setup_has_focus(app)
+    })
+}
+
+/// Only a recording started with setup focused receives a practice round.
+fn focused_practice(app: &AppHandle) -> Option<PracticeRound> {
+    let round = ONBOARDING_PRACTICE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|lesson| lesson.round);
+    round.filter(|_| crate::window_presentation::setup_has_focus(app))
+}
+
+const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
+const CLEANUP_TIMEOUT_FLOOR: Duration = Duration::from_secs(4);
+const CLEANUP_TIMEOUT_SPOKEN_RATIO: f64 = 0.08;
+
+fn cleanup_timeout(spoken_duration: Duration) -> Duration {
+    Duration::from_secs_f64(
+        (spoken_duration.as_secs_f64() * CLEANUP_TIMEOUT_SPOKEN_RATIO)
+            .max(CLEANUP_TIMEOUT_FLOOR.as_secs_f64()),
+    )
+}
+
+#[derive(Clone, serde::Serialize)]
+struct RecordingErrorEvent {
+    error_type: String,
+    detail: Option<String>,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct CopyFallbackEvent {
+    text: String,
+    /// The dictation's screenshots, in number order. Copy takes them all,
+    /// even any a stopped paste already put in the app.
+    screenshots: Vec<Screenshot>,
+}
+
+/// Only the modal's explicit Copy action writes to the clipboard. `reason`
+/// goes to the log: the modal shows only the dictation.
+fn show_copy_fallback(app: &AppHandle, text: String, reason: &str) {
+    show_copy_fallback_with(app, text, reason, Vec::new());
+}
+
+fn show_copy_fallback_with(
+    app: &AppHandle,
+    text: String,
+    reason: &str,
+    screenshots: Vec<Screenshot>,
+) {
+    if !reason.is_empty() {
+        info!("Offering the Copy Fallback Modal: {reason}");
+    }
+    crate::overlay::FALLBACK_SCREENSHOTS
+        .store(!screenshots.is_empty(), std::sync::atomic::Ordering::SeqCst);
+    crate::overlay::FALLBACK_LINES.store(
+        crate::write::lines_of(&text),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    crate::overlay::show_overlay_presentation(app, "copy_fallback");
+    let _ = app.emit("copy-fallback", CopyFallbackEvent { text, screenshots });
+}
+
+/// Ignore a superseded paste and check dictation ownership again when
+/// the UI handles the result, which may be seconds after the shortcut.
+fn on_paste_result(
+    app: &AppHandle,
+    generation: u64,
+    receipt: crate::paste_tx::ReadReceipt,
+    present: impl FnOnce(&AppHandle, bool) + Send + 'static,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Ok(read) = receipt.await {
+            present_current_dictation(&app, generation, move |app| present(app, read));
+        }
+    });
+}
+
+/// Pastes `text` into the focused text field, or shows the Copy Fallback
+/// Modal when none is focused or the paste fails. Shared by the bar and shortcuts.
+/// `verbatim` pastes the text exactly (a Clipboard entry); otherwise it gets
+/// a dictation's spacing (recent dictations, Voice Shortcuts).
+pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let snapshot = handle
+            .state::<Arc<FocusedInsertionService>>()
+            .capture(false)
+            .unwrap_or_else(|error| {
+                debug!("Focused paste target unavailable: {error:#}");
+                None
+            })
+            .filter(|value| !value.secure);
+        let Some(snapshot) = snapshot else {
+            show_copy_fallback(&handle, text, "No text field is focused");
+            return;
+        };
+        let insertion = if verbatim {
+            text.clone()
+        } else {
+            TextInsertionFormatter::prepare(&text, snapshot.context.as_ref())
+        };
+        let generation = handle
+            .state::<Arc<AudioRecordingManager>>()
+            .cancel_generation();
+        match utils::paste(insertion, handle.clone(), false, &snapshot) {
+            Ok(Some(receipt)) => on_paste_result(&handle, generation, receipt, move |app, read| {
+                if !read {
+                    show_copy_fallback(app, text, "");
+                }
+            }),
+            Ok(None) => {}
+            Err(error) => {
+                error!("Failed to paste text: {error}");
+                show_copy_fallback(&handle, text, "");
+            }
+        }
+    });
+}
+
+#[derive(Clone, serde::Serialize)]
+struct TranscriptionFailureEvent {
+    /// Whether the recording is on Home. One that isn't exists only in the
+    /// toast's Try again, so that toast stays.
+    recording_saved: bool,
+}
+
+fn show_transcription_failure(app: &AppHandle, samples: Arc<Vec<f32>>, session: DictationSession) {
+    if session.practice.is_some() {
+        Practice::Cancelled.emit(app);
+    }
+    show_failure_toast(app, samples, session);
+}
+
+fn show_failure_toast(app: &AppHandle, samples: Arc<Vec<f32>>, session: DictationSession) {
+    let event = TranscriptionFailureEvent {
+        recording_saved: session.history_entry_id.is_some(),
+    };
+    app.state::<Arc<RecoverableDictationStore>>()
+        .replace(samples, session);
+    crate::overlay::show_overlay_presentation(app, "transcription_failure");
+    let _ = app.emit("transcription-failure", event);
+    set_tray_state(app, TrayIconState::Idle);
+}
+
+/// Drop guard that notifies the [`TranscriptionCoordinator`] when the
+/// transcription pipeline finishes — whether it completes normally or panics.
+struct FinishGuard(AppHandle, u64);
+impl Drop for FinishGuard {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.try_state::<TranscriptionCoordinator>() {
+            c.notify_processing_finished(self.1);
+        }
+        // Trim after dropping the audio buffers so glibc can return their
+        // pages to the OS before they end up in swap.
+        crate::memory::trim_freed_memory();
+    }
+}
+
+/// Check ownership when queued UI work actually runs, not just when it is sent.
+fn present_current_dictation(
+    app: &AppHandle,
+    generation: u64,
+    present: impl FnOnce(&AppHandle) + Send + 'static,
+) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if !handle
+            .state::<Arc<AudioRecordingManager>>()
+            .was_cancelled_since(generation)
+        {
+            present(&handle);
+        }
+    }) {
+        error!("Could not update dictation presentation: {error}");
+    }
+}
+
+/// Pastes a dictation with screenshots into the field it ended in, and
+/// offers the Copy Fallback Modal with whatever did not paste.
+#[cfg(any(target_os = "macos", windows))]
+async fn deliver_screenshots(
+    app: &AppHandle,
+    generation: u64,
+    text: String,
+    screenshots: Vec<Screenshot>,
+    target: Option<crate::insertion::FocusedTextTargetIdentifier>,
+    send: bool,
+) {
+    let current = crate::clipboard::Current::new(generation);
+    use crate::clipboard::DrawTarget;
+    let target = target.map_or(DrawTarget::NoField, DrawTarget::Field);
+    let result = paste_screenshots(app, text.clone(), &screenshots, target, send, current).await;
+    present_current_dictation(app, generation, move |app| {
+        finish_screenshot_paste(app, text, screenshots, result);
+        set_tray_state(app, TrayIconState::Idle);
+    });
+}
+
+#[cfg(any(target_os = "macos", windows))]
+async fn paste_screenshots(
+    app: &AppHandle,
+    text: String,
+    screenshots: &[Screenshot],
+    target: crate::clipboard::DrawTarget,
+    send: bool,
+    current: crate::clipboard::Current,
+) -> Result<(), crate::clipboard::PartialPaste> {
+    let paths: Vec<_> = screenshots
+        .iter()
+        .map(|shot| std::path::PathBuf::from(&shot.path))
+        .collect();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::clipboard::paste_with_screenshots(&handle, text, &paths, target, send, current)
+    })
+    .await
+    .unwrap_or_else(|error| {
+        Err(crate::clipboard::PartialPaste {
+            pasted: 0,
+            reason: format!("The paste worker failed: {error}"),
+        })
+    })
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn finish_screenshot_paste(
+    app: &AppHandle,
+    text: String,
+    screenshots: Vec<Screenshot>,
+    result: Result<(), crate::clipboard::PartialPaste>,
+) {
+    match result {
+        Ok(()) => {
+            play_feedback_sound(app, SoundType::Inserted);
+            utils::hide_recording_overlay(app);
+        }
+        Err(partial) => {
+            log::info!(
+                "Screenshot paste stopped after {}: {}",
+                partial.pasted,
+                partial.reason
+            );
+            // Copy takes the whole dictation again: a partial paste never sends.
+            show_copy_fallback_with(app, text, "partial paste", screenshots);
+            play_feedback_sound(app, SoundType::Failed);
+        }
+    }
+}
+
+/// Pastes a past dictation, screenshots first, at the focused field. Never
+/// sends. Shared by the TalkMate Bar and Paste last dictation.
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) fn insert_dictation_at_focus(
+    app: &AppHandle,
+    text: String,
+    screenshots: Vec<Screenshot>,
+) {
+    if screenshots.is_empty() {
+        insert_text_at_focus(app, text, false);
+        return;
+    }
+    insert_screenshots_at_focus(app, text, screenshots, None);
+}
+
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) fn insert_screenshots_at_focus(
+    app: &AppHandle,
+    text: String,
+    screenshots: Vec<Screenshot>,
+    copy: Option<crate::draw::copied::Paste>,
+) {
+    let current = crate::clipboard::Current {
+        generation: app
+            .state::<Arc<AudioRecordingManager>>()
+            .cancel_generation(),
+        copy: copy.map(Arc::new),
+    };
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let app = handle.clone();
+        let target = tauri::async_runtime::spawn_blocking(move || {
+            crate::clipboard::DrawTarget::capture(&app)
+        })
+        .await
+        .unwrap_or(crate::clipboard::DrawTarget::Unavailable);
+        let result = paste_screenshots(
+            &handle,
+            text.clone(),
+            &screenshots,
+            target,
+            false,
+            current.clone(),
+        )
+        .await;
+        present_current_dictation(&handle, current.generation, move |app| {
+            if current.valid(app) {
+                finish_screenshot_paste(app, text, screenshots, result);
+            }
+        });
+    });
+}
+
+/// Files the screenshots drawn during this recording with its History
+/// entry, so they outlast a failure, a retry and a restart. Returns all of
+/// the entry's screenshots, with where each was marked in the recording.
+/// `retried` reads those an earlier attempt kept; a new recording without
+/// drawings touches no database.
+///
+/// A stroke that did not become a screenshot turns off sending, so a
+/// message never goes out naming a screenshot it lacks.
+async fn keep_screenshots(
+    app: &AppHandle,
+    hm: &Arc<HistoryManager>,
+    generation: u64,
+    session: &mut DictationSession,
+    history_id: Option<i64>,
+    retried: bool,
+) -> (Vec<Screenshot>, Vec<(usize, Option<char>)>) {
+    #[cfg(any(target_os = "macos", windows))]
+    let drawn = if session.draw {
+        let drawn = crate::draw::settle(app, generation).await;
+        if drawn.failed {
+            session.send_after_paste = false;
+        }
+        drawn.screenshots
+    } else {
+        Vec::new()
+    };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let drawn: Vec<crate::managers::history::NewScreenshot> = {
+        let _ = (app, generation, &session);
+        Vec::new()
+    };
+    if drawn.is_empty() && (history_id.is_none() || !retried) {
+        return Default::default();
+    }
+    let marks: Vec<(usize, Option<char>)> = drawn
+        .iter()
+        .map(|shot| (shot.sample.unwrap_or(0) as usize, Some(shot.letter)))
+        .collect();
+    let history = Arc::clone(hm);
+    let pending = hm.begin_save();
+    let kept = tauri::async_runtime::spawn_blocking(move || {
+        let _pending = pending;
+        let saved = if drawn.is_empty() {
+            Vec::new()
+        } else {
+            history.save_screenshots(history_id, drawn)?
+        };
+        match history_id {
+            Some(id) => anyhow::Ok((
+                history.entry_screenshots(id)?,
+                history.screenshot_marks(id)?,
+            )),
+            None => Ok((saved, marks)),
+        }
+    })
+    .await;
+    match kept {
+        Ok(Ok(kept)) => kept,
+        Ok(Err(error)) => {
+            error!("Could not keep the dictation's screenshots: {error:#}");
+            session.send_after_paste = false;
+            Default::default()
+        }
+        Err(error) => {
+            error!("Screenshot worker failed: {error}");
+            session.send_after_paste = false;
+            Default::default()
+        }
+    }
+}
+
+fn finish_empty_dictation(app: &AppHandle, generation: u64, practice: bool) {
+    present_current_dictation(app, generation, move |app| {
+        if practice {
+            Practice::Empty.emit(app);
+        }
+        play_feedback_sound(app, SoundType::Failed);
+        utils::hide_recording_overlay(app);
+        set_tray_state(app, TrayIconState::Idle);
+    });
+}
+
+// Shortcut Action Trait
+pub trait ShortcutAction: Send + Sync {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
+    fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
+}
+
+// Transcribe Action
+// AI Text Cleanup is always on, so every dictation starts in clean mode.
+struct TranscribeAction;
+
+async fn complete_unless_cancelled<F, C>(operation: F, is_cancelled: C) -> Option<F::Output>
+where
+    F: Future,
+    C: Fn() -> bool,
+{
+    tokio::pin!(operation);
+
+    loop {
+        if is_cancelled() {
+            return None;
+        }
+
+        if let Ok(result) =
+            tokio::time::timeout(CANCELLATION_POLL_INTERVAL, operation.as_mut()).await
+        {
+            return (!is_cancelled()).then_some(result);
+        }
+    }
+}
+
+/// When the user asked for this text (hotkey release, or retry click) and how
+/// long stopping capture took, threaded through the pipeline for the
+/// end-to-end timing summary.
+#[derive(Clone, Copy)]
+struct DictationTiming {
+    released_at: Instant,
+    capture_stop: Duration,
+}
+
+pub(crate) struct ProcessedTranscription {
+    pub final_text: String,
+    pub post_processed_text: Option<String>,
+    pub cleanup_report: String,
+}
+
+/// Local diagnostics only. Never persist a provider's error message, prompt,
+/// transcript, vocabulary, or the text around the cursor in this report.
+#[derive(Debug, serde::Serialize)]
+struct CleanupAttempt {
+    provider: String,
+    model: Option<String>,
+    decision: CleanupDecision,
+    problem: Option<ServerProblem>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct CleanupReport {
+    primary: CleanupAttempt,
+    local_retry: Option<CleanupAttempt>,
+}
+
+pub(crate) async fn cloud_transcript(
+    provider: CloudSpeech,
+    app: &AppHandle,
+    samples: &Arc<Vec<f32>>,
+    session: &DictationSession,
+) -> anyhow::Result<String> {
+    if session.cloud.live(provider) {
+        if let Some(stream) = &session.api_stream {
+            if let Some(result) = stream.finish(samples).await {
+                return result;
+            }
+        }
+        // Reject oversized history and retries before opening a paid connection.
+        crate::live_api::check_length(provider, samples.len())?;
+        let stream = crate::live_api::LiveApi::start(
+            Arc::clone(&app.state::<Arc<ServerLink>>()),
+            provider,
+            session.cloud.clone(),
+            Arc::default(),
+            None,
+            None,
+            || false,
+        );
+        return stream
+            .finish(samples)
+            .await
+            .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")));
+    }
+    if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
+        return app
+            .state::<Arc<ServerLink>>()
+            .api_speech(provider, samples, &session.cloud)
+            .await;
+    }
+    let context = session.model_cursor();
+    let spellings = session.spellings();
+    let conversation = session.conversation.as_deref().unwrap_or_default();
+    let instructions = if session.write {
+        talkmate_core::cleanup::chat::audio_request_instructions(
+            &spellings,
+            context.as_ref(),
+            conversation,
+        )
+    } else {
+        let styling = session.cleanup_styling();
+        let instructions = talkmate_core::cleanup::chat::audio_instructions(
+            styling.style,
+            styling.format,
+            &spellings,
+            context.as_ref(),
+            conversation,
+        );
+        practice::instructions(instructions, session.practice).into_owned()
+    };
+    let heard = app
+        .state::<Arc<ServerLink>>()
+        .dictate_with_plan(provider, samples, instructions)
+        .await?;
+    Ok(talkmate_core::cleanup::chat::audio_text(
+        &heard,
+        context.as_ref(),
+    ))
+}
+
+/// `text` as a dictation that is not cleaned: every step of the pipeline
+/// but AI Text Cleanup. `decision` says why it was not cleaned.
+fn raw_pipeline_fallback(
+    text: &str,
+    mut session: DictationSession,
+    decision: CleanupDecision,
+) -> ProcessedDictation {
+    session.mode = TextMode::Raw;
+    process_dictation(text, &session, NoCleanup)
+        .map(|mut processed| {
+            processed.cleanup_decision = decision;
+            processed
+        })
+        .unwrap_or_else(|_| ProcessedDictation {
+            text: text.trim().to_string(),
+            cleanup_decision: decision,
+        })
+}
+
+/// A spoken Write for me request, cleaned as a dictation is with the user's
+/// own settings: speech formatting, vocabulary, Voice Shortcuts and AI
+/// cleanup. A cleanup that fails keeps the formatted words. Nothing is
+/// pasted, sent or kept in History. `None` when nothing is left to ask.
+async fn clean_request(
+    server: &Arc<ServerLink>,
+    transcription: &str,
+    session: &DictationSession,
+    spoken_duration: Duration,
+) -> Option<String> {
+    if transcription.trim().is_empty() {
+        return None;
+    }
+    let (processed, report) =
+        cleanup_with_fallback(server, transcription, session, spoken_duration).await;
+    debug!("Write for me request cleaned with {report:?}");
+    let request = processed.text.trim();
+    (!request.is_empty()).then(|| request.to_string())
+}
+
+pub(crate) async fn process_transcription_output(
+    app: &AppHandle,
+    transcription: &str,
+    session: DictationSession,
+    spoken_duration: Duration,
+) -> ProcessedTranscription {
+    let server = Arc::clone(&app.state::<Arc<ServerLink>>());
+    let (processed, report) =
+        cleanup_with_fallback(&server, transcription, &session, spoken_duration).await;
+    let text = processed.text;
+    debug!("Text pipeline completed with {report:?}");
+    ProcessedTranscription {
+        post_processed_text: (text != transcription).then(|| text.clone()),
+        final_text: text,
+        cleanup_report: serde_json::to_string(&report)
+            .expect("cleanup report has only scalar fields"),
+    }
+}
+
+async fn cleanup_with_fallback(
+    server: &Arc<ServerLink>,
+    text: &str,
+    session: &DictationSession,
+    duration: Duration,
+) -> (ProcessedDictation, CleanupReport) {
+    let combined = session.cloud.combined(session.cloud_speech);
+    let target = (session.mode == TextMode::Clean && !combined)
+        .then(|| server.configured_cleanup())
+        .flatten();
+    let Some(target) = target else {
+        let (provider, decision, problem) = if combined {
+            ("combined", CleanupDecision::Cleaned, None)
+        } else if session.mode == TextMode::Clean
+            && server.status().is_none_or(|s| s.cleanup.is_some())
+        {
+            (
+                "unavailable",
+                CleanupDecision::FallbackModelError,
+                Some(ServerProblem::NotReady),
+            )
+        } else {
+            ("off", CleanupDecision::RawMode, None)
+        };
+        let primary = CleanupAttempt {
+            provider: provider.into(),
+            model: None,
+            decision,
+            problem,
+        };
+        return (
+            raw_pipeline_fallback(text, session.clone(), decision),
+            CleanupReport {
+                primary,
+                local_retry: None,
+            },
+        );
+    };
+
+    let cloud = target.is_chat();
+    let (first, primary) = attempt_cleanup(server, target, text, session, duration).await;
+    let mut report = CleanupReport {
+        primary,
+        local_retry: None,
+    };
+    let failed = matches!(
+        first.cleanup_decision,
+        CleanupDecision::FallbackTimeout
+            | CleanupDecision::FallbackModelError
+            | CleanupDecision::FallbackOutputContract
+            | CleanupDecision::FallbackTruncated
+            | CleanupDecision::FallbackVocabularyGuard
+    );
+    let left_paired = report.primary.problem == Some(ServerProblem::LeftPaired);
+    if failed && (cloud || left_paired) {
+        if let Some(local) = server.local_cleanup_target().await {
+            // A new budget lets the local model run even after a cloud timeout.
+            // Each attempt starts with the original speech and applies shortcuts once.
+            let (result, retry) = attempt_cleanup(server, local, text, session, duration).await;
+            report.local_retry = Some(retry);
+            return (result, report);
+        }
+    }
+    (first, report)
+}
+
+async fn attempt_cleanup(
+    server: &Arc<ServerLink>,
+    target: ServerCleanupTarget,
+    text: &str,
+    session: &DictationSession,
+    duration: Duration,
+) -> (ProcessedDictation, CleanupAttempt) {
+    let provider = target.offer.provider.clone();
+    let model = target.offer.model.clone();
+    let result = if let Some(problem) = target.unavailable {
+        Err(problem)
+    } else {
+        clean_on_server(server, target, text, session, duration).await
+    };
+    let (processed, problem) = match result {
+        Ok(processed) => (processed, None),
+        Err(problem) => {
+            warn!("AI Text Cleanup failed: {problem:?}");
+            let decision = if matches!(
+                problem,
+                ServerProblem::TooSlow | ServerProblem::ProviderTimeout
+            ) {
+                CleanupDecision::FallbackTimeout
+            } else {
+                CleanupDecision::FallbackModelError
+            };
+            (
+                raw_pipeline_fallback(text, session.clone(), decision),
+                Some(problem),
+            )
+        }
+    };
+    let decision = processed.cleanup_decision;
+    (
+        processed,
+        CleanupAttempt {
+            provider,
+            model,
+            decision,
+            problem,
+        },
+    )
+}
+
+/// Turn an active dictation into a request without restarting capture.
+/// The coordinator serializes this with stop, cancel and new recordings.
+pub(crate) fn promote_to_write(app: &AppHandle, binding_id: &str) -> bool {
+    let sessions = app.state::<Arc<DictationSessionStore>>();
+    let rm = app.state::<Arc<AudioRecordingManager>>();
+    // Setup's lessons are for dictations.
+    let Some(mut session) = sessions
+        .recording(binding_id)
+        .filter(|session| session.practice.is_none() && !session.write)
+    else {
+        return false;
+    };
+    #[cfg(any(target_os = "macos", windows))]
+    let drawing = session.draw;
+    session.for_write();
+    // Window text helps only when the user has allowed it.
+    let settings = get_settings(app);
+    if !settings.screen_vocabulary || settings.write_screen_text != Some(true) {
+        session.omit_window_text();
+    }
+    // Without Automatic styling or screen vocabulary, the dictation did not
+    // read where it goes, and Write for me checks that before reading the
+    // field. Read it now, only if the field is still the one it started in.
+    if let Some(snapshot) = session
+        .insertion_snapshot
+        .as_mut()
+        .filter(|snapshot| snapshot.destination.is_none())
+    {
+        match app.state::<Arc<FocusedInsertionService>>().capture(true) {
+            Ok(Some(now)) if now.target_identifier == snapshot.target_identifier => {
+                snapshot.secure |= now.secure;
+                snapshot.destination = now.destination;
+            }
+            Ok(_) => {}
+            Err(error) => debug!("The request's destination is unavailable: {error:#}"),
+        }
+    }
+    let edit = crate::write::dictation_request(app, &session);
+    if edit.blocked() {
+        session.omit_window_text();
+        session.mode = TextMode::Raw;
+    }
+    let write = crate::settings::WRITE_ID;
+    let Some(recording) = rm.transfer_recording(binding_id, write) else {
+        return false;
+    };
+    if !sessions.rekey(binding_id, write, session) {
+        let _ = rm.transfer_recording(write, binding_id);
+        return false;
+    }
+    // A request draws nothing; its words are never pasted, sent or saved.
+    #[cfg(any(target_os = "macos", windows))]
+    if drawing {
+        crate::draw::cancel(app);
+    }
+    crate::write::take_over(app, edit, recording);
+    true
+}
+
+/// Has the cleanup model on this computer read ahead how the dictation
+/// recording under `binding_id` will be cleaned, from the words `heard` so
+/// far, so that only what follows them is left to read when it stops.
+/// Cleanup itself still reads the whole transcript.
+fn read_ahead_cleanup(
+    app: &AppHandle,
+    binding_id: &str,
+    heard: &str,
+    is_cancelled: &dyn Fn() -> bool,
+) {
+    let sessions = app.state::<Arc<DictationSessionStore>>();
+    // Ended or cancelled: nothing is left to prepare.
+    let Some(session) = sessions.recording(binding_id) else {
+        return;
+    };
+    // As at the start of the recording, where the prompt's start is read
+    // (`warm_cleanup`). Choices not known yet would style it differently.
+    if session.write
+        || session.mode != TextMode::Clean
+        || session.choices_pending
+        || session.cloud_speech.is_some()
+        || session.cloud.combined(session.cloud_speech)
+    {
+        return;
+    }
+    app.state::<Arc<ServerLink>>().read_ahead_cleanup(|model| {
+        let start = cleanup_prompt_start(heard, &session, model)?;
+        // Stopped or cancelled meanwhile: cleanup reads the whole transcript
+        // itself, or nothing is left to clean.
+        (sessions.recording(binding_id).is_some() && !is_cancelled()).then_some(start)
+    });
+}
+
+async fn clean_on_server(
+    server: &Arc<ServerLink>,
+    target: ServerCleanupTarget,
+    transcription: &str,
+    session: &DictationSession,
+    spoken_duration: Duration,
+) -> Result<ProcessedDictation, ServerProblem> {
+    let timeout = if target.is_api() {
+        Duration::from_secs(60)
+    } else if target.is_chat() {
+        cleanup_timeout(spoken_duration).max(crate::talkmate_server::CHAT_CLEANUP_BUDGET)
+    } else {
+        cleanup_timeout(spoken_duration)
+    };
+    let until = Instant::now() + timeout;
+    let cancellation = crate::cleanup::CleanupCancellation::until(until);
+    let _cancel_on_drop = cancellation.cancel_on_drop();
+    let provider = crate::talkmate_server::ServerCleanup {
+        link: Arc::clone(server),
+        practice: session.practice,
+        conversation: session.conversation.clone().unwrap_or_default(),
+        target,
+        cancellation,
+        until,
+    };
+    let session = session.clone();
+    let text = transcription.to_owned();
+    let task =
+        tauri::async_runtime::spawn_blocking(move || process_dictation(&text, &session, provider));
+    let result = tokio::time::timeout(until.saturating_duration_since(Instant::now()), task)
+        .await
+        .map_err(|_| ServerProblem::TooSlow)?
+        .map_err(|_| ServerProblem::Failed)?;
+    result.map_err(|error| {
+        if error.is::<crate::cleanup::cancellation::CleanupDeadlineExceeded>() {
+            ServerProblem::TooSlow
+        } else {
+            error
+                .downcast_ref::<ServerError>()
+                .map_or(ServerProblem::Failed, |e| e.problem)
+        }
+    })
+}
+
+/// Numeric audio diagnostics let logs distinguish quiet input from decoder errors.
+pub(crate) fn log_recording_diagnostics(history_id: Option<i64>, samples: &[f32]) {
+    let peak = samples
+        .iter()
+        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+    let rms = (samples
+        .iter()
+        .map(|sample| f64::from(*sample).powi(2))
+        .sum::<f64>()
+        / samples.len().max(1) as f64)
+        .sqrt();
+    let clipped = samples
+        .iter()
+        .filter(|sample| sample.abs() >= 0.999)
+        .count();
+    info!("Recording diagnostics: history_id={history_id:?}, duration_ms={}, samples={}, rms={rms:.6}, peak={peak:.6}, clipped_samples={clipped}",
+        samples.len() * 1000 / ASR_SAMPLE_RATE as usize, samples.len());
+}
+
+async fn process_recorded_samples(
+    ah: AppHandle,
+    rm: Arc<AudioRecordingManager>,
+    hm: Arc<HistoryManager>,
+    samples: Arc<Vec<f32>>,
+    mut session: DictationSession,
+    cancel_generation: u64,
+    timing: DictationTiming,
+    finish_guard: FinishGuard,
+) {
+    let post_process = session.mode == TextMode::Clean;
+    let spoken_duration =
+        Duration::from_secs_f64(samples.len() as f64 / f64::from(ASR_SAMPLE_RATE));
+    let is_new_recording = session.history_entry_id.is_none();
+    // Saving and recognition share immutable audio and run independently. Join
+    // both before handling the result so failures keep a retryable recording
+    // and cancellation can discard it after its last write.
+    let previous_id = session.history_entry_id;
+    // When each word started, to place screenshot numbers in the text.
+    let word_starts: Arc<std::sync::Mutex<Vec<usize>>> = Arc::default();
+    // A Write for me request is an instruction, not a dictation: its
+    // recording and its words stay out of History.
+    let write = session.write;
+    let recording_save = async {
+        if write {
+            return None;
+        }
+        if !is_new_recording {
+            return previous_id;
+        }
+        let history = Arc::clone(&hm);
+        let audio = Arc::clone(&samples);
+        let pending = history.begin_save();
+        match tauri::async_runtime::spawn_blocking(move || {
+            let _pending = pending;
+            history.save_recording(&audio, post_process)
+        })
+        .await
+        {
+            Ok(Ok(entry)) => Some(entry.id),
+            result => {
+                error!("Could not save dictation recording: {result:?}");
+                None
+            }
+        }
+    };
+    let recognition = async {
+        let transcription_time = Instant::now();
+        if session.choices_pending {
+            let status = match crate::model_readiness::wait_for_choices(&ah, || {
+                rm.was_cancelled_since(cancel_generation)
+            })
+            .await
+            {
+                Ok(status) => status,
+                Err(error) => return (Err(error.into()), transcription_time.elapsed()),
+            };
+            session.read_pending_choices(&crate::talkmate_server::selection_of(Some(&status)));
+        }
+        let mut left = None;
+        if let Some(provider) = session.cloud_speech {
+            let result = complete_unless_cancelled(
+                cloud_transcript(provider, &ah, &samples, &session),
+                || rm.was_cancelled_since(cancel_generation),
+            )
+            .await
+            .unwrap_or_else(|| Err(anyhow::anyhow!("Dictation cancelled")));
+            match result {
+                // The paired computer was left: this computer's own speech
+                // model takes the recording, and cleanup is separate.
+                Err(error) if crate::talkmate_server::left_paired(&error) => {
+                    session.cloud_speech = None;
+                    left = Some(error);
+                }
+                result => return (result, transcription_time.elapsed()),
+            }
+        }
+        // A dictation recorded while its speech model got ready waits for
+        // it here: the model its live windows used, or the one in use now.
+        // A load that fails keeps the recording for Retry.
+        let model = session
+            .live_transcription
+            .as_ref()
+            .and_then(|live| live.cache())
+            .map(|cache| cache.model());
+        if left.is_none() {
+            if let Err(error) = crate::model_readiness::wait_for_models(&ah, model, || {
+                rm.was_cancelled_since(cancel_generation)
+            })
+            .await
+            {
+                return (Err(error.into()), transcription_time.elapsed());
+            }
+        }
+        let asr = Arc::clone(&ah.state::<Arc<TalkMateAsr>>());
+        let vocabulary = session.recognition_vocabulary.clone();
+        let speech = session.speech.clone();
+        let samples_for_asr = Arc::clone(&samples);
+        let recording = Arc::clone(&rm);
+        let live = session.live_transcription.clone();
+        let timed = session.draw.then(|| Arc::clone(&word_starts));
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            if recording.was_cancelled_since(cancel_generation) {
+                anyhow::bail!("Dictation cancelled before recognition");
+            }
+            let mut timing = timed.as_ref().map(|_| Vec::new());
+            let own = left.map(|error| SegmentCache::new(asr.own_plan(&error)));
+            let live = live.as_deref().and_then(LiveTranscription::cache);
+            let result = asr.transcribe_with_cache(
+                samples_for_asr.as_slice(),
+                &speech,
+                &vocabulary,
+                own.as_ref().or(live),
+                timing.as_mut(),
+                || recording.was_cancelled_since(cancel_generation),
+            );
+            if let (Some(shared), Some(times)) = (timed, timing) {
+                *shared.lock().unwrap_or_else(|e| e.into_inner()) = times;
+            }
+            result
+        })
+        .await
+        .map_err(|error| anyhow::anyhow!("ASR worker panicked: {error}"))
+        .and_then(|result| result);
+        (result, transcription_time.elapsed())
+    };
+    let (history_id, (transcription_result, asr_elapsed)) =
+        futures_util::future::join(recording_save, recognition).await;
+    session.history_entry_id = history_id;
+    log_recording_diagnostics(history_id, &samples);
+
+    let hm_for_cancel = Arc::clone(&hm);
+    let discard = move || hm_for_cancel.discard_cancelled_recording(history_id, is_new_recording);
+    if rm.was_cancelled_since(cancel_generation) {
+        discard();
+        return;
+    }
+    let (screenshots, marks) = keep_screenshots(
+        &ah,
+        &hm,
+        cancel_generation,
+        &mut session,
+        history_id,
+        !is_new_recording,
+    )
+    .await;
+    if rm.was_cancelled_since(cancel_generation) {
+        discard();
+        return;
+    }
+
+    let transcription = match transcription_result {
+        // A Stop Phrase that ended the dictation is left out of its text and
+        // its History, and a dictation of only the phrase inserts nothing.
+        Ok(transcription) => match &session.stop_phrase {
+            Some(stop_phrase) => stop_phrase.strip(transcription),
+            None => transcription,
+        },
+        Err(err) => {
+            error!("Transcription failed: history_id={history_id:?}, reason={err:#}");
+            if write {
+                let failed = !err.is::<crate::asr::NoSpeech>();
+                present_current_dictation(&ah, cancel_generation, move |app| {
+                    crate::write::not_heard(app, failed);
+                });
+                return;
+            }
+            if let Some(id) = history_id {
+                hm.publish_failed_recording(id, is_new_recording);
+            }
+            if err.is::<crate::asr::NoSpeech>() {
+                #[cfg(any(target_os = "macos", windows))]
+                if !screenshots.is_empty() {
+                    deliver_screenshots(
+                        &ah,
+                        cancel_generation,
+                        String::new(),
+                        screenshots,
+                        session.draw_target.clone(),
+                        session.send_after_paste,
+                    )
+                    .await;
+                    return;
+                }
+                finish_empty_dictation(&ah, cancel_generation, session.practice.is_some());
+                return;
+            }
+            present_current_dictation(&ah, cancel_generation, move |app| {
+                play_feedback_sound(app, SoundType::Failed);
+                show_transcription_failure(app, samples, session);
+            });
+            return;
+        }
+    };
+
+    debug!("Transcription completed in {:?}", asr_elapsed);
+
+    // What was said, cleaned as a dictation is, is the request. It fills
+    // the request's card and the model writes from it at once. It is never
+    // pasted or sent: the model's result is shown first, and only the
+    // user's own Replace types anything.
+    if write {
+        let server = Arc::clone(&ah.state::<Arc<ServerLink>>());
+        let Some(request) = complete_unless_cancelled(
+            clean_request(&server, &transcription, &session, spoken_duration),
+            || rm.was_cancelled_since(cancel_generation),
+        )
+        .await
+        else {
+            return;
+        };
+        if rm.was_cancelled_since(cancel_generation) {
+            return;
+        }
+        match request {
+            Some(request) => {
+                crate::write::spoken(&ah, request, session, Box::new(finish_guard));
+            }
+            None => present_current_dictation(&ah, cancel_generation, |app| {
+                crate::write::not_heard(app, false);
+            }),
+        }
+        return;
+    }
+
+    if post_process {
+        present_current_dictation(&ah, cancel_generation, show_processing_overlay);
+    }
+    let review_target = (session.mode == TextMode::Clean
+        && !session.cloud.combined(session.cloud_speech))
+    .then(|| ah.state::<Arc<ServerLink>>().cleanup_target())
+    .flatten()
+    .filter(ServerCleanupTarget::is_chat);
+    let text_pipeline_time = Instant::now();
+    let Some(processed) = complete_unless_cancelled(
+        process_transcription_output(&ah, &transcription, session.clone(), spoken_duration),
+        || rm.was_cancelled_since(cancel_generation),
+    )
+    .await
+    else {
+        discard();
+        return;
+    };
+
+    if rm.was_cancelled_since(cancel_generation) {
+        discard();
+        return;
+    }
+    #[cfg(any(target_os = "macos", windows))]
+    if !screenshots.is_empty() {
+        let word_starts = word_starts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mark = |text: &str| {
+            crate::draw::annotate(text, &marks, &session.speech, samples.len(), &word_starts)
+        };
+        let final_text = mark(&processed.final_text);
+        if !processed.final_text.trim().is_empty() {
+            hm.queue_entry(
+                mark(&transcription),
+                post_process,
+                processed.post_processed_text.as_deref().map(mark),
+                processed.cleanup_report,
+                history_id.map(|id| (id, is_new_recording)),
+            );
+        } else if let Some(id) = history_id {
+            hm.publish_failed_recording(id, is_new_recording);
+        }
+        deliver_screenshots(
+            &ah,
+            cancel_generation,
+            final_text,
+            screenshots,
+            session.draw_target.clone(),
+            session.send_after_paste,
+        )
+        .await;
+        return;
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (&screenshots, &marks, &word_starts);
+    if processed.final_text.trim().is_empty() {
+        if let Some(id) = history_id {
+            hm.publish_failed_recording(id, is_new_recording);
+        }
+        finish_empty_dictation(&ah, cancel_generation, session.practice.is_some());
+        return;
+    }
+
+    let text_pipeline_elapsed = text_pipeline_time.elapsed();
+
+    let ah_clone = ah.clone();
+    let paste_time = Instant::now();
+    let final_text = processed.final_text;
+    let insertion_service = Arc::clone(&ah.state::<Arc<FocusedInsertionService>>());
+    let rm_for_paste = Arc::clone(&rm);
+    let send_after_paste = session.send_after_paste;
+    // A modifier still held for Push to talk could turn Ctrl+V into
+    // Ctrl+Alt+V. Wait off the UI thread and fall back to Copy if it sticks.
+    let mut modifiers_released = true;
+    if send_after_paste && session.practice.is_none() {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while crate::input::paste_modifiers_held() {
+            if rm_for_paste.was_cancelled_since(cancel_generation) || Instant::now() >= deadline {
+                modifiers_released = false;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    let start_target = session.insertion_snapshot;
+    let languages = session.languages;
+    let shown: Vec<_> = session
+        .recognition_vocabulary
+        .into_iter()
+        .filter(|t| t.shown)
+        .map(|t| t.text)
+        .collect();
+    ah.run_on_main_thread(move || {
+        // Keep completion tied to this paste, including time queued on the UI thread.
+        let _finish_guard = finish_guard;
+        let mut keep_overlay_open = false;
+        let mut outcome = "pasted";
+        if rm_for_paste.was_cancelled_since(cancel_generation) {
+            discard();
+            return;
+        }
+
+        // Practice belongs to setup even if focus moved during cleanup. Never
+        // paste or auto-send its text in another app. Keep normal history.
+        let snapshot = if session.practice.is_some() {
+            Practice::Result {
+                said: &transcription,
+                text: &final_text,
+            }
+            .emit(&ah_clone);
+            None
+        } else if !modifiers_released {
+            None
+        } else {
+            insertion_service
+                .capture(false)
+                .unwrap_or_else(|error| {
+                    debug!("Focused paste target unavailable: {error:#}");
+                    None
+                })
+                .filter(|value| !value.secure)
+        };
+        // Accessibility checks can block while Escape or a new dictation arrives.
+        if rm_for_paste.was_cancelled_since(cancel_generation) {
+            discard();
+            return;
+        }
+        hm.queue_entry(
+            transcription,
+            post_process,
+            processed.post_processed_text,
+            processed.cleanup_report,
+            history_id.map(|id| (id, is_new_recording)),
+        );
+        if session.practice.is_some() {
+            outcome = "practice";
+            play_feedback_sound(&ah_clone, SoundType::Inserted);
+        } else if let Some(snapshot) = snapshot {
+            let insertion_text =
+                TextInsertionFormatter::prepare(final_text.trim(), snapshot.context.as_ref());
+            let observation_text = insertion_text.clone();
+            let paste = utils::paste(
+                insertion_text,
+                ah_clone.clone(),
+                send_after_paste,
+                &snapshot,
+            );
+            // Give feedback once, after the read on Windows reliable paste.
+            let delivered = move |app: &AppHandle| -> bool {
+                play_feedback_sound(app, SoundType::Inserted);
+                // For a moment, Write for me may change what was just added
+                // ("make it shorter"). Not a dictation that was sent.
+                if !send_after_paste {
+                    crate::write::remember_added(
+                        app,
+                        &snapshot.target_identifier,
+                        &observation_text,
+                    );
+                }
+                if !send_after_paste && !snapshot.unverified && get_settings(app).learn_vocabulary {
+                    let same_field =
+                        start_target.filter(|s| s.target_identifier == snapshot.target_identifier);
+                    crate::insertion::correction::observe_after_paste(
+                        app.clone(),
+                        snapshot,
+                        observation_text,
+                        if same_field.is_some() { shown } else { vec![] },
+                        same_field.and_then(|s| s.destination),
+                        review_target,
+                        languages,
+                        cancel_generation,
+                    );
+                }
+                // This computer's own models took over from the paired
+                // computer: said once, now that the text is in.
+                let took_over = app.state::<Arc<ServerLink>>().took_over();
+                if took_over {
+                    crate::overlay::show_overlay_presentation(app, "took_over");
+                }
+                took_over
+            };
+            let copy_text = final_text.trim().to_string();
+            let undelivered = move |app: &AppHandle| {
+                // Recovery uses the existing copy controls; error
+                // details stay in the internal log.
+                show_copy_fallback(app, copy_text, "");
+                play_feedback_sound(app, SoundType::Failed);
+            };
+            match paste {
+                Err(error) => {
+                    error!("Failed to paste transcription: {error}");
+                    undelivered(&ah_clone);
+                    outcome = "copy_fallback";
+                    keep_overlay_open = true;
+                }
+                Ok(None) => keep_overlay_open = delivered(&ah_clone),
+                Ok(Some(receipt)) => {
+                    outcome = "paste_pending";
+                    on_paste_result(&ah_clone, cancel_generation, receipt, move |app, read| {
+                        if read {
+                            delivered(app);
+                        } else {
+                            info!("[reliable-paste] no read, offering copy fallback");
+                            undelivered(app);
+                        }
+                    });
+                }
+            }
+        } else {
+            show_copy_fallback(
+                &ah_clone,
+                final_text.trim().to_string(),
+                if modifiers_released {
+                    "No text field is focused"
+                } else {
+                    "A hotkey is still held"
+                },
+            );
+            keep_overlay_open = true;
+            outcome = "copy_fallback";
+            play_feedback_sound(&ah_clone, SoundType::Failed);
+        }
+        // The one-line stage breakdown of "hotkey release -> text delivered".
+        // Every latency-tuning decision starts from this log.
+        log::info!(
+            "dictation timing: capture_stop={:?} asr={asr_elapsed:?} \
+             text_pipeline={text_pipeline_elapsed:?} insert={:?} total={:?} ({outcome})",
+            timing.capture_stop,
+            paste_time.elapsed(),
+            timing.released_at.elapsed(),
+        );
+        if !keep_overlay_open {
+            utils::hide_recording_overlay(&ah_clone);
+        }
+        set_tray_state(&ah_clone, TrayIconState::Idle);
+    })
+    .unwrap_or_else(|error| {
+        error!("Failed to run paste on main thread: {error:?}");
+    });
+}
+
+pub(crate) async fn retry_failed_dictation(app: AppHandle) -> Result<(), String> {
+    let retry = crate::pause::begin_retry()?;
+    // Give this retry its own ownership, so dismissal or a new dictation
+    // can invalidate it.
+    let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
+    let previous_generation = rm.cancel_generation();
+    let Some((failed, cancel_generation)) = app
+        .state::<TranscriptionCoordinator>()
+        .claim_retry(previous_generation)
+        .await?
+    else {
+        return Ok(());
+    };
+    let guard = FinishGuard(app.clone(), cancel_generation);
+
+    // Match the native lifecycle: use current vocabulary/settings, while
+    // retaining the original focus target and text mode.
+    let stores = app.state::<Arc<TalkMateStores>>();
+    let settings = get_settings(&app);
+    let status = app
+        .state::<Arc<ServerLink>>()
+        .status()
+        .filter(|s| crate::model_readiness::status_is_settled(&app, s));
+    let selection = crate::talkmate_server::selection_of(status.as_ref());
+    let mut session =
+        DictationSession::capture(&stores, failed.session.mode, &settings, &selection);
+    session.choices_pending = status.is_none();
+    session.insertion_snapshot = failed.session.insertion_snapshot.clone();
+    session.practice = failed.session.practice;
+    session.select_styling(&selection);
+    session.history_entry_id = failed.session.history_entry_id;
+    session.speech = failed.session.speech.clone();
+    // Its screenshots are in History: time the words again to place them.
+    session.draw = failed.session.draw;
+    session.draw_target = failed.session.draw_target.clone();
+    if rm.was_cancelled_since(cancel_generation) || rm.is_recording() {
+        // A new dictation came first: a recording that is not in History
+        // waits for its toast again.
+        if failed.unsaved() {
+            let store = app.state::<Arc<RecoverableDictationStore>>();
+            if !store.hold(failed) {
+                error!("An older recording that could not be saved was dropped");
+            }
+            present_unsaved_dictation_soon(&app);
+        }
+        return Ok(());
+    }
+    if session.practice.is_some() {
+        Practice::Processing.emit(&app);
+    }
+    // A model the server could not load before is tried again. The retry
+    // itself waits for a server that is starting, and loads what is missing.
+    crate::model_readiness::prepare(&app);
+
+    let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
+    present_current_dictation(&app, cancel_generation, |app| {
+        set_tray_state(app, TrayIconState::Transcribing);
+        utils::hide_recording_overlay(app);
+        show_transcribing_overlay(app);
+    });
+
+    tauri::async_runtime::spawn(async move {
+        let _retry = retry;
+        process_recorded_samples(
+            app,
+            rm,
+            hm,
+            failed.samples,
+            session,
+            cancel_generation,
+            DictationTiming {
+                released_at: Instant::now(),
+                // Retry starts from stored samples; there is nothing to stop.
+                capture_stop: Duration::ZERO,
+            },
+            guard,
+        )
+        .await;
+    });
+    Ok(())
+}
+
+/// The failure toast's time is up: its recording is on Home. One that could
+/// not be saved keeps its toast until Try again or Escape.
+pub(crate) fn dismiss_failed_dictation(app: &AppHandle) {
+    if app.state::<Arc<RecoverableDictationStore>>().clear_saved() {
+        crate::overlay::hide_failure_toast(app);
+    }
+}
+
+/// A new dictation takes the place of a failed one. A recording that could
+/// not be saved gets another chance. If that fails too, it is held, and its
+/// toast shows again after the new dictation.
+fn supersede_failed_dictation(app: &AppHandle) {
+    let store = Arc::clone(&app.state::<Arc<RecoverableDictationStore>>());
+    let unsaved = store.supersede();
+    if unsaved.is_empty() {
+        return;
+    }
+    let history = Arc::clone(&app.state::<Arc<HistoryManager>>());
+    let pending = history.begin_save();
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _pending = pending;
+        for failed in unsaved {
+            let clean = failed.session.mode == TextMode::Clean;
+            match history.save_recording(&failed.samples, clean) {
+                Ok(entry) => history.publish_failed_recording(entry.id, true),
+                Err(error) => {
+                    error!("Could not save the replaced recording: {error:#}");
+                    if !store.hold(failed) {
+                        error!("An older recording that could not be saved was dropped");
+                    }
+                }
+            }
+        }
+        // The new dictation may be over already.
+        present_unsaved_dictation_soon(&app);
+    });
+}
+
+/// Shows the toast of a recording that is not in History again, once nothing
+/// else runs or shows. Call it on the main thread. Every overlay that goes
+/// away asks for this, so such a recording never stays out of sight.
+pub(crate) fn present_unsaved_dictation(app: &AppHandle) -> bool {
+    let Some(store) = app.try_state::<Arc<RecoverableDictationStore>>() else {
+        return false;
+    };
+    let overlay = crate::overlay::overlay_hydration();
+    if !store.has_unsaved()
+        || (overlay.visible && !overlay.bar && !overlay.parked)
+        || crate::tray::is_busy(app)
+        || app.state::<Arc<AudioRecordingManager>>().is_recording()
+        || crate::write::editor_open(app)
+    {
+        return false;
+    }
+    let Some(failed) = store.take_unsaved() else {
+        return false;
+    };
+    show_failure_toast(app, failed.samples, failed.session);
+    true
+}
+
+/// The same from any thread, once what just ended has settled.
+pub(crate) fn present_unsaved_dictation_soon(app: &AppHandle) {
+    if !app
+        .try_state::<Arc<RecoverableDictationStore>>()
+        .is_some_and(|store| store.has_unsaved())
+    {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            present_unsaved_dictation(&handle);
+        });
+    });
+}
+
+impl ShortcutAction for TranscribeAction {
+    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        let start_time = Instant::now();
+        debug!("TranscribeAction::start called for binding: {}", binding_id);
+
+        // Write for me records a request with the same recorder. It needs a
+        // model that can write: without one, its card says so and nothing is
+        // recorded. Setup's lessons are for dictations.
+        let write = binding_id == crate::settings::WRITE_ID;
+        if write {
+            if focused_practice(app).is_some() || !crate::write::can_listen(app) {
+                return;
+            }
+        } else {
+            // A dictation replaces a Write for me card still on screen,
+            // and goes where the user was, never into the editor.
+            crate::write::dictation_starts(app);
+        }
+
+        // Starting a new dictation supersedes any older failed attempt.
+        #[cfg(any(target_os = "macos", windows))]
+        crate::draw::cancel(app);
+        supersede_failed_dictation(app);
+        app.state::<Arc<AudioRecordingManager>>()
+            .invalidate_processing();
+
+        let settings = get_settings(app);
+        let server = Arc::clone(&app.state::<Arc<ServerLink>>());
+        // The speech model and writing styles are the server's, as it has
+        // them now. Until it has said what the user chose, they are the
+        // defaults, and the dictation reads them once it has
+        // (`DictationSession::choices_pending`). Both come from one look at
+        // the server, so defaults are never taken for its choices.
+        let status = server.status();
+        let choices_known = status
+            .as_ref()
+            .is_some_and(|status| crate::model_readiness::status_is_settled(app, status));
+        let selection =
+            crate::talkmate_server::selection_of(status.as_ref().filter(|_| choices_known));
+        let stores = app.state::<Arc<TalkMateStores>>();
+        let mut session =
+            DictationSession::capture(&stores, TextMode::Clean, &settings, &selection);
+        // The user can speak while the server starts or loads the speech
+        // model: the dictation waits for it once they stop. Only a failure
+        // shows the modal, so the user can fix it.
+        let models = app.state::<Arc<ModelReadiness>>().status(app);
+        // Write for me checks the destination before asking any provider to get ready.
+        if !write && models != DictationReadiness::Ready {
+            crate::model_readiness::prepare(app);
+        }
+        if !models.can_record() && session.cloud_speech.is_none() {
+            if write {
+                if crate::write::keep_editor_on_failed_start(app, None) {
+                    crate::model_readiness::prepare(app);
+                    return;
+                }
+                // A failed load returns before the usual field check. Retry only
+                // when the current destination is known and allows writing.
+                let snapshot = app
+                    .state::<Arc<FocusedInsertionService>>()
+                    .capture(true)
+                    .ok()
+                    .flatten();
+                if let Some(reason) = snapshot.as_ref().and_then(crate::write::blocked_field) {
+                    crate::write::blocked_request(app, reason);
+                    return;
+                }
+                if snapshot.is_some() {
+                    crate::model_readiness::prepare(app);
+                }
+                crate::write::discard(app);
+            }
+            // The modal replaces any Copy Fallback Modal; release its keys.
+            shortcut::unregister_cancel_shortcut(app);
+            shortcut::unregister_copy_fallback_shortcut(app);
+            crate::overlay::show_model_readiness_overlay(app);
+            debug!("Dictation unavailable while required models are {models:?}");
+            return;
+        }
+        session.practice = focused_practice(app);
+        #[cfg(any(target_os = "macos", windows))]
+        if !write && session.practice.is_none() && crate::draw::available(app) {
+            session.draw = true;
+        }
+        session.choices_pending = !choices_known;
+        // A request's run tells its speech from anything recorded before it.
+        let write_run = write.then(|| {
+            session.for_write();
+            // Window text helps only when the user has allowed it.
+            if settings.write_screen_text != Some(true) {
+                session.conversation = None;
+            }
+            crate::write::begin_listening(app)
+        });
+        let rm = app.state::<Arc<AudioRecordingManager>>();
+
+        let binding_id = binding_id.to_string();
+
+        let vad_policy = if settings.vad_enabled {
+            VadPolicy::Offline
+        } else {
+            VadPolicy::Disabled
+        };
+        // Include every pre-capture step in the timing. The microphone manager
+        // ensures VAD is ready; a competing preload thread only adds contention.
+        debug!("start-path pre-recording steps: {:?}", start_time.elapsed());
+
+        // The window is read while the microphone opens, so the read adds
+        // little to the start.
+        let window_text = (session.practice.is_none() && session.conversation.is_some())
+            .then(|| crate::insertion::window_text::start(settings.screenshot_recognition))
+            .flatten();
+        let mut recording_error: Option<String> = None;
+        let recording_start_time = Instant::now();
+        match rm.try_start_recording(&binding_id, vad_policy) {
+            Ok(readiness) => {
+                // Capture is underway; show the Dictation Capsule now. The show
+                // is queued on the main thread, so it appears while the window
+                // and the focused target are read below. The capsule never
+                // takes focus, so it cannot change either.
+                // A request shows its own capsule instead
+                // (`write::begin_listening`).
+                match settings.overlay_style {
+                    _ if write => {}
+                    OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
+                    // No capsule replaces a failure toast still on screen.
+                    OverlayStyle::None => crate::overlay::replace_failure_toast(app),
+                }
+                let ocr = if session.practice.is_some() {
+                    Practice::Listening {
+                        binding_id: &binding_id,
+                    }
+                    .emit(app);
+                    session.conversation = None;
+                    None
+                } else {
+                    // Capture audio while the platform reads the focused target.
+                    // Finish the snapshot before signalling readiness, so the
+                    // target still belongs to the start of this dictation.
+                    // With Automatic styling, it also says where the dictation
+                    // goes, which picks its style.
+                    let snapshot_started = Instant::now();
+                    match app.state::<Arc<FocusedInsertionService>>().capture(
+                        write
+                            || selection.automatic_styling
+                            || settings.screen_vocabulary
+                            || settings.learn_vocabulary,
+                    ) {
+                        Ok(snapshot) => session.insertion_snapshot = snapshot,
+                        Err(error) => debug!("Focused insertion snapshot unavailable: {error:#}"),
+                    }
+                    debug!(
+                        "Focused insertion snapshot took {:?}",
+                        snapshot_started.elapsed()
+                    );
+                    let ocr = session.read_context(window_text);
+                    app.state::<Arc<DictationSessionStore>>()
+                        .reuse_terms(&mut session);
+                    if write {
+                        if !crate::write::listening_in(app, &session) {
+                            rm.cancel_recording();
+                            return;
+                        }
+                        if models != DictationReadiness::Ready {
+                            crate::model_readiness::prepare(app);
+                        }
+                    }
+                    ocr
+                };
+                // Long dictations transcribe their finished windows while the
+                // user speaks. With live transcription, the capsule also shows
+                // what was heard so far.
+                let recording = Arc::clone(&rm);
+                let generation = rm.cancel_generation();
+                // Read the original field before creating any Draw windows.
+                // The microphone readiness counter has a different lifetime.
+                #[cfg(any(target_os = "macos", windows))]
+                if session.draw {
+                    crate::draw::start(app, readiness.live_recording(), &binding_id);
+                }
+                // A request shows what was heard beneath its capsule, even
+                // when dictation hides its own overlay.
+                let shows_transcript = settings.live_transcription
+                    && (write || settings.overlay_style != OverlayStyle::None);
+                let transcript = shows_transcript.then(|| {
+                    let app = app.clone();
+                    let recording = Arc::clone(&rm);
+                    let live = readiness.live_recording();
+                    Box::new(move |transcript: &LiveTranscript| {
+                        // A recording cancelled or replaced since shows
+                        // nothing more over the next one.
+                        if recording.was_cancelled_since(generation) {
+                            return;
+                        }
+                        // Words heard are speech, also with VAD off. A
+                        // request's card says so before they show, also
+                        // for a dictation that became a request.
+                        if !transcript.settled.trim().is_empty()
+                            || !transcript.tentative.trim().is_empty()
+                        {
+                            live.mark_transcribed();
+                            crate::write::words_heard(&app);
+                        }
+                        crate::overlay::emit_live_transcript(&app, transcript)
+                    }) as TranscriptSink
+                });
+                // The Stop Phrase reads the live transcript. A hands-free
+                // dictation builds it for the phrase even when it is not
+                // shown; only such a dictation can end with the phrase.
+                let watch = session
+                    .stop_phrase
+                    .clone()
+                    .map(|stop_phrase| TranscriptWatch {
+                        listens: Box::new(crate::overlay::is_hands_free),
+                        read: Box::new({
+                            let app = app.clone();
+                            move |transcript: &str| {
+                                if stop_phrase.observe(transcript) {
+                                    app.state::<TranscriptionCoordinator>()
+                                        .notify_stop_phrase(generation, Arc::clone(&stop_phrase));
+                                }
+                            }
+                        }),
+                    });
+                // The speech provider hears the whole recording. Only live captions and
+                // Stop Phrase need the speech model while recording.
+                if let Some(route) = session
+                    .cloud_speech
+                    .filter(|route| choices_known && session.cloud.live(*route))
+                {
+                    // Leave time to send the tail and receive the final transcript.
+                    app.state::<TranscriptionCoordinator>().finish_after(
+                        generation,
+                        crate::live_api::limit(route) - Duration::from_secs(10),
+                    );
+                    session.api_stream = Some(crate::live_api::LiveApi::start(
+                        Arc::clone(&server),
+                        route,
+                        session.cloud.clone(),
+                        readiness.live_recording(),
+                        transcript,
+                        watch,
+                        move || recording.was_cancelled_since(generation),
+                    ));
+                } else if session.cloud_speech.is_none() || transcript.is_some() || watch.is_some()
+                {
+                    // Whether the dictation's speech model (the one in use when
+                    // `None`) is loaded.
+                    let models_ready = {
+                        let readiness = Arc::clone(&app.state::<Arc<ModelReadiness>>());
+                        let app = app.clone();
+                        move |model: Option<&SpeechModel>| {
+                            readiness.status_for(&app, model) == DictationReadiness::Ready
+                        }
+                    };
+                    // The words of this computer's speech model only: an
+                    // API's transcript is not made of these windows.
+                    let read_ahead = if !write
+                        && session.mode == TextMode::Clean
+                        && session.cloud_speech.is_none()
+                    {
+                        let recording = Arc::clone(&rm);
+                        let (app, binding_id) = (app.clone(), binding_id.clone());
+                        settled_in_background(
+                            move |heard, is_cancelled| {
+                                read_ahead_cleanup(&app, &binding_id, heard, is_cancelled)
+                            },
+                            move || recording.was_cancelled_since(generation),
+                        )
+                    } else {
+                        None
+                    };
+                    // Until the server says which speech model is in use, the
+                    // worker has no plan: it takes the one in use once the server
+                    // has said, and decodes from the recording's start then.
+                    let asr = Arc::clone(&app.state::<Arc<TalkMateAsr>>());
+                    let live = LiveTranscription::start(
+                        Arc::clone(&asr),
+                        readiness.live_recording(),
+                        (!session.choices_pending).then(|| asr.plan()),
+                        session.recognition_vocabulary.clone(),
+                        move || recording.was_cancelled_since(generation),
+                        models_ready.clone(),
+                        transcript,
+                        watch,
+                        read_ahead,
+                    );
+                    session.live_transcription = Some(Arc::clone(&live));
+                    // After idle, the next decode runs slower; wake the speech
+                    // models while the user speaks so release doesn't pay for it.
+                    // A model still loading is woken once it has loaded.
+                    // Stopping ends it; so does a cancel or the next dictation's
+                    // start, which both move the cancel generation on.
+                    let recording = Arc::clone(&rm);
+                    std::thread::spawn(move || {
+                        let speaking =
+                            || !live.is_stopped() && !recording.was_cancelled_since(generation);
+                        while !models_ready(live.cache().map(|cache| cache.model())) {
+                            if !speaking() {
+                                return;
+                            }
+                            std::thread::sleep(Duration::from_millis(100));
+                        }
+                        asr.wake(speaking)
+                    });
+                }
+                debug!(
+                    "Recording request accepted in {:?}; waiting for first microphone samples",
+                    recording_start_time.elapsed()
+                );
+                let destination = session
+                    .insertion_snapshot
+                    .as_ref()
+                    .and_then(|snapshot| snapshot.destination.clone());
+                session.select_styling(&selection);
+                let practice = session.practice;
+                // Warm the exact prefix cleanup will send.
+                let warm_styling = session.cleanup_styling();
+                // Write for me prepares its provider separately, once its field
+                // is checked (`write::listening_in`).
+                let warm_cleanup = !write
+                    && session.mode == TextMode::Clean
+                    && !session.cloud.combined(session.cloud_speech);
+                // The owner can choose a category for the app and website on
+                // ServeMate's page once they are used.
+                if let Some(destination) = destination.filter(|_| selection.automatic_styling) {
+                    let server = Arc::clone(&server);
+                    tauri::async_runtime::spawn(
+                        async move { server.note_places(&destination).await },
+                    );
+                }
+                let cloud_speech = session.cloud_speech;
+                let watch_write_switch = !write
+                    && session.practice.is_none()
+                    && settings
+                        .bindings
+                        .values()
+                        .any(|binding| binding.is_write_switch());
+                app.state::<Arc<DictationSessionStore>>()
+                    .begin(&binding_id, session, ocr);
+                // What cleans the dictation gets ready while the user
+                // speaks: a model on the server reads the start of the
+                // cleanup prompt.
+                match cloud_speech {
+                    None | Some(CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) => {
+                        if warm_cleanup {
+                            tauri::async_runtime::spawn(async move {
+                                server.warm_cleanup(warm_styling, true, practice).await
+                            });
+                        }
+                    }
+                    Some(CloudSpeech::Antigravity) => {
+                        tauri::async_runtime::spawn(async move { server.warm_antigravity().await });
+                    }
+                    Some(CloudSpeech::Codex) => {}
+                }
+                set_tray_state(app, TrayIconState::Recording);
+                let generation = readiness.generation();
+                let app_clone = app.clone();
+                let rm_clone = Arc::clone(&rm);
+                let recording = readiness.live_recording();
+                std::thread::spawn(move || {
+                    if let Err(error) = readiness.wait() {
+                        warn!("Microphone failed to become ready: {error}");
+                        app_clone
+                            .state::<TranscriptionCoordinator>()
+                            .notify_recording_failed(generation);
+                        return;
+                    }
+                    // A request listens for speech from here, so a quick one
+                    // is heard, but not what was caught as capture started.
+                    if let Some(run) = write_run {
+                        crate::write::watch_for_speech(&app_clone, Arc::clone(&recording), run);
+                    } else if watch_write_switch {
+                        crate::write::watch_for_switch(
+                            &app_clone,
+                            Arc::clone(&recording),
+                            generation,
+                        );
+                    }
+
+                    // Development-only preview hook for evaluating the brief
+                    // arming animation on hardware that normally starts too fast
+                    // to make it visible.
+                    #[cfg(debug_assertions)]
+                    if let Ok(delay_ms) = std::env::var("TALKMATE_DEBUG_MIC_READY_DELAY_MS")
+                        .unwrap_or_default()
+                        .parse::<u64>()
+                    {
+                        let delay_ms = delay_ms.min(10_000);
+                        if delay_ms > 0 {
+                            debug!("Delaying microphone-ready cue by {delay_ms}ms for UI preview");
+                            std::thread::sleep(Duration::from_millis(delay_ms));
+                        }
+                    }
+
+                    if !rm_clone.is_recording_readiness_current(generation) {
+                        debug!("Microphone became ready for an inactive recording");
+                        return;
+                    }
+
+                    debug!("Microphone is receiving samples; recording is ready");
+                    utils::emit_recording_ready(&app_clone, generation);
+                    // The start chime is a readiness cue, so it must follow the
+                    // first real input callback rather than Stream::play() or a
+                    // fixed delay. Adjust playback only after the chime.
+                    if rm_clone.is_recording_readiness_current(generation) {
+                        play_feedback_sound_blocking(&app_clone, SoundType::Start);
+                    }
+                    rm_clone.adjust_playback(generation);
+                });
+            }
+            Err(e) => {
+                debug!("Failed to start recording: {}", e);
+                recording_error = Some(e);
+            }
+        }
+
+        if recording_error.is_none() {
+            // A new dictation replaces any Copy Fallback Modal still on screen.
+            shortcut::unregister_copy_fallback_shortcut(app);
+            // Dynamically register the cancel shortcut in a separate task to avoid deadlock
+            shortcut::register_cancel_shortcut(app);
+        } else {
+            app.state::<Arc<DictationSessionStore>>()
+                .discard(binding_id.as_str());
+            if write {
+                crate::write::discard(app);
+            }
+            // Starting failed (for example due to blocked microphone
+            // permissions). Recording tray state and the overlay are only
+            // applied after a successful start, so there is nothing from THIS
+            // session to revert — but a failure overlay from a previous
+            // dictation may still be on screen, and its retry store was
+            // cleared at the top of start(), so dismiss it.
+            utils::hide_recording_overlay(app);
+            set_tray_state(app, TrayIconState::Idle);
+            if let Some(err) = recording_error {
+                let error_type = if is_microphone_access_denied(&err) {
+                    "microphone_permission_denied"
+                } else if is_no_input_device_error(&err) {
+                    "no_input_device"
+                } else {
+                    "unknown"
+                };
+                let _ = app.emit(
+                    "recording-error",
+                    RecordingErrorEvent {
+                        error_type: error_type.to_string(),
+                        detail: Some(err),
+                    },
+                );
+                play_feedback_sound(app, SoundType::Failed);
+            }
+        }
+
+        debug!(
+            "TranscribeAction::start completed in {:?}",
+            start_time.elapsed()
+        );
+    }
+
+    fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        if !app.state::<Arc<AudioRecordingManager>>().is_recording() {
+            return;
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        let draw_target = crate::draw::stop(app).then(|| {
+            // Capture the destination while the microphone stops, before
+            // transcription can take long enough for focus to move again.
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(
+                move || match crate::clipboard::DrawTarget::capture(&app) {
+                    crate::clipboard::DrawTarget::Field(target) => Some(target),
+                    _ => None,
+                },
+            )
+        });
+        // Prevent a slow microphone from emitting a ready event or start chime
+        // after the user has already requested stop.
+        app.state::<Arc<AudioRecordingManager>>()
+            .invalidate_recording_readiness();
+
+        // The cancel (Escape) shortcut stays registered through transcription and
+        // insertion so Escape can abort the pipeline, not just the recording; it
+        // is released when processing finishes (FinishGuard::drop).
+
+        let stop_time = Instant::now();
+        debug!("TranscribeAction::stop called for binding: {}", binding_id);
+
+        let ah = app.clone();
+        let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
+        let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
+
+        set_tray_state(app, TrayIconState::Transcribing);
+        // Stop should give immediate visual feedback: the compact capsule
+        // switches from listening to its processing wave (None no-ops in
+        // show_*). A Write for me request keeps its own card.
+        let write = binding_id == crate::settings::WRITE_ID;
+        if write {
+            crate::write::heard(app);
+        } else {
+            show_transcribing_overlay(app);
+        }
+
+        let binding_id = binding_id.to_string(); // Clone binding_id for the async task
+        let mut session = app
+            .state::<Arc<DictationSessionStore>>()
+            .take(&binding_id)
+            .unwrap_or_else(|| {
+                DictationSession::capture(
+                    &app.state::<Arc<TalkMateStores>>(),
+                    TextMode::Clean,
+                    &get_settings(app),
+                    &app.state::<Arc<ServerLink>>().selection(),
+                )
+            });
+        // Whatever the session says, what this shortcut records is a request:
+        // it must never be pasted as a dictation.
+        if write {
+            session.for_write();
+        }
+        if session.practice.is_some() {
+            Practice::Processing.emit(app);
+        }
+        // Recording is over: no new windows to transcribe in the background.
+        if let Some(live) = &session.live_transcription {
+            live.stop();
+        }
+        let cancel_generation = rm.cancel_generation();
+
+        tauri::async_runtime::spawn(async move {
+            let guard = FinishGuard(ah.clone(), cancel_generation);
+            debug!(
+                "Starting async transcription task for binding: {}",
+                binding_id
+            );
+
+            let stop_recording_time = Instant::now();
+            if let Some(captured) = rm.stop_recording(&binding_id, cancel_generation) {
+                let samples = captured.samples;
+                // Kept on the session, so a Retry of this recording skips the
+                // same silent windows.
+                session.speech = captured.speech;
+                #[cfg(any(target_os = "macos", windows))]
+                if let Some(target) = draw_target {
+                    session.draw_target = target.await.ok().flatten();
+                }
+                debug!(
+                    "Recording stopped and samples retrieved in {:?}, sample count: {}",
+                    stop_recording_time.elapsed(),
+                    samples.len()
+                );
+
+                if rm.was_cancelled_since(cancel_generation) {
+                    debug!("Transcription operation cancelled after recording stop");
+                    return;
+                }
+
+                if session.write && (samples.is_empty() || !session.speech.any()) {
+                    present_current_dictation(&ah, cancel_generation, |app| {
+                        crate::write::not_heard(app, false);
+                    });
+                } else if samples.is_empty() || !session.speech.any() {
+                    let history = Arc::clone(&hm);
+                    let pending = history.begin_save();
+                    let recorder = Arc::clone(&rm);
+                    let clean = session.mode == TextMode::Clean;
+                    let saved = tauri::async_runtime::spawn_blocking(move || {
+                        let _pending = pending;
+                        let entry = if samples.is_empty() { None } else {
+                            match history.save_recording(&samples, clean) {
+                                Ok(entry) => Some(entry),
+                                Err(error) => { error!("Failed to save rejected recording: {error:#}"); None }
+                            }
+                        };
+                        let id = entry.map(|entry| entry.id);
+                        if recorder.was_cancelled_since(cancel_generation) {
+                            history.discard_cancelled_recording(id, true);
+                            return None;
+                        }
+                        if let Some(id) = id { history.publish_failed_recording(id, true); }
+                        log_recording_diagnostics(id, &samples);
+                        warn!("Dictation skipped: history_id={id:?}, reason={}, speech_detected=false",
+                            if samples.is_empty() { "no_audio_samples" } else { "vad_no_speech" });
+                        Some(id)
+                    }).await;
+                    // Screenshots drawn without speech still paste, and stay
+                    // with the recording.
+                    #[cfg(any(target_os = "macos", windows))]
+                    if let Ok(Some(id)) = saved {
+                        let (screenshots, _) =
+                            keep_screenshots(&ah, &hm, cancel_generation, &mut session, id, false)
+                                .await;
+                        if !screenshots.is_empty() && !rm.was_cancelled_since(cancel_generation) {
+                            if let Some(id) = id {
+                                hm.publish_failed_recording(id, false);
+                            }
+                            deliver_screenshots(
+                                &ah,
+                                cancel_generation,
+                                String::new(),
+                                screenshots,
+                                session.draw_target.clone(),
+                                session.send_after_paste,
+                            )
+                            .await;
+                            return;
+                        }
+                    }
+                    #[cfg(not(any(target_os = "macos", windows)))]
+                    let _ = saved;
+                    finish_empty_dictation(&ah, cancel_generation, session.practice.is_some());
+                } else {
+                    // The shared path is also used by Retry, so a failed attempt
+                    // cannot drift from the normal cleanup and insertion behavior.
+                    process_recorded_samples(
+                        ah.clone(),
+                        Arc::clone(&rm),
+                        Arc::clone(&hm),
+                        Arc::new(samples),
+                        session,
+                        cancel_generation,
+                        DictationTiming {
+                            released_at: stop_time,
+                            capture_stop: stop_recording_time.elapsed(),
+                        },
+                        guard,
+                    )
+                    .await;
+                }
+            } else {
+                warn!("Dictation produced no recording: capture stopped or was cancelled");
+                if session.write {
+                    present_current_dictation(&ah, cancel_generation, |app| {
+                        crate::write::not_heard(app, false);
+                    });
+                } else if !rm.was_cancelled_since(cancel_generation) {
+                    #[cfg(any(target_os = "macos", windows))]
+                    crate::draw::cancel(&ah);
+                    finish_empty_dictation(&ah, cancel_generation, session.practice.is_some());
+                }
+            }
+        });
+
+        debug!(
+            "TranscribeAction::stop completed in {:?}",
+            stop_time.elapsed()
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PasteLast {
+    Dictation,
+    Clipboard,
+}
+
+impl ShortcutAction for PasteLast {
+    fn start(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+
+    fn stop(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let source = *self;
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let latest = match source {
+                Self::Dictation => match app.state::<Arc<HistoryManager>>().latest_dictation() {
+                    Ok(latest) => latest,
+                    Err(error) => {
+                        warn!("Could not read the last dictation: {error:#}");
+                        return;
+                    }
+                },
+                Self::Clipboard => {
+                    #[cfg(not(target_os = "linux"))]
+                    crate::clipboard_watch::refresh(&app);
+                    app.state::<Arc<TalkMateStores>>()
+                        .latest_clipboard_text()
+                        .map(|text| (text, Vec::new()))
+                }
+            };
+            let Some((text, screenshots)) = latest else {
+                return;
+            };
+            // Wait off the shortcut thread so it can process the key releases.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while crate::input::paste_modifiers_held() {
+                if Instant::now() >= deadline {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if crate::pause::is_paused() {
+                return;
+            }
+            // Screenshots first, then the text, and never the send key.
+            #[cfg(any(target_os = "macos", windows))]
+            if !screenshots.is_empty() {
+                insert_dictation_at_focus(&app, text, screenshots);
+                return;
+            }
+            let _ = screenshots;
+            insert_text_at_focus(&app, text, matches!(source, Self::Clipboard));
+        });
+    }
+}
+
+/// The Paste and send shortcut: ends the dictation in progress,
+/// and its paste is followed by the send key.
+struct PasteAndSendAction;
+
+impl ShortcutAction for PasteAndSendAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+            coordinator.notify_finish_and_send();
+        }
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
+// Cancel Action
+struct CancelAction;
+
+impl ShortcutAction for CancelAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        // Queue teardown so this callback can release the shortcut backend's
+        // locks while preserving the order of cancel and start input.
+        utils::cancel_current_operation(app);
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        // Nothing to do on stop for cancel
+    }
+}
+
+/// Enter, Tab or Shift+Tab pressed while a Write for me result card shows.
+/// The card moves its focus or presses the control in focus, so a key acts
+/// exactly as a click does.
+struct WriteKeyAction(&'static str);
+
+impl ShortcutAction for WriteKeyAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let _ = app.emit_to("recording_overlay", "write-key", self.0);
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
+/// Copy chord pressed while the Copy Fallback Modal is showing. The modal
+/// itself performs the copy so the Copy -> Copied animation matches a click.
+struct CopyFallbackAction;
+
+impl ShortcutAction for CopyFallbackAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let _ = app.emit("copy-fallback-copy", ());
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
+/// Save chord pressed while the Copy Fallback Modal is showing. Like the copy
+/// chord, the modal performs the save so it animates exactly like a click.
+struct SaveToNotesAction;
+
+impl ShortcutAction for SaveToNotesAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let _ = app.emit("copy-fallback-save", ());
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
+// Test Action
+struct TestAction;
+
+impl ShortcutAction for TestAction {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+        log::info!(
+            "Shortcut ID '{}': Started - {} (App: {})", // Changed "Pressed" to "Started" for consistency
+            binding_id,
+            shortcut_str,
+            app.package_info().name
+        );
+    }
+
+    fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+        log::info!(
+            "Shortcut ID '{}': Stopped - {} (App: {})", // Changed "Released" to "Stopped" for consistency
+            binding_id,
+            shortcut_str,
+            app.package_info().name
+        );
+    }
+}
+
+// Static Action Map
+pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::new(|| {
+    let mut map: HashMap<String, Arc<dyn ShortcutAction>> = HashMap::new();
+    map.insert(PASTE_DICTATION_ID.into(), Arc::new(PasteLast::Dictation));
+    map.insert(PASTE_CLIPBOARD_ID.into(), Arc::new(PasteLast::Clipboard));
+    map.insert(
+        crate::settings::PASTE_AND_SEND_ID.into(),
+        Arc::new(PasteAndSendAction),
+    );
+    map.insert(
+        "transcribe".to_string(),
+        Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        "cancel".to_string(),
+        Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::settings::COPY_FALLBACK_COPY_ID.to_string(),
+        Arc::new(CopyFallbackAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::settings::COPY_FALLBACK_SAVE_ID.to_string(),
+        Arc::new(SaveToNotesAction) as Arc<dyn ShortcutAction>,
+    );
+    for (id, key) in [
+        (shortcut::WRITE_ACCEPT_ID, "enter"),
+        (shortcut::WRITE_NEXT_ID, "next"),
+        (shortcut::WRITE_PREVIOUS_ID, "previous"),
+    ] {
+        map.insert(
+            id.to_string(),
+            Arc::new(WriteKeyAction(key)) as Arc<dyn ShortcutAction>,
+        );
+    }
+    map.insert(
+        "test".to_string(),
+        Arc::new(TestAction) as Arc<dyn ShortcutAction>,
+    );
+    map
+});
+
+#[cfg(test)]
+mod tests {
+    use super::{cleanup_timeout, complete_unless_cancelled, Practice};
+    use std::future;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+
+    fn test_session(mode: super::TextMode) -> super::DictationSession {
+        let directory = tempfile::tempdir().unwrap();
+        let stores = crate::stores::TalkMateStores::load(directory.path());
+        super::DictationSession::capture(&stores, mode, &Default::default(), &Default::default())
+    }
+
+    fn chat_status(ready: bool, installed: bool) -> crate::server_status::AiModelsStatus {
+        let mut status = crate::server_status::tests::status(serde_json::json!({
+            "cleanup": {"provider":"claude_api","kind":"chat","model":"claude-haiku-5-5",
+                        "ready":ready,"writing_style":true}
+        }));
+        status
+            .models
+            .iter_mut()
+            .find(|m| m.id == "s1_mini")
+            .unwrap()
+            .installed = installed;
+        status
+    }
+
+    // Read each complete request. Chat prompts can span multiple socket reads.
+    async fn test_cleanup(
+        status: crate::server_status::AiModelsStatus,
+        replies: Vec<(&'static str, &'static str, &'static str)>,
+    ) -> (super::ProcessedDictation, super::CleanupReport) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let choice = status.cleanup.clone();
+        let link = crate::talkmate_server::tests::cleanup_link(&address, status);
+        let successful_cloud = replies
+            .iter()
+            .filter(|(path, code, _)| *path == "/v1/text" && *code == "200 OK")
+            .count();
+        let (tx, rx) = std::sync::mpsc::channel();
+        link.on_usage(move |usage| tx.send(usage).unwrap());
+        let server = tokio::spawn(async move {
+            for (path, code, body) in replies {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                loop {
+                    let mut chunk = [0u8; 4096];
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&request);
+                    if let Some((headers, data)) = text.split_once("\r\n\r\n") {
+                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(data) {
+                            assert!(headers.starts_with(&format!("POST {path} ")));
+                            if path == "/v1/completions" {
+                                assert_eq!(value["model"], "s1_mini");
+                                assert_eq!(value["draft"], "Um, hello there");
+                            }
+                            break;
+                        }
+                    }
+                }
+                socket.write_all(format!("HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+            }
+        });
+        let session = test_session(super::TextMode::Clean);
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            super::cleanup_with_fallback(&link, "Um, hello there", &session, Duration::ZERO),
+        )
+        .await
+        .unwrap();
+        assert_eq!(link.status().unwrap().cleanup, choice);
+        // Failed requests and local fallbacks must never add cloud usage.
+        assert_eq!(rx.try_iter().count(), successful_cloud);
+        tokio::time::timeout(Duration::from_secs(1), server)
+            .await
+            .unwrap()
+            .unwrap();
+        result
+    }
+
+    const LOCAL: (&str, &str, &str) = (
+        "/v1/completions",
+        "200 OK",
+        r#"{"text":"Hello there","finish":"stop"}"#,
+    );
+
+    #[tokio::test]
+    async fn quota_error_retries_only_local_and_keeps_the_cloud_choice() {
+        let (processed, report) = test_cleanup(
+            chat_status(true, true),
+            vec![
+                (
+                    "/v1/text",
+                    "429 Too Many Requests",
+                    r#"{"error":{"problem":"usage_limit","message":"private provider message"}}"#,
+                ),
+                LOCAL,
+            ],
+        )
+        .await;
+        assert_eq!(processed.text, "Hello there");
+        assert_eq!(
+            report.primary.problem,
+            Some(super::ServerProblem::UsageLimit)
+        );
+        let saved = serde_json::to_string(&report).unwrap();
+        assert!(saved.contains("usage_limit"));
+        assert!(!saved.contains("private provider message") && !saved.contains("hello"));
+        let retry = report.local_retry.unwrap();
+        assert_eq!(retry.model.as_deref(), Some("s1_mini"));
+        assert_eq!(retry.decision, super::CleanupDecision::Cleaned);
+    }
+
+    #[tokio::test]
+    async fn timeout_and_invalid_output_get_one_local_attempt() {
+        for (code, body, decision) in [
+            (
+                "504 Gateway Timeout",
+                r#"{"error":{"problem":"timeout","message":"expired"}}"#,
+                super::CleanupDecision::FallbackTimeout,
+            ),
+            (
+                "200 OK",
+                r#"{"text":"<cleaned>unfinished"}"#,
+                super::CleanupDecision::FallbackTruncated,
+            ),
+        ] {
+            let (result, report) = test_cleanup(
+                chat_status(true, true),
+                vec![("/v1/text", code, body), LOCAL],
+            )
+            .await;
+            assert_eq!(report.primary.decision, decision);
+            assert_eq!(result.text, "Hello there");
+            assert_eq!(
+                report.local_retry.unwrap().decision,
+                super::CleanupDecision::Cleaned
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn unavailable_cloud_uses_local_and_reports_a_failed_local_attempt() {
+        let mut status = chat_status(false, true);
+        status.text = serde_json::from_value(serde_json::json!([{
+            "id":"claude_api", "name":"Claude", "kind":"chat", "ready":false,
+            "problem":"not_signed_in"
+        }]))
+        .unwrap();
+        for (reply, expected, decision) in [
+            (LOCAL, "Hello there", super::CleanupDecision::Cleaned),
+            (
+                (
+                    "/v1/completions",
+                    "200 OK",
+                    r#"{"text":"Partial","finish":"length"}"#,
+                ),
+                "Um, hello there",
+                super::CleanupDecision::FallbackTruncated,
+            ),
+        ] {
+            let (result, report) = test_cleanup(status.clone(), vec![reply]).await;
+            assert_eq!(result.text, expected);
+            assert_eq!(
+                report.primary.problem,
+                Some(super::ServerProblem::NotSignedIn)
+            );
+            assert_eq!(report.local_retry.unwrap().decision, decision);
+        }
+    }
+
+    #[tokio::test]
+    async fn accepted_cloud_text_including_unchanged_text_does_not_retry() {
+        let (result, report) = test_cleanup(
+            chat_status(true, true),
+            vec![(
+                "/v1/text",
+                "200 OK",
+                r#"{"text":"<cleaned>Um, hello there</cleaned>"}"#,
+            )],
+        )
+        .await;
+        assert_eq!(result.text, "Um, hello there");
+        assert_eq!(report.primary.decision, super::CleanupDecision::Cleaned);
+        assert!(report.local_retry.is_none());
+    }
+
+    #[tokio::test]
+    async fn gemini_smart_skips_the_configured_cleanup_model() {
+        use crate::talkmate_server::tests::cleanup_link;
+        let mut session = test_session(super::TextMode::Clean);
+        session.cloud_speech = Some(super::CloudSpeech::GeminiApi);
+        let link = cleanup_link("http://127.0.0.1:1", chat_status(true, true));
+        let (result, report) =
+            super::cleanup_with_fallback(&link, "Wednesday at three", &session, Duration::ZERO)
+                .await;
+        assert_eq!(result.text, "Wednesday at three");
+        assert_eq!(report.primary.provider, "combined");
+        assert_eq!(report.primary.decision, super::CleanupDecision::Cleaned);
+        assert!(report.local_retry.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_spoken_request_is_cleaned_as_a_dictation_is() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let link = crate::talkmate_server::tests::cleanup_link(&address, chat_status(true, true));
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            loop {
+                let mut chunk = [0u8; 4096];
+                let n = socket.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                request.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some((headers, data)) = text.split_once("\r\n\r\n") {
+                    if serde_json::from_str::<serde_json::Value>(data).is_ok() {
+                        // The user's cleanup model cleans it, as it would a dictation.
+                        assert!(headers.starts_with("POST /v1/text "));
+                        assert!(data.contains("make it shorter"));
+                        break;
+                    }
+                }
+            }
+            let body = r#"{"text":"<cleaned>Make it shorter.</cleaned>"}"#;
+            socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+        });
+        let mut session = test_session(super::TextMode::Clean);
+        session.for_write();
+        let request = tokio::time::timeout(
+            Duration::from_secs(5),
+            super::clean_request(&link, "Um, make it shorter", &session, Duration::ZERO),
+        )
+        .await
+        .unwrap();
+        // Normal dictation drops the last full stop with this setting.
+        assert!(!session.end_with_full_stop);
+        assert_eq!(request.as_deref(), Some("Make it shorter"));
+        tokio::time::timeout(Duration::from_secs(1), server)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_spoken_request_follows_raw_mode_and_combined_speech_and_needs_words() {
+        use crate::talkmate_server::tests::cleanup_link;
+        // Nothing listens here: none of these asks a cleanup model.
+        let link = cleanup_link("http://127.0.0.1:1", chat_status(true, true));
+        let mut raw = test_session(super::TextMode::Raw);
+        raw.for_write();
+        let expected =
+            super::raw_pipeline_fallback("Um, hello", raw.clone(), super::CleanupDecision::RawMode);
+        assert_eq!(
+            super::clean_request(&link, "Um, hello", &raw, Duration::ZERO).await,
+            Some(expected.text)
+        );
+        // Combined speech heard the request already, told never to carry it out.
+        let mut combined = test_session(super::TextMode::Clean);
+        combined.for_write();
+        combined.cloud_speech = Some(super::CloudSpeech::GeminiApi);
+        assert_eq!(
+            super::clean_request(&link, "Wednesday at three", &combined, Duration::ZERO).await,
+            Some("Wednesday at three".to_string())
+        );
+        for nothing in ["", "  \n "] {
+            assert_eq!(
+                super::clean_request(&link, nothing, &combined, Duration::ZERO).await,
+                None
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn unavailable_cloud_without_a_download_keeps_text_and_raw_mode_stays_raw() {
+        use crate::talkmate_server::tests::cleanup_link;
+        let session = test_session(super::TextMode::Clean);
+        let link = cleanup_link("http://127.0.0.1:1", chat_status(false, false));
+        let (result, report) =
+            super::cleanup_with_fallback(&link, "Um, hello", &session, Duration::ZERO).await;
+        assert_eq!(result.text, "Um, hello");
+        assert_eq!(report.primary.problem, Some(super::ServerProblem::NotReady));
+        assert!(report.local_retry.is_none());
+        let link = cleanup_link("http://127.0.0.1:1", chat_status(true, true));
+        let raw = test_session(super::TextMode::Raw);
+        let (_, report) =
+            super::cleanup_with_fallback(&link, "Um, hello", &raw, Duration::ZERO).await;
+        assert_eq!(report.primary.decision, super::CleanupDecision::RawMode);
+        assert!(report.local_retry.is_none());
+    }
+
+    #[test]
+    fn practice_names_the_shortcut_that_started_the_recording() {
+        let start = Practice::Listening {
+            binding_id: "hands_free_2",
+        };
+        assert_eq!(
+            serde_json::to_value(start).unwrap(),
+            serde_json::json!({"state": "listening", "binding_id": "hands_free_2"})
+        );
+    }
+
+    #[test]
+    fn practice_delivers_both_the_spoken_and_cleaned_words_to_setup() {
+        let result = Practice::Result {
+            said: "um bring apples and pears",
+            text: "Bring:\n- Apples\n- Pears",
+        };
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::json!({
+                "state": "result",
+                "said": "um bring apples and pears",
+                "text": "Bring:\n- Apples\n- Pears",
+            })
+        );
+    }
+
+    #[test]
+    fn completed_operation_returns_its_output() {
+        let result = tauri::async_runtime::block_on(complete_unless_cancelled(
+            future::ready("done"),
+            || false,
+        ));
+
+        assert_eq!(result, Some("done"));
+    }
+
+    #[test]
+    fn pending_operation_stops_after_cancellation() {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancelled_for_thread = Arc::clone(&cancelled);
+        let cancel_thread = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(10));
+            cancelled_for_thread.store(true, Ordering::Release);
+        });
+
+        let result = tauri::async_runtime::block_on(complete_unless_cancelled(
+            future::pending::<()>(),
+            || cancelled.load(Ordering::Acquire),
+        ));
+
+        cancel_thread.join().unwrap();
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn dismissed_retry_cannot_resume_when_preparation_is_already_done() {
+        let generation = AtomicU64::new(0);
+        let retry_generation = generation.load(Ordering::Acquire);
+        generation.fetch_add(1, Ordering::AcqRel);
+
+        let result = tauri::async_runtime::block_on(complete_unless_cancelled(
+            future::ready("prepared"),
+            || generation.load(Ordering::Acquire) != retry_generation,
+        ));
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn newer_dictation_that_finishes_during_preparation_still_supersedes_retry() {
+        let generation = AtomicU64::new(0);
+        let recording = AtomicBool::new(false);
+        let retry_generation = generation.load(Ordering::Acquire);
+        let preparation = async {
+            generation.fetch_add(1, Ordering::AcqRel);
+            recording.store(true, Ordering::Release);
+            tokio::task::yield_now().await;
+            recording.store(false, Ordering::Release);
+            "prepared"
+        };
+        let result = tauri::async_runtime::block_on(complete_unless_cancelled(preparation, || {
+            generation.load(Ordering::Acquire) != retry_generation
+        }));
+        assert!(!recording.load(Ordering::Acquire));
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn cleanup_deadline_has_a_four_second_floor() {
+        assert_eq!(
+            cleanup_timeout(Duration::from_secs(10)),
+            Duration::from_secs(4)
+        );
+    }
+
+    #[test]
+    fn cleanup_deadline_scales_with_long_dictations() {
+        assert_eq!(
+            cleanup_timeout(Duration::from_secs(100)),
+            Duration::from_secs(8)
+        );
+        assert_eq!(
+            cleanup_timeout(Duration::from_secs(120)),
+            Duration::from_millis(9_600)
+        );
+    }
+}

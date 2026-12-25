@@ -1,0 +1,38 @@
+import Testing
+@testable import TalkMateCore
+
+@Test func aNotesLinesAreItsTextBlocksInOrder() {
+    // As the desktop's editor writes a heading, a list, a checklist, a quote, a link and code.
+    let html = """
+    <h1>Trip &amp; plans</h1><p>Book <strong>flights</strong> by <a target="_blank" href="https://a.b/?x=1>2">Friday</a></p>\
+    <ul><li><p>Tent</p></li><li><p></p></li></ul>\
+    <ul data-type="taskList"><li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>Passport</p></div></li></ul>\
+    <blockquote><p>5 &lt; 6&nbsp;</p></blockquote><pre><code>let a = 1\nlet b = 2</code></pre><p>caf&#233; &#x2713; R&D</p><hr>
+    """
+    #expect(NoteText.lines(html) == ["Trip & plans", "Book flights by Friday", "Tent", "Passport", "5 < 6", "let a = 1\nlet b = 2", "café ✓ R&D"])
+    let summary = NoteText.summary(html)
+    #expect(summary.title == "Trip & plans")
+    #expect(summary.preview.hasPrefix("Book flights by Friday · Tent · Passport"))
+    // Search still matches across lines.
+    #expect(summary.searchText.contains("friday tent passport"))
+    #expect(NoteText.summary("<p></p>").title.isEmpty)
+}
+
+@Test func dictatedTextBecomesAParagraphPerLine() {
+    #expect(NoteText.html(fromPlainText: "Use a < b & c > d\r\n\nNext line\n") == "<p>Use a &lt; b &amp; c &gt; d</p><p></p><p>Next line</p>")
+    #expect(NoteText.html(fromPlainText: "").isEmpty)
+    #expect(NoteText.plainText(NoteText.html(fromPlainText: "One\nTwo <b>")) == "One\nTwo <b>")
+}
+
+@Test func aNoteSyncsInTheDesktopsFormat() {
+    let note = Note(html: "<p>Hi</p>", id: "a", createdAt: "2026-11-01T00:00:00.000Z")
+    #expect(note.syncPayload == .object(["id": .string("a"), "html": .string("<p>Hi</p>"),
+                                         "createdAt": .string("2026-11-01T00:00:00.000Z"), "updatedAt": .string("2026-11-01T00:00:00.000Z")]))
+    #expect(Note(syncID: "a", payload: note.syncPayload) == note)
+    #expect(Note(syncID: "a", payload: .object(["id": .string("a")])) == nil)
+    // The same text is no edit; new text changes the note now.
+    #expect(note.edited(html: "<p>Hi</p>") == note)
+    let edited = note.edited(html: "<p>Bye</p>")
+    #expect(edited.id == "a" && edited.createdAt == note.createdAt && edited.updatedAt > note.updatedAt)
+    #expect(edited.updated != nil)
+}

@@ -1,0 +1,17 @@
+.DS_Store
+.build/
+.build-support/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+Configuration/Local.xcconfig
+*.gguf
+*.mlmodelc/
+*.mlpackage/
+*.wav
+*.caf
+device-logs/
+
+Bridge/target/
+Packages/TalkMateCore/Generated/
+Packages/TalkMateScreens/

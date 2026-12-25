@@ -1,0 +1,1737 @@
+@import "../styles/theme.css";
+@import "../styles/typography.css";
+
+/*
+ * The capsule and presentation cards draw entirely from the app's theme tokens
+ * (theme.css), following the user's theme setting. No colors are duplicated
+ * here. theme.css flips the active `--color-*` tokens via
+ * `prefers-color-scheme` and the `data-theme` override that main.tsx sets from
+ * the persisted theme.
+ *
+ * The TalkMate design (DESIGN.md) applies here as in the app: Inter type,
+ * hairlines, its corner scale (4/5/8/12/16px) and ink only for
+ * actions, live state and focus. The capsule and the TalkMate Bar stay pills. This window loads no Tailwind, so values are literal.
+ */
+:root {
+  --s-font:
+    "Inter", -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* ============================================================
+   Stage — a fixed, transparent, full-window container. The capsule (or a
+   presentation card) is centered horizontally and anchored flush to the
+   bottom, so its position is set only by OVERLAY_BOTTOM_OFFSET in overlay.rs,
+   independent of the window height. Only the TalkMate Bar goes to another
+   edge: the top or a side. The stage itself is click-through; only the pill/card take
+   pointer events inside the webview (the native window may still catch
+   clicks, see OVERLAY_WIDTH in overlay.rs).
+   ============================================================ */
+.ov-stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  font-family: var(--s-font);
+  font-feature-settings: "lnum", "locl";
+  pointer-events: none;
+}
+.ov-stage.top {
+  align-items: flex-start;
+}
+/* On a side of the screen: against that edge, centered along it. */
+.ov-stage.left {
+  justify-content: left;
+  align-items: center;
+}
+.ov-stage.right {
+  justify-content: right;
+  align-items: center;
+}
+.cap,
+.overlay-toast,
+.notice-card,
+.fallback-card {
+  pointer-events: auto;
+}
+
+/* Whole-stage fade for the capsule (the pill itself never morphs). */
+.ov-fade {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.ov-fade.show {
+  opacity: 1;
+}
+
+/* ============================================================
+   Compact capsule — the Dictation Indicator setting picks the Voice Ring
+   (DictationOrb) or the waveform pill.
+   ============================================================ */
+.cap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  /* Lift the capsule off the anchored edge so the drop shadow isn't clipped. */
+  margin-bottom: 8px;
+}
+/* It floats over any window, so a hairline ring and a firmer shadow than
+   the app's barely-there ones keep it readable on a white page. */
+.cap.capsule {
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    0 3px 14px var(--shadow-floating);
+}
+/* Toggle / latched: cancel + waveform + accept, 3px apart, 2px inset. */
+.cap.capsule.controls {
+  gap: 3px;
+  padding: 2px;
+}
+/* Hold / push-to-talk: bare waveform. Padding keeps the pill at 71x28. */
+.cap.capsule.plain {
+  padding: 3px 12.5px;
+}
+/* Hold: the bare 108px Voice Ring canvas is the capsule. Its room for swings
+   keeps the ring off the screen edge, so it needs no edge gap of its own.
+   Toggle / latched: cancel and accept tuck into that room, 6px from the
+   resting ring; loud swings pass beneath them. The ring has no drop shadow: the window
+   edge would crop it into a visible line. */
+.cap.orb {
+  margin-bottom: 0;
+}
+.cap.orb .cap-btn {
+  position: relative;
+  /* Above the ring, also while it pulses (which makes it a layer). */
+  z-index: 1;
+}
+.cap.orb .cap-btn.cancel {
+  margin-inline-end: -10px;
+}
+.cap.orb .cap-btn.accept {
+  margin-inline-start: -10px;
+}
+
+/* ============================================================
+   TalkMate Bar (TalkMateBar.tsx) — the capsule at rest: a 40x8 pill that
+   opens into five separate charcoal buttons (Clipboard and recent
+   dictations circles, a dictation pill, then Shortcuts and microphone
+   circles) with the dictation hint above, and a menu with a tail pointing at
+   the button that opened it. Resting on a recent dictation or a copied text
+   shows its whole text beside the menu. Always the dark theme (warm near-black), so it reads on
+   any desktop. Every part stays drawn and eases between states by
+   transition. Its window fits each layout (BarLayout::size in overlay.rs);
+   keep the two in sync, and CLOSE_MS in TalkMateBar.tsx with the closing
+   transitions.
+   ============================================================ */
+.bar {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  color: var(--dark-color-text-primary);
+}
+.bar-zone,
+.bar-idle,
+.bar-row,
+.bar-hint,
+.bar-menu {
+  position: absolute;
+  left: 50%;
+}
+/* The idle window's spot (BarLayout::Idle), beneath every other part: the
+   cursor anywhere on it opens the bar and holds it open, even while a bigger
+   window shrinks around it after a close. */
+.bar-zone {
+  bottom: 0;
+  width: 72px;
+  height: 28px;
+  margin-left: -36px;
+}
+.bar-idle {
+  bottom: 8px;
+  width: 40px;
+  height: 8px;
+  margin-left: -20px;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 9999px;
+  background: rgba(23, 20, 20, 0.82);
+  transition:
+    opacity 160ms ease 50ms,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 30ms;
+}
+.bar.open .bar-idle {
+  opacity: 0;
+  transform: scaleX(1.3) scaleY(0.7);
+  transition:
+    opacity 90ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The dictation pill opens right where the idle pill was, two circles on
+   each side of it, so the row's left edge is 91px left of center (half the
+   46px pill, then two 6px gaps and 28px circles). The buttons gather small
+   and clear behind the idle pill and spring out from it on open. Linux has
+   no Clipboard: its place stays empty, so the pill stays centred. */
+.bar-row {
+  bottom: 8px;
+  width: 182px;
+  height: 28px;
+  margin-left: -91px;
+  pointer-events: none;
+}
+.bar.open .bar-row {
+  pointer-events: auto;
+}
+.bar-btn {
+  position: absolute;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--dark-color-border);
+  border-radius: 9999px;
+  background: var(--dark-color-surface);
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  transition:
+    opacity 120ms ease,
+    transform 170ms cubic-bezier(0.4, 0, 1, 1),
+    background-color 120ms ease;
+}
+.bar-btn[data-hover],
+.bar-btn.on {
+  background: var(--dark-color-surface-hover-tile);
+}
+.bar-clipboard {
+  left: 0;
+  transform: translateX(77px) scale(0.35);
+}
+.bar-recent {
+  left: 34px;
+  transform: translateX(43px) scale(0.35);
+}
+.bar-dictate {
+  left: 68px;
+  width: 46px;
+  transform: translateY(6px) scale(0.35);
+}
+.bar-shortcuts {
+  left: 120px;
+  transform: translateX(-43px) scale(0.35);
+}
+.bar-mic {
+  left: 154px;
+  transform: translateX(-77px) scale(0.35);
+}
+.bar.open .bar-btn {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 140ms ease,
+    transform 320ms cubic-bezier(0.34, 1.32, 0.5, 1),
+    background-color 120ms ease;
+}
+.bar.open .bar-clipboard,
+.bar.open .bar-mic,
+.bar.open .bar-recent,
+.bar.open .bar-shortcuts {
+  transition-delay: 50ms, 50ms, 0ms;
+}
+.bar-btn:active {
+  background: var(--dark-color-surface-hover-tile);
+}
+
+.bar-hint {
+  bottom: 44px;
+  max-width: 244px;
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border: 1px solid var(--dark-color-border);
+  border-radius: 9999px;
+  background: var(--dark-color-surface);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity 100ms ease,
+    transform 160ms ease;
+}
+/* Shown, it is a drawn part that holds the bar open (TalkMateBar.tsx). */
+.bar.open .bar-hint {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition:
+    opacity 180ms ease 140ms,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 140ms;
+}
+.bar.open.menu-on .bar-hint {
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 60ms ease,
+    transform 100ms ease;
+}
+
+/* A menu grows out of its tail, which points at the button below it: the
+   button's center, from the dictation pill's. */
+.bar-menu {
+  --tail: 50%;
+  bottom: 48px;
+  width: 230px;
+  margin-left: -115px;
+  box-sizing: border-box;
+  padding: 4px 0 4px 4px;
+  border: 1px solid var(--dark-color-border-subtle);
+  border-radius: 8px;
+  background: var(--dark-color-canvas);
+  box-shadow: var(--dark-shadow-lifted);
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px) scale(0.94);
+  transform-origin: var(--tail) calc(100% + 8px);
+  transition:
+    opacity 100ms ease,
+    transform 140ms ease;
+}
+.bar-menu-clipboard {
+  --tail: calc(50% - 77px);
+}
+.bar-menu-recent {
+  --tail: calc(50% - 43px);
+}
+.bar-menu-shortcuts {
+  --tail: calc(50% + 43px);
+}
+.bar-menu-mic {
+  --tail: calc(50% + 77px);
+}
+.bar-menu.shown {
+  pointer-events: auto;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 160ms ease 50ms,
+    transform 280ms cubic-bezier(0.34, 1.25, 0.5, 1) 50ms;
+}
+/* The tail: a square turned 45 degrees, its two outer edges bordered. */
+.bar-menu::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: var(--tail);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  box-sizing: border-box;
+  border-right: 1px solid var(--dark-color-border-subtle);
+  border-bottom: 1px solid var(--dark-color-border-subtle);
+  background: var(--dark-color-canvas);
+  transform: rotate(45deg);
+}
+/* A long list scrolls inside the card, so the tail outside it stays. The
+   card's right padding is inside the scroll area, so a scrollbar sits past
+   it and never under a row's fill. */
+.bar-menu-scroll {
+  padding-right: 4px;
+  /* Four and a half two-line rows (43px each): a longer list is cut inside
+     a row, which fades out, so it shows that it scrolls. */
+  max-height: 196px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dark-color-border-strong) transparent;
+}
+.bar-menu-scroll[data-more] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+.bar-menu-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.bar-menu-item[data-hover],
+.bar-menu-item:active {
+  background: var(--dark-color-overlay-hover);
+}
+.bar-menu-check {
+  width: 14px;
+  flex: none;
+  display: flex;
+  color: var(--dark-color-accent);
+}
+.bar-menu-label {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-menu-detail {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dark-color-text-muted);
+  font-size: 12px;
+}
+.bar-menu-empty {
+  padding: 6px 8px;
+  color: var(--dark-color-text-muted);
+}
+.bar-menu-add {
+  color: var(--dark-color-accent);
+  font-weight: 500;
+}
+/* A row of the Recent Dictations, Clipboard and Shortcuts menus, a
+   text and a line beneath: the text pastes; Copy and Delete show over its end
+   while the cursor is on the row, and the text makes room for them. */
+.bar-menu-row {
+  position: relative;
+  padding: 0;
+  cursor: default;
+}
+.bar-menu-item:has(.bar-menu-icon[data-hover]) {
+  background: var(--dark-color-overlay-hover);
+}
+.bar-menu-paste {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.bar-menu-icon {
+  position: absolute;
+  top: calc(50% - 11px);
+  inset-inline-end: 4px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--dark-color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 100ms ease,
+    background-color 100ms ease;
+}
+.bar-menu-paste + .bar-menu-icon {
+  inset-inline-end: 28px;
+}
+.bar-menu-row:is([data-hover], :has([data-hover])) .bar-menu-icon {
+  opacity: 1;
+}
+.bar-menu-row:is([data-hover], :has([data-hover])) .bar-menu-paste {
+  padding-inline-end: 58px;
+}
+.bar-menu-icon[data-hover],
+.bar-menu-icon:active {
+  background: var(--dark-color-overlay-hover);
+  color: var(--dark-color-text-primary);
+}
+
+/* A recent dictation's or a copied text's whole text, to the right of the menu (115px, then a
+   10px gap), its tail pointing at the row. TalkMateBar.tsx sets top and
+   --tail. A long one scrolls inside, so the tail outside it stays. */
+.bar-preview {
+  --tail: 50%;
+  position: absolute;
+  left: calc(50% + 125px);
+  width: 260px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--dark-color-border-subtle);
+  border-radius: 8px;
+  background: var(--dark-color-canvas);
+  box-shadow: var(--dark-shadow-lifted);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 100ms ease,
+    transform 140ms ease;
+}
+.bar-preview.shown {
+  pointer-events: auto;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 160ms ease,
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bar-preview::before {
+  content: "";
+  position: absolute;
+  top: var(--tail);
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--dark-color-border-subtle);
+  border-left: 1px solid var(--dark-color-border-subtle);
+  background: var(--dark-color-canvas);
+  transform: rotate(45deg);
+}
+.bar-preview-text {
+  max-height: calc(100vh - 38px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A dictation with screenshots: its text, then thumbnails to drag out. */
+.bar-preview.with-shots .bar-preview-text {
+  max-height: calc(100vh - 38px - 84px);
+}
+.bar-preview .fb-chip {
+  font-size: 12px;
+  line-height: 18px;
+  background: color-mix(
+    in srgb,
+    var(--dark-color-text-primary) 8%,
+    transparent
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--dark-color-text-primary) 10%, transparent);
+  color: var(--dark-color-text-secondary);
+}
+.bar-preview-shots {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bar-preview-shot {
+  position: relative;
+  flex: none;
+  /* Two fit side by side. */
+  width: 114px;
+  height: 72px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+.bar-preview-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  pointer-events: none;
+}
+/* Its outline, inside its edge so the row that scrolls doesn't cut it off,
+   and over the image. */
+.bar-preview-shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--dark-color-border-subtle);
+  pointer-events: none;
+}
+.bar-preview-shot .fb-badge {
+  left: 4px;
+  top: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+}
+.bar-menu-shots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--dark-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* At the top of the screen everything mirrors: the hint and menus open
+   downward, the tail points up. */
+.ov-stage.top .bar-zone {
+  top: 0;
+  bottom: auto;
+}
+.ov-stage.top .bar-idle,
+.ov-stage.top .bar-row {
+  top: 8px;
+  bottom: auto;
+}
+.ov-stage.top .bar-btn {
+  top: 0;
+  bottom: auto;
+}
+.ov-stage.top .bar-hint {
+  top: 44px;
+  bottom: auto;
+}
+.ov-stage.top .bar-menu {
+  top: 48px;
+  bottom: auto;
+  transform-origin: var(--tail) -8px;
+}
+.ov-stage.top .bar-menu::after {
+  top: -6px;
+  bottom: auto;
+  transform: rotate(225deg);
+}
+
+/* On a side of the screen the bar is upright (BarLayout::size in
+   overlay.rs): the pill and the buttons stack 8px from the edge, the
+   dictation button at the window's middle. The hint, the menus and the
+   preview open toward the middle of the screen. A menu's tail is 20px from
+   the end nearest its button: the Clipboard and recent dictations menus
+   grow down from there, the other two grow up, so each stays inside the
+   window. */
+.ov-stage:is(.left, .right) .bar-zone {
+  top: 50%;
+  bottom: auto;
+  width: 28px;
+  height: 72px;
+  margin: -36px 0 0;
+}
+.ov-stage:is(.left, .right) .bar-idle {
+  top: 50%;
+  bottom: auto;
+  width: 8px;
+  height: 40px;
+  margin: -20px 0 0;
+}
+.ov-stage:is(.left, .right) .bar.open .bar-idle {
+  transform: scaleX(0.7) scaleY(1.3);
+}
+.ov-stage:is(.left, .right) .bar-row {
+  top: 50%;
+  bottom: auto;
+  width: 28px;
+  height: 182px;
+  margin: -91px 0 0;
+}
+.ov-stage.left .bar-zone {
+  left: 0;
+}
+.ov-stage.left :is(.bar-idle, .bar-row) {
+  left: 8px;
+}
+.ov-stage.right .bar-zone {
+  left: auto;
+  right: 0;
+}
+.ov-stage.right :is(.bar-idle, .bar-row) {
+  left: auto;
+  right: 8px;
+}
+.ov-stage:is(.left, .right) .bar-btn {
+  left: 0;
+  bottom: auto;
+}
+.ov-stage:is(.left, .right) .bar-clipboard {
+  top: 0;
+}
+.ov-stage:is(.left, .right) .bar-recent {
+  top: 34px;
+}
+.ov-stage:is(.left, .right) .bar-dictate {
+  top: 68px;
+  width: 28px;
+  height: 46px;
+}
+.ov-stage:is(.left, .right) .bar-shortcuts {
+  top: 120px;
+}
+.ov-stage:is(.left, .right) .bar-mic {
+  top: 154px;
+}
+/* Closed, the buttons gather behind the idle pill, as at the bottom. */
+.ov-stage:is(.left, .right) .bar:not(.open) .bar-clipboard {
+  transform: translateY(77px) scale(0.35);
+}
+.ov-stage:is(.left, .right) .bar:not(.open) .bar-recent {
+  transform: translateY(43px) scale(0.35);
+}
+.ov-stage.left .bar:not(.open) .bar-dictate {
+  transform: translateX(-6px) scale(0.35);
+}
+.ov-stage.right .bar:not(.open) .bar-dictate {
+  transform: translateX(6px) scale(0.35);
+}
+.ov-stage:is(.left, .right) .bar:not(.open) .bar-shortcuts {
+  transform: translateY(-43px) scale(0.35);
+}
+.ov-stage:is(.left, .right) .bar:not(.open) .bar-mic {
+  transform: translateY(-77px) scale(0.35);
+}
+
+.ov-stage:is(.left, .right) .bar-hint {
+  top: 50%;
+  bottom: auto;
+}
+.ov-stage.left .bar-hint {
+  left: 44px;
+  transform: translate(-6px, -50%);
+}
+.ov-stage.right .bar-hint {
+  left: auto;
+  right: 44px;
+  transform: translate(6px, -50%);
+}
+.ov-stage:is(.left, .right) .bar.open .bar-hint {
+  transform: translate(0, -50%);
+}
+.ov-stage.left .bar.open.menu-on .bar-hint {
+  transform: translate(-4px, -50%);
+}
+.ov-stage.right .bar.open.menu-on .bar-hint {
+  transform: translate(4px, -50%);
+}
+
+.ov-stage:is(.left, .right) .bar-menu {
+  --tail: calc(100% - 20px);
+  margin-left: 0;
+}
+.ov-stage:is(.left, .right) .bar-menu-clipboard {
+  --tail: 20px;
+  top: calc(50% - 97px);
+  bottom: auto;
+}
+.ov-stage:is(.left, .right) .bar-menu-recent {
+  --tail: 20px;
+  top: calc(50% - 63px);
+  bottom: auto;
+}
+.ov-stage:is(.left, .right) .bar-menu-shortcuts {
+  bottom: calc(50% - 63px);
+}
+.ov-stage:is(.left, .right) .bar-menu-mic {
+  bottom: calc(50% - 97px);
+}
+.ov-stage.left .bar-menu {
+  left: 48px;
+  transform: translateX(-6px) scale(0.94);
+  transform-origin: -8px var(--tail);
+}
+.ov-stage.right .bar-menu {
+  left: auto;
+  right: 48px;
+  transform: translateX(6px) scale(0.94);
+  transform-origin: calc(100% + 8px) var(--tail);
+}
+.ov-stage:is(.left, .right) .bar-menu.shown {
+  transform: none;
+}
+.ov-stage:is(.left, .right) .bar-menu::after {
+  top: var(--tail);
+  bottom: auto;
+  margin: -5px 0 0;
+}
+.ov-stage.left .bar-menu::after {
+  left: -6px;
+  transform: rotate(135deg);
+}
+.ov-stage.right .bar-menu::after {
+  left: auto;
+  right: -6px;
+  transform: rotate(-45deg);
+}
+/* The preview goes past the menu (48px, the 230px menu, a 10px gap). */
+.ov-stage.left .bar-preview {
+  left: 288px;
+}
+.ov-stage.right .bar-preview {
+  left: auto;
+  right: 288px;
+  transform: translateX(6px);
+}
+.ov-stage.right .bar-preview.shown {
+  transform: none;
+}
+.ov-stage.right .bar-preview::before {
+  left: auto;
+  right: -6px;
+  transform: rotate(225deg);
+}
+
+/* ============================================================
+   Live transcript card (LiveTranscriptCard in Capsule.tsx), beneath
+   the capsule. The window leaves room for both: LIVE_* in overlay.rs.
+   ============================================================ */
+.cap-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.live-card {
+  box-sizing: border-box;
+  width: 320px;
+  /* Two lines of text plus padding, whatever is shown. */
+  height: calc(2 * 1.45em + 18px);
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    0 3px 14px var(--shadow-floating);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.live-card.empty {
+  visibility: hidden;
+}
+/* The newest two lines show; older ones slip out of the top. */
+.live-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: calc(2 * 1.45em);
+  overflow: hidden;
+}
+.live-text p {
+  margin: 0;
+}
+/* Words dictated into the middle of a typed request: the lines they are on
+   show (Capsule.tsx), not the last ones. */
+.live-text.inserting {
+  justify-content: flex-start;
+  white-space: pre-wrap;
+}
+.live-tentative {
+  color: var(--color-text-muted);
+}
+/* What a card says until words arrive, such as Write for me's request
+   while it listens: centred both ways. */
+.live-placeholder {
+  color: var(--color-text-muted);
+}
+.live-card.waiting .live-text {
+  height: calc(2 * 1.45em);
+  justify-content: center;
+  text-align: center;
+}
+/* Write for me's request card while it is processed: its words are centred
+   both ways. The spacers share the room a short text leaves, and give it
+   up to a long one, whose last lines stay in view. */
+.live-card.centred .live-text {
+  height: calc(2 * 1.45em);
+  text-align: center;
+}
+.live-card.centred .live-text::before,
+.live-card.centred .live-text::after {
+  content: "";
+  flex: 1 1 0;
+}
+/* Write for me's request card, while it listens: a click types it instead. */
+.live-card.pressable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Model readiness loader (StitchLoader.tsx) — the mark embroidered on the
+   64-grid, in the mark's ink. The needle and thread draw outside the mark,
+   so overflow shows. */
+.stitch-loader {
+  width: 76px;
+  height: 76px;
+  overflow: visible;
+}
+.stitch-outline {
+  fill: none;
+  stroke: var(--color-text-primary);
+  stroke-width: 0.7;
+  stroke-dasharray: 1.8 1.4;
+  stroke-opacity: 0.7;
+}
+.stitch {
+  stroke: var(--color-text-primary);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.stitch-thread {
+  stroke: var(--color-text-primary);
+  stroke-width: 0.5;
+  stroke-opacity: 0.55;
+  stroke-linecap: round;
+}
+.stitch-needle path {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+/* The eye is a hole, so it takes the card's colour. */
+.stitch-needle ellipse {
+  fill: none;
+  stroke: var(--color-surface-raised);
+  stroke-width: 0.35;
+}
+
+/* Cancel / accept buttons — 22px circles with an 11px bold glyph. */
+.cap-btn {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease;
+}
+.cap-btn svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+.cap-btn:active {
+  transform: scale(0.94);
+}
+.cap-btn.cancel {
+  background: var(--color-canvas);
+  color: var(--color-text-primary);
+}
+.cap-btn.cancel:hover {
+  background: var(--color-surface-hover-tile);
+}
+/* Accept is the primary action: ink, darker while pressed. */
+.cap-btn.accept {
+  background: var(--color-action);
+  color: var(--color-action-text);
+}
+.cap-btn.accept:hover {
+  background: var(--color-action-pressed);
+}
+/* Beside the ring they float over the desktop on their own, so they are
+   larger, and an edge and a shadow keep both visible on any window. */
+.cap.orb .cap-btn {
+  width: 28px;
+  height: 28px;
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 2px 8px rgba(0, 0, 0, 0.22);
+}
+.cap.orb .cap-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.cap.orb .cap-btn.cancel {
+  background: var(--color-surface-raised);
+}
+/* Opaque, as the desktop would show through the hover tile alone. */
+.cap.orb .cap-btn.cancel:hover {
+  background:
+    linear-gradient(
+      var(--color-surface-hover-tile),
+      var(--color-surface-hover-tile)
+    ),
+    var(--color-surface-raised);
+}
+.cap.orb .cap-btn.accept {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 2px 8px rgba(0, 0, 0, 0.22);
+}
+/* Holds ✓'s place while Write for me writes, so the capsule keeps its size. */
+.cap-btn.ghost {
+  visibility: hidden;
+}
+/* While Write for me writes: the resting indicator pulses slowly. */
+.cap.write-working > :not(.cap-btn) {
+  animation: write-working 2.4s ease-in-out infinite alternate;
+}
+@keyframes write-working {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+/* The editor's indicator is a button: say the request instead. It looks
+   just as it does while dictating. */
+.cap-say {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ============================================================
+   Overlay toast (OverlayToast.tsx): one line, its buttons, and a line that
+   runs out along the bottom. It sits where the cards do. Its window's size
+   is in overlay_dimensions in overlay.rs.
+   ============================================================ */
+.overlay-toast {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 60px);
+  height: 48px;
+  margin-bottom: 30px;
+  padding: 0 9px;
+  padding-inline-start: 18px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-modal);
+  box-shadow: var(--shadow-lifted);
+  transform-origin: bottom center;
+  animation: fb-pop 250ms linear;
+}
+/* Its words are flex items that can shrink: a long one is shortened, and
+   what is said about it stays whole. */
+.overlay-toast p {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  margin-inline-end: 6px;
+  white-space: pre;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-secondary);
+}
+.overlay-toast.failure p {
+  margin-inline-end: 22px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.overlay-toast b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.overlay-toast button {
+  flex: none;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font: 500 14px var(--s-font);
+  cursor: pointer;
+}
+.overlay-toast button:hover {
+  background: var(--color-surface-hover-tile);
+}
+.overlay-toast button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.overlay-toast-time {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--color-border);
+}
+.overlay-toast-time > span {
+  display: block;
+  height: 100%;
+  background: var(--color-text-primary);
+  transform-origin: left;
+  animation: overlay-toast-time linear forwards;
+}
+.overlay-toast-time > span:dir(rtl) {
+  transform-origin: right;
+}
+@keyframes overlay-toast-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+/* This computer's models took over from the paired one. */
+.notice-card {
+  box-sizing: border-box;
+  max-width: min(396px, calc(100vw - 60px));
+  margin-bottom: 30px;
+  padding: 12px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-modal);
+  box-shadow: var(--shadow-lifted);
+  text-align: center;
+  text-wrap: balance;
+}
+.notice-card h1 {
+  margin: 0 0 1px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.notice-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+/* ============================================================
+   Copy Fallback Modal — offers Copy when TalkMate can't paste. Matches the
+   native expanded panel: BrandMark + close button with an auto-dismiss
+   countdown ring, a scrollable transcript, any screenshots, and Copy.
+   Drawn from theme tokens; solid fill, no blur. Write for me's cards share
+   this chrome.
+   ============================================================ */
+/* BrandMark's default fill: the ink. This window loads no Tailwind, so the
+   utility it names is defined here. */
+.fill-text-primary {
+  fill: var(--color-text-primary);
+}
+
+.fallback-card {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px));
+  height: 172px;
+  padding: 16px;
+  margin-bottom: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 16px;
+  background: var(--color-modal);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-lifted);
+  font-family: var(--s-font);
+  transform-origin: bottom center;
+  animation: fb-pop 250ms linear;
+}
+
+/* A short spring entrance with a small overshoot. */
+@keyframes fb-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  10% {
+    opacity: 0.209;
+    transform: scale(0.9367);
+  }
+  20% {
+    opacity: 0.554;
+    transform: scale(0.9643);
+  }
+  30% {
+    opacity: 0.822;
+    transform: scale(0.9858);
+  }
+  40% {
+    opacity: 0.971;
+    transform: scale(0.9977);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.0023);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.003);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.0022);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.0011);
+  }
+  90% {
+    opacity: 1;
+    transform: scale(1.0004);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ov-stage.presentation-exit {
+  animation: presentation-fade-out 180ms ease-in forwards;
+}
+@keyframes presentation-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.fb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* With nothing between them, the mark and the close button keep to the
+   ends of the header. */
+.fb-head > .fb-close {
+  margin-inline-start: auto;
+}
+.fb-msg {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-close {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 100ms ease-in-out,
+    opacity 100ms ease-in-out;
+}
+.fb-close:hover,
+.fb-close.hovered {
+  background: var(--color-surface-hover-tile);
+  box-shadow: var(--shadow-soft);
+}
+.fb-close:active {
+  transform: scale(0.92);
+  opacity: 0.78;
+}
+.fb-ring {
+  position: absolute;
+  inset: 0;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+.fb-ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-text-primary) 72%, transparent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 180ms ease;
+}
+.fb-close:hover .fb-ring circle,
+.fb-close.hovered .fb-ring circle {
+  stroke: var(--color-text-primary);
+}
+.fb-x {
+  position: relative;
+  display: block;
+}
+
+.fb-body {
+  flex: 1;
+  min-height: 0;
+  max-height: 60px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* It scrolls without a scrollbar, as the app's pages do. */
+  scrollbar-width: none;
+}
+.fb-body::-webkit-scrollbar {
+  display: none;
+}
+
+.fb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* The Copy Fallback Modal fits its content, inside its window: its 30px
+   bottom margin, and 16px above it for its shadow. */
+.fallback-card {
+  height: auto;
+  border: 1px solid var(--color-border);
+  max-height: calc(100vh - 46px);
+}
+/* Six lines (MODAL_LINES in overlay.rs), then it scrolls. */
+.fb-modal .fb-body {
+  max-height: 132px;
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+.fb-modal .fb-body[data-more] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+/* Centred in the card: the close button is 4px wider than the mark. */
+.fb-title {
+  margin: 0;
+  padding-inline-start: 4px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.fallback-card .fb-actions {
+  align-items: flex-end;
+  margin-top: 4px;
+}
+/* The one button: an ink box, 32px tall. */
+.fallback-card .fb-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 32px;
+  min-width: 72px;
+  padding: 0 12px;
+  font: 500 14px var(--s-font);
+}
+.fallback-card .fb-copy:active,
+.wr-edit:active {
+  transform: scale(0.97);
+}
+.model-readiness-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Copy is the primary action: an ink box. */
+.fb-copy {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--color-action);
+  color: var(--color-action-text);
+  font: 500 13px var(--s-font);
+  cursor: pointer;
+}
+/* Hover/press change only the background, never the label — dimming the
+   whole button would fight the Copy→Copied label crossfade. */
+.fb-copy:hover,
+.fb-copy:active {
+  background: var(--color-action-pressed);
+}
+.fb-copy-label {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.fb-copy-state {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease-in-out;
+}
+/* Out of the way, so the button fits the label it shows. */
+.fb-copy-state.hidden {
+  position: absolute;
+  opacity: 0;
+}
+.fb-copied {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The Copy Fallback Modal itself. */
+.fallback-card.fb-modal {
+  width: min(440px, calc(100vw - 24px));
+}
+/* With screenshots, the thumbnails sit beneath the text, beside Copy. */
+.fallback-card.with-shots .fb-body {
+  white-space: normal;
+}
+.fb-chip {
+  display: inline-block;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.fb-shots {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.fb-strip {
+  position: relative;
+  min-width: 0;
+}
+.fb-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fb-rail::-webkit-scrollbar {
+  display: none;
+}
+.fb-thumb {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 60px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+/* Its outline, inside its edge so the row that scrolls doesn't cut it off,
+   and over the image. */
+.fb-thumb:not(.slot)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  pointer-events: none;
+}
+.fb-thumb:not(.slot):hover::after {
+  box-shadow: inset 0 0 0 2px var(--color-border-strong);
+}
+.fb-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  pointer-events: none;
+}
+/* A screenshot being dragged out leaves its slot empty. */
+.fb-thumb.slot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  cursor: default;
+}
+.fb-thumb.slot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-text-primary) 4%, transparent) 0 6px,
+    transparent 6px 12px
+  );
+}
+.fb-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: var(--light-color-action);
+  font: 500 12px/18px var(--s-font);
+  min-width: 18px;
+  padding: 0 5px;
+  color: var(--light-color-action-text);
+  text-align: center;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+}
+/* The ends of a row that scrolls fade into the card. */
+.fb-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  pointer-events: none;
+}
+.fb-fade.left {
+  left: 0;
+  background: linear-gradient(270deg, transparent, var(--color-modal) 85%);
+}
+.fb-fade.right {
+  right: 0;
+  background: linear-gradient(90deg, transparent, var(--color-modal) 85%);
+}
+.fb-chev {
+  position: absolute;
+  top: 50%;
+  margin-top: -14px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.fb-chev.left {
+  left: 4px;
+}
+.fb-chev.right {
+  right: 4px;
+}
+
+/* ============================================================
+   Write for me card (WriteForMeCard.tsx): a result or a notice, the Copy
+   Fallback Modal's size and chrome (`.fb-modal`, `.fb-body`). The request
+   is quoted in the header with a pencil to edit it; the body scrolls; one
+   button finishes.
+   ============================================================ */
+/* The close button comes first for Tab, but shows at the end. The mark, the
+   pencil and the request's first line stay level with it. */
+.wr-card .fb-head {
+  align-items: flex-start;
+}
+.wr-card .fb-head > svg {
+  margin-top: 2px;
+}
+.wr-card .wr-close {
+  order: 3;
+  margin-inline-start: 0;
+}
+/* The padding matches the pencil's room at the other end, so the request
+   stays centred in the card. */
+.wr-ask {
+  order: 2;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding-inline-start: 32px;
+}
+/* Up to two lines. The pencil shows the rest. */
+.wr-request {
+  align-self: flex-start;
+  min-width: 0;
+  margin: 4px 0 -2px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+.wr-edit {
+  flex: none;
+  margin-top: 1px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.wr-edit:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+/* Reached by Tab, so it shows no ring of its own. */
+.wr-card .fb-body {
+  outline: none;
+}
+/* A result shows up to ten lines, then scrolls. */
+.fb-modal.wr-result .fb-body {
+  max-height: 220px;
+}
+/* The message is centred, its lines balanced. */
+.wr-notice-body {
+  white-space: normal;
+  text-align: center;
+}
+.wr-notice-body p {
+  margin: 0;
+}
+.wr-message,
+.wr-detail {
+  text-wrap: balance;
+}
+.wr-message {
+  color: var(--color-text-primary);
+}
+.wr-detail {
+  margin-top: 4px !important;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+/* Text the user can still copy, beneath the message. */
+.wr-recover {
+  margin-top: 8px !important;
+  text-align: start;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: pre-wrap;
+}
+/* The control Tab moved to: the backend sends the keys, so the page's own
+   :focus-visible never shows. */
+.wr-card .wr-focused {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Write for me editor (write.tsx): the capsule, with the request typed in
+   the live transcript card beneath it, where its words would show.
+   ============================================================ */
+.live-card.editor {
+  pointer-events: auto;
+}
+/* The editor keeps the live card's edge. In high contrast its shadow
+   disappears, so show a single focus outline around the card. */
+@media (forced-colors: active) {
+  .live-card.editor:focus-within {
+    outline: 2px solid Highlight;
+  }
+}
+.we-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(2 * 1.45em);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  line-height: 1.45;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.we-field::-webkit-scrollbar {
+  display: none;
+}
+.we-field::placeholder {
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fallback-card,
+  .overlay-toast,
+  .cap.write-working > :not(.cap-btn) {
+    animation: none;
+  }
+  /* The time left still shows, a second at a time. */
+  .overlay-toast-time > span {
+    animation-timing-function: steps(8);
+  }
+  .bar-idle,
+  .bar-btn,
+  .bar-hint,
+  .bar-menu {
+    transition: none !important;
+  }
+  .fb-copy-state {
+    transition: none;
+  }
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Add",
+      "cancel": "Cancel",
+      "close": "Close",
+      "continue": "Continue",
+      "copy": "Copy",
+      "delete": "Delete",
+      "undo": "Undo",
+      "done": "Done",
+      "edit": "Edit",
+      "installed": "Installed",
+      "notNow": "Not now",
+      "required": "Required",
+      "yes": "Yes"
+    },
+    "onboarding": {
+      "title": "Set up TalkMate",
+      "downloadModels": "Download models",
+      "downloadingSpeech": "Downloading speech model",
+      "downloadingCleanup": "Downloading cleanup model"
+    },
+    "personalVocabulary": {
+      "title": "Vocabulary",
+      "newWord": "New word",
+      "searchPlaceholder": "Search your vocabulary",
+      "terms_one": "1 term",
+      "terms_other": "{{count}} terms",
+      "empty": "No words yet",
+      "suggestedBadge": "Suggested by TalkMate from your dictation",
+      "promo": {
+        "learns": " learns *your* words",
+        "body": "Add names, jargon and acronyms once. TalkMate spells them the same way after that.",
+        "addThisTerm": "Add this term",
+        "reopen": "Show more about Vocabulary"
+      },
+      "editor": {
+        "editTitle": "Edit word",
+        "addAction": "Add word",
+        "editAction": "Save changes",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Word",
+        "misspellingToggle": "Correct a misspelling",
+        "misspellingLabel": "Misspelling",
+        "misspellingsLabel": "Misspellings",
+        "addMisspelling": "Add another misspelling",
+        "removeMisspelling": "Remove misspelling",
+        "removeNamedMisspelling": "Remove “{{misspelling}}”",
+        "wordRequired": "Enter a word first",
+        "misspellingRequired": "Enter a misspelling first",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "No matching words"
+    },
+    "voiceShortcuts": {
+      "title": "Shortcuts",
+      "newShortcut": "New shortcut",
+      "searchPlaceholder": "Search your shortcuts",
+      "shortcuts_one": "1 shortcut",
+      "shortcuts_other": "{{count}} shortcuts",
+      "emptyTitle": "No shortcuts yet",
+      "emptyMessage": "Say or type a short phrase to insert the full text.",
+      "noMatchesTitle": "No matching shortcuts",
+      "noMatchesMessage": "Try a different search.",
+      "promo": {
+        "headline": "Say or type a word, get a whole phrase",
+        "body": "Save the phrases you write over and over. Then say or type a word to drop them in.",
+        "addThisShortcut": "Add this shortcut",
+        "reopen": "Show more about Shortcuts"
+      },
+      "starters": {
+        "signOff": {
+          "say": "email sign off",
+          "insert": "Best regards, [Your name]",
+          "spoken": "Thanks for the quick review, email sign off",
+          "inserted": "Thanks for the quick review, Best regards, [Your name]"
+        },
+        "late": {
+          "say": "running late",
+          "insert": "I'm running about 10 minutes late. Sorry for the delay.",
+          "spoken": "Hey Priya, running late",
+          "inserted": "Hey Priya, I'm running about 10 minutes late. Sorry for the delay."
+        },
+        "linkedin": {
+          "say": "my LinkedIn",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "Here is my LinkedIn, have a look",
+          "inserted": "Here is linkedin.com/in/your-name, have a look"
+        }
+      },
+      "editor": {
+        "editTitle": "Edit shortcut",
+        "addAction": "Add shortcut",
+        "editAction": "Save changes",
+        "sayLabel": "When I say",
+        "sayPlaceholder": "my LinkedIn",
+        "misspellingPlaceholder": "my linked in",
+        "insertLabel": "Insert this instead",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "Preview",
+        "sayOrTypeLabel": "When I say or type",
+        "typeLabel": "When I type",
+        "typeShorter": "Type something shorter",
+        "removeType": "Remove typed version",
+        "typedClash": "“{{typed}}” is already used by the shortcut {{phrase}}."
+      },
+      "misspellings": {
+        "addTitle": "Add a misspelling",
+        "editTitle": "Edit misspellings"
+      },
+      "spaceKey": "Space"
+    },
+    "fallback": {
+      "title": "Copy transcription",
+      "notPasted": "Couldn't paste here",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy",
+      "saveToNotes": "Save to Notes",
+      "saveFailed": "Couldn't save"
+    },
+    "screenshots": {
+      "number": "Screenshot {{number}}",
+      "ofTotal": "Screenshot {{number}} of {{total}}",
+      "count_one": "1 screenshot",
+      "count_other": "{{count}} screenshots",
+      "copy": "Copy screenshot"
+    },
+    "suggestion": {
+      "undoFailed": "Couldn’t undo",
+      "alias": "Always change <b>“{{heardText}}”</b> to <b>“{{term}}”</b>?",
+      "failed": "Couldn’t update Vocabulary. Try again.",
+      "title": "Add <b>“{{term}}”</b> to Vocabulary?",
+      "quoted": "“{{word}}”",
+      "wordsAdded": "Added <words/> to Vocabulary",
+      "misspellingAdded": "Added <b>“{{misspelling}}”</b> as a misspelling of <b>“{{term}}”</b>"
+    },
+    "collection": {
+      "sort": "Sort",
+      "sortOrder": {
+        "newest": "Newest",
+        "oldest": "Oldest",
+        "alphabetical": "A–Z"
+      },
+      "promoHide": "Hide — you can bring this back",
+      "promoHidden": "Hidden — bring it back below",
+      "confirmDelete": "Yes, delete it",
+      "toast": {
+        "added": "Added “{{name}}”",
+        "saved": "Saved “{{name}}”",
+        "deleted": "Deleted “{{name}}”"
+      }
+    },
+    "notes": {
+      "title": "Notes",
+      "newNote": "New note",
+      "searchPlaceholder": "Search notes",
+      "count_one": "1 note",
+      "count_other": "{{count}} notes",
+      "emptyTitle": "No notes yet",
+      "promo": {
+        "headline": "Think out *loud*, keep it",
+        "body": "Talk through an idea or a plan. TalkMate keeps it as a note.",
+        "startThisNote": "Start this note",
+        "reopen": "Show more about Notes"
+      },
+      "starters": {
+        "meeting": "Meeting",
+        "todo": "To-do list",
+        "journal": "Journal"
+      },
+      "noMatchesTitle": "No matching notes",
+      "untitled": "Empty note",
+      "placeholder": "Start typing or dictating…",
+      "allNotes": "All notes",
+      "formatting": "Formatting",
+      "history": "History",
+      "noHistory": "No earlier versions yet",
+      "copied": "Copied",
+      "restored": "Version restored",
+      "saveFailed": "Couldn't save this note",
+      "format": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "strike": "Strikethrough",
+        "code": "Code",
+        "bulletList": "Bulleted list",
+        "orderedList": "Numbered list",
+        "taskList": "Checklist",
+        "blockquote": "Quote",
+        "link": "Link",
+        "linkPlaceholder": "Paste a link"
+      },
+      "version": {
+        "created": "Created",
+        "edited": "Edited",
+        "restored": "Restored"
+      }
+    }
+  },
+  "tray": {
+    "home": "Home",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Shortcuts",
+    "settings": "Settings",
+    "setupAssistant": "Setup assistant",
+    "checkUpdates": "Check for updates…",
+    "quit": "Quit TalkMate",
+    "cancel": "Cancel",
+    "permissionWarning": "⚠ Missing: Accessibility",
+    "secureInputWarning": "⚠ Hotkeys blocked by Secure Input",
+    "pause": "Pause TalkMate",
+    "resume": "Resume TalkMate",
+    "paused": "Paused",
+    "writeForMe": "Write for me…"
+  },
+  "talkmateBar": {
+    "hold": "Hold {{key}} to dictate",
+    "press": "Press {{key}} to dictate",
+    "doubleTap": "Double-tap {{key}} to dictate",
+    "dictate": "Dictate",
+    "addVoiceShortcut": "Add shortcut",
+    "voiceShortcuts": "Shortcuts",
+    "recentDictations": "Recent dictations",
+    "noRecentDictations": "No dictations yet",
+    "clipboard": "Clipboard",
+    "noClipboard": "Nothing copied yet",
+    "clipboardDeleted": "Deleted from Clipboard"
+  },
+  "usage": {
+    "title": "Usage",
+    "tokens": "Tokens",
+    "cost": "Cost",
+    "api": "API estimate",
+    "total": "Totals",
+    "input": "Input",
+    "cached": "Cached input",
+    "output": "Output",
+    "breakdown": "Breakdown",
+    "share": "Share",
+    "empty": "No cloud activity in this period.",
+    "error": "Couldn’t load usage. Try refreshing.",
+    "rates": "USD at standard API rates. Excludes subscriptions and unpriced models.",
+    "pastDay": "Past 24h",
+    "period": "Usage period",
+    "metric": "Usage metric",
+    "providers": "Providers",
+    "allProviders": "All providers",
+    "noProviders": "No providers",
+    "close": "Close (Esc)",
+    "about": "About the API estimate",
+    "subscription": "Subscription",
+    "tokenCount": "{{value}} tokens",
+    "audioMinuteCount": "{{value}} audio minutes",
+    "shareOfCost": "{{share}} of cost",
+    "shareOfTokens": "{{share}} of tokens",
+    "dailyCost": "Daily cost",
+    "hourlyCost": "Hourly cost",
+    "dailyTokens": "Daily processed tokens",
+    "hourlyTokens": "Hourly processed tokens",
+    "processedTokens": "Processed tokens",
+    "uncached": "Uncached input",
+    "audioMinutes": "Audio minutes",
+    "costByType": "Cost by type",
+    "tokensByType": "Tokens by type",
+    "day": "Day",
+    "hour": "Hour",
+    "sum": "Total",
+    "requests_one": "{{value}} request",
+    "days_one": "{{count}} day",
+    "providerCount_one": "{{count}} provider",
+    "requests_other": "{{value}} requests",
+    "days_other": "{{count}} days",
+    "providerCount_other": "{{count}} providers"
+  },
+  "sidebar": {
+    "home": "Home",
+    "notes": "Notes",
+    "personalVocabulary": "Vocabulary",
+    "voiceShortcuts": "Shortcuts",
+    "dictation": "Dictation",
+    "settings": "Settings",
+    "help": "Help",
+    "setupAssistant": "Setup assistant",
+    "supportEmail": "Email support",
+    "supportEmailToast": "Draft started to {{email}}",
+    "toggle": "Toggle Sidebar"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": "’s ready to listen",
+      "hold": "Hold the {{key}}",
+      "doubleTap": "Double-tap the {{key}}",
+      "press": "Press the {{key}}",
+      "pressCombo": "Press",
+      "andSpeak": "key and speak",
+      "comboAndSpeak": "and speak"
+    },
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "searchPlaceholder": "Search transcripts",
+    "results": "Results",
+    "noResults": "No matching transcripts",
+    "words": "words",
+    "dictations_one": "1 dictation",
+    "dictations_other": "{{count}} dictations",
+    "last7days": "Last 7 days",
+    "streak_one": "1-day streak",
+    "streak_other": "{{count}}-day streak",
+    "streakTitle": "Streak",
+    "best": "Best {{count}}",
+    "less": "Less",
+    "more": "More",
+    "moreActions": "More options",
+    "undoAiEdit": "Undo AI edits",
+    "redoAiEdit": "Redo AI edits",
+    "savedToNotes": "Saved to Notes"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "English only. The best model for English speakers."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Fast and accurate"
+      }
+    },
+    "permissions": {
+      "title": "Permissions Required",
+      "description": "TalkMate needs a couple of permissions to work properly.",
+      "microphone": {
+        "title": "Microphone Access",
+        "description": "Required to hear your voice for transcription."
+      },
+      "accessibility": {
+        "title": "Accessibility Access",
+        "description": "Required to type transcribed text into your applications."
+      },
+      "grant": "Grant Permission",
+      "granted": "Granted",
+      "waiting": "Waiting...",
+      "allGranted": "All set!",
+      "errors": {
+        "checkFailed": "Failed to check permissions. Please try again.",
+        "requestFailed": "Failed to request permission. Please try again."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Get started",
+        "next": "Continue",
+        "back": "Back"
+      },
+      "tabs": {
+        "welcome": "Welcome",
+        "microphone": "Microphone",
+        "accessibility": "Accessibility",
+        "input": "Typing",
+        "practice": "Practice"
+      },
+      "welcome": {
+        "line1": "Stop typing,",
+        "line2": "start",
+        "highlight": "talking."
+      },
+      "mic": {
+        "speak": "Say <0>hello.</0>",
+        "heard": "Sounds <0>good.</0>",
+        "silent": "Can't hear you. Try another microphone.",
+        "off": "Turn on microphone access for TalkMate in Windows Settings.",
+        "openSettings": "Open Windows Settings",
+        "ask": "Let TalkMate <0>hear you.</0>",
+        "allow": "Allow microphone",
+        "useRegular": "Use regular microphone"
+      },
+      "accessibility": {
+        "ask": "Let TalkMate <0>type for you.</0>",
+        "granted": "Ready to <0>type.</0>",
+        "help": "In System Settings, go to Privacy & Security → Accessibility and turn on TalkMate.",
+        "open": "Open System Settings"
+      },
+      "input": {
+        "ask": "Let TalkMate <0>type for you.</0>",
+        "help": "Allow keyboard input so TalkMate can type where your cursor is.",
+        "allow": "Allow"
+      },
+      "download": {
+        "downloading": "Preparing <0>dictation.</0>",
+        "paused": "Download <0>paused.</0>",
+        "checkConnection": "Check your internet connection.",
+        "retry": "Try again",
+        "ready": "AI models <0>ready.</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Reply to <0>Maya.</0>",
+          "email": "Write an email <0>hands-free.</0>",
+          "emailHold": "Write an <0>email.</0>",
+          "list": "Make a <0>shopping list.</0>"
+        },
+        "hold": "Hold {{key}} and read aloud.",
+        "press": "Press {{key}} and read aloud.",
+        "doubleTap": "Double-tap {{key}} and read aloud.",
+        "either": "Hold or double-tap {{key}} and read your list.",
+        "release": "Release {{key}} to finish.",
+        "tap": "Tap {{key}} to finish.",
+        "pressAgain": "Press {{key}} again to finish.",
+        "doubleTapAgain": "Double-tap {{key}} again to finish.",
+        "keepHolding": "Keep holding while you speak.",
+        "doubleTapOnly": "Tap twice quickly.",
+        "tapTwice": "Tap twice quickly or hold to talk.",
+        "listening": "Listening…",
+        "cleaning": "Cleaning up…",
+        "stopRecording": "Stop recording",
+        "skip": "Skip practice",
+        "examples": {
+          "question": {
+            "speech": "<0>um,</0> can we meet by the lake at <0>five, no,</0> six",
+            "message": "Hey! When should we meet for our walk?",
+            "focus": "Click here to reply"
+          },
+          "email": {
+            "speech": "hi Jordan thanks <0>um,</0> I’ll review it tonight cheers Sam",
+            "to": "To:",
+            "subjectLabel": "Subject:",
+            "subject": "Re: Project proposal",
+            "focus": "Click here to write your email"
+          },
+          "list": {
+            "speech": "things I need from the store eggs milk bread coffee and dish soap",
+            "title": "Shopping list",
+            "focus": "Click here to start your list"
+          }
+        }
+      },
+      "ready": {
+        "title": "You’re <0>all set.</0>",
+        "where": "Click where you’d normally type.",
+        "hold": "Hold {{key}} and speak.",
+        "press": "Press {{key}} and speak.",
+        "doubleTap": "Double-tap {{key}} and speak."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Custom"
+  },
+  "settings": {
+    "general": {
+      "title": "General",
+      "privacy": "Privacy",
+      "privacyPolicy": "Privacy policy",
+      "dailyCount": "To count active installations each day, TalkMate sends a random ID to gettalkmate.com. Cloudflare keeps the ID and check-in time for three months. The count excludes dictation and company details.",
+      "shortcut": {
+        "errors": {
+          "set": "Failed to set hotkey: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "To prevent conflicts, set System Settings → Keyboard → Press Fn/Globe key to → Do Nothing."
+      },
+      "aiTextCleanupEnglishOnly": "Skips dictations that aren't in English.",
+      "showDockIcon": "Show in Dock",
+      "keepRunningOnClose": "Keep running when closed",
+      "automaticUpdates": "Automatic updates",
+      "liveTranscription": "Live transcription",
+      "draw": {
+        "permission": "Allow TalkMate to record the screen in System Settings › Privacy & Security. Then reopen TalkMate.",
+        "failed": "Couldn’t capture a screenshot",
+        "preview": "Preview screenshot {{number}}",
+        "previous": "Previous screenshot",
+        "next": "Next screenshot",
+        "more": "+{{count}} more"
+      },
+      "learnVocabulary": {
+        "title": "Learn from corrections",
+        "description": "Cloud cleanup may send corrections to your provider and use credits."
+      },
+      "contextAwareness": {
+        "title": "Context awareness",
+        "description": "Use names and spellings from the active window."
+      },
+      "screenshotRecognition": {
+        "title": "Screenshot recognition",
+        "description": "Read names from screenshots of the active window."
+      },
+      "showTalkmateBar": "Show between dictations",
+      "barPosition": {
+        "label": "Screen edge",
+        "options": {
+          "bottom": "Bottom",
+          "top": "Top",
+          "left": "Left",
+          "right": "Right"
+        }
+      },
+      "endWithFullStop": "End with a full stop",
+      "spokenFormatting": "Spoken formatting",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Formatting",
+        "appearance": "Appearance",
+        "startup": "Startup and closing",
+        "audio": "Audio",
+        "onScreen": "On screen",
+        "screenAccess": "Screen access",
+        "history": "History",
+        "pasting": "Pasting",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "Typing"
+      },
+      "indicator": {
+        "label": "Indicator",
+        "orb": "Orb",
+        "capsule": "Capsule"
+      },
+      "showTaskbarIcon": "Show in taskbar",
+      "cleanupStyle": {
+        "label": "Writing style",
+        "options": {
+          "semi_casual": "very casual",
+          "semi_formal": "Casual",
+          "formal": "Formal."
+        }
+      },
+      "recordingRetention": {
+        "label": "Keep audio recordings",
+        "description": "Transcripts stay saved.",
+        "options": {
+          "one_day": "1 day",
+          "three_days": "3 days",
+          "seven_days": "7 days",
+          "thirty_days": "30 days",
+          "forever": "Forever"
+        }
+      },
+      "spokenExample": "“Hello comma Sam” → “Hello, Sam”",
+      "typedShortcuts": {
+        "title": "Shortcuts as you type",
+        "off": "Off",
+        "suggest_only": "Suggest only",
+        "expand_on_space": "Expand on Space",
+        "offDescription": "Shortcuts work only when you speak.",
+        "suggest_onlyDescription": "Click a suggestion to insert it.",
+        "expand_on_spaceDescription": "Press Space or click a suggestion to insert it."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Microphone",
+        "systemDefault": "System Default",
+        "placeholder": "Select microphone...",
+        "loading": "Loading..."
+      },
+      "dictation": {
+        "label": "Background audio",
+        "keep_playing": "Keep playing",
+        "lower": "Lower",
+        "muffle": "Muffle",
+        "mute": "Mute",
+        "permission": "Allow system audio recording to soften vocals and keep the bass. Without access, TalkMate lowers the volume."
+      },
+      "audioFeedback": {
+        "label": "Start and stop sounds"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Launch at login"
+      }
+    },
+    "history": {
+      "empty": "No dictations yet",
+      "copyToClipboard": "Copy transcript",
+      "delete": "Delete transcript",
+      "deleteError": "Failed to delete entry. Please try again.",
+      "deleted": "Dictation deleted",
+      "retranscribe": "Re-transcribe",
+      "playAudio": "Play audio",
+      "stopAudio": "Stop audio",
+      "audioError": "Could not play this recording.",
+      "retryError": "Transcription failed: {{reason}}",
+      "noTranscript": "No transcript",
+      "noSpeech": "No speech detected",
+      "noSpeechHint": "Try a new recording, or re-transcribe the saved audio.",
+      "transcriptionFailed": "Transcription failed. You can re-transcribe using the retry icon."
+    },
+    "about": {
+      "title": "About",
+      "previewCode": "Preview code",
+      "acknowledgments": {
+        "title": "Acknowledgements",
+        "label": "Acknowledgements",
+        "view": "View",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "On-device speech recognition models",
+          "details": "Cohere Transcribe 2 and Cohere Transcribe 2 Nano by Cohere Labs. Licensed under the Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "On-device speech recognition model",
+          "details": "Fluid Speech Pro by FluidVoice, built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra. Licensed under CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "On-device speech recognition model (macOS)",
+          "details": "Qwen3-ASR 1.7B by the Qwen team at Alibaba Cloud. Licensed under the Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "On-device speech recognition model",
+          "details": "Rumble 2 Flash by Reson8, a fine-tune of Qwen3-ASR 0.6B. Licensed under the Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "On-device text cleanup model",
+          "details": "MiniDictate 01 by MiniDictate contributors, a fine-tune of “S1-mini” by “Superwhisper”, based on Qwen3-0.6B. Licensed under the Apache License 2.0 with S1-mini's naming term."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "On-device text cleanup model",
+          "details": "S1-mini by Superwhisper, based on Qwen3-0.6B. Licensed under the Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "On-device text cleanup model",
+          "details": "Emberon-2 by Promethic Labs, a dictation-cleanup fine-tune of LFM2.5-350M by Liquid AI. Licensed under the LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "On-device speech recognition engine (macOS)",
+          "details": "Copyright FluidInference contributors. Licensed under the Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Local AI inference runtime",
+          "details": "Copyright llama.cpp contributors. Licensed under the MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Voice activity detection model",
+          "details": "Copyright Silero Team. Licensed under the MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Local speech recognition runtime",
+          "details": "Copyright the transcribe.cpp authors. Licensed under the MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Open-source software used by TalkMate",
+          "details": "Copyright CJ Pais and contributors. Licensed under the MIT License.",
+          "button": "View on GitHub"
+        },
+        "thirdPartyNotices": "View full third-party notices"
+      }
+    },
+    "shortcuts": {
+      "title": "Hotkeys",
+      "change": "Change",
+      "remove": "Remove hotkey",
+      "removed": "Hotkey removed",
+      "notSet": "Click to add a hotkey",
+      "reset": "Reset to default",
+      "doubleTap": "Double-tap",
+      "pasteLastDictation": "Paste last dictation",
+      "pasteLastClipboard": "Paste last clipboard entry",
+      "copy": "Copy",
+      "close": "Close",
+      "stopPhrase": {
+        "title": "Stop phrase",
+        "description": "Say it to end a hands-free dictation"
+      },
+      "pushToTalk": {
+        "title": "Push to talk",
+        "description": "Hold to dictate"
+      },
+      "handsFree": {
+        "title": "Hands-free",
+        "description": "Press to start, press again to stop"
+      },
+      "draw": {
+        "title": "Draw",
+        "description": "Hold while dictating and move the pointer to mark the screen. Let go to add a screenshot."
+      },
+      "cancel": {
+        "title": "Cancel",
+        "description": "Discard the dictation in progress"
+      },
+      "pasteAndSend": {
+        "title": "Paste and send",
+        "description": "End dictation and press Enter after pasting"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Always paste and send",
+        "description": "Press Enter after every dictation"
+      },
+      "add": "Add another hotkey",
+      "changeShortcut": "Change hotkey",
+      "pressShortcut": "Press a hotkey"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Your AI accounts",
+        "model": "Model",
+        "speechModel": "Speech model",
+        "cleanupModel": "Cleanup model",
+        "effort": "Effort",
+        "geminiTiming": "Live shows words as you speak for up to 10 minutes. For longer recordings, choose Gemini Transcribe 1 to transcribe after recording.",
+        "timing": "Live models show words as you speak. Other models transcribe after recording.",
+        "transcription": "Transcription",
+        "smartTip": "Verbatim keeps your wording and lets you choose Cleanup. Smart cleans up the text for you.",
+        "verbatim": "Verbatim",
+        "smart": "Smart",
+        "delay": "Live text delay",
+        "delayTip": "Lower shows words sooner. Higher can improve accuracy.",
+        "minimal": "Minimal",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max",
+        "ultra": "Ultra",
+        "persistent": "Persistent",
+        "cost": "Fast uses more API credits.",
+        "credits": "Fast uses Claude usage credits.",
+        "refused": "Claude did not allow Fast on this account.",
+        "unavailable": "Fast needs Claude usage credits.",
+        "speed": "Speed",
+        "normal": "Normal",
+        "fast": "Fast",
+        "stored": "Stored key",
+        "replace": "Replace",
+        "enter": "Enter API key",
+        "key": "API key",
+        "billing": "API use is billed separately. Charges may apply when credits run out.",
+        "confirmRemove": "Remove this key from this computer? This affects Speech and Cleanup.",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "save": "Save",
+        "checking": "Checking the key with {{provider}}…",
+        "checkingShort": "Checking…",
+        "keptKey": "Your stored key is unchanged.",
+        "locked": "GPT-6.3 Astra transcribes and cleans up together at Low effort.",
+        "gem": "Antigravity transcribes and cleans up together."
+      },
+      "title": "AI Models",
+      "speech": "Speech",
+      "cleanup": "Cleanup",
+      "chooseModel": "Choose a model",
+      "tags": {
+        "new": "New",
+        "deprecated": "Deprecated"
+      },
+      "retires": "Retires on {{day}}. Then you move to a newer model.",
+      "moreModels": "More models",
+      "moreModelsDetails": "Explore all available models.",
+      "onThisComputer": "On this computer",
+      "fromYourSubscription": "From your subscription",
+      "off": "Off",
+      "offDetails": "Your words go in as you said them.",
+      "languagesCount_one": "{{count}} language",
+      "languagesCount_other": "{{count}} languages",
+      "advanced": "Advanced settings",
+      "cancelDownload": "Cancel {{name}} download",
+      "delete": "Delete {{name}}",
+      "keptInUse": "{{name}} is in use, so it was kept",
+      "change": "Open",
+      "values": {
+        "yes": "Yes",
+        "no": "No"
+      },
+      "downloadFailed": "Couldn't download {{name}}",
+      "modelsOn": "Models on {{computer}}",
+      "notReachable": "{{computer}} is not reachable. Using this computer's models.",
+      "disconnectedBy": "{{computer}} disconnected this computer. Using this computer's models.",
+      "labels": {
+        "Speed": "Speed",
+        "Accuracy": "Accuracy",
+        "Languages": "Languages",
+        "Memory": "Memory",
+        "Short messages": "Short messages",
+        "Long dictation": "Long dictation",
+        "Makes lists": "Lists",
+        "Writing style": "Writing style",
+        "Varies": "Varies"
+      },
+      "speedNotes": {
+        "emberon2": "Estimated speed · about 40 ms on short samples. Varies by computer.",
+        "s1Mini": "Estimated speed · about 52 ms on short samples. Varies by computer.",
+        "chatgpt": "Estimated speed · about 2 s on short samples. Varies by model and connection.",
+        "codex": "Estimated speed · about 4.5 s on short samples. Varies by model and connection.",
+        "chatPlan": "Estimated speed. Varies by model and connection."
+      },
+      "problems": {
+        "failed": "Something went wrong",
+        "starting": "The AI models are still starting. Try again in a moment.",
+        "wrong_code": "That code is wrong or no longer works",
+        "too_many_tries": "Too many wrong codes. Get a new code.",
+        "this_computer_only": "Sign in on the computer that runs the models",
+        "not_available": "Not available yet",
+        "unreachable": "That computer did not answer. Check that both are on the same Wi‑Fi.",
+        "key_format": "This is not a valid API key. Check it and try again.",
+        "key_rejected": "{{provider}} did not accept this key. Check it and try again.",
+        "key_restricted": "{{provider}} denied access to its model list. Check the key’s permissions.",
+        "key_unreachable": "Could not reach {{provider}} to check the key. Check your connection and try again.",
+        "key_unchecked": "{{provider}} could not check the key right now. Try again in a moment."
+      },
+      "plan": {
+        "notInstalled": "Not installed",
+        "notAvailable": "Not available",
+        "signOut": "Sign out",
+        "claudeSignOut": {
+          "title": "Sign out of Claude?",
+          "message": "This also signs you out of Claude Code on this computer."
+        },
+        "cleanupLocked": "Change Speech to switch cleanup.",
+        "codexEstimateNote": "GPT‑6.3 Astra estimate · 10 short English clips · about 4.6 s · 2 word errors in 143 words. Speed varies by connection.",
+        "codexTestedLanguages": "Tested languages",
+        "update": {
+          "action": "Update now",
+          "updating": "Updating…",
+          "retry": "Retry",
+          "failed": "Could not update.",
+          "refresh": "Refresh"
+        },
+        "codeSignIn": {
+          "title": "Sign in to {{agent}}",
+          "howTo": "{{site}} shows a code when you finish. Paste it here.",
+          "code": "Code from {{site}}",
+          "placeholder": "Your code",
+          "finish": "Finish",
+          "preparing": "Getting the sign-in page ready…",
+          "checking": "Checking your sign-in…",
+          "failed": "Could not sign in. Try again.",
+          "openAgain": "Open again",
+          "copyLink": "Copy link"
+        },
+        "install": {
+          "starting": "Starting…",
+          "installing": "Installing…",
+          "failed": "Could not install.",
+          "install": "Install",
+          "retry": "Retry",
+          "showCommand": "Show command",
+          "hideCommand": "Hide command"
+        },
+        "actions": {
+          "sign_in": "Sign in",
+          "install": "Install",
+          "check_again": "Check again"
+        }
+      },
+      "devices": {
+        "add": "Add device",
+        "disconnect": "Disconnect",
+        "activeNow": "Active now",
+        "activeAgo": "Active {{time}}",
+        "phone": "Phone",
+        "computer": "Computer",
+        "addDevice": {
+          "question": "Is TalkMate on the other device?",
+          "yes": "Yes, connect it",
+          "yesHint": "Show a one-time code",
+          "no": "No, get the app",
+          "noHint": "iPhone or computer",
+          "gotCode": "Got a code from another computer?"
+        },
+        "getApp": {
+          "title": "Get the app",
+          "opensAppStore": "Opens the App Store",
+          "pointCamera": "Point the phone camera at the code.",
+          "openPage": "Open this page on the other computer.",
+          "install": "Install TalkMate, then continue."
+        },
+        "connect": {
+          "title": "Connect a device",
+          "scan": "Scan in the TalkMate app",
+          "expiresIn": "Expires in",
+          "expired": "This code has expired",
+          "newCode": "New code",
+          "cancelCode": "Cancel code",
+          "phoneStep1": "Open TalkMate on your phone.",
+          "phoneStep2": "Tap Scan QR code.",
+          "phoneStep3": "Point the camera at this screen.",
+          "computerStep1": "Open TalkMate on the other computer.",
+          "computerStep2": "In Settings → Devices, click Add device under Model sharing.",
+          "computerStep3": "Click Enter code and type this code.",
+          "firewall": "Can't connect? Allow TalkMate in Windows Firewall."
+        },
+        "enterCode": {
+          "title": "Enter code",
+          "onYourWifi": "On your Wi‑Fi",
+          "looking": "Looking for computers…",
+          "noneFound": "No computer found",
+          "code": "Code",
+          "digit": "Digit {{number}}",
+          "connect": "Connect"
+        }
+      },
+      "dictationLanguages": "Dictation languages",
+      "autoDetect": "Auto-detect",
+      "noLanguage": "No language found"
+    },
+    "devices": {
+      "title": "Devices",
+      "networkAccess": {
+        "title": "Network access",
+        "problem": "TalkMate couldn’t start network access. Check your firewall and try again."
+      },
+      "synced": {
+        "title": "Device sync",
+        "none": "No devices yet",
+        "remove": "Remove",
+        "removeDevice": "Remove {{name}}",
+        "confirmRemove": "Remove {{name}}?",
+        "removeNote": "Both devices keep their data. To sync again, pair them with a new code."
+      },
+      "state": {
+        "waiting": "Waiting to sync",
+        "syncing": "Syncing…",
+        "up_to_date": "Up to date",
+        "offline": "Not reachable",
+        "off_there": "Sync is off on that device",
+        "removed": "Removed on that device",
+        "lastSynced": "Synced {{time}}"
+      },
+      "kinds": {
+        "title": "What to sync"
+      },
+      "models": "Model sharing",
+      "add": {
+        "show": "Show a code",
+        "showHint": "For your iPhone or another computer",
+        "enter": "Enter a code",
+        "enterHint": "Shown on another computer",
+        "bothOn": "Network access must be on for both devices."
+      },
+      "show": {
+        "title": "Pair a device",
+        "phoneStep1": "Open TalkMate on your iPhone.",
+        "phoneStep2": "In Settings → Devices, tap Scan QR code.",
+        "computerStep2": "In Settings → Devices, click Add device under Device sync.",
+        "computerStep3": "Click Enter a code and type this code.",
+        "reachableAt": "Other devices can reach this computer at {{addresses}}"
+      },
+      "enter": {
+        "title": "Enter a code",
+        "found": "On this network",
+        "address": "Or type its address",
+        "addressPlaceholder": "192.168.1.20 or desk-pc.tailnet.ts.net",
+        "pair": "Pair",
+        "paired": "Paired with {{name}}"
+      },
+      "problems": {
+        "failed": "Something went wrong",
+        "unreachable": "That device did not answer. Check the address and that Network access is on there.",
+        "wrong_code": "That code is wrong or no longer works. Get a new code.",
+        "code_used": "That code was already tried. Get a new code.",
+        "no_code": "No code is showing there. Get a new code.",
+        "bad_address": "That is not an address",
+        "removed": "That device removed this computer",
+        "sync_off": "Sync with this computer is off on that device",
+        "off": "Network access is off on that device",
+        "unknown_device": "That device doesn’t know this computer. Pair them again."
+      }
+    },
+    "search": {
+      "placeholder": "Search",
+      "label": "Search settings",
+      "clear": "Clear search",
+      "noResults": "No settings found"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Checking for updates...",
+    "updateAvailableShort": "Update available",
+    "upToDate": "Up to date",
+    "installedVersion": "TalkMate {{version}} is installed.",
+    "upToDateMessage": "TalkMate {{version}} is the latest version.",
+    "updateReadyMessage": "TalkMate {{version}} is ready to install.",
+    "updateReadyWhenYouAre": "It’s ready when you are.",
+    "downloading": "Downloading... {{progress}}%",
+    "installing": "Installing...",
+    "preparing": "Preparing...",
+    "updateAndRestart": "Update & restart",
+    "later": "Later",
+    "checkFailed": "Couldn't check for updates",
+    "updateFailed": "Couldn't install the update",
+    "checkFailedMessage": "Check your connection and try again.",
+    "tryAgain": "Try again"
+  },
+  "whatsNew": {
+    "counter": "{{current}} of {{total}}",
+    "next": "Next",
+    "gotIt": "Got it",
+    "newSpeech": "New speech model",
+    "newCleanup": "New cleanup model",
+    "download": "Download",
+    "downloaded": "Downloaded",
+    "menu": "What’s new",
+    "v1_0_58": {
+      "draw": {
+        "title": "Draw while you talk",
+        "detail": "Circle things on screen. TalkMate pastes lettered screenshots that match your words.",
+        "caption": "“Make A bolder and give B more room.”"
+      }
+    }
+  },
+  "common": {
+    "close": "Close",
+    "noOptionsFound": "No options found",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Open System Settings",
+    "accessNeeded": "Accessibility access needed",
+    "fix": "Fix"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Microphone Access Denied",
+    "micPermissionDenied": {
+      "generic": "Microphone access was denied by the operating system. Please grant microphone permission in your system settings.",
+      "windows": "Enable microphone access in Settings → Privacy & security → Microphone (including desktop app access).",
+      "macos": "Grant microphone access in System Settings → Privacy & Security → Microphone.",
+      "linux": "Grant microphone access in your system's sound or privacy settings."
+    },
+    "noInputDeviceTitle": "No Microphone Found",
+    "noInputDevice": "No audio input device was detected. Please connect a microphone or headset and try again.",
+    "recordingFailed": "Failed to start recording: {{error}}",
+    "modelLoadFailed": "Failed to load model: {{model}}",
+    "modelLoadFailedUnknown": "unknown model",
+    "pasteFailedTitle": "Failed to Paste Text",
+    "pasteFailed": "Text could not be pasted into the active application.",
+    "transcriptionFailedTitle": "Transcription Failed"
+  },
+  "theme": {
+    "title": "Theme",
+    "options": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Getting ready…",
+    "ready": "Ready",
+    "failed": "Couldn't load the AI models",
+    "retry": "Try again"
+  },
+  "updateSetup": {
+    "title": "Setting things up",
+    "finished": "All sewn up",
+    "captions": {
+      "thread": "Threading the needle…",
+      "iron": "Ironing out the creases…",
+      "snip": "Snipping loose threads…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transcribing...",
+    "processing": "Processing...",
+    "failed": "Something went wrong",
+    "computerAway": "{{name}} isn't available",
+    "usingThisComputer": "Using this computer instead"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} may be blocking 1 hotkey",
+    "blockedWithCulprit_other": "{{name}} may be blocking {{count}} hotkeys",
+    "blockedNoCulprit_one": "macOS is temporarily blocking 1 hotkey",
+    "blockedNoCulprit_other": "macOS is temporarily blocking {{count}} hotkeys",
+    "recorderBlockedWithCulprit": "{{name}} may be blocking hotkey changes",
+    "recorderBlockedNoCulprit": "macOS is temporarily blocking hotkey changes",
+    "learnMore": "How to fix",
+    "dismiss": "Dismiss"
+  },
+  "pause": {
+    "title": "TalkMate is paused",
+    "description": "Hotkeys and the microphone are off until you resume.",
+    "resume": "Resume"
+  },
+  "licence": {
+    "licensed": "Licensed",
+    "title": "Community Licence",
+    "summary": "Free for personal use and for work in organisations of any size."
+  },
+  "windowControls": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "write": {
+    "name": "Write for me",
+    "duringDictation": "Start speaking, then press W during dictation.",
+    "switchUnavailable": "W is unavailable. Dictation will continue.",
+    "quoted": "“{{text}}”",
+    "placeholder": {
+      "write": "Say what to write",
+      "change": "Change it, or ask about it"
+    },
+    "editRequest": "Edit request",
+    "sayInstead": "Say it instead",
+    "typeInstead": "Type it instead",
+    "listening": "Listening…",
+    "send": "Write",
+    "replace": "Replace",
+    "notice": {
+      "needsModel": "Write for me needs an AI model that follows instructions. Choose one for Cleanup in Settings → AI Models.",
+      "notReady": "The Cleanup model isn’t ready. Check it in Settings → AI Models.",
+      "failed": "That didn’t work. Try again.",
+      "unclear": "The reply wasn’t clear, so nothing was changed. Try again.",
+      "notHeard": "Didn’t catch that. Press the hotkey and try again.",
+      "secureField": "TalkMate doesn’t read fields that hide what you type.",
+      "privatePlace": "TalkMate doesn’t read banking, payment or sign-in apps.",
+      "holdsSecret": "That text looks like it holds a secret, such as a key or card number, so it wasn’t sent.",
+      "tooLong": "That’s too much text to change at once. Select a shorter part.",
+      "noChange": "Nothing needed changing.",
+      "declined": "TalkMate couldn’t do that.",
+      "notPasted": "TalkMate couldn’t paste here. You can copy the result.",
+      "openSettings": "Open Settings"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Screen text in Write for me",
+        "description": "Use the current conversation when drafting replies."
+      }
+    }
+  }
+}

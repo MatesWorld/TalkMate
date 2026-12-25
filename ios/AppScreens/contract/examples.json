@@ -1,0 +1,2324 @@
+{
+  "methods": {
+    "app.hello": [
+      {
+        "result": {
+          "appVersion": "1.4",
+          "build": "52",
+          "idiom": "phone",
+          "device": "iPhone",
+          "canScanCodes": true,
+          "debug": false
+        }
+      }
+    ],
+    "app.ready": [
+      {
+        "params": {
+          "surface": "home",
+          "ms": 182
+        }
+      }
+    ],
+    "app.jsError": [
+      {
+        "params": {
+          "surface": "settings",
+          "message": "TypeError: undefined is not a function",
+          "fatal": false
+        }
+      }
+    ],
+    "app.openSystemSettings": [
+      {}
+    ],
+    "app.openURL": [
+      {
+        "params": {
+          "url": "https://gettalkmate.com/privacy"
+        }
+      }
+    ],
+    "ui.confirmDelete": [
+      {
+        "params": {
+          "title": "Delete note?",
+          "message": "This note will be deleted."
+        },
+        "result": {
+          "confirmed": true
+        }
+      }
+    ],
+    "clipboard.copy": [
+      {
+        "params": {
+          "text": "Remember to book the dentist."
+        }
+      },
+      {
+        "params": {
+          "text": "Meeting",
+          "html": "<h1>Meeting</h1>"
+        }
+      }
+    ],
+    "haptics.play": [
+      {
+        "params": {
+          "kind": "success"
+        }
+      }
+    ],
+    "prefs.get": [
+      {
+        "params": {
+          "keys": [
+            "notes.promoHidden",
+            "usage.days",
+            "usage.metric",
+            "screens.home.tip"
+          ]
+        },
+        "result": {
+          "values": {
+            "notes.promoHidden": true,
+            "usage.days": 30,
+            "usage.metric": "Requests",
+            "screens.home.tip": null
+          }
+        }
+      }
+    ],
+    "prefs.set": [
+      {
+        "params": {
+          "key": "usage.days",
+          "value": 7
+        }
+      },
+      {
+        "params": {
+          "key": "screens.home.tip",
+          "value": null
+        }
+      }
+    ],
+    "deletes.get": [
+      {
+        "result": {
+          "hidden": [
+            {
+              "kind": "note",
+              "id": "n-2"
+            }
+          ],
+          "offer": {
+            "key": {
+              "kind": "note",
+              "id": "n-2"
+            },
+            "text": "Deleted “Shopping list”"
+          },
+          "covered": false
+        }
+      }
+    ],
+    "deletes.delete": [
+      {
+        "params": {
+          "kind": "note",
+          "id": "n-2",
+          "text": "Deleted “Shopping list”"
+        }
+      },
+      {
+        "params": {
+          "kind": "model",
+          "id": "emberon_2",
+          "text": "Deleted “Lite”",
+          "modelKind": "cleanup"
+        }
+      }
+    ],
+    "deletes.undo": [
+      {
+        "params": {
+          "key": {
+            "kind": "note",
+            "id": "n-2"
+          }
+        }
+      }
+    ],
+    "deletes.finish": [
+      {
+        "params": {
+          "kind": "word"
+        }
+      }
+    ],
+    "deletes.keepAll": [
+      {}
+    ],
+    "dictation.get": [
+      {
+        "result": {
+          "status": "Ready",
+          "ready": true,
+          "prepared": true,
+          "progress": null,
+          "downloadSize": "",
+          "needsModels": false,
+          "needsModelUpdate": false,
+          "keyboardReady": true,
+          "keyboardSetUp": true,
+          "microphone": "allowed"
+        }
+      },
+      {
+        "result": {
+          "status": "Downloading models",
+          "ready": false,
+          "prepared": true,
+          "progress": 0.4,
+          "downloadSize": "1.2 GB",
+          "needsModels": true,
+          "needsModelUpdate": false,
+          "keyboardReady": false,
+          "keyboardSetUp": false,
+          "microphone": "undetermined"
+        }
+      }
+    ],
+    "dictation.downloadModels": [
+      {}
+    ],
+    "dictation.cancelDownload": [
+      {}
+    ],
+    "dictation.requestMicrophone": [
+      {
+        "result": {
+          "allowed": true
+        }
+      }
+    ],
+    "history.list": [
+      {
+        "result": {
+          "entries": [
+            {
+              "id": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11",
+              "createdAt": "2026-12-23T08:41:00Z",
+              "rawText": "um so i'm gonna be late can we move the meeting to thursday",
+              "finalText": "So I'm going to be late. Can we move the meeting to Thursday?",
+              "outcome": "cleaned",
+              "hasTranscript": true,
+              "hasAIEdit": true
+            },
+            {
+              "id": "A2D4E6F8-1B3C-4D5E-8F70-112233445566",
+              "createdAt": "2026-12-23T07:05:00Z",
+              "rawText": "Remember to book the dentist.",
+              "finalText": "Remember to book the dentist.",
+              "outcome": "raw",
+              "hasTranscript": true,
+              "hasAIEdit": false
+            },
+            {
+              "id": "0B9A8C7D-6E5F-4A3B-9C2D-1E0F9A8B7C6D",
+              "createdAt": "2026-12-22T17:30:00Z",
+              "rawText": "",
+              "finalText": "",
+              "outcome": "raw",
+              "hasTranscript": false,
+              "hasAIEdit": false
+            }
+          ],
+          "recorded": [
+            "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11",
+            "0B9A8C7D-6E5F-4A3B-9C2D-1E0F9A8B7C6D"
+          ],
+          "stats": {
+            "today": {
+              "date": "2026-12-23T00:00:00Z",
+              "words": 312,
+              "dictations": 3
+            },
+            "week": [
+              {
+                "date": "2026-12-17T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-18T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-19T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-12-20T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-21T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-22T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-23T00:00:00Z",
+                "words": 312,
+                "dictations": 3
+              }
+            ],
+            "weekWords": 5158,
+            "weekDictations": 9,
+            "activity": [
+              {
+                "date": "2026-11-19T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-20T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-21T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-11-22T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-11-23T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-24T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-25T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-11-26T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-27T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-11-28T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-11-29T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-11-30T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-01T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-02T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-03T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-04T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-05T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-12-06T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-07T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-08T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-09T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-10T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-11T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-12T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-12-13T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-14T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-15T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-16T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-17T00:00:00Z",
+                "words": 780,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-18T00:00:00Z",
+                "words": 2240,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-19T00:00:00Z",
+                "words": 96,
+                "dictations": 2
+              },
+              {
+                "date": "2026-12-20T00:00:00Z",
+                "words": 0,
+                "dictations": 0
+              },
+              {
+                "date": "2026-12-21T00:00:00Z",
+                "words": 1310,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-22T00:00:00Z",
+                "words": 420,
+                "dictations": 1
+              },
+              {
+                "date": "2026-12-23T00:00:00Z",
+                "words": 312,
+                "dictations": 3
+              }
+            ],
+            "currentStreak": 3,
+            "bestStreak": 6
+          },
+          "retranscribing": null
+        }
+      }
+    ],
+    "history.retranscribe": [
+      {
+        "params": {
+          "id": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11"
+        },
+        "result": {
+          "failure": null
+        }
+      },
+      {
+        "params": {
+          "id": "0B9A8C7D-6E5F-4A3B-9C2D-1E0F9A8B7C6D"
+        },
+        "result": {
+          "failure": "No speech was heard in this recording."
+        }
+      }
+    ],
+    "history.saveToNotes": [
+      {
+        "params": {
+          "text": "Remember to book the dentist."
+        },
+        "result": {
+          "noteId": "n-4"
+        }
+      }
+    ],
+    "recordings.toggle": [
+      {
+        "params": {
+          "id": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11"
+        }
+      }
+    ],
+    "recordings.stop": [
+      {}
+    ],
+    "notes.list": [
+      {
+        "result": {
+          "notes": [
+            {
+              "id": "n-1",
+              "title": "Meeting",
+              "preview": "Move the launch to Thursday · Ask Sam about pricing",
+              "searchText": "meeting move the launch to thursday ask sam about pricing",
+              "updatedAt": "2026-12-23T08:00:00Z"
+            },
+            {
+              "id": "n-3",
+              "title": "",
+              "preview": "",
+              "searchText": "",
+              "updatedAt": null
+            }
+          ]
+        }
+      }
+    ],
+    "notes.open": [
+      {
+        "params": {
+          "id": "n-1"
+        }
+      },
+      {
+        "params": {
+          "id": null,
+          "title": "Meeting"
+        }
+      }
+    ],
+    "vocabulary.list": [
+      {
+        "result": {
+          "terms": [
+            {
+              "id": "v-1",
+              "term": "Priya Raghunathan",
+              "aliases": [
+                "pria ragunathan"
+              ],
+              "addedFromSuggestion": false
+            },
+            {
+              "id": "v-2",
+              "term": "TalkMate",
+              "aliases": [],
+              "addedFromSuggestion": true
+            }
+          ]
+        }
+      }
+    ],
+    "vocabulary.save": [
+      {
+        "params": {
+          "originalId": null,
+          "term": "Priya Raghunathan",
+          "misspellings": [
+            "pria ragunathan"
+          ]
+        },
+        "result": {
+          "error": null
+        }
+      },
+      {
+        "params": {
+          "originalId": "v-2",
+          "term": "Priya Raghunathan",
+          "misspellings": null
+        },
+        "result": {
+          "error": {
+            "code": "duplicate",
+            "term": "Priya Raghunathan",
+            "misspelling": null
+          }
+        }
+      }
+    ],
+    "shortcuts.list": [
+      {
+        "result": {
+          "shortcuts": [
+            {
+              "id": "s-1",
+              "phrase": "my email",
+              "typedVersion": "eml",
+              "replacement": "sam@example.com",
+              "aliases": [
+                "my e mail"
+              ]
+            },
+            {
+              "id": "s-2",
+              "phrase": "email sign off",
+              "typedVersion": null,
+              "replacement": "Best regards,\nSam",
+              "aliases": []
+            }
+          ]
+        }
+      }
+    ],
+    "shortcuts.save": [
+      {
+        "params": {
+          "originalId": null,
+          "phrase": "my email",
+          "replacement": "sam@example.com",
+          "typedVersion": "eml",
+          "misspellings": null
+        },
+        "result": {
+          "error": null
+        }
+      },
+      {
+        "params": {
+          "originalId": "s-2",
+          "phrase": "sign off",
+          "replacement": "Best,\nSam",
+          "typedVersion": "eml",
+          "misspellings": null
+        },
+        "result": {
+          "error": {
+            "code": "typedConflict",
+            "phrase": null,
+            "misspelling": null,
+            "message": "“eml” is already used by the shortcut my email"
+          }
+        }
+      }
+    ],
+    "settings.get": [
+      {
+        "result": {
+          "cleanup": true,
+          "style": "semi-formal",
+          "format": "general",
+          "fullStop": false,
+          "spokenFormatting": true,
+          "speechTitle": "Cohere Transcribe 2 Nano",
+          "cleanupTitle": "MiniDictate 01",
+          "cleanupFollowsStyle": true,
+          "cleanupSummary": "MiniDictate 01 · Casual",
+          "usesSmart": false,
+          "microphone": "builtIn",
+          "microphoneOptions": [
+            {
+              "id": "builtIn",
+              "title": "iPhone Microphone"
+            },
+            {
+              "id": "automatic",
+              "title": "Headset"
+            }
+          ],
+          "keepRecordings": "three_days",
+          "keepRecordingsOptions": [
+            {
+              "id": "one_day",
+              "title": "1 day"
+            },
+            {
+              "id": "three_days",
+              "title": "3 days"
+            },
+            {
+              "id": "seven_days",
+              "title": "7 days"
+            },
+            {
+              "id": "thirty_days",
+              "title": "30 days"
+            }
+          ],
+          "autoSend": false,
+          "stepsLeft": 0,
+          "computer": {
+            "name": "Sam’s MacBook",
+            "inUse": true
+          },
+          "devices": [
+            "Studio PC"
+          ],
+          "savedKeys": [
+            "OpenAI"
+          ]
+        }
+      }
+    ],
+    "settings.set": [
+      {
+        "params": {
+          "patch": {
+            "style": "formal"
+          }
+        }
+      },
+      {
+        "params": {
+          "patch": {
+            "keepRecordings": "one_day",
+            "autoSend": true
+          }
+        }
+      }
+    ],
+    "models.list": [
+      {
+        "params": {
+          "kind": "speech"
+        },
+        "result": {
+          "cards": [
+            {
+              "id": "cohere_transcribe_2_nano",
+              "title": "Cohere Transcribe 2 Nano",
+              "recommended": true,
+              "stats": [
+                [
+                  "Languages",
+                  "14"
+                ],
+                [
+                  "Memory use",
+                  "0.5 GB"
+                ]
+              ],
+              "installed": true,
+              "selected": true,
+              "backs": null,
+              "size": "480 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "cohere_transcribe_2",
+              "title": "Cohere Transcribe 2",
+              "recommended": false,
+              "stats": [
+                [
+                  "Languages",
+                  "14"
+                ],
+                [
+                  "Memory use",
+                  "4.3 GB"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "2.1 GB",
+              "runsInKeyboard": false,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "fluid_speech_pro",
+              "title": "Balanced",
+              "recommended": false,
+              "stats": [
+                [
+                  "Accuracy",
+                  "98%"
+                ],
+                [
+                  "Speed",
+                  "99%"
+                ],
+                [
+                  "Memory use",
+                  "0.7 GB"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "640 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": {
+                "progress": 0.35,
+                "failure": null
+              }
+            }
+          ],
+          "busy": true,
+          "importing": null
+        }
+      },
+      {
+        "params": {
+          "kind": "cleanup"
+        },
+        "result": {
+          "cards": [
+            {
+              "id": "minidictate_01",
+              "title": "MiniDictate 01",
+              "recommended": true,
+              "stats": [
+                [
+                  "Creates lists",
+                  "Yes"
+                ],
+                [
+                  "Writing style",
+                  "Yes"
+                ]
+              ],
+              "installed": true,
+              "selected": false,
+              "backs": "OpenAI",
+              "size": "720 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "emberon_2",
+              "title": "Lite",
+              "recommended": false,
+              "stats": [
+                [
+                  "Creates lists",
+                  "No"
+                ],
+                [
+                  "Writing style",
+                  "No"
+                ]
+              ],
+              "installed": true,
+              "selected": false,
+              "backs": null,
+              "size": "230 MB",
+              "runsInKeyboard": true,
+              "deletable": true,
+              "download": null
+            },
+            {
+              "id": "s1_mini",
+              "title": "Precise",
+              "recommended": false,
+              "stats": [
+                [
+                  "Creates lists",
+                  "Yes"
+                ],
+                [
+                  "Writing style",
+                  "Yes"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "1.1 GB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": {
+                "progress": 0.1,
+                "failure": "Check your connection"
+              }
+            }
+          ],
+          "busy": false,
+          "importing": {
+            "progress": 0.5
+          }
+        }
+      }
+    ],
+    "models.select": [
+      {
+        "params": {
+          "kind": "cleanup",
+          "id": "emberon_2"
+        }
+      }
+    ],
+    "models.download": [
+      {
+        "params": {
+          "kind": "speech",
+          "id": "cohere_transcribe_2"
+        }
+      }
+    ],
+    "models.cancelDownload": [
+      {}
+    ],
+    "models.add": [
+      {
+        "params": {
+          "kind": "cleanup"
+        }
+      }
+    ],
+    "api.get": [
+      {
+        "result": {
+          "choice": {
+            "speech": null,
+            "live": true,
+            "geminiMode": "smart",
+            "cleanup": "openai",
+            "cleanupModels": {
+              "openai": "gpt-mini",
+              "gemini": "gemini-flash",
+              "claude": "claude-haiku"
+            },
+            "usesSmart": false
+          },
+          "saved": [
+            "openai"
+          ],
+          "lastFailure": null,
+          "providers": [
+            {
+              "id": "openai",
+              "name": "OpenAI",
+              "transcribes": true,
+              "cleanupModels": [
+                {
+                  "id": "gpt-mini",
+                  "title": "GPT mini"
+                },
+                {
+                  "id": "gpt-nano",
+                  "title": "GPT nano"
+                }
+              ]
+            },
+            {
+              "id": "gemini",
+              "name": "Gemini",
+              "transcribes": true,
+              "cleanupModels": [
+                {
+                  "id": "gemini-flash",
+                  "title": "Gemini Flash"
+                }
+              ]
+            },
+            {
+              "id": "claude",
+              "name": "Claude",
+              "transcribes": false,
+              "cleanupModels": [
+                {
+                  "id": "claude-haiku",
+                  "title": "Claude Haiku"
+                }
+              ]
+            }
+          ],
+          "computer": "Sam’s MacBook"
+        }
+      }
+    ],
+    "api.change": [
+      {
+        "params": {
+          "patch": {
+            "speech": "openai",
+            "live": false
+          }
+        }
+      },
+      {
+        "params": {
+          "patch": {
+            "cleanupModel": {
+              "provider": "openai",
+              "id": "gpt-nano"
+            }
+          }
+        }
+      }
+    ],
+    "api.addKey": [
+      {
+        "params": {
+          "provider": "gemini",
+          "use": "speech"
+        }
+      },
+      {
+        "params": {
+          "provider": "claude",
+          "use": null
+        }
+      }
+    ],
+    "api.removeKey": [
+      {
+        "params": {
+          "provider": "openai"
+        }
+      }
+    ],
+    "keyboard.get": [
+      {
+        "result": {
+          "ready": true,
+          "setUp": true,
+          "groups": [
+            {
+              "id": "typing",
+              "settings": [
+                {
+                  "id": "autoCapitalization",
+                  "title": "Auto-capitalization",
+                  "on": true
+                },
+                {
+                  "id": "autocorrect",
+                  "title": "Autocorrect",
+                  "on": true
+                },
+                {
+                  "id": "spatialAutocorrect",
+                  "title": "Spatial autocorrect",
+                  "on": true
+                },
+                {
+                  "id": "learnHowIType",
+                  "title": "Learn how I type",
+                  "on": true
+                },
+                {
+                  "id": "capsLock",
+                  "title": "Caps Lock",
+                  "on": true
+                },
+                {
+                  "id": "predictiveText",
+                  "title": "Predictive text",
+                  "on": true
+                },
+                {
+                  "id": "shortcuts",
+                  "title": "Shortcuts",
+                  "on": true
+                },
+                {
+                  "id": "emojiSuggestions",
+                  "title": "Emoji suggestions",
+                  "on": false
+                },
+                {
+                  "id": "smartPunctuation",
+                  "title": "Smart punctuation",
+                  "on": true
+                },
+                {
+                  "id": "periodShortcut",
+                  "title": "Double-space period",
+                  "on": true
+                }
+              ]
+            },
+            {
+              "id": "gestures",
+              "settings": [
+                {
+                  "id": "slideToType",
+                  "title": "Slide to type",
+                  "on": true
+                },
+                {
+                  "id": "characterPreview",
+                  "title": "Character preview",
+                  "on": true
+                }
+              ]
+            },
+            {
+              "id": "feedback",
+              "settings": [
+                {
+                  "id": "sounds",
+                  "title": "Sounds",
+                  "on": true
+                },
+                {
+                  "id": "haptics",
+                  "title": "Haptic feedback",
+                  "on": true
+                }
+              ]
+            }
+          ],
+          "hapticStrength": "light",
+          "hapticStrengthOptions": [
+            {
+              "id": "light",
+              "title": "Light"
+            },
+            {
+              "id": "medium",
+              "title": "Medium"
+            },
+            {
+              "id": "strong",
+              "title": "Strong"
+            }
+          ],
+          "adaptiveTouch": {
+            "on": true,
+            "status": "Learning 120 of 300"
+          },
+          "wholeLine": {
+            "on": true,
+            "state": "downloading",
+            "progress": 0.25,
+            "failure": null,
+            "sizeText": "210 MB",
+            "installedSizeText": null
+          }
+        }
+      }
+    ],
+    "keyboard.set": [
+      {
+        "params": {
+          "id": "autocorrect",
+          "on": false
+        }
+      }
+    ],
+    "keyboard.setHapticStrength": [
+      {
+        "params": {
+          "id": "medium"
+        }
+      }
+    ],
+    "keyboard.setAdaptiveTouch": [
+      {
+        "params": {
+          "on": false
+        }
+      }
+    ],
+    "keyboard.resetAdaptiveTouch": [
+      {}
+    ],
+    "keyboard.wholeLine": [
+      {
+        "params": {
+          "action": "on"
+        }
+      }
+    ],
+    "devices.get": [
+      {
+        "result": {
+          "computers": [
+            {
+              "id": "c-1",
+              "name": "Studio PC",
+              "state": "upToDate",
+              "lastSynced": "2026-12-23T08:50:00Z"
+            },
+            {
+              "id": "c-2",
+              "name": "Old laptop",
+              "state": "offline",
+              "lastSynced": null
+            }
+          ],
+          "kinds": [
+            "shortcut",
+            "vocabulary",
+            "note",
+            "dictation"
+          ]
+        }
+      }
+    ],
+    "devices.setKind": [
+      {
+        "params": {
+          "kind": "clipboard",
+          "on": true
+        }
+      }
+    ],
+    "devices.remove": [
+      {
+        "params": {
+          "id": "c-2"
+        }
+      }
+    ],
+    "devices.pair": [
+      {
+        "result": {
+          "outcome": "paired",
+          "name": "Studio PC"
+        }
+      },
+      {
+        "result": {
+          "outcome": "cancelled",
+          "name": null
+        }
+      }
+    ],
+    "devices.syncNow": [
+      {}
+    ],
+    "computer.get": [
+      {
+        "result": {
+          "computer": {
+            "name": "Sam’s MacBook"
+          },
+          "inUse": true,
+          "reachable": true,
+          "shared": {
+            "speech": {
+              "chosen": "cohere_transcribe_2",
+              "options": [
+                {
+                  "id": "cohere_transcribe_2",
+                  "title": "Cohere Transcribe 2"
+                },
+                {
+                  "id": "cohere_transcribe_2_nano",
+                  "title": "Cohere Transcribe 2 Nano"
+                }
+              ]
+            },
+            "cleanup": {
+              "chosen": "",
+              "options": [
+                {
+                  "id": "",
+                  "title": "None"
+                },
+                {
+                  "id": "minidictate_01",
+                  "title": "MiniDictate 01"
+                },
+                {
+                  "id": "codex",
+                  "title": "Codex"
+                }
+              ]
+            },
+            "speechModels": [
+              {
+                "id": "cohere_transcribe_2",
+                "name": "Cohere Transcribe 2",
+                "installed": true,
+                "inUse": true,
+                "downloading": null,
+                "size": "2.1 GB"
+              },
+              {
+                "id": "cohere_transcribe_2_nano",
+                "name": "Cohere Transcribe 2 Nano",
+                "installed": false,
+                "inUse": false,
+                "downloading": 0.5,
+                "size": null
+              }
+            ],
+            "cleanupModels": [
+              {
+                "id": "minidictate_01",
+                "name": "MiniDictate 01",
+                "installed": true,
+                "inUse": false,
+                "downloading": null,
+                "size": "720 MB"
+              }
+            ]
+          },
+          "busy": false,
+          "problem": null
+        }
+      },
+      {
+        "result": {
+          "computer": null,
+          "inUse": true,
+          "reachable": null,
+          "shared": null,
+          "busy": false,
+          "problem": null
+        }
+      }
+    ],
+    "computer.setInUse": [
+      {
+        "params": {
+          "on": false
+        }
+      }
+    ],
+    "computer.check": [
+      {}
+    ],
+    "computer.pair": [
+      {
+        "params": {
+          "from": "scan"
+        },
+        "result": {
+          "outcome": "paired",
+          "name": "Sam’s MacBook"
+        }
+      },
+      {
+        "params": {
+          "from": "paste"
+        },
+        "result": {
+          "outcome": "notACode",
+          "name": null
+        }
+      }
+    ],
+    "computer.disconnect": [
+      {}
+    ],
+    "computer.chooseSpeech": [
+      {
+        "params": {
+          "id": "cohere_transcribe_2_nano"
+        }
+      }
+    ],
+    "computer.chooseCleanup": [
+      {
+        "params": {
+          "id": ""
+        }
+      }
+    ],
+    "computer.downloadModel": [
+      {
+        "params": {
+          "id": "minidictate_01"
+        }
+      }
+    ],
+    "computer.removeModel": [
+      {
+        "params": {
+          "id": "minidictate_01"
+        }
+      }
+    ],
+    "usage.get": [
+      {
+        "params": {
+          "days": 7,
+          "hidden": [
+            "claude_api"
+          ]
+        },
+        "result": {
+          "now": "2026-12-23T09:15:00Z",
+          "total": {
+            "requests": 41,
+            "seconds": 228.5,
+            "input": 10600,
+            "cached": 3000,
+            "output": 1200,
+            "cost": 0.2825,
+            "priced": 41,
+            "estimated": true
+          },
+          "periods": [
+            {
+              "start": "2026-12-17T00:00:00Z",
+              "total": {
+                "requests": 5,
+                "seconds": 42.5,
+                "input": 1800,
+                "cached": 600,
+                "output": 240,
+                "cost": 0.0165,
+                "priced": 5,
+                "estimated": false
+              },
+              "providers": {
+                "openai_api": {
+                  "requests": 3,
+                  "seconds": 42.5,
+                  "input": 0,
+                  "cached": 0,
+                  "output": 0,
+                  "cost": 0.0125,
+                  "priced": 3,
+                  "estimated": false
+                },
+                "gemini_api": {
+                  "requests": 2,
+                  "seconds": 0,
+                  "input": 1800,
+                  "cached": 600,
+                  "output": 240,
+                  "cost": 0.004,
+                  "priced": 2,
+                  "estimated": false
+                }
+              }
+            },
+            {
+              "start": "2026-12-18T00:00:00Z",
+              "total": {
+                "requests": 0,
+                "seconds": 0,
+                "input": 0,
+                "cached": 0,
+                "output": 0,
+                "cost": 0,
+                "priced": 0,
+                "estimated": false
+              },
+              "providers": {}
+            },
+            {
+              "start": "2026-12-19T00:00:00Z",
+              "total": {
+                "requests": 7,
+                "seconds": 44.5,
+                "input": 2000,
+                "cached": 600,
+                "output": 240,
+                "cost": 0.04150000000000001,
+                "priced": 7,
+                "estimated": false
+              },
+              "providers": {
+                "openai_api": {
+                  "requests": 5,
+                  "seconds": 44.5,
+                  "input": 0,
+                  "cached": 0,
+                  "output": 0,
+                  "cost": 0.037500000000000006,
+                  "priced": 5,
+                  "estimated": false
+                },
+                "gemini_api": {
+                  "requests": 2,
+                  "seconds": 0,
+                  "input": 2000,
+                  "cached": 600,
+                  "output": 240,
+                  "cost": 0.004,
+                  "priced": 2,
+                  "estimated": false
+                }
+              }
+            },
+            {
+              "start": "2026-12-20T00:00:00Z",
+              "total": {
+                "requests": 8,
+                "seconds": 45.5,
+                "input": 2100,
+                "cached": 600,
+                "output": 240,
+                "cost": 0.054000000000000006,
+                "priced": 8,
+                "estimated": false
+              },
+              "providers": {
+                "openai_api": {
+                  "requests": 6,
+                  "seconds": 45.5,
+                  "input": 0,
+                  "cached": 0,
+                  "output": 0,
+                  "cost": 0.05,
+                  "priced": 6,
+                  "estimated": false
+                },
+                "gemini_api": {
+                  "requests": 2,
+                  "seconds": 0,
+                  "input": 2100,
+                  "cached": 600,
+                  "output": 240,
+                  "cost": 0.004,
+                  "priced": 2,
+                  "estimated": false
+                }
+              }
+            },
+            {
+              "start": "2026-12-21T00:00:00Z",
+              "total": {
+                "requests": 0,
+                "seconds": 0,
+                "input": 0,
+                "cached": 0,
+                "output": 0,
+                "cost": 0,
+                "priced": 0,
+                "estimated": false
+              },
+              "providers": {}
+            },
+            {
+              "start": "2026-12-22T00:00:00Z",
+              "total": {
+                "requests": 10,
+                "seconds": 47.5,
+                "input": 2300,
+                "cached": 600,
+                "output": 240,
+                "cost": 0.07900000000000001,
+                "priced": 10,
+                "estimated": false
+              },
+              "providers": {
+                "openai_api": {
+                  "requests": 8,
+                  "seconds": 47.5,
+                  "input": 0,
+                  "cached": 0,
+                  "output": 0,
+                  "cost": 0.07500000000000001,
+                  "priced": 8,
+                  "estimated": false
+                },
+                "gemini_api": {
+                  "requests": 2,
+                  "seconds": 0,
+                  "input": 2300,
+                  "cached": 600,
+                  "output": 240,
+                  "cost": 0.004,
+                  "priced": 2,
+                  "estimated": false
+                }
+              }
+            },
+            {
+              "start": "2026-12-23T00:00:00Z",
+              "total": {
+                "requests": 11,
+                "seconds": 48.5,
+                "input": 2400,
+                "cached": 600,
+                "output": 240,
+                "cost": 0.09150000000000001,
+                "priced": 11,
+                "estimated": true
+              },
+              "providers": {
+                "openai_api": {
+                  "requests": 9,
+                  "seconds": 48.5,
+                  "input": 0,
+                  "cached": 0,
+                  "output": 0,
+                  "cost": 0.08750000000000001,
+                  "priced": 9,
+                  "estimated": false
+                },
+                "gemini_api": {
+                  "requests": 2,
+                  "seconds": 0,
+                  "input": 2400,
+                  "cached": 600,
+                  "output": 240,
+                  "cost": 0.004,
+                  "priced": 2,
+                  "estimated": true
+                }
+              }
+            }
+          ],
+          "providers": {
+            "openai_api": {
+              "requests": 31,
+              "seconds": 228.5,
+              "input": 0,
+              "cached": 0,
+              "output": 0,
+              "cost": 0.2625,
+              "priced": 31,
+              "estimated": false
+            },
+            "gemini_api": {
+              "requests": 10,
+              "seconds": 0,
+              "input": 10600,
+              "cached": 3000,
+              "output": 1200,
+              "cost": 0.02,
+              "priced": 10,
+              "estimated": true
+            },
+            "claude_api": {
+              "requests": 1,
+              "seconds": 0,
+              "input": 400,
+              "cached": 0,
+              "output": 80,
+              "cost": 0.002,
+              "priced": 1,
+              "estimated": false
+            }
+          },
+          "models": [
+            {
+              "provider": "openai_api",
+              "name": "gpt-live-transcribe",
+              "speech": true,
+              "includesCleanup": false,
+              "total": {
+                "requests": 31,
+                "seconds": 228.5,
+                "input": 0,
+                "cached": 0,
+                "output": 0,
+                "cost": 0.2625,
+                "priced": 31,
+                "estimated": false
+              }
+            },
+            {
+              "provider": "gemini_api",
+              "name": "gemini-flash",
+              "speech": false,
+              "includesCleanup": false,
+              "total": {
+                "requests": 10,
+                "seconds": 0,
+                "input": 10600,
+                "cached": 3000,
+                "output": 1200,
+                "cost": 0.02,
+                "priced": 10,
+                "estimated": true
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "about.get": [
+      {
+        "result": {
+          "version": "1.4 (52)",
+          "policyURL": "https://gettalkmate.com/privacy",
+          "notices": [
+            "FluidAudio-LICENSE.txt",
+            "Screens-LICENSES.txt"
+          ]
+        }
+      }
+    ],
+    "about.notice": [
+      {
+        "params": {
+          "name": "FluidAudio-LICENSE.txt"
+        },
+        "result": {
+          "text": "Apache License\nVersion 2.0, January 2004"
+        }
+      }
+    ],
+    "proof.report": [
+      {
+        "params": {
+          "label": "embedded",
+          "updateId": null,
+          "embedded": true,
+          "updatesOn": false,
+          "runtime": null
+        }
+      }
+    ]
+  },
+  "events": {
+    "deletes.changed": [
+      {
+        "hidden": [
+          {
+            "kind": "note",
+            "id": "n-2"
+          }
+        ],
+        "offer": {
+          "key": {
+            "kind": "note",
+            "id": "n-2"
+          },
+          "text": "Deleted “Shopping list”"
+        },
+        "covered": false
+      },
+      {
+        "hidden": [],
+        "offer": null,
+        "covered": true
+      }
+    ],
+    "dictation.changed": [
+      {
+        "status": "Downloading models",
+        "ready": false,
+        "prepared": true,
+        "progress": 0.4,
+        "downloadSize": "1.2 GB",
+        "needsModels": true,
+        "needsModelUpdate": false,
+        "keyboardReady": false,
+        "keyboardSetUp": false,
+        "microphone": "undetermined"
+      }
+    ],
+    "history.changed": [
+      {
+        "revision": 12
+      }
+    ],
+    "history.retranscribing": [
+      {
+        "id": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11"
+      },
+      {
+        "id": null
+      }
+    ],
+    "recordings.playback": [
+      {
+        "playing": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11",
+        "failed": false
+      },
+      {
+        "playing": null,
+        "failed": true
+      }
+    ],
+    "notes.changed": [
+      {
+        "notes": [
+          {
+            "id": "n-1",
+            "title": "Meeting",
+            "preview": "Move the launch to Thursday · Ask Sam about pricing",
+            "searchText": "meeting move the launch to thursday ask sam about pricing",
+            "updatedAt": "2026-12-23T08:00:00Z"
+          },
+          {
+            "id": "n-3",
+            "title": "",
+            "preview": "",
+            "searchText": "",
+            "updatedAt": null
+          }
+        ]
+      }
+    ],
+    "vocabulary.changed": [
+      {
+        "terms": [
+          {
+            "id": "v-1",
+            "term": "Priya Raghunathan",
+            "aliases": [
+              "pria ragunathan"
+            ],
+            "addedFromSuggestion": false
+          },
+          {
+            "id": "v-2",
+            "term": "TalkMate",
+            "aliases": [],
+            "addedFromSuggestion": true
+          }
+        ]
+      }
+    ],
+    "shortcuts.changed": [
+      {
+        "shortcuts": [
+          {
+            "id": "s-1",
+            "phrase": "my email",
+            "typedVersion": "eml",
+            "replacement": "sam@example.com",
+            "aliases": [
+              "my e mail"
+            ]
+          },
+          {
+            "id": "s-2",
+            "phrase": "email sign off",
+            "typedVersion": null,
+            "replacement": "Best regards,\nSam",
+            "aliases": []
+          }
+        ]
+      }
+    ],
+    "settings.changed": [
+      {
+        "cleanup": true,
+        "style": "semi-formal",
+        "format": "general",
+        "fullStop": false,
+        "spokenFormatting": true,
+        "speechTitle": "Cohere Transcribe 2 Nano",
+        "cleanupTitle": "MiniDictate 01",
+        "cleanupFollowsStyle": true,
+        "cleanupSummary": "MiniDictate 01 · Casual",
+        "usesSmart": false,
+        "microphone": "builtIn",
+        "microphoneOptions": [
+          {
+            "id": "builtIn",
+            "title": "iPhone Microphone"
+          },
+          {
+            "id": "automatic",
+            "title": "Headset"
+          }
+        ],
+        "keepRecordings": "three_days",
+        "keepRecordingsOptions": [
+          {
+            "id": "one_day",
+            "title": "1 day"
+          },
+          {
+            "id": "three_days",
+            "title": "3 days"
+          },
+          {
+            "id": "seven_days",
+            "title": "7 days"
+          },
+          {
+            "id": "thirty_days",
+            "title": "30 days"
+          }
+        ],
+        "autoSend": false,
+        "stepsLeft": 0,
+        "computer": {
+          "name": "Sam’s MacBook",
+          "inUse": true
+        },
+        "devices": [
+          "Studio PC"
+        ],
+        "savedKeys": [
+          "OpenAI"
+        ]
+      }
+    ],
+    "models.changed": [
+      {
+        "speech": {
+          "cards": [
+            {
+              "id": "cohere_transcribe_2_nano",
+              "title": "Cohere Transcribe 2 Nano",
+              "recommended": true,
+              "stats": [
+                [
+                  "Languages",
+                  "14"
+                ],
+                [
+                  "Memory use",
+                  "0.5 GB"
+                ]
+              ],
+              "installed": true,
+              "selected": true,
+              "backs": null,
+              "size": "480 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "cohere_transcribe_2",
+              "title": "Cohere Transcribe 2",
+              "recommended": false,
+              "stats": [
+                [
+                  "Languages",
+                  "14"
+                ],
+                [
+                  "Memory use",
+                  "4.3 GB"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "2.1 GB",
+              "runsInKeyboard": false,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "fluid_speech_pro",
+              "title": "Balanced",
+              "recommended": false,
+              "stats": [
+                [
+                  "Accuracy",
+                  "98%"
+                ],
+                [
+                  "Speed",
+                  "99%"
+                ],
+                [
+                  "Memory use",
+                  "0.7 GB"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "640 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": {
+                "progress": 0.35,
+                "failure": null
+              }
+            }
+          ],
+          "busy": true,
+          "importing": null
+        },
+        "cleanup": {
+          "cards": [
+            {
+              "id": "minidictate_01",
+              "title": "MiniDictate 01",
+              "recommended": true,
+              "stats": [
+                [
+                  "Creates lists",
+                  "Yes"
+                ],
+                [
+                  "Writing style",
+                  "Yes"
+                ]
+              ],
+              "installed": true,
+              "selected": false,
+              "backs": "OpenAI",
+              "size": "720 MB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": null
+            },
+            {
+              "id": "emberon_2",
+              "title": "Lite",
+              "recommended": false,
+              "stats": [
+                [
+                  "Creates lists",
+                  "No"
+                ],
+                [
+                  "Writing style",
+                  "No"
+                ]
+              ],
+              "installed": true,
+              "selected": false,
+              "backs": null,
+              "size": "230 MB",
+              "runsInKeyboard": true,
+              "deletable": true,
+              "download": null
+            },
+            {
+              "id": "s1_mini",
+              "title": "Precise",
+              "recommended": false,
+              "stats": [
+                [
+                  "Creates lists",
+                  "Yes"
+                ],
+                [
+                  "Writing style",
+                  "Yes"
+                ]
+              ],
+              "installed": false,
+              "selected": false,
+              "backs": null,
+              "size": "1.1 GB",
+              "runsInKeyboard": true,
+              "deletable": false,
+              "download": {
+                "progress": 0.1,
+                "failure": "Check your connection"
+              }
+            }
+          ],
+          "busy": false,
+          "importing": {
+            "progress": 0.5
+          }
+        }
+      }
+    ],
+    "api.changed": [
+      {
+        "choice": {
+          "speech": null,
+          "live": true,
+          "geminiMode": "smart",
+          "cleanup": "openai",
+          "cleanupModels": {
+            "openai": "gpt-mini",
+            "gemini": "gemini-flash",
+            "claude": "claude-haiku"
+          },
+          "usesSmart": false
+        },
+        "saved": [
+          "openai"
+        ],
+        "lastFailure": null,
+        "providers": [
+          {
+            "id": "openai",
+            "name": "OpenAI",
+            "transcribes": true,
+            "cleanupModels": [
+              {
+                "id": "gpt-mini",
+                "title": "GPT mini"
+              },
+              {
+                "id": "gpt-nano",
+                "title": "GPT nano"
+              }
+            ]
+          },
+          {
+            "id": "gemini",
+            "name": "Gemini",
+            "transcribes": true,
+            "cleanupModels": [
+              {
+                "id": "gemini-flash",
+                "title": "Gemini Flash"
+              }
+            ]
+          },
+          {
+            "id": "claude",
+            "name": "Claude",
+            "transcribes": false,
+            "cleanupModels": [
+              {
+                "id": "claude-haiku",
+                "title": "Claude Haiku"
+              }
+            ]
+          }
+        ],
+        "computer": "Sam’s MacBook"
+      }
+    ],
+    "keyboard.changed": [
+      {
+        "ready": true,
+        "setUp": true,
+        "groups": [
+          {
+            "id": "typing",
+            "settings": [
+              {
+                "id": "autoCapitalization",
+                "title": "Auto-capitalization",
+                "on": true
+              },
+              {
+                "id": "autocorrect",
+                "title": "Autocorrect",
+                "on": true
+              },
+              {
+                "id": "spatialAutocorrect",
+                "title": "Spatial autocorrect",
+                "on": true
+              },
+              {
+                "id": "learnHowIType",
+                "title": "Learn how I type",
+                "on": true
+              },
+              {
+                "id": "capsLock",
+                "title": "Caps Lock",
+                "on": true
+              },
+              {
+                "id": "predictiveText",
+                "title": "Predictive text",
+                "on": true
+              },
+              {
+                "id": "shortcuts",
+                "title": "Shortcuts",
+                "on": true
+              },
+              {
+                "id": "emojiSuggestions",
+                "title": "Emoji suggestions",
+                "on": false
+              },
+              {
+                "id": "smartPunctuation",
+                "title": "Smart punctuation",
+                "on": true
+              },
+              {
+                "id": "periodShortcut",
+                "title": "Double-space period",
+                "on": true
+              }
+            ]
+          },
+          {
+            "id": "gestures",
+            "settings": [
+              {
+                "id": "slideToType",
+                "title": "Slide to type",
+                "on": true
+              },
+              {
+                "id": "characterPreview",
+                "title": "Character preview",
+                "on": true
+              }
+            ]
+          },
+          {
+            "id": "feedback",
+            "settings": [
+              {
+                "id": "sounds",
+                "title": "Sounds",
+                "on": true
+              },
+              {
+                "id": "haptics",
+                "title": "Haptic feedback",
+                "on": true
+              }
+            ]
+          }
+        ],
+        "hapticStrength": "light",
+        "hapticStrengthOptions": [
+          {
+            "id": "light",
+            "title": "Light"
+          },
+          {
+            "id": "medium",
+            "title": "Medium"
+          },
+          {
+            "id": "strong",
+            "title": "Strong"
+          }
+        ],
+        "adaptiveTouch": {
+          "on": true,
+          "status": "Learning 120 of 300"
+        },
+        "wholeLine": {
+          "on": true,
+          "state": "downloading",
+          "progress": 0.25,
+          "failure": null,
+          "sizeText": "210 MB",
+          "installedSizeText": null
+        }
+      }
+    ],
+    "devices.changed": [
+      {
+        "computers": [
+          {
+            "id": "c-1",
+            "name": "Studio PC",
+            "state": "upToDate",
+            "lastSynced": "2026-12-23T08:50:00Z"
+          },
+          {
+            "id": "c-2",
+            "name": "Old laptop",
+            "state": "offline",
+            "lastSynced": null
+          }
+        ],
+        "kinds": [
+          "shortcut",
+          "vocabulary",
+          "note",
+          "dictation"
+        ]
+      }
+    ],
+    "computer.changed": [
+      {
+        "computer": {
+          "name": "Sam’s MacBook"
+        },
+        "inUse": true,
+        "reachable": true,
+        "shared": {
+          "speech": {
+            "chosen": "cohere_transcribe_2",
+            "options": [
+              {
+                "id": "cohere_transcribe_2",
+                "title": "Cohere Transcribe 2"
+              },
+              {
+                "id": "cohere_transcribe_2_nano",
+                "title": "Cohere Transcribe 2 Nano"
+              }
+            ]
+          },
+          "cleanup": {
+            "chosen": "",
+            "options": [
+              {
+                "id": "",
+                "title": "None"
+              },
+              {
+                "id": "minidictate_01",
+                "title": "MiniDictate 01"
+              },
+              {
+                "id": "codex",
+                "title": "Codex"
+              }
+            ]
+          },
+          "speechModels": [
+            {
+              "id": "cohere_transcribe_2",
+              "name": "Cohere Transcribe 2",
+              "installed": true,
+              "inUse": true,
+              "downloading": null,
+              "size": "2.1 GB"
+            },
+            {
+              "id": "cohere_transcribe_2_nano",
+              "name": "Cohere Transcribe 2 Nano",
+              "installed": false,
+              "inUse": false,
+              "downloading": 0.5,
+              "size": null
+            }
+          ],
+          "cleanupModels": [
+            {
+              "id": "minidictate_01",
+              "name": "MiniDictate 01",
+              "installed": true,
+              "inUse": false,
+              "downloading": null,
+              "size": "720 MB"
+            }
+          ]
+        },
+        "busy": false,
+        "problem": null
+      }
+    ],
+    "usage.pricesChanged": [
+      null
+    ]
+  }
+}

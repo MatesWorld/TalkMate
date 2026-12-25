@@ -1,0 +1,55 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+package-lock.json
+
+node_modules
+dist
+dist-ssr
+*.local
+*.local.*
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+*.key
+*.key.pub
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.sealed
+private-key.pem
+*.keychain-db
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+.claude/
+
+/target/
+recording_*
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+
+# Python bytecode (scripts/)
+__pycache__/
+server/target/

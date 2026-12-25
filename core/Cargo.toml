@@ -1,0 +1,23 @@
+[package]
+name = "talkmate-core"
+version = "0.1.0"
+description = "TalkMate's text and sync rules, shared by every platform"
+edition = "2024"
+license-file = "../LICENSE"
+publish = false
+
+[features]
+# Derives `specta::Type` on the data types, for the desktop's TypeScript
+# bindings. Off by default so other platforms do not build specta.
+specta = ["dep:specta"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+specta = { version = "=2.0.0-rc.22", features = ["derive"], optional = true }
+log = "0.4"
+regex = "1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+pollster = "0.4"

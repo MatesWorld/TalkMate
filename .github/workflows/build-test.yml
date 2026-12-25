@@ -1,0 +1,38 @@
+name: "Build Test"
+
+# Builds installers for testing from the branch chosen when running it, such
+# as a PR's branch. GitHub-hosted, unsigned and read-only. The installers
+# are named talkmate-test and deleted after three days.
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms to build"
+        type: choice
+        options: [macOS, Windows, macOS and Windows]
+        default: macOS
+
+permissions:
+  contents: read
+
+# A new build for the same branch and platforms replaces one in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.platforms }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    if: inputs.platforms != 'Windows'
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: macos-26
+      target: aarch64-apple-darwin
+      asset-prefix: talkmate-test
+
+  windows:
+    if: inputs.platforms != 'macOS'
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: windows-2025
+      target: x86_64-pc-windows-msvc
+      asset-prefix: talkmate-test

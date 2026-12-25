@@ -1,0 +1,98 @@
+name: "Prepare the iOS build"
+description: "Sets up a clean GitHub-hosted Mac, then builds or restores llama.cpp, the shared rules and the React Native screens."
+
+inputs:
+  reuse:
+    description: "Restore llama.cpp and the screens when nothing they are built from has changed"
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Measure free disk space during the build
+      shell: bash
+      run: |
+        # Sample the workspace volume, including intermediate files removed
+        # before the final disk report. The hosted job cleans up the sampler.
+        (while true; do
+          df -Pk . | awk 'NR==2 {print $4}'
+          sleep 15
+        done) >"$RUNNER_TEMP/ios-free-kib" 2>/dev/null </dev/null &
+
+    # The Xcode that releases are built with, not the image's default.
+    - name: Select Xcode
+      id: xcode
+      shell: bash
+      run: |
+        sudo xcode-select --switch /Applications/Xcode_27.0.app || { ls -d /Applications/Xcode*; exit 1; }
+        xcodebuild -version
+        rustc -V
+        echo "version=$(xcodebuild -version | xargs | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: 1.4.5
+        no-cache: true
+
+    # Each key names everything its build is made from. The hashes are taken
+    # before a build adds files to those folders.
+    - name: Name the saved builds
+      id: keys
+      shell: bash
+      env:
+        XCODE: ${{ steps.xcode.outputs.version }}
+        LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
+        SCREENS: ${{ hashFiles('ios/AppScreens/**', 'ios/TalkMateApp/ScreenHost/**', 'ios/Packages/TalkMateScreenContract/**', 'ios/Scripts/build-screens.sh') }}
+      run: |
+        echo "llama=ios-llama-$XCODE-$LLAMA" >> "$GITHUB_OUTPUT"
+        echo "screens=ios-screens-$XCODE-$SCREENS" >> "$GITHUB_OUTPUT"
+
+    # Pull requests only read saved builds. Runs started by hand save them:
+    # one on main serves every pull request, one on a branch only that branch.
+    - name: Restore llama.cpp
+      id: llama
+      if: inputs.reuse == 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/.build-support/llama.cpp/build-apple
+        key: ${{ steps.keys.outputs.llama }}
+
+    - name: Build llama.cpp if it was not restored
+      shell: bash
+      run: ios/Scripts/prepare-llama.sh
+
+    - name: Save llama.cpp
+      if: github.event_name == 'workflow_dispatch' && steps.llama.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/.build-support/llama.cpp/build-apple
+        key: ${{ steps.keys.outputs.llama }}
+
+    # Adds the Rust targets for iPhone, which a clean Mac lacks.
+    - name: Build the shared rules for Swift
+      shell: bash
+      run: ios/Scripts/build-bridge.sh
+
+    # build-screens.sh checks the stamp itself and rebuilds if it differs.
+    - name: Restore the screens
+      id: screens
+      if: inputs.reuse == 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ios/.build-support/screens/package
+          ios/.build-support/screens/stamp
+        key: ${{ steps.keys.outputs.screens }}
+
+    - name: Build the screens if they were not restored
+      shell: bash
+      run: ios/Scripts/build-screens.sh
+
+    - name: Save the screens
+      if: github.event_name == 'workflow_dispatch' && steps.screens.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ios/.build-support/screens/package
+          ios/.build-support/screens/stamp
+        key: ${{ steps.keys.outputs.screens }}

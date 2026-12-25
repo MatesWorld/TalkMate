@@ -1,0 +1,62 @@
+name: "code quality"
+# No path filter: Prettier checks every file in the repo.
+on:
+  workflow_dispatch:
+  pull_request:
+    # `edited` re-checks the title when it changes.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: rustfmt
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The title becomes the commit on main: `type: text` or `type(scope): text`.
+      - name: Check the PR title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|chore|ci|docs|refactor|style|test|perf|build|revert)(\([a-z0-9-]+\))?: .+'; then
+            echo "PR title must look like 'fix(desktop): what changed'. Got: $TITLE" >&2
+            exit 1
+          fi
+
+      - name: Check translation consistency
+        run: bun run check:translations
+
+      - name: Check repo rules
+        run: bun run check:rules
+
+      - name: Check that cleanup keeps unfinished work
+        run: bun test scripts/tests/clean-settled.test.ts
+
+      - name: Check the release steps and who can run them
+        run: bun test scripts/tests/release.test.ts
+
+      - name: Run ESLint
+        run: bun run lint
+
+      - name: Check Prettier and Rust formatting
+        run: bun run format:check

@@ -1,0 +1,302 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from 'react-native';
+import type { ListRenderItem } from 'react-native';
+
+import type { History, HistoryEntry } from '../../../contract/bridge';
+import { useBridge } from '../../bridge';
+import { palette, sans, useTextSize } from '../../theme';
+import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt } from '../../ui';
+import type { MenuAction } from '../../ui';
+import { CardRow, windowing } from '../lists';
+import { needle } from '../words';
+import { entryMark, groupHistory, matching, searchTexts, timeOfDay } from './history';
+import type { HistoryItem } from './history';
+
+const ok = [{ text: 'OK', style: 'cancel' as const }];
+const playbackFailed = "This recording isn't available or is already in use";
+
+/**
+ * Home plays one recording at a time, in the app. This follows which one, and says when a
+ * recording could not be played.
+ */
+function usePlayback() {
+  const bridge = useBridge();
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => {
+    const stop = bridge.on('recordings.playback', (playback) => {
+      setPlaying(playback.playing);
+      if (playback.failed) Alert.alert(playbackFailed, undefined, ok);
+    });
+    return () => {
+      stop();
+      // The keyboard can use the recording again as soon as playback ends.
+      void bridge.call('recordings.stop').catch(() => {});
+    };
+  }, [bridge]);
+  const toggle = useCallback(
+    (id: string) => {
+      bridge.call('recordings.toggle', { id }).catch(() => Alert.alert(playbackFailed, undefined, ok));
+    },
+    [bridge],
+  );
+  return { playing, toggle };
+}
+
+/**
+ * Dictations grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
+ * The first heading shares its row with the search field. It belongs in a `ListScreen`, which
+ * lets it draw only the rows near the window.
+ */
+export function HistoryList({
+  history,
+  retranscribing,
+  query,
+  onQuery,
+}: {
+  history: History;
+  /** The dictation Re-transcribe works on now. */
+  retranscribing: string | null;
+  query: string;
+  onQuery: (query: string) => void;
+}) {
+  const bridge = useBridge();
+  // Accessibility text sizes need the full width for the search field.
+  const stacked = useTextSize().accessibility;
+  const { playing, toggle } = usePlayback();
+  /** The rows that show the text before AI edits, each with the dictation as it was then. */
+  const [originals, setOriginals] = useState<ReadonlyMap<string, string>>(new Map());
+
+  const { entries } = history;
+  const recorded = useMemo(() => new Set(history.recorded), [history.recorded]);
+  const texts = useMemo(() => searchTexts(entries), [entries]);
+  const searching = needle(query) !== '';
+  const groups = useMemo(
+    () => groupHistory(matching(entries, texts, query), searching, new Date()),
+    [entries, texts, query, searching],
+  );
+
+  const flip = useCallback((entry: HistoryEntry) => {
+    setOriginals((current) => {
+      const next = new Map(current);
+      if (next.get(entry.id) === entryMark(entry)) next.delete(entry.id);
+      else next.set(entry.id, entryMark(entry));
+      return next;
+    });
+  }, []);
+
+  const retranscribe = useCallback(
+    (id: string) => {
+      bridge.call('history.retranscribe', { id }).then(
+        ({ failure }) => {
+          if (failure) Alert.alert(failure, undefined, ok);
+        },
+        () => Alert.alert("Couldn't re-transcribe the dictation. Try again.", undefined, ok),
+      );
+    },
+    [bridge],
+  );
+
+  const remove = useCallback(
+    (id: string) => {
+      bridge
+        .call('deletes.delete', { kind: 'dictation', id, text: 'Dictation deleted' })
+        .catch(() => Alert.alert("Couldn't delete the dictation. Try again.", undefined, ok));
+    },
+    [bridge],
+  );
+
+  const renderItem = useCallback<ListRenderItem<HistoryItem>>(
+    ({ item }) =>
+      item.kind === 'title' ? (
+        <View style={styles.dayTitle}>
+          <Eyebrow text={item.title} />
+        </View>
+      ) : (
+        <CardRow first={item.first} last={item.last}>
+          <HistoryRow
+            entry={item.entry}
+            recorded={recorded.has(item.entry.id)}
+            busy={retranscribing === item.entry.id ? 'this' : retranscribing ? 'other' : null}
+            playing={playing === item.entry.id}
+            // New text from Re-transcribe shows as it is, as on the desktop.
+            original={originals.has(item.entry.id) && originals.get(item.entry.id) === entryMark(item.entry)}
+            onPlay={toggle}
+            onOriginal={flip}
+            onRetranscribe={retranscribe}
+            onDelete={remove}
+          />
+        </CardRow>
+      ),
+    [recorded, retranscribing, playing, originals, toggle, flip, retranscribe, remove],
+  );
+
+  return (
+    <View style={styles.list}>
+      {/* Stays in one place across day groups, results, and empty states, keeping its focus. */}
+      <View style={stacked ? styles.headerStacked : styles.header}>
+        <View style={styles.shrinks}>
+          <Eyebrow text={groups.title} />
+        </View>
+        <View style={stacked ? styles.search : styles.searchBeside}>
+          <SearchField prompt="Search transcripts" text={query} onText={onQuery} />
+        </View>
+      </View>
+      {groups.items.length === 0 ? (
+        searching ? (
+          <EmptyState title="No matching transcripts" />
+        ) : (
+          <EmptyState title="No dictations yet" icon="mic" />
+        )
+      ) : (
+        <FlatList data={groups.items} keyExtractor={keyOf} renderItem={renderItem} {...windowing} />
+      )}
+    </View>
+  );
+}
+
+const keyOf = (item: HistoryItem) => item.key;
+
+const HistoryRow = memo(function HistoryRow({
+  entry,
+  recorded,
+  busy,
+  playing,
+  original,
+  onPlay,
+  onOriginal,
+  onRetranscribe,
+  onDelete,
+}: {
+  entry: HistoryEntry;
+  /** Whether its recording is still kept, for playing and Re-transcribe. */
+  recorded: boolean;
+  /** Whether Re-transcribe works on this dictation now, or on another. */
+  busy: 'this' | 'other' | null;
+  playing: boolean;
+  /** Whether the row shows the text before AI edits. */
+  original: boolean;
+  onPlay: (id: string) => void;
+  onOriginal: (entry: HistoryEntry) => void;
+  onRetranscribe: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const bridge = useBridge();
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const wasPlaying = useRef(playing);
+  wasPlaying.current = playing;
+
+  useEffect(
+    () => () => {
+      clearTimeout(copiedTimer.current);
+      // A row that leaves the list takes its playback with it.
+      if (wasPlaying.current) void bridge.call('recordings.stop').catch(() => {});
+    },
+    [bridge],
+  );
+
+  const text = original ? entry.rawText : entry.finalText;
+
+  const copy = () => {
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+    // The tick goes if the text did not reach the clipboard.
+    bridge.call('clipboard.copy', { text }).catch(() => setCopied(false));
+  };
+
+  /** Keeps the text shown as a new note. */
+  const saveToNotes = () => {
+    bridge.call('history.saveToNotes', { text }).then(
+      ({ noteId }) => {
+        if (noteId) void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
+        else Alert.alert("Couldn't save the note. Try again.", undefined, ok);
+      },
+      () => Alert.alert("Couldn't save the note. Try again.", undefined, ok),
+    );
+  };
+
+  const actions: MenuAction[] = [
+    ...(entry.hasTranscript ? [{ title: 'Save to Notes', onPress: saveToNotes }] : []),
+    ...(recorded ? [{ title: 'Re-transcribe', onPress: () => onRetranscribe(entry.id), disabled: busy !== null }] : []),
+    { title: 'Delete transcript', onPress: () => onDelete(entry.id), destructive: true, disabled: busy === 'this' },
+  ];
+
+  return (
+    <View style={styles.row}>
+      {entry.hasTranscript ? (
+        // The row's trailing space is smaller by what the finger-sized buttons add.
+        <Txt font={sans('subheadline')} selectable style={styles.text}>
+          {text}
+        </Txt>
+      ) : (
+        <Txt font={sans('subheadline')} color={palette.muted}>
+          No transcript
+        </Txt>
+      )}
+      {/* Undo comes first, so Play, Copy and More keep their place on every row. */}
+      <View style={styles.tools}>
+        <Txt font={sans('caption1', 'medium')} color={palette.muted} tabular style={styles.fill}>
+          {timeOfDay(entry.createdAt)}
+        </Txt>
+        {entry.hasAIEdit ? (
+          <IconButton
+            icon={original ? 'sparkle' : 'undo'}
+            size={17}
+            label={original ? 'Redo AI edits' : 'Undo AI edits'}
+            onPress={() => onOriginal(entry)}
+            style={styles.tool}
+          />
+        ) : null}
+        {busy === 'this' ? (
+          <View style={styles.working} accessible accessibilityLabel="Re-transcribing">
+            <ActivityIndicator size="small" color={palette.whisper} />
+          </View>
+        ) : recorded ? (
+          <IconButton
+            icon={playing ? 'stop' : 'play'}
+            size={17}
+            label={playing ? 'Stop playback' : 'Play recording'}
+            onPress={() => onPlay(entry.id)}
+            style={styles.tool}
+          />
+        ) : null}
+        {entry.hasTranscript ? (
+          <IconButton
+            icon={copied ? 'checkmark' : 'copy'}
+            size={17}
+            label="Copy transcript"
+            onPress={copy}
+            style={styles.tool}
+          />
+        ) : null}
+        <View style={styles.tool}>
+          <Menu actions={actions} accessibilityLabel="More options">
+            <View style={styles.more}>
+              <Icon name="more-vertical" size={18} color={palette.whisper} />
+            </View>
+          </Menu>
+        </View>
+      </View>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrinks: { flexShrink: 1 },
+  list: { gap: 12, paddingTop: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  headerStacked: { gap: 8 },
+  search: { flexDirection: 'row' },
+  searchBeside: { flexDirection: 'row', width: 196 },
+  // 26pt under the card before it, 12pt over its own.
+  dayTitle: { paddingTop: 26, paddingBottom: 12 },
+  row: { gap: 8, paddingLeft: 16, paddingRight: 3, paddingVertical: 14 },
+  text: { paddingRight: 5 },
+  tools: { flexDirection: 'row', alignItems: 'center' },
+  // A 44pt target for a finger that keeps the row at the height its 30pt buttons gave it.
+  tool: { marginVertical: -7 },
+  working: { width: 44, height: 30, alignItems: 'center', justifyContent: 'center' },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});

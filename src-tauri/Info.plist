@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>TalkMate filters other apps’ sound while you dictate with Muffle. This audio is never saved or transcribed.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>TalkMate turns your speech into text on this Mac, on a paired computer or with a chosen AI provider.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>TalkMate connects to your paired devices to sync the items you choose or share this Mac's speech models.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_talkmate._tcp</string>
+    <string>_talkmate-sync._tcp</string>
+  </array>
+</dict>
+</plist>

@@ -1,0 +1,130 @@
+// Settings › API keys: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
+// says what uses each (`APIKeysView.swift`). A key is typed, pasted and checked on the app's own
+// page, in Swift: these pages learn only that a provider has one.
+import { StyleSheet, View } from 'react-native';
+
+import type { API } from '../../../../contract/bridge';
+import { useBridge, useSnapshot } from '../../../bridge';
+import { useNav } from '../../../nav';
+import { corner, palette, sans } from '../../../theme';
+import { CompactButton, LinkRow, LoadState, Press, Screen, SettingsCard, Txt } from '../../../ui';
+import { confirm, useDevice } from '../shared';
+import { Column, Footnote, useChange } from '../parts';
+import type { SettingsRoutes } from '../routes';
+import { keyLine } from './words';
+
+// One provider in a model picker, and Gemini's Smart or Verbatim.
+export { GeminiModePicker, ProviderCard } from '../ProviderCard';
+
+type Provider = API['providers'][number];
+
+export function APIKeys() {
+  const nav = useNav<SettingsRoutes>();
+  const bridge = useBridge();
+  const api = useSnapshot('api.get', { changed: 'api.changed' });
+  const { hello, device } = useDevice();
+  const change = useChange();
+
+  if (!api.data || !hello.data) return <LoadState of={[api, hello]} />;
+  const { saved, computer, lastFailure, providers } = api.data;
+
+  const remove = async (provider: Provider) => {
+    const yes = await confirm({
+      title: `Remove the ${provider.name} key?`,
+      message: `Anything that used it goes back to this ${device}’s own models.`,
+      action: 'Remove key',
+    });
+    if (yes) change(bridge.call('api.removeKey', { provider: provider.id }));
+  };
+
+  return (
+    <Screen>
+      <Column gap={16}>
+        <Footnote text="Choose what uses a saved key in Speech model and in AI Text Cleanup." />
+        <SettingsCard title="Keys">
+          {providers.map((provider) => (
+            <View key={provider.id} style={styles.key}>
+              <View style={styles.name}>
+                <Txt>{provider.name}</Txt>
+                <Txt font={sans('footnote')} color={palette.muted}>
+                  {keyLine(api.data!, provider)}
+                </Txt>
+              </View>
+              {saved.includes(provider.id) ? (
+                // A finger-sized target that leaves the card's height alone.
+                <Press
+                  feel="plain"
+                  dim={0.8}
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  onPress={() => void remove(provider)}
+                  accessibilityLabel={`Remove ${provider.name} key`}
+                  style={styles.remove}
+                >
+                  <Txt font={sans('footnote', 'medium')} color={palette.error}>
+                    Remove
+                  </Txt>
+                </Press>
+              ) : (
+                <CompactButton
+                  title="Add"
+                  quiet
+                  accessibilityLabel={`Add ${provider.name} key`}
+                  onPress={() => change(bridge.call('api.addKey', { provider: provider.id, use: null }))}
+                />
+              )}
+            </View>
+          ))}
+        </SettingsCard>
+        {computer ? (
+          <Footnote
+            text={`While Use computer is on and ${computer} answers, it chooses the models. Your keys are used only when it does not.`}
+          />
+        ) : null}
+        {lastFailure ? <Footnote text={`Last request: ${lastFailure}`} /> : null}
+        <SettingsCard>
+          <LinkRow title="Cost and privacy" icon="chevron-right" onPress={() => nav.open('cost')} />
+        </SettingsCard>
+      </Column>
+    </Screen>
+  );
+}
+
+/** Settings › API keys › Cost and privacy: what a key costs, what it sends and where it is kept. */
+export function CostAndPrivacy() {
+  const { hello, device } = useDevice();
+  if (!hello.data) return <LoadState of={[hello]} />;
+  const paragraphs = [
+    'Speech sends audio. Cleanup sends text. Each provider bills your API account and applies its own data policy.',
+    'Retry and Re-transcribe can incur new charges. Automatic recovery of unfinished recordings uses no API credits.',
+    `TalkMate keeps each key in this ${device}’s Keychain and sends it only to its provider.`,
+    `If a request fails, this ${device} uses its own models. TalkMate never switches to another paid provider.`,
+  ];
+  return (
+    <Screen>
+      <Column gap={16}>
+        {paragraphs.map((paragraph) => (
+          <Txt key={paragraph} font={sans('subheadline')} color={palette.secondary} style={styles.paragraph}>
+            {paragraph}
+          </Txt>
+        ))}
+      </Column>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  key: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { flex: 1, gap: 2 },
+  // `CompactButton`'s quiet face, with its word in red.
+  remove: {
+    flexShrink: 0,
+    minHeight: 32,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    backgroundColor: palette.tile,
+    borderRadius: corner.control,
+    borderCurve: 'continuous',
+  },
+  // The page's own 20pt margin, where `Screen` leaves 16.
+  paragraph: { paddingHorizontal: 4 },
+});

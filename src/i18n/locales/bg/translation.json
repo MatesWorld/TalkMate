@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Добави",
+      "cancel": "Отказ",
+      "close": "Затваряне",
+      "continue": "Продължи",
+      "copy": "Копиране",
+      "delete": "Изтриване",
+      "undo": "Отмяна",
+      "done": "Готово",
+      "edit": "Редактиране",
+      "installed": "Инсталирано",
+      "notNow": "Не сега",
+      "required": "Задължително",
+      "yes": "Да"
+    },
+    "onboarding": {
+      "title": "Настройване на TalkMate",
+      "downloadModels": "Изтегли моделите",
+      "downloadingSpeech": "Изтегля се моделът за реч",
+      "downloadingCleanup": "Изтегля се моделът за почистване"
+    },
+    "personalVocabulary": {
+      "title": "Речник",
+      "newWord": "Нова дума",
+      "searchPlaceholder": "Търсене в речника",
+      "terms_one": "{{count}} термин",
+      "terms_other": "{{count}} термина",
+      "empty": "Все още няма думи",
+      "suggestedBadge": "Предложено от TalkMate от вашата диктовка",
+      "promo": {
+        "learns": " научава *вашите* думи",
+        "body": "Добавете имена, жаргон и съкращения веднъж. След това TalkMate ги изписва винаги еднакво.",
+        "addThisTerm": "Добави този термин",
+        "reopen": "Още за речника"
+      },
+      "editor": {
+        "editTitle": "Редактиране на дума",
+        "addAction": "Добави дума",
+        "editAction": "Запази промените",
+        "termPlaceholder": "Прия Рагунатан",
+        "termLabel": "Дума",
+        "misspellingToggle": "Поправяй грешно изписване",
+        "misspellingLabel": "Грешно изписване",
+        "misspellingsLabel": "Грешни изписвания",
+        "addMisspelling": "Добави още едно изписване",
+        "removeMisspelling": "Премахни изписването",
+        "removeNamedMisspelling": "Премахни „{{misspelling}}“",
+        "wordRequired": "Първо въведете дума",
+        "misspellingRequired": "Първо въведете грешното изписване",
+        "misspellingPlaceholder": "Приа Рагонатан"
+      },
+      "noMatches": "Няма съвпадащи термини"
+    },
+    "voiceShortcuts": {
+      "title": "Съкращения",
+      "newShortcut": "Ново съкращение",
+      "searchPlaceholder": "Търсене в съкращенията",
+      "shortcuts_one": "{{count}} съкращение",
+      "shortcuts_other": "{{count}} съкращения",
+      "emptyTitle": "Все още няма съкращения",
+      "emptyMessage": "Кажи или напиши кратка фраза, за да вмъкнеш целия текст.",
+      "noMatchesTitle": "Няма съвпадащи съкращения",
+      "noMatchesMessage": "Опитайте с друго търсене.",
+      "promo": {
+        "headline": "Кажи или напиши дума, за да вмъкнеш цяла фраза",
+        "body": "Запази фразите, които пишеш често. После само кажи или напиши дума, за да ги вмъкнеш.",
+        "addThisShortcut": "Добави това съкращение",
+        "reopen": "Повече за съкращенията"
+      },
+      "starters": {
+        "signOff": {
+          "say": "подпис за имейл",
+          "insert": "Поздрави, [Вашето име]",
+          "spoken": "Благодаря за бързия преглед, подпис за имейл",
+          "inserted": "Благодаря за бързия преглед, Поздрави, [Вашето име]"
+        },
+        "late": {
+          "say": "закъснявам",
+          "insert": "Закъснявам с около 10 минути. Извинявам се за забавянето.",
+          "spoken": "Здравей, Прия, закъснявам",
+          "inserted": "Здравей, Прия, Закъснявам с около 10 минути. Извинявам се за забавянето."
+        },
+        "linkedin": {
+          "say": "моят LinkedIn",
+          "insert": "linkedin.com/in/вашето-име",
+          "spoken": "Ето моят LinkedIn, разгледайте го",
+          "inserted": "Ето linkedin.com/in/вашето-име, разгледайте го"
+        }
+      },
+      "editor": {
+        "editTitle": "Редактиране на съкращение",
+        "addAction": "Добави съкращение",
+        "editAction": "Запази промените",
+        "sayLabel": "Когато кажа",
+        "sayPlaceholder": "моят LinkedIn",
+        "misspellingPlaceholder": "моят линкд ин",
+        "insertLabel": "Вмъкни вместо това",
+        "insertPlaceholder": "linkedin.com/in/вашето-име",
+        "preview": "Пример",
+        "sayOrTypeLabel": "Когато кажа или напиша",
+        "typeLabel": "Когато напиша",
+        "typeShorter": "Пиши нещо по-кратко",
+        "removeType": "Премахни писмения вариант",
+        "typedClash": "„{{typed}}“ вече се използва от съкращението „{{phrase}}“."
+      },
+      "misspellings": {
+        "addTitle": "Добавяне на грешно изписване",
+        "editTitle": "Редактиране на грешните изписвания"
+      },
+      "spaceKey": "Интервал"
+    },
+    "fallback": {
+      "title": "Копиране на транскрипцията",
+      "notPasted": "Поставянето тук не бе успешно",
+      "copied": "Копирано",
+      "copyFailed": "Копирането не бе успешно",
+      "saveToNotes": "Запазване в Бележки",
+      "saveFailed": "Запазването не бе успешно"
+    },
+    "screenshots": {
+      "number": "Екранна снимка {{number}}",
+      "ofTotal": "Екранна снимка {{number}} от {{total}}",
+      "count_one": "1 екранна снимка",
+      "count_other": "{{count}} екранни снимки",
+      "copy": "Копиране на екранната снимка"
+    },
+    "suggestion": {
+      "undoFailed": "Отмяната не успя",
+      "alias": "Винаги ли <b>„{{heardText}}“</b> да става <b>„{{term}}“</b>?",
+      "failed": "Речникът не можа да се обнови. Опитайте отново.",
+      "title": "Да се добави ли <b>„{{term}}“</b> в речника?",
+      "quoted": "„{{word}}“",
+      "wordsAdded": "Добавено в речника: <words/>",
+      "misspellingAdded": "Добавено: <b>„{{misspelling}}“</b> като грешно изписване на <b>„{{term}}“</b>"
+    },
+    "collection": {
+      "sort": "Сортиране",
+      "sortOrder": {
+        "newest": "Най-нови",
+        "oldest": "Най-стари",
+        "alphabetical": "А–Я"
+      },
+      "promoHide": "Скриване. Можете да го върнете",
+      "promoHidden": "Скрито. Можете да го върнете долу",
+      "confirmDelete": "Да, изтрий",
+      "toast": {
+        "added": "Добавено: „{{name}}“",
+        "saved": "Запазено: „{{name}}“",
+        "deleted": "Изтрито: „{{name}}“"
+      }
+    },
+    "notes": {
+      "title": "Бележки",
+      "newNote": "Нова бележка",
+      "searchPlaceholder": "Търсене в бележките",
+      "count_one": "{{count}} бележка",
+      "count_other": "{{count}} бележки",
+      "emptyTitle": "Все още няма бележки",
+      "promo": {
+        "headline": "Мислете *на глас* и нищо не се губи",
+        "body": "Разкажете на глас идея или план. TalkMate ги запазва като бележка.",
+        "startThisNote": "Започни тази бележка",
+        "reopen": "Още за Бележки"
+      },
+      "starters": {
+        "meeting": "Среща",
+        "todo": "Списък със задачи",
+        "journal": "Дневник"
+      },
+      "noMatchesTitle": "Няма съвпадащи бележки",
+      "untitled": "Празна бележка",
+      "placeholder": "Започнете да пишете или диктувате…",
+      "allNotes": "Всички бележки",
+      "formatting": "Форматиране",
+      "history": "История",
+      "noHistory": "Все още няма по-ранни версии",
+      "copied": "Копирано",
+      "restored": "Версията е възстановена",
+      "saveFailed": "Бележката не можа да се запази",
+      "format": {
+        "bold": "Получер",
+        "italic": "Курсив",
+        "underline": "Подчертан",
+        "strike": "Зачеркнат",
+        "code": "Код",
+        "bulletList": "Списък с водещи символи",
+        "orderedList": "Номериран списък",
+        "taskList": "Списък с отметки",
+        "blockquote": "Цитат",
+        "link": "Връзка",
+        "linkPlaceholder": "Поставете връзка"
+      },
+      "version": {
+        "created": "Създадена",
+        "edited": "Редактирана",
+        "restored": "Възстановена"
+      }
+    }
+  },
+  "tray": {
+    "home": "Начало",
+    "personalVocabulary": "Речник",
+    "voiceShortcuts": "Съкращения",
+    "settings": "Настройки...",
+    "setupAssistant": "Асистент за настройка",
+    "checkUpdates": "Проверка за актуализации...",
+    "quit": "Изход",
+    "cancel": "Отказ",
+    "permissionWarning": "⚠ Липсва разрешение: Достъпност",
+    "secureInputWarning": "⚠ Бързите клавиши са блокирани от Secure Input",
+    "pause": "Пауза на TalkMate",
+    "resume": "Възобнови TalkMate",
+    "paused": "На пауза",
+    "writeForMe": "Напиши вместо мен…"
+  },
+  "talkmateBar": {
+    "hold": "Задръжте {{key}}, за да диктувате",
+    "press": "Натиснете {{key}}, за да диктувате",
+    "doubleTap": "Натиснете два пъти {{key}}, за да диктувате",
+    "dictate": "Диктувай",
+    "addVoiceShortcut": "Добави съкращение",
+    "voiceShortcuts": "Съкращения",
+    "recentDictations": "Скорошни диктовки",
+    "noRecentDictations": "Все още няма диктовки",
+    "clipboard": "Клипборд",
+    "noClipboard": "Още нищо не е копирано",
+    "clipboardDeleted": "Изтрито от клипборда"
+  },
+  "usage": {
+    "title": "Използване",
+    "tokens": "Токени",
+    "cost": "Цена",
+    "api": "Прогноза за API",
+    "total": "Общо",
+    "input": "Вход",
+    "cached": "Кеширан вход",
+    "output": "Изход",
+    "breakdown": "Разбивка",
+    "share": "Дял",
+    "empty": "Няма облачна активност за периода.",
+    "error": "Данните не се заредиха. Опитайте да опресните.",
+    "rates": "USD по стандартни тарифи за API. Без абонаменти и модели без цена.",
+    "pastDay": "Последните 24 ч",
+    "period": "Период",
+    "metric": "Показател",
+    "providers": "Доставчици",
+    "allProviders": "Всички доставчици",
+    "noProviders": "Няма доставчици",
+    "close": "Затвори (Esc)",
+    "about": "За оценката по API",
+    "subscription": "Абонамент",
+    "tokenCount": "{{value}} токена",
+    "audioMinuteCount": "{{value}} аудиоминути",
+    "shareOfCost": "{{share}} от разходите",
+    "shareOfTokens": "{{share}} от токените",
+    "dailyCost": "Разходи на ден",
+    "hourlyCost": "Разходи на час",
+    "dailyTokens": "Обработени токени на ден",
+    "hourlyTokens": "Обработени токени на час",
+    "processedTokens": "Обработени токени",
+    "uncached": "Некеширан вход",
+    "audioMinutes": "Аудиоминути",
+    "costByType": "Разходи по вид",
+    "tokensByType": "Токени по вид",
+    "day": "Ден",
+    "hour": "Час",
+    "sum": "Общо",
+    "requests_one": "{{value}} заявка",
+    "requests_other": "{{value}} заявки",
+    "days_one": "{{count}} ден",
+    "days_other": "{{count}} дни",
+    "providerCount_one": "{{count}} доставчик",
+    "providerCount_other": "{{count}} доставчици"
+  },
+  "sidebar": {
+    "home": "Начало",
+    "notes": "Бележки",
+    "personalVocabulary": "Речник",
+    "voiceShortcuts": "Съкращения",
+    "dictation": "Диктовка",
+    "settings": "Настройки",
+    "help": "Помощ",
+    "setupAssistant": "Асистент за настройка",
+    "supportEmail": "Имейл до поддръжката",
+    "supportEmailToast": "Започната е чернова до {{email}}",
+    "toggle": "Показване или скриване на страничната лента"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " е готов да слуша",
+      "hold": "Задръжте клавиша {{key}}",
+      "doubleTap": "Натиснете два пъти клавиша {{key}}",
+      "press": "Натиснете клавиша {{key}}",
+      "pressCombo": "Натиснете",
+      "andSpeak": "и говорете",
+      "comboAndSpeak": "и говорете"
+    },
+    "today": "Днес",
+    "yesterday": "Вчера",
+    "searchPlaceholder": "Търсене",
+    "results": "Резултати",
+    "noResults": "Няма съвпадащи транскрипции",
+    "words": "думи",
+    "dictations_one": "{{count}} диктовка",
+    "dictations_other": "{{count}} диктовки",
+    "last7days": "Последните 7 дни",
+    "streak_one": "{{count}} ден подред",
+    "streak_other": "{{count}} дни подред",
+    "streakTitle": "Дни подред",
+    "best": "Рекорд: {{count}}",
+    "less": "По-малко",
+    "more": "Повече",
+    "moreActions": "Още опции",
+    "undoAiEdit": "Отмени AI редакциите",
+    "redoAiEdit": "Върни AI редакциите",
+    "savedToNotes": "Запазено в Бележки"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Само английски. Най-добрият модел за носители на английски."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Бърз и точен."
+      }
+    },
+    "permissions": {
+      "title": "Необходими разрешения",
+      "description": "TalkMate се нуждае от няколко разрешения, за да работи правилно.",
+      "microphone": {
+        "title": "Достъп до микрофон",
+        "description": "Необходим е, за да чуе гласа ви при транскрипция."
+      },
+      "accessibility": {
+        "title": "Достъп за достъпност",
+        "description": "Необходим е, за да въвежда транскрибирания текст във вашите приложения."
+      },
+      "grant": "Даване на разрешение",
+      "granted": "Разрешено",
+      "waiting": "Изчакване...",
+      "allGranted": "Готово!",
+      "errors": {
+        "checkFailed": "Проверката на разрешенията не бе успешна. Опитайте отново.",
+        "requestFailed": "Заявката за разрешение не бе успешна. Опитайте отново."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Първи стъпки",
+        "next": "Продължи",
+        "back": "Назад"
+      },
+      "tabs": {
+        "welcome": "Добре дошли",
+        "microphone": "Микрофон",
+        "accessibility": "Достъпност",
+        "input": "Въвеждане",
+        "practice": "Упражнение"
+      },
+      "welcome": {
+        "line1": "Стига писане.",
+        "line2": "Просто",
+        "highlight": "говорете."
+      },
+      "mic": {
+        "speak": "Кажете <0>здравей.</0>",
+        "heard": "Звучи <0>добре.</0>",
+        "silent": "Не ви чуваме. Опитайте друг микрофон.",
+        "off": "Включете достъпа на TalkMate до микрофона в настройките на Windows.",
+        "openSettings": "Отвори настройките на Windows",
+        "ask": "Позволете на TalkMate <0>да ви чува.</0>",
+        "allow": "Разреши микрофона",
+        "useRegular": "Използвай обикновен микрофон"
+      },
+      "accessibility": {
+        "ask": "Позволете на TalkMate <0>да пише вместо вас.</0>",
+        "granted": "Готово за <0>писане.</0>",
+        "help": "В System Settings отворете Privacy & Security → Accessibility и включете TalkMate.",
+        "open": "Отвори Системни настройки"
+      },
+      "input": {
+        "ask": "Позволете на TalkMate <0>да пише вместо вас.</0>",
+        "help": "Разрешете въвеждането от клавиатурата, за да може TalkMate да пише там, където е курсорът.",
+        "allow": "Разреши"
+      },
+      "download": {
+        "downloading": "Подготвяме <0>диктовката.</0>",
+        "paused": "Изтеглянето е <0>на пауза.</0>",
+        "checkConnection": "Проверете интернет връзката си.",
+        "retry": "Опитай отново",
+        "ready": "AI моделите са <0>готови</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Отговорете на <0>Maya.</0>",
+          "email": "Напишете имейл <0>без ръце.</0>",
+          "emailHold": "Напишете <0>имейл.</0>",
+          "list": "Направете <0>списък за пазаруване.</0>"
+        },
+        "hold": "Задръжте {{key}} и прочетете на глас.",
+        "press": "Натиснете {{key}} и прочетете на глас.",
+        "doubleTap": "Натиснете два пъти {{key}} и прочетете на глас.",
+        "either": "Задръжте или натиснете два пъти {{key}} и прочетете списъка си.",
+        "release": "Отпуснете {{key}}, за да приключите.",
+        "tap": "Докоснете {{key}}, за да завършите.",
+        "pressAgain": "Натиснете {{key}} отново, за да приключите.",
+        "doubleTapAgain": "Натиснете отново два пъти {{key}}, за да приключите.",
+        "keepHolding": "Задръжте клавиша, докато говорите.",
+        "doubleTapOnly": "Натиснете два пъти бързо.",
+        "tapTwice": "Докоснете бързо два пъти или задръжте, за да говорите.",
+        "listening": "Слушам…",
+        "cleaning": "Редактиране на текста…",
+        "stopRecording": "Спри записа",
+        "skip": "Пропусни упражнението",
+        "examples": {
+          "question": {
+            "speech": "<0>ъъ,</0> може ли да се срещнем край езерото в <0>пет, не,</0> шест",
+            "message": "Здравей! Кога да се видим за разходката?",
+            "focus": "Щракнете тук, за да отговорите"
+          },
+          "email": {
+            "speech": "здрасти jordan благодаря <0>ъъ</0> ще го прегледам довечера поздрави sam",
+            "to": "До:",
+            "subjectLabel": "Тема:",
+            "subject": "Отг.: Предложение за проект",
+            "focus": "Щракнете тук, за да напишете имейла си"
+          },
+          "list": {
+            "speech": "неща от магазина яйца мляко хляб кафе и препарат за съдове",
+            "title": "Списък за пазаруване",
+            "focus": "Щракнете тук, за да започнете списъка си"
+          }
+        }
+      },
+      "ready": {
+        "title": "Всичко е <0>готово.</0>",
+        "where": "Щракнете там, където обикновено пишете.",
+        "hold": "Задръжте {{key}} и говорете.",
+        "press": "Натиснете {{key}} и говорете.",
+        "doubleTap": "Натиснете два пъти {{key}} и говорете."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Персонализиран"
+  },
+  "settings": {
+    "general": {
+      "title": "Общи",
+      "privacy": "Поверителност",
+      "privacyPolicy": "Политика за поверителност",
+      "dailyCount": "За да брои активните инсталации всеки ден, TalkMate изпраща случаен идентификатор до gettalkmate.com. Cloudflare пази идентификатора и часа на изпращане три месеца. Броенето не включва диктовки или фирмени данни.",
+      "shortcut": {
+        "errors": {
+          "set": "Неуспешно задаване на бързия клавиш: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "За да няма конфликти, задайте System Settings → Keyboard → Press Fn/Globe key to → Do Nothing."
+      },
+      "aiTextCleanupEnglishOnly": "Пропуска диктовки, които не са на английски.",
+      "showDockIcon": "Показвай в Dock",
+      "keepRunningOnClose": "Продължавай да работиш след затваряне",
+      "automaticUpdates": "Автоматични актуализации",
+      "liveTranscription": "Транскрипция на живо",
+      "draw": {
+        "permission": "Разрешете на TalkMate да записва екрана в System Settings › Privacy & Security. След това отворете TalkMate отново.",
+        "failed": "Екранната снимка не можа да се направи",
+        "preview": "Преглед на екранна снимка {{number}}",
+        "previous": "Предишна екранна снимка",
+        "next": "Следваща екранна снимка",
+        "more": "Още {{count}}"
+      },
+      "learnVocabulary": {
+        "title": "Учене от поправките",
+        "description": "Облачното почистване може да изпраща поправките на вашия доставчик и да използва кредити."
+      },
+      "contextAwareness": {
+        "title": "Контекстна осведоменост",
+        "description": "Изписвай имената и термините така, както ги показва приложението, в което диктуваш."
+      },
+      "screenshotRecognition": {
+        "title": "Разпознаване на екранна снимка",
+        "description": "Чети имена и от екранна снимка – за приложения, които не споделят текста си."
+      },
+      "showTalkmateBar": "Показвай TalkMate Bar винаги",
+      "barPosition": {
+        "label": "Позиция на TalkMate Bar",
+        "options": {
+          "bottom": "Долу",
+          "top": "Горе",
+          "left": "Вляво",
+          "right": "Вдясно"
+        }
+      },
+      "endWithFullStop": "Завършвай диктовките с точка",
+      "spokenFormatting": "Гласово форматиране",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Форматиране",
+        "appearance": "Външен вид",
+        "startup": "Стартиране и затваряне",
+        "audio": "Звук",
+        "onScreen": "На екрана",
+        "screenAccess": "Достъп до екрана",
+        "history": "История",
+        "pasting": "Поставяне",
+        "cleanup": "AI почистване на текста",
+        "serveMate": "ServeMate",
+        "typing": "Писане"
+      },
+      "indicator": {
+        "label": "Индикатор",
+        "orb": "Сфера",
+        "capsule": "Капсула"
+      },
+      "showTaskbarIcon": "Показвай в лентата на задачите",
+      "cleanupStyle": {
+        "label": "Стил на писане",
+        "options": {
+          "semi_casual": "съвсем разговорен",
+          "semi_formal": "Разговорен",
+          "formal": "Официален."
+        }
+      },
+      "recordingRetention": {
+        "label": "Пазене на аудиозаписите",
+        "description": "Транскрипциите остават запазени.",
+        "options": {
+          "one_day": "1 ден",
+          "three_days": "3 дни",
+          "seven_days": "7 дни",
+          "thirty_days": "30 дни",
+          "forever": "Завинаги"
+        }
+      },
+      "spokenExample": "„Здравей запетая Сам“ → „Здравей, Сам“",
+      "typedShortcuts": {
+        "title": "Съкращения при писане",
+        "off": "Изключено",
+        "suggest_only": "Само предложения",
+        "expand_on_space": "Вмъкване с интервал",
+        "offDescription": "Съкращенията работят само когато говориш.",
+        "suggest_onlyDescription": "Щракни върху предложение, за да го вмъкнеш.",
+        "expand_on_spaceDescription": "Натисни интервал или щракни върху предложение, за да го вмъкнеш."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Микрофон",
+        "systemDefault": "По подразбиране за системата",
+        "placeholder": "Изберете микрофон...",
+        "loading": "Зареждане..."
+      },
+      "dictation": {
+        "label": "Звук по време на диктовка",
+        "keep_playing": "Без промяна",
+        "lower": "Намаляване",
+        "muffle": "Приглушаване",
+        "mute": "Заглушаване",
+        "permission": "Разрешете записа на системен звук, за да приглушите вокалите и да запазите баса. Без достъп TalkMate намалява звука."
+      },
+      "audioFeedback": {
+        "label": "Звукова обратна връзка"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Стартиране със системата"
+      }
+    },
+    "history": {
+      "empty": "Все още няма транскрипции. Започнете запис, за да изградите история!",
+      "copyToClipboard": "Копиране на транскрипцията в клипборда",
+      "delete": "Изтриване на записа",
+      "deleteError": "Изтриването на записа не бе успешно. Опитайте отново.",
+      "deleted": "Диктовката е изтрита",
+      "retranscribe": "Повторна транскрипция",
+      "playAudio": "Пусни аудиото",
+      "stopAudio": "Спри аудиото",
+      "audioError": "Този запис не можа да се възпроизведе.",
+      "retryError": "Транскрипцията не бе успешна: {{reason}}",
+      "noTranscript": "Няма транскрипция",
+      "noSpeech": "Не е открита реч",
+      "noSpeechHint": "Направете нов запис или транскрибирайте отново запазения.",
+      "transcriptionFailed": "Транскрипцията не бе успешна. Можете да опитате отново с иконата за повторен опит."
+    },
+    "about": {
+      "title": "За приложението",
+      "previewCode": "Код за предварителни версии",
+      "acknowledgments": {
+        "title": "Благодарности",
+        "label": "Благодарности",
+        "view": "Преглед",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Модели за разпознаване на реч на устройството",
+          "details": "Cohere Transcribe 2 и Cohere Transcribe 2 Nano от Cohere Labs. Лиценз Apache 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Модел за разпознаване на реч на устройството",
+          "details": "Fluid Speech Pro от FluidVoice, базиран на NVIDIA Parakeet TDT 0.6B v3 и Moondream Parakeet Ultra. Лиценз CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Модел за разпознаване на реч на устройството (macOS)",
+          "details": "Qwen3-ASR 1.7B от екипа на Qwen в Alibaba Cloud. Лиценз Apache 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Модел за разпознаване на реч на устройството",
+          "details": "Rumble 2 Flash от Reson8, донастроена версия на Qwen3-ASR 0.6B. Лиценз Apache 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Модел за почистване на текст на устройството",
+          "details": "MiniDictate 01 от сътрудниците на MiniDictate, донастроена версия на „S1-mini“ от „Superwhisper“, базирана на Qwen3-0.6B. Лиценз Apache 2.0 с условието на S1-mini за името."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Модел за почистване на текст на устройството",
+          "details": "S1-mini от Superwhisper, базиран на Qwen3-0.6B. Лиценз Apache 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Модел за почистване на текст на устройството",
+          "details": "Emberon-2 от Promethic Labs, версия на LFM2.5-350M от Liquid AI, донастроена за почистване на диктовки. Лиценз LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Двигател за разпознаване на реч на устройството (macOS)",
+          "details": "© Сътрудниците на FluidInference. Лиценз Apache 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Среда за локално изпълнение на AI модели",
+          "details": "© Сътрудниците на llama.cpp. Лиценз MIT."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Модел за откриване на глас",
+          "details": "© Silero Team. Лиценз MIT."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Среда за локално разпознаване на реч",
+          "details": "© Авторите на transcribe.cpp. Лиценз MIT."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Софтуер с отворен код, използван от TalkMate",
+          "details": "© CJ Pais и сътрудници. Лиценз MIT.",
+          "button": "Виж в GitHub"
+        },
+        "thirdPartyNotices": "Всички бележки за софтуер от трети страни"
+      }
+    },
+    "shortcuts": {
+      "title": "Клавишни комбинации",
+      "change": "Промяна",
+      "remove": "Премахни клавишната комбинация",
+      "removed": "Клавишната комбинация е премахната",
+      "notSet": "Щракни за добавяне на клавишна комбинация",
+      "reset": "Върни по подразбиране",
+      "doubleTap": "Двойно натискане",
+      "pasteLastDictation": "Постави последната диктовка",
+      "pasteLastClipboard": "Постави последното от клипборда",
+      "copy": "Копиране",
+      "close": "Затваряне",
+      "stopPhrase": {
+        "title": "Стоп фраза",
+        "description": "Кажете я, за да приключите диктовка без ръце"
+      },
+      "pushToTalk": {
+        "title": "Натисни и говори",
+        "description": "Задръжте, за да диктувате"
+      },
+      "handsFree": {
+        "title": "Без ръце",
+        "description": "Натиснете за начало и отново за край"
+      },
+      "draw": {
+        "title": "Рисуване",
+        "description": "По време на диктовка задръжте клавиша и движете показалеца, за да рисувате. Отпуснете за екранна снимка."
+      },
+      "cancel": {
+        "title": "Отказ",
+        "description": "Отхвърляне на текущата диктовка"
+      },
+      "pasteAndSend": {
+        "title": "Постави и изпрати",
+        "description": "Край на диктовката и Enter след поставянето"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Винаги поставяй и изпращай",
+        "description": "Натискане на Enter след всяка диктовка"
+      },
+      "add": "Добави друга клавишна комбинация",
+      "changeShortcut": "Промени клавишната комбинация",
+      "pressShortcut": "Натисни клавишна комбинация"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Вашите AI акаунти",
+        "model": "Модел",
+        "speechModel": "Модел за реч",
+        "cleanupModel": "Модел за почистване",
+        "effort": "Ниво на усилие",
+        "geminiTiming": "Live показва думите, докато говорите, до 10 минути. За по-дълги записи изберете Gemini Transcribe 1, който транскрибира след записа.",
+        "timing": "Моделите Live показват думите, докато говорите. Останалите транскрибират след записа.",
+        "transcription": "Транскрипция",
+        "smartTip": "„Дословна“ запазва вашите думи и ви оставя да изберете почистване. „Умна“ почиства текста вместо вас.",
+        "verbatim": "Дословна",
+        "smart": "Умна",
+        "delay": "Забавяне на текста на живо",
+        "delayTip": "По-ниско: думите се появяват по-бързо. По-високо: точността може да е по-добра.",
+        "minimal": "Минимално",
+        "low": "Ниско",
+        "medium": "Средно",
+        "high": "Високо",
+        "xhigh": "Много високо",
+        "max": "Макс.",
+        "ultra": "Ултра",
+        "persistent": "Постоянно",
+        "cost": "Бързият режим използва повече API кредити.",
+        "credits": "Бързият режим използва кредити за Claude.",
+        "refused": "Claude не разреши бързия режим за този акаунт.",
+        "unavailable": "За бързия режим са нужни кредити за Claude.",
+        "speed": "Скорост",
+        "normal": "Нормална",
+        "fast": "Бърза",
+        "stored": "Запазен ключ",
+        "replace": "Замени",
+        "enter": "Въведете API ключ",
+        "key": "API ключ",
+        "billing": "Използването на API се таксува отделно. Когато кредитите свършат, може да има такси.",
+        "confirmRemove": "Да се премахне ли този ключ от компютъра? Това засяга „Реч“ и „Почистване“.",
+        "remove": "Премахни",
+        "cancel": "Отказ",
+        "save": "Запази",
+        "checking": "Проверяваме ключа при {{provider}}…",
+        "checkingShort": "Проверка…",
+        "keptKey": "Запазеният ключ не е променен.",
+        "locked": "GPT-6.3 Astra транскрибира и почиства наведнъж, при ниско ниво на усилие.",
+        "gem": "Antigravity транскрибира и почиства наведнъж."
+      },
+      "title": "AI модели",
+      "speech": "Реч",
+      "cleanup": "Почистване",
+      "chooseModel": "Изберете модел",
+      "tags": {
+        "new": "Нов",
+        "deprecated": "Остарял"
+      },
+      "retires": "Спира на {{day}}. След това преминавате към по-нов модел.",
+      "moreModels": "Още модели",
+      "moreModelsDetails": "Разгледайте всички налични модели.",
+      "onThisComputer": "На този компютър",
+      "fromYourSubscription": "От вашия абонамент",
+      "off": "Изкл.",
+      "offDetails": "Думите ви се поставят така, както сте ги казали.",
+      "languagesCount_one": "{{count}} език",
+      "languagesCount_other": "{{count}} езика",
+      "advanced": "Разширени настройки",
+      "cancelDownload": "Отказ от изтеглянето на {{name}}",
+      "delete": "Изтриване на {{name}}",
+      "keptInUse": "{{name}} се използва, затова е запазен",
+      "change": "Промяна",
+      "values": {
+        "yes": "Да",
+        "no": "Не"
+      },
+      "downloadFailed": "{{name}} не можа да се изтегли",
+      "modelsOn": "Модели на {{computer}}",
+      "notReachable": "Няма връзка с {{computer}}. Използват се моделите на този компютър.",
+      "disconnectedBy": "{{computer}} прекъсна връзката с този компютър. Използват се моделите на този компютър.",
+      "labels": {
+        "Speed": "Скорост",
+        "Accuracy": "Точност",
+        "Languages": "Езици",
+        "Memory": "Използвана памет",
+        "Short messages": "Кратки съобщения",
+        "Long dictation": "Дълга диктовка",
+        "Makes lists": "Създава списъци",
+        "Writing style": "Стил на писане",
+        "Varies": "Различно"
+      },
+      "speedNotes": {
+        "emberon2": "Приблизителна скорост · около 40 ms при кратки образци. Зависи от компютъра.",
+        "s1Mini": "Приблизителна скорост · около 52 ms при кратки образци. Зависи от компютъра.",
+        "chatgpt": "Приблизителна скорост · около 2 s при кратки образци. Зависи от модела и връзката.",
+        "codex": "Приблизителна скорост · около 4,5 s при кратки образци. Зависи от модела и връзката.",
+        "chatPlan": "Приблизителна скорост. Зависи от модела и връзката."
+      },
+      "problems": {
+        "failed": "Нещо се обърка",
+        "starting": "AI моделите още се стартират. Опитайте отново след малко.",
+        "wrong_code": "Кодът е грешен или вече не важи",
+        "too_many_tries": "Твърде много грешни кодове. Вземете нов код.",
+        "this_computer_only": "Влезте от компютъра, на който работят моделите",
+        "not_available": "Все още не е налично",
+        "unreachable": "Компютърът не отговори. Проверете дали двата са в една и съща Wi‑Fi мрежа.",
+        "key_format": "Това не е валиден API ключ. Проверете го и опитайте отново.",
+        "key_rejected": "{{provider}} не прие този ключ. Проверете го и опитайте отново.",
+        "key_restricted": "{{provider}} отказа достъп до списъка с модели. Проверете правата на ключа.",
+        "key_unreachable": "Няма връзка с {{provider}} за проверка на ключа. Проверете връзката си и опитайте отново.",
+        "key_unchecked": "{{provider}} не може да провери ключа в момента. Опитайте отново след малко."
+      },
+      "plan": {
+        "notInstalled": "Не е инсталирано",
+        "notAvailable": "Не е налично",
+        "signOut": "Изход",
+        "claudeSignOut": {
+          "title": "Изход от Claude?",
+          "message": "Това ще ви изведе и от Claude Code на този компютър."
+        },
+        "cleanupLocked": "За друго почистване сменете „Реч“.",
+        "codexEstimateNote": "Оценка за GPT‑6.3 Astra · 10 кратки записа на английски · около 4,6 s · 2 сгрешени думи от 143. Скоростта зависи от връзката.",
+        "codexTestedLanguages": "Тествани езици",
+        "update": {
+          "action": "Актуализирай",
+          "updating": "Актуализиране…",
+          "retry": "Опитай отново",
+          "failed": "Актуализацията не бе успешна.",
+          "refresh": "Опресняване"
+        },
+        "codeSignIn": {
+          "title": "Вход в {{agent}}",
+          "howTo": "Накрая {{site}} показва код. Поставете го тук.",
+          "code": "Код от {{site}}",
+          "placeholder": "Вашият код",
+          "finish": "Готово",
+          "preparing": "Подготвяме страницата за вход…",
+          "checking": "Проверяваме входа…",
+          "failed": "Входът не бе успешен. Опитайте отново.",
+          "openAgain": "Отвори отново",
+          "copyLink": "Копирай връзката"
+        },
+        "install": {
+          "starting": "Стартиране…",
+          "installing": "Инсталиране…",
+          "failed": "Инсталирането не бе успешно.",
+          "install": "Инсталирай",
+          "retry": "Опитай отново",
+          "showCommand": "Покажи командата",
+          "hideCommand": "Скрий командата"
+        },
+        "actions": {
+          "sign_in": "Вход",
+          "install": "Инсталирай",
+          "check_again": "Провери отново"
+        }
+      },
+      "devices": {
+        "add": "Добави устройство",
+        "disconnect": "Прекъсни връзката",
+        "activeNow": "Активно сега",
+        "activeAgo": "Активно {{time}}",
+        "phone": "Телефон",
+        "computer": "Компютър",
+        "addDevice": {
+          "question": "Има ли TalkMate на другото устройство?",
+          "yes": "Да, свържи го",
+          "yesHint": "Показва еднократен код",
+          "no": "Не, вземи приложението",
+          "noHint": "iPhone или компютър",
+          "gotCode": "Имате код от друг компютър?"
+        },
+        "getApp": {
+          "title": "Вземете приложението",
+          "opensAppStore": "Отваря App Store",
+          "pointCamera": "Насочете камерата на телефона към кода.",
+          "openPage": "Отворете тази страница на другия компютър.",
+          "install": "Инсталирайте TalkMate и продължете."
+        },
+        "connect": {
+          "title": "Свързване на устройство",
+          "scan": "Сканирайте в приложението TalkMate",
+          "expiresIn": "Изтича след",
+          "expired": "Кодът е изтекъл",
+          "newCode": "Нов код",
+          "cancelCode": "Отмени кода",
+          "phoneStep1": "Отворете TalkMate на телефона.",
+          "phoneStep2": "Докоснете Scan QR code.",
+          "phoneStep3": "Насочете камерата към този екран.",
+          "computerStep1": "Отворете TalkMate на другия компютър.",
+          "computerStep2": "В Настройки → Устройства щракнете „Добави устройство“ под „Споделяне на модели“.",
+          "computerStep3": "Щракнете „Въвеждане на код“ и въведете този код.",
+          "firewall": "Няма връзка? Разрешете TalkMate в защитната стена на Windows."
+        },
+        "enterCode": {
+          "title": "Въвеждане на код",
+          "onYourWifi": "Във вашата Wi‑Fi мрежа",
+          "looking": "Търсим компютри…",
+          "noneFound": "Няма намерен компютър",
+          "code": "Код",
+          "digit": "Цифра {{number}}",
+          "connect": "Свързване"
+        }
+      },
+      "dictationLanguages": "Езици за диктовка",
+      "autoDetect": "Автоматично",
+      "noLanguage": "Няма намерен език"
+    },
+    "devices": {
+      "title": "Устройства",
+      "networkAccess": {
+        "title": "Мрежов достъп",
+        "problem": "TalkMate не можа да стартира мрежовия достъп. Проверете защитната стена и опитайте отново."
+      },
+      "synced": {
+        "title": "Синхронизиране на устройства",
+        "none": "Все още няма устройства",
+        "remove": "Премахни",
+        "removeDevice": "Премахни {{name}}",
+        "confirmRemove": "Да се премахне ли {{name}}?",
+        "removeNote": "Двете устройства запазват данните си. За да синхронизирате отново, сдвоете ги с нов код."
+      },
+      "state": {
+        "waiting": "Изчаква синхронизиране",
+        "syncing": "Синхронизиране…",
+        "up_to_date": "Актуално",
+        "offline": "Няма връзка",
+        "off_there": "Синхронизирането е изключено на онова устройство",
+        "removed": "Премахнато на онова устройство",
+        "lastSynced": "Синхронизирано {{time}}"
+      },
+      "kinds": {
+        "title": "Какво да се синхронизира"
+      },
+      "models": "Споделяне на модели",
+      "add": {
+        "show": "Показване на код",
+        "showHint": "За вашия iPhone или друг компютър",
+        "enter": "Въвеждане на код",
+        "enterHint": "Показан на друг компютър",
+        "bothOn": "Мрежовият достъп трябва да е включен и на двете устройства."
+      },
+      "show": {
+        "title": "Сдвояване на устройство",
+        "phoneStep1": "Отворете TalkMate на вашия iPhone.",
+        "phoneStep2": "В Settings → Devices докоснете Scan QR code.",
+        "computerStep2": "В Настройки → Устройства щракнете „Добави устройство“ под „Синхронизиране на устройства“.",
+        "computerStep3": "Щракнете „Въвеждане на код“ и въведете този код.",
+        "reachableAt": "Другите устройства достигат този компютър на {{addresses}}"
+      },
+      "enter": {
+        "title": "Въвеждане на код",
+        "found": "В тази мрежа",
+        "address": "Или въведете адреса му",
+        "addressPlaceholder": "192.168.1.20 или desk-pc.tailnet.ts.net",
+        "pair": "Сдвои",
+        "paired": "Сдвоено с {{name}}"
+      },
+      "problems": {
+        "failed": "Нещо се обърка",
+        "unreachable": "Устройството не отговори. Проверете адреса и дали мрежовият достъп е включен там.",
+        "wrong_code": "Кодът е грешен или вече не важи. Вземете нов код.",
+        "code_used": "Този код вече е използван. Вземете нов код.",
+        "no_code": "Там не се показва код. Вземете нов код.",
+        "bad_address": "Това не е адрес",
+        "removed": "Онова устройство е премахнало този компютър",
+        "sync_off": "Синхронизирането с този компютър е изключено на онова устройство",
+        "off": "Мрежовият достъп е изключен на онова устройство",
+        "unknown_device": "Онова устройство не познава този компютър. Сдвоете ги отново."
+      }
+    },
+    "search": {
+      "placeholder": "Търсене",
+      "label": "Търсене в настройките",
+      "clear": "Изчистване на търсенето",
+      "noResults": "Няма намерени настройки"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Проверка за актуализации...",
+    "updateAvailableShort": "Налична актуализация",
+    "upToDate": "Актуална версия",
+    "installedVersion": "Инсталиран е TalkMate {{version}}.",
+    "upToDateMessage": "TalkMate {{version}} е най-новата версия.",
+    "updateReadyMessage": "TalkMate {{version}} е готов за инсталиране.",
+    "updateReadyWhenYouAre": "Готова е, когато сте готови и вие.",
+    "downloading": "Изтегля се... {{progress}}%",
+    "installing": "Инсталиране...",
+    "preparing": "Подготовка...",
+    "updateAndRestart": "Актуализирай и рестартирай",
+    "later": "По-късно",
+    "checkFailed": "Проверката за актуализации не беше успешна",
+    "updateFailed": "Актуализацията не можа да се инсталира",
+    "checkFailedMessage": "Проверете връзката си и опитайте отново.",
+    "tryAgain": "Опитай отново"
+  },
+  "whatsNew": {
+    "counter": "{{current}} от {{total}}",
+    "next": "Напред",
+    "gotIt": "Разбрах",
+    "newSpeech": "Нов модел за реч",
+    "newCleanup": "Нов модел за почистване",
+    "download": "Изтегли",
+    "downloaded": "Изтеглено",
+    "menu": "Какво ново",
+    "v1_0_58": {
+      "draw": {
+        "title": "Рисувайте, докато говорите",
+        "detail": "Оградете неща на екрана. TalkMate поставя екранни снимки с букви, които отговарят на думите ви.",
+        "caption": "„Удебели A и дай повече място на B“"
+      }
+    }
+  },
+  "common": {
+    "close": "Затваряне",
+    "noOptionsFound": "Няма намерени опции",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Отваряне на системните настройки",
+    "accessNeeded": "Нужен е достъп за достъпност",
+    "fix": "Поправи"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Достъпът до микрофона е отказан",
+    "micPermissionDenied": {
+      "generic": "Операционната система отказа достъп до микрофона. Моля, дайте разрешение за микрофон в системните настройки.",
+      "windows": "Включете достъп до микрофона в Настройки → Поверителност и сигурност → Микрофон (включително за настолни приложения).",
+      "macos": "Дайте достъп до микрофона в Системни настройки → Поверителност и сигурност → Микрофон.",
+      "linux": "Дайте достъп до микрофона в настройките за звук или поверителност на системата."
+    },
+    "noInputDeviceTitle": "Не е намерен микрофон",
+    "noInputDevice": "Не е открито аудио входно устройство. Свържете микрофон или слушалки и опитайте отново.",
+    "recordingFailed": "Стартирането на записа не бе успешно: {{error}}",
+    "modelLoadFailed": "Зареждането на модела не бе успешно: {{model}}",
+    "modelLoadFailedUnknown": "неизвестен модел",
+    "pasteFailedTitle": "Неуспешно поставяне на текст",
+    "pasteFailed": "Текстът не можа да бъде поставен в активното приложение.",
+    "transcriptionFailedTitle": "Неуспешна транскрипция"
+  },
+  "theme": {
+    "title": "Тема на приложението",
+    "options": {
+      "system": "Системна",
+      "light": "Светла",
+      "dark": "Тъмна"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Подготовка…",
+    "ready": "Готово",
+    "failed": "AI моделите не можаха да се заредят",
+    "retry": "Опитай отново"
+  },
+  "updateSetup": {
+    "title": "Подготвяме всичко",
+    "finished": "Всичко е ушито по мярка",
+    "captions": {
+      "thread": "Вдяваме конеца в иглата…",
+      "iron": "Изглаждаме гънките…",
+      "snip": "Подрязваме стърчащите конци…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Транскрибиране...",
+    "processing": "Обработка...",
+    "failed": "Нещо се обърка",
+    "computerAway": "{{name}} не е на линия",
+    "usingThisComputer": "Използва се този компютър"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} може да блокира 1 бърз клавиш",
+    "blockedWithCulprit_other": "{{name}} може да блокира {{count}} бързи клавиша",
+    "blockedNoCulprit_one": "macOS временно блокира 1 бърз клавиш",
+    "blockedNoCulprit_other": "macOS временно блокира {{count}} бързи клавиша",
+    "recorderBlockedWithCulprit": "{{name}} може да блокира промените на бързите клавиши",
+    "recorderBlockedNoCulprit": "macOS временно блокира промените на бързите клавиши",
+    "learnMore": "Как да поправите това",
+    "dismiss": "Отхвърляне"
+  },
+  "pause": {
+    "title": "TalkMate е на пауза",
+    "description": "Клавишните комбинации и микрофонът са изключени, докато не възобновите.",
+    "resume": "Възобнови"
+  },
+  "licence": {
+    "licensed": "Лицензирано",
+    "title": "Лиценз на общността",
+    "summary": "Безплатно за лична и професионална употреба в организации от всякакъв размер."
+  },
+  "windowControls": {
+    "minimize": "Минимизиране",
+    "maximize": "Максимизиране",
+    "restore": "Възстановяване",
+    "close": "Затваряне"
+  },
+  "write": {
+    "name": "Напиши вместо мен",
+    "duringDictation": "Започнете да говорите и натиснете W по време на диктуване.",
+    "switchUnavailable": "Клавишът W не е достъпен. Диктуването ще продължи.",
+    "quoted": "„{{text}}“",
+    "placeholder": {
+      "write": "Кажи какво да се напише",
+      "change": "Промени го или попитай за него"
+    },
+    "editRequest": "Редактирай заявката",
+    "sayInstead": "Кажи го вместо това",
+    "typeInstead": "Напишете я вместо това",
+    "listening": "Слушам…",
+    "send": "Напиши",
+    "replace": "Замени",
+    "notice": {
+      "needsModel": "„Напиши вместо мен“ се нуждае от AI модел, който следва инструкции. Избери такъв за „Почистване“ в Настройки → AI модели.",
+      "notReady": "Моделът за „Почистване“ не е готов. Провери го в Настройки → AI модели.",
+      "failed": "Не се получи. Опитай отново.",
+      "unclear": "Отговорът не беше ясен, затова нищо не е променено. Опитай отново.",
+      "notHeard": "Нищо не се чу. Натиснете клавишната комбинация и опитайте отново.",
+      "secureField": "TalkMate не чете полета за пароли.",
+      "privatePlace": "TalkMate не чете банкови, платежни приложения и приложения за пароли.",
+      "holdsSecret": "Текстът изглежда съдържа парола, ключ или номер на карта, затова не беше изпратен.",
+      "tooLong": "Това е твърде много текст за една промяна. Избери по-кратка част.",
+      "noChange": "Нямаше какво да се променя.",
+      "declined": "TalkMate не можа да направи това.",
+      "notPasted": "TalkMate не можа да постави тук. Можеш да копираш резултата.",
+      "openSettings": "Отвори Настройки"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Текст от екрана в „Напиши вместо мен“",
+        "description": "Позволи на „Напиши вместо мен“ да чете текста в прозореца, за да пасват отговорите на разговора."
+      }
+    }
+  }
+}

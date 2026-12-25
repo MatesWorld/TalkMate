@@ -1,0 +1,128 @@
+name: "ios screens proof"
+# The React Native screens, on clean GitHub-hosted Macs. One job builds them into the app, opens
+# the proof page in a simulator and rehearses updates against a local server with a throwaway key.
+# Two more picture every screen, on an iPhone and on an iPad, beside its Swift one. The app starts
+# empty, so the pictures hold only what a new install or contract/examples.json shows. No secret is
+# used, and nothing is signed for Apple or published. Started by hand: it takes three Macs.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Picture only these screens, such as vocabulary/editor shortcuts/editor. Empty for everything."
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    timeout-minutes: 120
+    runs-on: xcode-27
+    env:
+      # The standard hosted Mac has three processors.
+      TALKMATE_CI_JOBS: "3"
+    outputs:
+      # Empty when the app did not build, and then there is nothing to picture.
+      app: ${{ steps.app.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/prepare-ios
+
+      - name: Prove the screens
+        env:
+          PROVE_SCREENS_ONLY: ${{ inputs.only }}
+          PROVE_SCREENS_APP_ZIP: ${{ runner.temp }}/TalkMate.app.zip
+          # A hosted Mac is slower to open the app than ours.
+          PROVE_SCREENS_SECONDS: "60"
+        run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
+
+      # Also when a later check failed, so the pictures are still taken.
+      - name: Hand the app to the picture jobs
+        id: app
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-proof-app
+          path: ${{ runner.temp }}/TalkMate.app.zip
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Show each log's errors and its end
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP"/screens-proof/*/*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$(basename "$log")"
+            grep -E "(error|fatal error):" "$log" | sort -u | head -n 60 || true
+            tail -n 60 "$log"
+            echo "::endgroup::"
+          done
+
+      - name: Report disk use
+        if: always()
+        run: |
+          df -h .
+          if [ -s "$RUNNER_TEMP/ios-free-kib" ]; then
+            awk 'NR==1 || $1 < min {min=$1} END {printf "Minimum free space: %.1f GiB\n", min/1048576}' "$RUNNER_TEMP/ios-free-kib"
+          fi
+          du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
+
+      - name: Keep the summary and its screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-proof
+          path: ${{ runner.temp }}/screens-proof
+          retention-days: 7
+          if-no-files-found: warn
+
+  # A Mac each: two simulators at once are too much for a hosted one.
+  pictures:
+    name: pictures (${{ matrix.device }})
+    needs: prove
+    if: ${{ !cancelled() && needs.prove.outputs.app }}
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
+    timeout-minutes: 90
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # The Xcode the app was built with. See .github/actions/prepare-ios.
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_27.0.app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screens-proof-app
+          path: ${{ runner.temp }}/app
+
+      - name: Picture every screen
+        env:
+          SHOOT_SCREENS_DEVICES: ${{ matrix.device }}
+          SHOOT_SCREENS_ROUTES: ${{ inputs.only }}
+          SHOOT_SCREENS_SECONDS: "120"
+        run: |
+          ditto -x -k "$RUNNER_TEMP/app/TalkMate.app.zip" "$RUNNER_TEMP/app"
+          ios/Scripts/shoot-screens.sh "$RUNNER_TEMP/app/TalkMate.app" "$RUNNER_TEMP/screens"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-proof-${{ matrix.device }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+          if-no-files-found: warn

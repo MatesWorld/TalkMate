@@ -1,0 +1,26 @@
+TalkMate typing model
+
+Autocorrect and swipe typing read with Hex's English typing model (en.hextm) and word lists (en.names, en.spellings, en.valid), unchanged.
+https://github.com/anomalyco/hex/tree/cf8a0e942ea6f0b1166094db5d47cf6817770601/ios/HEXKeyboard/TypingModel
+See Hex-LICENSE.txt.
+
+Google Books Ngram data
+The model's word and word-pair frequencies come from the Google Books Ngram Viewer data, version 3 (2020), by Google, licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). http://books.google.com/ngrams
+Counts are summed over 1980–2019 and kept only for words in SCOWL, below. The shares of capitals in en.names come from the same data.
+
+Leipzig Corpora Collection
+Words newer than the books, and their spellings ("ChatGPT"), come from the Leipzig Corpora Collection's English news downloads for 2023, 2024 and 2025 (https://wortschatz-leipzig.de/en/download), Leipzig University and the Saxon Academy of Sciences and Humanities in Leipzig (D. Goldhahn, T. Eckart and U. Quasthoff, LREC 2012), licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Hex keeps only word counts, how many sites use each word, and its spellings.
+
+SCOWL
+English words are checked against SCOWL (Spell Checker Oriented Word Lists) and VarCon by Kevin Atkinson, sizes up to 70 (http://wordlist.aspell.net/).
+
+Copyright 2000-2018 by Kevin Atkinson
+
+Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this array for any purpose. It is provided "as is" without express or implied warranty.
+
+SCOWL's inflections come from WordNet 1.6, Copyright 1997 by Princeton University. All rights reserved. THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS. The name of Princeton University or Princeton may not be used in advertising or publicity pertaining to distribution of the software and/or database.
+
+Its other sources (12Dicts, Moby Words II, and Brian Kelk's UK English Wordlist) are in the public domain.
+
+LDNOOBW
+Autocorrect and the suggestion bar never offer slurs or swear words from the List of Dirty, Naughty, Obscene, and Otherwise Bad Words (LDNOOBW), © 2012–2020 Shutterstock, Inc., and contributors: its English list, revision 5faf2ba (https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), licensed under Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/). Hex lowercased and classified the entries, omitted ordinary, medical and search-only terms, and added common slurs, inflections and spelling variants.

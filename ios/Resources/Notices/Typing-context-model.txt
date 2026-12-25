@@ -1,0 +1,34 @@
+TalkMate whole-line typing context model
+
+Settings › Keyboard › Labs › Smart context autocorrect downloads Hex's whole-line typing
+language model (`HexTypingLM-38M-v1`, release `ios-typing-lm-v1`), licensed under the MIT
+License.
+https://github.com/anomalyco/hex/releases/tag/ios-typing-lm-v1
+See Hex-LICENSE.txt.
+
+Training datasets
+
+Hex trained `HexTypingLM-38M-v1` from scratch on text sampled from the following datasets
+(the model weights contain only what was learned during training, not the training text itself;
+the release's `LICENSES.md` travels with the downloaded model):
+
+FineWeb, FineWeb-Edu, and FineWeb-2
+By Hugging Face:
+- FineWeb: https://huggingface.co/datasets/HuggingFaceFW/fineweb
+- FineWeb-Edu: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu
+- FineWeb-2: https://huggingface.co/datasets/HuggingFaceFW/fineweb-2
+Licensed under the Open Data Commons Attribution License v1.0 (ODC-BY v1.0):
+https://opendatacommons.org/licenses/by/1-0/
+
+OpenAssistant (oasst1 and oasst2)
+Human-written messages from OpenAssistant:
+- oasst1: https://huggingface.co/datasets/OpenAssistant/oasst1
+- oasst2: https://huggingface.co/datasets/OpenAssistant/oasst2
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Cohere Labs Aya Dataset
+Human-written multilingual messages from Cohere Labs:
+- Aya Dataset: https://huggingface.co/datasets/CohereLabs/aya_dataset
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

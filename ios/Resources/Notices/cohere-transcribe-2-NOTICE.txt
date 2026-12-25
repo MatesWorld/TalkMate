@@ -1,0 +1,6 @@
+Cohere Transcribe 2 and Cohere Transcribe 2 Nano
+Copyright (c) 2026 Cohere Labs (https://huggingface.co/CohereLabs/cohere-transcribe-2.0). Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Converted to Core ML by Fluid Inference
+(https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml,
+https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), Apache License, Version 2.0.

@@ -1,0 +1,1135 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "Tilføj",
+      "cancel": "Annuller",
+      "close": "Luk",
+      "continue": "Fortsæt",
+      "copy": "Kopiér",
+      "delete": "Slet",
+      "undo": "Fortryd",
+      "done": "Færdig",
+      "edit": "Rediger",
+      "installed": "Installeret",
+      "notNow": "Ikke nu",
+      "required": "Påkrævet",
+      "yes": "Ja"
+    },
+    "onboarding": {
+      "title": "Indstil TalkMate",
+      "downloadModels": "Download modeller",
+      "downloadingSpeech": "Downloader talemodel",
+      "downloadingCleanup": "Downloader cleanup-model"
+    },
+    "personalVocabulary": {
+      "title": "Ordliste",
+      "newWord": "Nyt ord",
+      "searchPlaceholder": "Søg i din ordliste",
+      "terms_one": "1 term",
+      "terms_other": "{{count}} termer",
+      "empty": "Ingen ord endnu",
+      "suggestedBadge": "Foreslået af TalkMate ud fra din diktering",
+      "promo": {
+        "learns": " lærer *dine* ord",
+        "body": "Tilføj navne, fagudtryk og forkortelser én gang. Derefter staver TalkMate dem ens hver gang.",
+        "addThisTerm": "Tilføj denne term",
+        "reopen": "Vis mere om ordlisten"
+      },
+      "editor": {
+        "editTitle": "Rediger ord",
+        "addAction": "Tilføj ord",
+        "editAction": "Gem ændringer",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "Ord",
+        "misspellingToggle": "Ret en stavefejl",
+        "misspellingLabel": "Stavefejl",
+        "misspellingsLabel": "Stavefejl",
+        "addMisspelling": "Tilføj en stavefejl mere",
+        "removeMisspelling": "Fjern stavefejl",
+        "removeNamedMisspelling": "Fjern ”{{misspelling}}”",
+        "wordRequired": "Skriv et ord først",
+        "misspellingRequired": "Skriv en stavefejl først",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "Ingen matchende termer"
+    },
+    "voiceShortcuts": {
+      "title": "Genveje",
+      "newShortcut": "Ny genvej",
+      "searchPlaceholder": "Søg i dine genveje",
+      "shortcuts_one": "1 genvej",
+      "shortcuts_other": "{{count}} genveje",
+      "emptyTitle": "Ingen genveje endnu",
+      "emptyMessage": "Sig eller skriv en kort sætning for at indsætte hele teksten.",
+      "noMatchesTitle": "Ingen matchende genveje",
+      "noMatchesMessage": "Prøv en anden søgning.",
+      "promo": {
+        "headline": "Sig eller skriv ét ord for at indsætte en hel sætning",
+        "body": "Gem de sætninger, du skriver igen og igen. Sig eller skriv derefter et ord for at indsætte dem.",
+        "addThisShortcut": "Tilføj denne genvej",
+        "reopen": "Vis mere om genveje"
+      },
+      "starters": {
+        "signOff": {
+          "say": "min mailhilsen",
+          "insert": "Venlig hilsen, [Dit navn]",
+          "spoken": "Tak for den hurtige gennemgang, min mailhilsen",
+          "inserted": "Tak for den hurtige gennemgang, Venlig hilsen, [Dit navn]"
+        },
+        "late": {
+          "say": "er forsinket",
+          "insert": "Jeg er cirka 10 minutter forsinket. Beklager ventetiden.",
+          "spoken": "Hej Priya, kort besked: er forsinket",
+          "inserted": "Hej Priya, kort besked: Jeg er cirka 10 minutter forsinket. Beklager ventetiden."
+        },
+        "linkedin": {
+          "say": "min LinkedIn",
+          "insert": "linkedin.com/in/dit-navn",
+          "spoken": "Her er min LinkedIn, kig endelig forbi",
+          "inserted": "Her er linkedin.com/in/dit-navn, kig endelig forbi"
+        }
+      },
+      "editor": {
+        "editTitle": "Rediger genvej",
+        "addAction": "Tilføj genvej",
+        "editAction": "Gem ændringer",
+        "sayLabel": "Når jeg siger",
+        "sayPlaceholder": "min LinkedIn",
+        "misspellingPlaceholder": "min linked in",
+        "insertLabel": "Indsæt dette i stedet",
+        "insertPlaceholder": "linkedin.com/in/dit-navn",
+        "preview": "Eksempel",
+        "sayOrTypeLabel": "Når jeg siger eller skriver",
+        "typeLabel": "Når jeg skriver",
+        "typeShorter": "Skriv noget kortere",
+        "removeType": "Fjern skrevet version",
+        "typedClash": "”{{typed}}” bruges allerede af genvejen ”{{phrase}}”."
+      },
+      "misspellings": {
+        "addTitle": "Tilføj en stavefejl",
+        "editTitle": "Rediger stavefejl"
+      },
+      "spaceKey": "Mellemrum"
+    },
+    "fallback": {
+      "title": "Kopiér transskription",
+      "notPasted": "Kunne ikke indsætte her",
+      "copied": "Kopieret",
+      "copyFailed": "Kunne ikke kopiere",
+      "saveToNotes": "Gem i Noter",
+      "saveFailed": "Kunne ikke gemme"
+    },
+    "screenshots": {
+      "number": "Skærmbillede {{number}}",
+      "ofTotal": "Skærmbillede {{number}} af {{total}}",
+      "count_one": "1 skærmbillede",
+      "count_other": "{{count}} skærmbilleder",
+      "copy": "Kopiér skærmbillede"
+    },
+    "suggestion": {
+      "undoFailed": "Kunne ikke fortryde",
+      "alias": "Ret altid <b>”{{heardText}}”</b> til <b>”{{term}}”</b>?",
+      "failed": "Kunne ikke opdatere ordlisten. Prøv igen.",
+      "title": "Føj <b>”{{term}}”</b> til ordlisten?",
+      "quoted": "”{{word}}”",
+      "wordsAdded": "Føjede <words/> til ordlisten",
+      "misspellingAdded": "Føjede <b>”{{misspelling}}”</b> til som stavefejl for <b>”{{term}}”</b>"
+    },
+    "collection": {
+      "sort": "Sortér",
+      "sortOrder": {
+        "newest": "Nyeste",
+        "oldest": "Ældste",
+        "alphabetical": "A–Å"
+      },
+      "promoHide": "Skjul (du kan hente det frem igen)",
+      "promoHidden": "Skjult. Hent det frem igen nedenfor.",
+      "confirmDelete": "Ja, slet",
+      "toast": {
+        "added": "”{{name}}” tilføjet",
+        "saved": "”{{name}}” gemt",
+        "deleted": "”{{name}}” slettet"
+      }
+    },
+    "notes": {
+      "title": "Noter",
+      "newNote": "Ny note",
+      "searchPlaceholder": "Søg i noter",
+      "count_one": "1 note",
+      "count_other": "{{count}} noter",
+      "emptyTitle": "Ingen noter endnu",
+      "promo": {
+        "headline": "Tænk *højt*, og gem det",
+        "body": "Tal dig igennem en idé eller en plan. TalkMate gemmer det som en note.",
+        "startThisNote": "Start denne note",
+        "reopen": "Vis mere om Noter"
+      },
+      "starters": {
+        "meeting": "Møde",
+        "todo": "Huskeliste",
+        "journal": "Dagbog"
+      },
+      "noMatchesTitle": "Ingen matchende noter",
+      "untitled": "Tom note",
+      "placeholder": "Begynd at skrive eller diktere…",
+      "allNotes": "Alle noter",
+      "formatting": "Formatering",
+      "history": "Historik",
+      "noHistory": "Ingen tidligere versioner endnu",
+      "copied": "Kopieret",
+      "restored": "Version gendannet",
+      "saveFailed": "Kunne ikke gemme noten",
+      "format": {
+        "bold": "Fed",
+        "italic": "Kursiv",
+        "underline": "Understreget",
+        "strike": "Gennemstreget",
+        "code": "Kode",
+        "bulletList": "Punktliste",
+        "orderedList": "Nummereret liste",
+        "taskList": "Tjekliste",
+        "blockquote": "Citat",
+        "link": "Link",
+        "linkPlaceholder": "Indsæt et link"
+      },
+      "version": {
+        "created": "Oprettet",
+        "edited": "Redigeret",
+        "restored": "Gendannet"
+      }
+    }
+  },
+  "tray": {
+    "home": "Hjem",
+    "personalVocabulary": "Ordliste",
+    "voiceShortcuts": "Genveje",
+    "settings": "Indstillinger...",
+    "setupAssistant": "Indstillingsassistent",
+    "checkUpdates": "Tjek for opdateringer...",
+    "quit": "Afslut",
+    "cancel": "Annuller",
+    "permissionWarning": "⚠ Mangler: Tilgængelighed",
+    "secureInputWarning": "⚠ Genveje blokeret af Secure Input",
+    "pause": "Sæt TalkMate på pause",
+    "resume": "Genoptag TalkMate",
+    "paused": "På pause",
+    "writeForMe": "Skriv for mig…"
+  },
+  "talkmateBar": {
+    "hold": "Hold {{key}} for at diktere",
+    "press": "Tryk på {{key}} for at diktere",
+    "doubleTap": "Dobbelttryk på {{key}} for at diktere",
+    "dictate": "Diktér",
+    "addVoiceShortcut": "Tilføj genvej",
+    "voiceShortcuts": "Genveje",
+    "recentDictations": "Seneste dikteringer",
+    "noRecentDictations": "Ingen dikteringer endnu",
+    "clipboard": "Udklipsholder",
+    "noClipboard": "Intet kopieret endnu",
+    "clipboardDeleted": "Slettet fra udklipsholderen"
+  },
+  "usage": {
+    "title": "Forbrug",
+    "tokens": "Tokens",
+    "cost": "Pris",
+    "api": "API-estimat",
+    "total": "I alt",
+    "input": "Input",
+    "cached": "Cachelagret input",
+    "output": "Output",
+    "breakdown": "Fordeling",
+    "share": "Andel",
+    "empty": "Ingen cloudaktivitet i denne periode.",
+    "error": "Kunne ikke indlæse forbruget. Prøv at opdatere.",
+    "rates": "USD til normale API-priser. Ekskl. abonnementer og modeller uden pris.",
+    "pastDay": "Seneste 24 t",
+    "period": "Periode",
+    "metric": "Mål",
+    "providers": "Udbydere",
+    "allProviders": "Alle udbydere",
+    "noProviders": "Ingen udbydere",
+    "close": "Luk (Esc)",
+    "about": "Om API-estimatet",
+    "subscription": "Abonnement",
+    "tokenCount": "{{value}} tokens",
+    "audioMinuteCount": "{{value}} lydminutter",
+    "shareOfCost": "{{share}} af omkostningen",
+    "shareOfTokens": "{{share}} af tokens",
+    "dailyCost": "Omkostning pr. dag",
+    "hourlyCost": "Omkostning pr. time",
+    "dailyTokens": "Behandlede tokens pr. dag",
+    "hourlyTokens": "Behandlede tokens pr. time",
+    "processedTokens": "Behandlede tokens",
+    "uncached": "Ikke-cachet input",
+    "audioMinutes": "Lydminutter",
+    "costByType": "Omkostning efter type",
+    "tokensByType": "Tokens efter type",
+    "day": "Dag",
+    "hour": "Time",
+    "sum": "I alt",
+    "requests_one": "{{value}} forespørgsel",
+    "requests_other": "{{value}} forespørgsler",
+    "days_one": "{{count}} dag",
+    "days_other": "{{count}} dage",
+    "providerCount_one": "{{count}} udbyder",
+    "providerCount_other": "{{count}} udbydere"
+  },
+  "sidebar": {
+    "home": "Hjem",
+    "notes": "Noter",
+    "personalVocabulary": "Ordliste",
+    "voiceShortcuts": "Genveje",
+    "dictation": "Diktering",
+    "settings": "Indstillinger",
+    "help": "Hjælp",
+    "setupAssistant": "Indstillingsassistent",
+    "supportEmail": "Skriv til support",
+    "supportEmailToast": "Kladde til {{email}} startet",
+    "toggle": "Vis eller skjul sidepanel"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " er klar til at lytte",
+      "hold": "Hold {{key}}",
+      "doubleTap": "Dobbelttryk på {{key}}",
+      "press": "Tryk på {{key}}",
+      "pressCombo": "Tryk på",
+      "andSpeak": "og tal",
+      "comboAndSpeak": "og tal"
+    },
+    "today": "I dag",
+    "yesterday": "I går",
+    "searchPlaceholder": "Søg",
+    "results": "Resultater",
+    "noResults": "Ingen matchende transskriptioner",
+    "words": "ord",
+    "dictations_one": "1 diktering",
+    "dictations_other": "{{count}} dikteringer",
+    "last7days": "Seneste 7 dage",
+    "streak_one": "1 dag i træk",
+    "streak_other": "{{count}} dage i træk",
+    "streakTitle": "Dage i træk",
+    "best": "Rekord: {{count}}",
+    "less": "Mindre",
+    "more": "Mere",
+    "moreActions": "Flere muligheder",
+    "undoAiEdit": "Fortryd AI-ændringer",
+    "redoAiEdit": "Gentag AI-ændringer",
+    "savedToNotes": "Gemt i Noter"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": "Kun engelsk. Den bedste model for engelsktalende."
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": "Hurtig og nøjagtig"
+      }
+    },
+    "permissions": {
+      "title": "Tilladelser påkrævet",
+      "description": "TalkMate har brug for et par tilladelser for at fungere korrekt.",
+      "microphone": {
+        "title": "Mikrofonadgang",
+        "description": "Påkrævet for at høre din stemme til transskription."
+      },
+      "accessibility": {
+        "title": "Tilgængelighedsadgang",
+        "description": "Påkrævet for at skrive den transskriberede tekst ind i dine programmer."
+      },
+      "grant": "Giv tilladelse",
+      "granted": "Givet",
+      "waiting": "Venter...",
+      "allGranted": "Alt er klar!",
+      "errors": {
+        "checkFailed": "Kunne ikke tjekke tilladelser. Prøv igen.",
+        "requestFailed": "Kunne ikke anmode om tilladelse. Prøv igen."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "Kom i gang",
+        "next": "Fortsæt",
+        "back": "Tilbage"
+      },
+      "tabs": {
+        "welcome": "Velkommen",
+        "microphone": "Mikrofon",
+        "accessibility": "Tilgængelighed",
+        "input": "Skrivning",
+        "practice": "Øv"
+      },
+      "welcome": {
+        "line1": "Stop med at skrive.",
+        "line2": "Begynd at",
+        "highlight": "tale."
+      },
+      "mic": {
+        "speak": "Sig <0>hej.</0>",
+        "heard": "Lyder <0>godt.</0>",
+        "silent": "Vi kan ikke høre dig. Prøv en anden mikrofon.",
+        "off": "Slå mikrofonadgang til for TalkMate i Windows-indstillinger.",
+        "openSettings": "Åbn Windows-indstillinger",
+        "ask": "Lad TalkMate <0>høre dig.</0>",
+        "allow": "Tillad mikrofon",
+        "useRegular": "Brug almindelig mikrofon"
+      },
+      "accessibility": {
+        "ask": "Lad TalkMate <0>skrive for dig.</0>",
+        "granted": "Klar til at <0>skrive.</0>",
+        "help": "Gå til Anonymitet & sikkerhed → Tilgængelighed i Systemindstillinger, og slå TalkMate til.",
+        "open": "Åbn Systemindstillinger"
+      },
+      "input": {
+        "ask": "Lad TalkMate <0>skrive for dig.</0>",
+        "help": "Tillad tastaturinput, så TalkMate kan skrive, hvor din markør er.",
+        "allow": "Tillad"
+      },
+      "download": {
+        "downloading": "Gør diktering <0>klar.</0>",
+        "paused": "Download <0>sat på pause.</0>",
+        "checkConnection": "Tjek din internetforbindelse.",
+        "retry": "Prøv igen",
+        "ready": "AI-modellerne er <0>klar</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "Svar <0>Maya.</0>",
+          "email": "Skriv en e-mail <0>håndfrit.</0>",
+          "emailHold": "Skriv en <0>e-mail.</0>",
+          "list": "Lav en <0>indkøbsliste.</0>"
+        },
+        "hold": "Hold {{key}} nede og læs højt.",
+        "press": "Tryk på {{key}}, og læs højt.",
+        "doubleTap": "Dobbelttryk på {{key}}, og læs højt.",
+        "either": "Hold eller dobbelttryk på {{key}}, og læs din liste.",
+        "release": "Slip {{key}} for at afslutte.",
+        "tap": "Tryk på {{key}} for at afslutte.",
+        "pressAgain": "Tryk på {{key}} igen for at afslutte.",
+        "doubleTapAgain": "Tryk to gange på {{key}} igen for at afslutte.",
+        "keepHolding": "Hold tasten nede, mens du taler.",
+        "doubleTapOnly": "Tryk hurtigt to gange.",
+        "tapTwice": "Tryk hurtigt to gange, eller hold for at tale.",
+        "listening": "Lytter…",
+        "cleaning": "Retter teksten…",
+        "stopRecording": "Stop optagelse",
+        "skip": "Spring øvelsen over",
+        "examples": {
+          "question": {
+            "speech": "<0>øh,</0> kan vi mødes ved søen klokken <0>fem, nej,</0> seks",
+            "message": "Hej! Hvornår skal vi mødes til vores gåtur?",
+            "focus": "Klik her for at svare"
+          },
+          "email": {
+            "speech": "hej jordan tak <0>øh</0> jeg kigger på det i aften hilsen sam",
+            "to": "Til:",
+            "subjectLabel": "Emne:",
+            "subject": "Sv: Projektforslag",
+            "focus": "Klik her for at skrive din e-mail"
+          },
+          "list": {
+            "speech": "ting jeg skal have fra butikken æg mælk brød kaffe og opvaskemiddel",
+            "title": "Indkøbsliste",
+            "focus": "Klik her for at starte din liste"
+          }
+        }
+      },
+      "ready": {
+        "title": "Du er <0>klar.</0>",
+        "where": "Klik, hvor du normalt skriver.",
+        "hold": "Hold {{key}}, og tal.",
+        "press": "Tryk på {{key}}, og tal.",
+        "doubleTap": "Dobbelttryk på {{key}}, og tal."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "Brugerdefineret"
+  },
+  "settings": {
+    "general": {
+      "title": "Generelt",
+      "privacy": "Privatliv",
+      "privacyPolicy": "Privatlivspolitik",
+      "dailyCount": "For at tælle aktive installationer hver dag sender TalkMate et tilfældigt id til gettalkmate.com. Cloudflare gemmer id’et og tidspunktet i tre måneder. Diktater og virksomhedsoplysninger indgår ikke i optællingen.",
+      "shortcut": {
+        "errors": {
+          "set": "Kunne ikke indstille genvej: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "Undgå konflikter: Sæt handlingen for Fn-/globustasten til ”Gør ingenting” i Systemindstillinger → Tastatur."
+      },
+      "aiTextCleanupEnglishOnly": "Springer dikteringer over, der ikke er på engelsk.",
+      "showDockIcon": "Vis i Dock",
+      "keepRunningOnClose": "Bliv ved med at køre efter lukning",
+      "automaticUpdates": "Automatiske opdateringer",
+      "liveTranscription": "Live-transskription",
+      "draw": {
+        "permission": "Giv TalkMate lov til at optage skærmen i Systemindstillinger › Anonymitet & sikkerhed. Åbn derefter TalkMate igen.",
+        "failed": "Kunne ikke tage et skærmbillede",
+        "preview": "Vis skærmbillede {{number}}",
+        "previous": "Forrige skærmbillede",
+        "next": "Næste skærmbillede",
+        "more": "+{{count}} mere"
+      },
+      "learnVocabulary": {
+        "title": "Lær af rettelser",
+        "description": "Cloud-cleanup kan sende rettelser til din udbyder og bruge kreditter."
+      },
+      "contextAwareness": {
+        "title": "Kontekstbevidsthed",
+        "description": "Stav navne og udtryk, som appen du dikterer i, viser dem."
+      },
+      "screenshotRecognition": {
+        "title": "Genkendelse af skærmbillede",
+        "description": "Læs også navne fra et skærmbillede i apps, der ikke deler deres tekst."
+      },
+      "showTalkmateBar": "Vis altid TalkMate Bar",
+      "barPosition": {
+        "label": "Placering af TalkMate Bar",
+        "options": {
+          "bottom": "Nederst",
+          "top": "Øverst",
+          "left": "Venstre",
+          "right": "Højre"
+        }
+      },
+      "endWithFullStop": "Afslut dikteringer med punktum",
+      "spokenFormatting": "Talt formatering",
+      "groups": {
+        "talkmateBar": "TalkMate Bar",
+        "formatting": "Formatering",
+        "appearance": "Udseende",
+        "startup": "Start og lukning",
+        "audio": "Lyd",
+        "onScreen": "På skærmen",
+        "screenAccess": "Skærmadgang",
+        "history": "Historik",
+        "pasting": "Indsættelse",
+        "cleanup": "AI Text Cleanup",
+        "serveMate": "ServeMate",
+        "typing": "Indtastning"
+      },
+      "indicator": {
+        "label": "Indikator",
+        "orb": "Kugle",
+        "capsule": "Kapsel"
+      },
+      "showTaskbarIcon": "Vis på proceslinjen",
+      "cleanupStyle": {
+        "label": "Skrivestil",
+        "options": {
+          "semi_casual": "meget afslappet",
+          "semi_formal": "Afslappet",
+          "formal": "Formel."
+        }
+      },
+      "recordingRetention": {
+        "label": "Behold lydoptagelser",
+        "description": "Transskriptioner forbliver gemt.",
+        "options": {
+          "one_day": "1 dag",
+          "three_days": "3 dage",
+          "seven_days": "7 dage",
+          "thirty_days": "30 dage",
+          "forever": "Altid"
+        }
+      },
+      "spokenExample": "”Hej komma Sam” → ”Hej, Sam”",
+      "typedShortcuts": {
+        "title": "Genveje, når du skriver",
+        "off": "Fra",
+        "suggest_only": "Vis kun forslag",
+        "expand_on_space": "Indsæt med mellemrum",
+        "offDescription": "Genveje virker kun, når du taler.",
+        "suggest_onlyDescription": "Klik på et forslag for at indsætte det.",
+        "expand_on_spaceDescription": "Tryk på mellemrumstasten, eller klik på et forslag for at indsætte det."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "Mikrofon",
+        "systemDefault": "Systemstandard",
+        "placeholder": "Vælg mikrofon...",
+        "loading": "Indlæser..."
+      },
+      "dictation": {
+        "label": "Lyd under diktering",
+        "keep_playing": "Fortsæt afspilning",
+        "lower": "Skru ned",
+        "muffle": "Dæmp diskanten",
+        "mute": "Slå lyden fra",
+        "permission": "Tillad optagelse af systemlyd for at dæmpe sangen og bevare bassen. Uden adgang skruer TalkMate ned."
+      },
+      "audioFeedback": {
+        "label": "Lydfeedback"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "Start ved opstart"
+      }
+    },
+    "history": {
+      "empty": "Ingen transskriptioner endnu. Start optagelse for at opbygge din historik!",
+      "copyToClipboard": "Kopiér transskription til udklipsholder",
+      "delete": "Slet post",
+      "deleteError": "Kunne ikke slette posten. Prøv igen.",
+      "deleted": "Diktering slettet",
+      "retranscribe": "Transskribér igen",
+      "playAudio": "Afspil lyd",
+      "stopAudio": "Stop lyd",
+      "audioError": "Kunne ikke afspille optagelsen.",
+      "retryError": "Transskription mislykkedes: {{reason}}",
+      "noTranscript": "Ingen transskription",
+      "noSpeech": "Ingen tale registreret",
+      "noSpeechHint": "Prøv en ny optagelse, eller transskribér den gemte lyd igen.",
+      "transcriptionFailed": "Transskription mislykkedes. Du kan transskribere igen ved hjælp af genforsøgsikonet."
+    },
+    "about": {
+      "title": "Om",
+      "previewCode": "Forhåndsvisningskode",
+      "acknowledgments": {
+        "title": "Anerkendelser",
+        "label": "Anerkendelser",
+        "view": "Vis",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "Lokale modeller til talegenkendelse",
+          "details": "Cohere Transcribe 2 og Cohere Transcribe 2 Nano fra Cohere Labs. Licenseret under Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "Lokal model til talegenkendelse",
+          "details": "Fluid Speech Pro fra FluidVoice, bygget på NVIDIA Parakeet TDT 0.6B v3 og Moondream Parakeet Ultra. Licenseret under CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "Lokal model til talegenkendelse (macOS)",
+          "details": "Qwen3-ASR 1.7B fra Qwen-teamet hos Alibaba Cloud. Licenseret under Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "Lokal model til talegenkendelse",
+          "details": "Rumble 2 Flash fra Reson8, en finjustering af Qwen3-ASR 0.6B. Licenseret under Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "Lokal cleanup-model",
+          "details": "MiniDictate 01 fra MiniDictate-bidragyderne, en finjustering af ”S1-mini” fra ”Superwhisper”, baseret på Qwen3-0.6B. Licenseret under Apache License 2.0 med S1-minis navnevilkår."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "Lokal cleanup-model",
+          "details": "S1-mini fra Superwhisper, baseret på Qwen3-0.6B. Licenseret under Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "Lokal cleanup-model",
+          "details": "Emberon-2 fra Promethic Labs, en finjustering af LFM2.5-350M fra Liquid AI til oprydning i dikteringer. Licenseret under LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "Lokal motor til talegenkendelse (macOS)",
+          "details": "Copyright FluidInference-bidragyderne. Licenseret under Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "Lokal runtime til AI-inferens",
+          "details": "Copyright llama.cpp-bidragyderne. Licenseret under MIT-licensen."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "Model til registrering af tale",
+          "details": "Copyright Silero Team. Licenseret under MIT-licensen."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "Lokal runtime til talegenkendelse",
+          "details": "Copyright forfatterne af transcribe.cpp. Licenseret under MIT-licensen."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "Open source-software, som TalkMate bruger",
+          "details": "Copyright CJ Pais og bidragydere. Licenseret under MIT-licensen.",
+          "button": "Se på GitHub"
+        },
+        "thirdPartyNotices": "Vis alle tredjepartsmeddelelser"
+      }
+    },
+    "shortcuts": {
+      "title": "Tastaturgenveje",
+      "change": "Skift",
+      "remove": "Fjern tastaturgenvej",
+      "removed": "Tastaturgenvej fjernet",
+      "notSet": "Klik for at tilføje en tastaturgenvej",
+      "reset": "Nulstil til standard",
+      "doubleTap": "Dobbelttryk",
+      "pasteLastDictation": "Indsæt seneste diktering",
+      "pasteLastClipboard": "Indsæt seneste udklip",
+      "copy": "Kopiér",
+      "close": "Luk",
+      "stopPhrase": {
+        "title": "Stopfrase",
+        "description": "Sig den for at afslutte en håndfri diktering"
+      },
+      "pushToTalk": {
+        "title": "Push-to-talk",
+        "description": "Hold for at diktere"
+      },
+      "handsFree": {
+        "title": "Håndfri",
+        "description": "Tryk for at starte, tryk igen for at stoppe"
+      },
+      "draw": {
+        "title": "Tegn",
+        "description": "Hold tasten nede under diktering, og flyt markøren for at tegne. Slip for at tilføje et skærmbillede."
+      },
+      "cancel": {
+        "title": "Annuller",
+        "description": "Kassér den igangværende diktering"
+      },
+      "pasteAndSend": {
+        "title": "Indsæt og send",
+        "description": "Afslut dikteringen, og tryk på Enter efter indsættelse"
+      },
+      "alwaysPasteAndSend": {
+        "title": "Indsæt og send altid",
+        "description": "Tryk på Enter efter hver diktering"
+      },
+      "add": "Tilføj en tastaturgenvej mere",
+      "changeShortcut": "Skift tastaturgenvej",
+      "pressShortcut": "Tryk på en tastaturgenvej"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "Dine AI-konti",
+        "model": "Model",
+        "speechModel": "Talemodel",
+        "cleanupModel": "Cleanup-model",
+        "effort": "Indsats",
+        "geminiTiming": "Live viser ordene, mens du taler, i op til 10 minutter. Vælg Gemini Transcribe 1 til længere optagelser for at transskribere efter optagelsen.",
+        "timing": "Live-modeller viser ordene, mens du taler. Andre modeller transskriberer efter optagelsen.",
+        "transcription": "Transskription",
+        "smartTip": "Ordret beholder dine formuleringer og lader dig vælge Cleanup. Smart retter teksten til for dig.",
+        "verbatim": "Ordret",
+        "smart": "Smart",
+        "delay": "Forsinkelse af livetekst",
+        "delayTip": "Lavere viser ordene hurtigere. Højere kan give større nøjagtighed.",
+        "minimal": "Minimal",
+        "low": "Lav",
+        "medium": "Mellem",
+        "high": "Høj",
+        "xhigh": "Ekstra høj",
+        "max": "Maks.",
+        "ultra": "Ultra",
+        "persistent": "Vedvarende",
+        "cost": "Hurtig bruger flere API-kreditter.",
+        "credits": "Hurtig bruger Claude-forbrugskreditter.",
+        "refused": "Claude tillod ikke Hurtig på denne konto.",
+        "unavailable": "Hurtig kræver Claude-forbrugskreditter.",
+        "speed": "Hastighed",
+        "normal": "Normal",
+        "fast": "Hurtig",
+        "stored": "Gemt nøgle",
+        "replace": "Erstat",
+        "enter": "Indtast API-nøgle",
+        "key": "API-nøgle",
+        "billing": "API-forbrug faktureres separat. Der kan komme opkrævninger, når kreditterne er brugt op.",
+        "confirmRemove": "Fjern denne nøgle fra denne computer? Det påvirker Tale og Cleanup.",
+        "remove": "Fjern",
+        "cancel": "Annuller",
+        "save": "Gem",
+        "checking": "Tjekker nøglen hos {{provider}}…",
+        "checkingShort": "Tjekker…",
+        "keptKey": "Din gemte nøgle er uændret.",
+        "locked": "GPT-6.3 Astra transskriberer og retter til på én gang med lav indsats.",
+        "gem": "Antigravity transskriberer og retter til på én gang."
+      },
+      "title": "AI-modeller",
+      "speech": "Tale",
+      "cleanup": "Cleanup",
+      "chooseModel": "Vælg en model",
+      "tags": {
+        "new": "Ny",
+        "deprecated": "Udfases"
+      },
+      "retires": "Udgår den {{day}}. Derefter skifter du til en nyere model.",
+      "moreModels": "Flere modeller",
+      "moreModelsDetails": "Se alle tilgængelige modeller.",
+      "onThisComputer": "På denne computer",
+      "fromYourSubscription": "Fra dit abonnement",
+      "off": "Fra",
+      "offDetails": "Dine ord indsættes, som du sagde dem.",
+      "languagesCount_one": "{{count}} sprog",
+      "languagesCount_other": "{{count}} sprog",
+      "advanced": "Avancerede indstillinger",
+      "cancelDownload": "Annuller download af {{name}}",
+      "delete": "Slet {{name}}",
+      "keptInUse": "{{name}} er i brug, så den blev beholdt",
+      "change": "Skift",
+      "values": {
+        "yes": "Ja",
+        "no": "Nej"
+      },
+      "downloadFailed": "Kunne ikke downloade {{name}}",
+      "modelsOn": "Modeller på {{computer}}",
+      "notReachable": "Kan ikke nå {{computer}}. Bruger denne computers modeller.",
+      "disconnectedBy": "{{computer}} har afbrudt denne computer. Bruger denne computers modeller.",
+      "labels": {
+        "Speed": "Hastighed",
+        "Accuracy": "Nøjagtighed",
+        "Languages": "Sprog",
+        "Memory": "Hukommelsesforbrug",
+        "Short messages": "Korte beskeder",
+        "Long dictation": "Lang diktering",
+        "Makes lists": "Laver lister",
+        "Writing style": "Skrivestil",
+        "Varies": "Varierer"
+      },
+      "speedNotes": {
+        "emberon2": "Anslået hastighed · cirka 40 ms på korte eksempler. Varierer fra computer til computer.",
+        "s1Mini": "Anslået hastighed · cirka 52 ms på korte eksempler. Varierer fra computer til computer.",
+        "chatgpt": "Anslået hastighed · cirka 2 s på korte eksempler. Varierer efter model og forbindelse.",
+        "codex": "Anslået hastighed · cirka 4,5 s på korte eksempler. Varierer efter model og forbindelse.",
+        "chatPlan": "Anslået hastighed. Varierer efter model og forbindelse."
+      },
+      "problems": {
+        "failed": "Noget gik galt",
+        "starting": "AI-modellerne er stadig ved at starte. Prøv igen om lidt.",
+        "wrong_code": "Koden er forkert eller virker ikke længere",
+        "too_many_tries": "For mange forkerte koder. Få en ny kode.",
+        "this_computer_only": "Log ind på den computer, der kører modellerne",
+        "not_available": "Ikke tilgængelig endnu",
+        "unreachable": "Computeren svarede ikke. Tjek, at begge er på samme Wi-Fi.",
+        "key_format": "Det er ikke en gyldig API-nøgle. Tjek den, og prøv igen.",
+        "key_rejected": "{{provider}} accepterede ikke nøglen. Tjek den, og prøv igen.",
+        "key_restricted": "{{provider}} nægtede adgang til sin modelliste. Tjek nøglens tilladelser.",
+        "key_unreachable": "Kunne ikke nå {{provider}} for at tjekke nøglen. Tjek din forbindelse, og prøv igen.",
+        "key_unchecked": "{{provider}} kunne ikke tjekke nøglen lige nu. Prøv igen om lidt."
+      },
+      "plan": {
+        "notInstalled": "Ikke installeret",
+        "notAvailable": "Ikke tilgængelig",
+        "signOut": "Log ud",
+        "claudeSignOut": {
+          "title": "Log ud af Claude?",
+          "message": "Du bliver også logget ud af Claude Code på denne computer."
+        },
+        "cleanupLocked": "Skift Tale for at ændre cleanup.",
+        "codexEstimateNote": "Estimat for GPT‑6.3 Astra · 10 korte engelske klip · cirka 4,6 s · 2 ordfejl i 143 ord. Hastigheden varierer efter forbindelse.",
+        "codexTestedLanguages": "Testede sprog",
+        "update": {
+          "action": "Opdater nu",
+          "updating": "Opdaterer…",
+          "retry": "Prøv igen",
+          "failed": "Kunne ikke opdatere.",
+          "refresh": "Genindlæs"
+        },
+        "codeSignIn": {
+          "title": "Log ind på {{agent}}",
+          "howTo": "{{site}} viser en kode, når du er færdig. Indsæt den her.",
+          "code": "Kode fra {{site}}",
+          "placeholder": "Din kode",
+          "finish": "Afslut",
+          "preparing": "Gør loginsiden klar…",
+          "checking": "Tjekker dit login…",
+          "failed": "Kunne ikke logge ind. Prøv igen.",
+          "openAgain": "Åbn igen",
+          "copyLink": "Kopiér link"
+        },
+        "install": {
+          "starting": "Starter…",
+          "installing": "Installerer…",
+          "failed": "Kunne ikke installere.",
+          "install": "Installer",
+          "retry": "Prøv igen",
+          "showCommand": "Vis kommando",
+          "hideCommand": "Skjul kommando"
+        },
+        "actions": {
+          "sign_in": "Log ind",
+          "install": "Installer",
+          "check_again": "Tjek igen"
+        }
+      },
+      "devices": {
+        "add": "Tilføj enhed",
+        "disconnect": "Afbryd",
+        "activeNow": "Aktiv nu",
+        "activeAgo": "Aktiv {{time}}",
+        "phone": "Telefon",
+        "computer": "Computer",
+        "addDevice": {
+          "question": "Er TalkMate på den anden enhed?",
+          "yes": "Ja, forbind den",
+          "yesHint": "Vis en engangskode",
+          "no": "Nej, hent appen",
+          "noHint": "iPhone eller computer",
+          "gotCode": "Har du en kode fra en anden computer?"
+        },
+        "getApp": {
+          "title": "Hent appen",
+          "opensAppStore": "Åbner App Store",
+          "pointCamera": "Ret telefonens kamera mod koden.",
+          "openPage": "Åbn denne side på den anden computer.",
+          "install": "Installer TalkMate, og fortsæt så."
+        },
+        "connect": {
+          "title": "Forbind en enhed",
+          "scan": "Scan i TalkMate-appen",
+          "expiresIn": "Udløber om",
+          "expired": "Koden er udløbet",
+          "newCode": "Ny kode",
+          "cancelCode": "Annuller kode",
+          "phoneStep1": "Åbn TalkMate på din telefon.",
+          "phoneStep2": "Tryk på Scan QR code.",
+          "phoneStep3": "Ret kameraet mod denne skærm.",
+          "computerStep1": "Åbn TalkMate på den anden computer.",
+          "computerStep2": "Klik på Tilføj enhed under Modeldeling i Indstillinger → Enheder.",
+          "computerStep3": "Klik på Indtast kode, og skriv denne kode.",
+          "firewall": "Kan du ikke forbinde? Tillad TalkMate i Windows Firewall."
+        },
+        "enterCode": {
+          "title": "Indtast kode",
+          "onYourWifi": "På dit Wi-Fi",
+          "looking": "Søger efter computere…",
+          "noneFound": "Ingen computer fundet",
+          "code": "Kode",
+          "digit": "Ciffer {{number}}",
+          "connect": "Forbind"
+        }
+      },
+      "dictationLanguages": "Dikteringssprog",
+      "autoDetect": "Registrer automatisk",
+      "noLanguage": "Intet sprog fundet"
+    },
+    "devices": {
+      "title": "Enheder",
+      "networkAccess": {
+        "title": "Netværksadgang",
+        "problem": "TalkMate kunne ikke starte netværksadgang. Tjek din firewall, og prøv igen."
+      },
+      "synced": {
+        "title": "Enhedssynkronisering",
+        "none": "Ingen enheder endnu",
+        "remove": "Fjern",
+        "removeDevice": "Fjern {{name}}",
+        "confirmRemove": "Fjern {{name}}?",
+        "removeNote": "Begge enheder beholder deres data. Par dem med en ny kode for at synkronisere igen."
+      },
+      "state": {
+        "waiting": "Venter på synkronisering",
+        "syncing": "Synkroniserer…",
+        "up_to_date": "Opdateret",
+        "offline": "Kan ikke nås",
+        "off_there": "Synkronisering er slået fra på den enhed",
+        "removed": "Fjernet på den enhed",
+        "lastSynced": "Synkroniseret {{time}}"
+      },
+      "kinds": {
+        "title": "Hvad der synkroniseres"
+      },
+      "models": "Modeldeling",
+      "add": {
+        "show": "Vis en kode",
+        "showHint": "Til din iPhone eller en anden computer",
+        "enter": "Indtast en kode",
+        "enterHint": "Vises på en anden computer",
+        "bothOn": "Netværksadgang skal være slået til på begge enheder."
+      },
+      "show": {
+        "title": "Par en enhed",
+        "phoneStep1": "Åbn TalkMate på din iPhone.",
+        "phoneStep2": "Tryk på Scan QR code i Settings → Devices.",
+        "computerStep2": "Klik på Tilføj enhed under Enhedssynkronisering i Indstillinger → Enheder.",
+        "computerStep3": "Klik på Indtast en kode, og skriv denne kode.",
+        "reachableAt": "Andre enheder kan nå denne computer på {{addresses}}"
+      },
+      "enter": {
+        "title": "Indtast en kode",
+        "found": "På dette netværk",
+        "address": "Eller skriv adressen",
+        "addressPlaceholder": "192.168.1.20 eller desk-pc.tailnet.ts.net",
+        "pair": "Par",
+        "paired": "Parret med {{name}}"
+      },
+      "problems": {
+        "failed": "Noget gik galt",
+        "unreachable": "Enheden svarede ikke. Tjek adressen, og at Netværksadgang er slået til der.",
+        "wrong_code": "Koden er forkert eller virker ikke længere. Få en ny kode.",
+        "code_used": "Koden er allerede prøvet. Få en ny kode.",
+        "no_code": "Der vises ingen kode der. Få en ny kode.",
+        "bad_address": "Det er ikke en adresse",
+        "removed": "Enheden har fjernet denne computer",
+        "sync_off": "Synkronisering med denne computer er slået fra på den enhed",
+        "off": "Netværksadgang er slået fra på den enhed",
+        "unknown_device": "Enheden kender ikke denne computer. Par dem igen."
+      }
+    },
+    "search": {
+      "placeholder": "Søg",
+      "label": "Søg i indstillinger",
+      "clear": "Ryd søgning",
+      "noResults": "Ingen indstillinger fundet"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Tjekker for opdateringer...",
+    "updateAvailableShort": "Opdatering tilgængelig",
+    "upToDate": "Opdateret",
+    "installedVersion": "TalkMate {{version}} er installeret.",
+    "upToDateMessage": "TalkMate {{version}} er den nyeste version.",
+    "updateReadyMessage": "TalkMate {{version}} er klar til at blive installeret.",
+    "updateReadyWhenYouAre": "Den er klar, når du er.",
+    "downloading": "Downloader... {{progress}}%",
+    "installing": "Installerer...",
+    "preparing": "Forbereder...",
+    "updateAndRestart": "Opdater og genstart",
+    "later": "Senere",
+    "checkFailed": "Kunne ikke tjekke for opdateringer",
+    "updateFailed": "Kunne ikke installere opdateringen",
+    "checkFailedMessage": "Tjek din forbindelse, og prøv igen.",
+    "tryAgain": "Prøv igen"
+  },
+  "whatsNew": {
+    "counter": "{{current}} af {{total}}",
+    "next": "Næste",
+    "gotIt": "Forstået",
+    "newSpeech": "Ny talemodel",
+    "newCleanup": "Ny Cleanup-model",
+    "download": "Download",
+    "downloaded": "Downloadet",
+    "menu": "Nyheder",
+    "v1_0_58": {
+      "draw": {
+        "title": "Tegn, mens du taler",
+        "detail": "Sæt ring om ting på skærmen. TalkMate indsætter skærmbilleder med bogstaver, der passer til dine ord.",
+        "caption": "”Gør A federe, og giv B mere plads.”"
+      }
+    }
+  },
+  "common": {
+    "close": "Luk",
+    "noOptionsFound": "Ingen muligheder fundet",
+    "ok": "OK"
+  },
+  "accessibility": {
+    "openSettings": "Åbn systemindstillinger",
+    "accessNeeded": "Adgang til Tilgængelighed kræves",
+    "fix": "Løs"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "Mikrofonadgang nægtet",
+    "micPermissionDenied": {
+      "generic": "Mikrofonadgang blev nægtet af operativsystemet. Giv venligst mikrofontilladelse i dine systemindstillinger.",
+      "windows": "Aktivér mikrofonadgang under Indstillinger → Privatliv og sikkerhed → Mikrofon (inklusive adgang for skrivebordsapps).",
+      "macos": "Giv mikrofonadgang under Systemindstillinger → Privatliv og sikkerhed → Mikrofon.",
+      "linux": "Giv mikrofonadgang i dit systems lyd- eller privatlivsindstillinger."
+    },
+    "noInputDeviceTitle": "Ingen mikrofon fundet",
+    "noInputDevice": "Ingen lydinputenhed blev registreret. Tilslut en mikrofon eller et headset, og prøv igen.",
+    "recordingFailed": "Kunne ikke starte optagelse: {{error}}",
+    "modelLoadFailed": "Kunne ikke indlæse model: {{model}}",
+    "modelLoadFailedUnknown": "ukendt model",
+    "pasteFailedTitle": "Kunne ikke indsætte tekst",
+    "pasteFailed": "Teksten kunne ikke indsættes i det aktive program.",
+    "transcriptionFailedTitle": "Transskription mislykkedes"
+  },
+  "theme": {
+    "title": "Applikationstema",
+    "options": {
+      "system": "System",
+      "light": "Lys",
+      "dark": "Mørk"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "Gør klar…",
+    "ready": "Klar",
+    "failed": "Kunne ikke indlæse AI-modellerne",
+    "retry": "Prøv igen"
+  },
+  "updateSetup": {
+    "title": "Gør det hele klar",
+    "finished": "Alt er syet sammen",
+    "captions": {
+      "thread": "Træder nålen…",
+      "iron": "Stryger folderne ud…",
+      "snip": "Klipper løse tråde af…"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transskriberer...",
+    "processing": "Behandler...",
+    "failed": "Noget gik galt",
+    "computerAway": "{{name}} er ikke tilgængelig",
+    "usingThisComputer": "Bruger denne computer i stedet"
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} blokerer muligvis 1 genvej",
+    "blockedWithCulprit_other": "{{name}} blokerer muligvis {{count}} genveje",
+    "blockedNoCulprit_one": "macOS blokerer midlertidigt 1 genvej",
+    "blockedNoCulprit_other": "macOS blokerer midlertidigt {{count}} genveje",
+    "recorderBlockedWithCulprit": "{{name}} blokerer muligvis ændringer af genveje",
+    "recorderBlockedNoCulprit": "macOS blokerer midlertidigt ændringer af genveje",
+    "learnMore": "Sådan løser du det",
+    "dismiss": "Afvis"
+  },
+  "pause": {
+    "title": "TalkMate er sat på pause",
+    "description": "Tastaturgenveje og mikrofonen er slået fra, indtil du genoptager.",
+    "resume": "Genoptag"
+  },
+  "licence": {
+    "licensed": "Licenseret",
+    "title": "Fællesskabslicens",
+    "summary": "Gratis til privat og professionel brug i organisationer af enhver størrelse."
+  },
+  "windowControls": {
+    "minimize": "Minimer",
+    "maximize": "Maksimer",
+    "restore": "Gendan",
+    "close": "Luk"
+  },
+  "write": {
+    "name": "Skriv for mig",
+    "duringDictation": "Begynd at tale, og tryk så på W, mens du dikterer.",
+    "switchUnavailable": "W er ikke tilgængelig. Dikteringen fortsætter.",
+    "quoted": "”{{text}}”",
+    "placeholder": {
+      "write": "Sig, hvad der skal skrives",
+      "change": "Ændr det, eller spørg om det"
+    },
+    "editRequest": "Rediger anmodning",
+    "sayInstead": "Sig det i stedet",
+    "typeInstead": "Skriv den i stedet",
+    "listening": "Lytter…",
+    "send": "Skriv",
+    "replace": "Erstat",
+    "notice": {
+      "needsModel": "Skriv for mig kræver en AI-model, der følger instruktioner. Vælg en til Cleanup i Indstillinger → AI-modeller.",
+      "notReady": "Cleanup-modellen er ikke klar. Tjek den i Indstillinger → AI-modeller.",
+      "failed": "Det virkede ikke. Prøv igen.",
+      "unclear": "Svaret var uklart, så intet blev ændret. Prøv igen.",
+      "notHeard": "Det kunne ikke høres. Tryk på tastaturgenvejen, og prøv igen.",
+      "secureField": "TalkMate læser ikke adgangskodefelter.",
+      "privatePlace": "TalkMate læser ikke bank-, betalings- eller adgangskodeapps.",
+      "holdsSecret": "Teksten ser ud til at indeholde en adgangskode, nøgle eller et kortnummer, så den blev ikke sendt.",
+      "tooLong": "Det er for meget tekst at ændre på én gang. Markér en kortere del.",
+      "noChange": "Der var intet at ændre.",
+      "declined": "Det kunne TalkMate ikke gøre.",
+      "notPasted": "TalkMate kunne ikke indsætte her. Du kan kopiere resultatet.",
+      "openSettings": "Åbn Indstillinger"
+    },
+    "settings": {
+      "screenText": {
+        "title": "Skærmtekst i Skriv for mig",
+        "description": "Lad Skriv for mig læse teksten i vinduet, så svar passer til samtalen."
+      }
+    }
+  }
+}

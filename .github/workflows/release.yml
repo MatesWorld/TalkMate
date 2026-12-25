@@ -1,0 +1,351 @@
+name: "Release"
+
+# Offers the desktop app on main to testers, macOS and Windows together or not
+# at all. Promote later gives everyone the same files. Runs only on GitHub's
+# machines, and only when the owner starts it:
+#
+#   check     is this commit on main, and its version new?
+#   preflight are the credentials below in place?
+#   macos     builds the app, unsigned. No secrets.
+#   windows   builds the installer, unsigned. No secrets.
+#   sign      signs and notarizes for macOS, and signs both platforms' updates
+#   try       starts the signed Mac app on a machine without the keys
+#   attest    records publicly which commit and run made the files
+#   publish   uploads them and moves the testers' channel
+#   tag       marks the commit
+#
+# This repository is public, so logs and artifacts are too. Installers move
+# between jobs encrypted (scripts/release/handoff.ts), and nothing here prints
+# the testers' notes. No GitHub release exists until Promote.
+#
+# The Tauri signature on updates is what installed apps check. The Windows
+# installer has no Authenticode signature, so Windows shows no publisher for
+# it. Authenticode must come before the update signature, which covers
+# the finished file.
+#
+# Each environment allows only the main branch and holds only its own secrets:
+#
+#   desktop-signing   APPLE_CERTIFICATE (Developer ID .p12, base64),
+#                     APPLE_CERTIFICATE_PASSWORD, APPLE_API_KEY (the .p8's
+#                     text), APPLE_API_KEY_ID, APPLE_API_ISSUER,
+#                     TAURI_SIGNING_PRIVATE_KEY, and its _PASSWORD if it has
+#                     one, RELEASE_HANDOFF_PRIVATE_KEY
+#   desktop-try       RELEASE_HANDOFF_PRIVATE_KEY
+#   desktop-publish   R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (Object Read &
+#                     Write on talkmate-releases alone),
+#                     RELEASE_HANDOFF_PRIVATE_KEY
+#
+# The handoff key's public half is the repository variable
+# RELEASE_HANDOFF_PUBLIC_KEY. To make or replace the pair:
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out private.pem
+#   openssl pkey -in private.pem -pubout -out public.pem
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes shown in the update prompt"
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'MatesWorld/TalkMate' && github.ref == 'refs/heads/main' && github.actor_id == '309725944' && github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      # GitHub gives a free plan's private repository no environment secrets.
+      - name: Require a public repository
+        if: github.event.repository.private
+        run: |
+          echo "Releases need this repository to be public: GitHub withholds environment secrets and build records from private ones on the free plan." >&2
+          exit 1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Check the commit and version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release/cli.ts check
+
+  # Learns only whether each secret exists, so a missing one fails here and
+  # not after the builds.
+  preflight:
+    needs: check
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: desktop-signing
+            secrets: APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER TAURI_SIGNING_PRIVATE_KEY
+          - environment: desktop-try
+          - environment: desktop-publish
+            secrets: R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+    permissions: {}
+    steps:
+      - name: Check that the secrets are set
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT != '' }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY != '' }}
+          NEEDED: ${{ matrix.secrets }}
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          missing=0
+          for name in $NEEDED; do
+            if [ "${!name}" != true ]; then
+              echo "ERROR: $name is not set in the $ENVIRONMENT environment." >&2
+              missing=1
+            fi
+          done
+          exit $missing
+      - name: Check that the handoff keys are a pair
+        env:
+          RELEASE_HANDOFF_PRIVATE_KEY: ${{ secrets.RELEASE_HANDOFF_PRIVATE_KEY }}
+          RELEASE_HANDOFF_PUBLIC_KEY: ${{ vars.RELEASE_HANDOFF_PUBLIC_KEY }}
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          public=$(openssl pkey -pubout 2>/dev/null <<<"$RELEASE_HANDOFF_PRIVATE_KEY" | tr -d '\r')
+          expected=$(tr -d '\r' <<<"$RELEASE_HANDOFF_PUBLIC_KEY")
+          if [ -z "$public" ] || [ "$public" != "$expected" ]; then
+            echo "ERROR: RELEASE_HANDOFF_PRIVATE_KEY in $ENVIRONMENT and the repository variable RELEASE_HANDOFF_PUBLIC_KEY are missing or do not match." >&2
+            exit 1
+          fi
+
+  macos:
+    needs: preflight
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: macos-26
+      target: aarch64-apple-darwin
+      ref: ${{ github.sha }}
+      # Signed ad hoc, as tauri.conf.json has it. The sign job replaces that.
+      no-cache: true
+      release: true
+
+  windows:
+    needs: preflight
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: windows-2025
+      target: x86_64-pc-windows-msvc
+      ref: ${{ github.sha }}
+      no-cache: true
+      release: true
+
+  sign:
+    needs: [check, macos, windows]
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: macos-26
+    timeout-minutes: 90
+    environment: desktop-signing
+    permissions:
+      contents: read
+    outputs:
+      checksums: ${{ steps.seal.outputs.checksums }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      # Both are checked against recorded hashes, and run nothing here.
+      - name: Install Tauri's signer and the disk image builder
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --require-hashes --only-binary :all: --no-deps -r scripts/release/dmg-requirements.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: talkmate-release-aarch64-apple-darwin
+          path: sealed/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: talkmate-release-x86_64-pc-windows-msvc
+          path: sealed/windows
+      - name: Open the builds
+        env:
+          RELEASE_HANDOFF_PRIVATE_KEY: ${{ secrets.RELEASE_HANDOFF_PRIVATE_KEY }}
+          MACOS_CHECKSUMS: ${{ needs.macos.outputs.checksums }}
+          WINDOWS_CHECKSUMS: ${{ needs.windows.outputs.checksums }}
+        run: |
+          CHECKSUMS="$MACOS_CHECKSUMS" bun scripts/release/cli.ts open sealed/macos unsigned
+          CHECKSUMS="$WINDOWS_CHECKSUMS" bun scripts/release/cli.ts open sealed/windows signed
+      - name: Sign and notarize for macOS
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          DMGBUILD_PYTHON="$RUNNER_TEMP/dmgbuild/bin/python" \
+            scripts/release/sign-macos.sh unsigned/TalkMate.app.tar "$VERSION" signed
+      - name: Sign the updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for file in signed/TalkMate.app.tar.gz "signed/TalkMate_${VERSION}_x64-setup.exe"; do
+            node_modules/.bin/tauri signer sign --app-version "$VERSION" "$file" >/dev/null
+          done
+      - name: Check the updates as installed apps do
+        run: |
+          for file in signed/TalkMate.app.tar.gz "signed/TalkMate_${VERSION}_x64-setup.exe"; do
+            bun scripts/release/cli.ts verify-update "$file" "$VERSION"
+          done
+      - name: Encrypt the signed files
+        id: seal
+        env:
+          RELEASE_HANDOFF_PUBLIC_KEY: ${{ vars.RELEASE_HANDOFF_PUBLIC_KEY }}
+        run: bun scripts/release/cli.ts seal signed sealed/signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: talkmate-release-signed
+          path: sealed/signed
+          if-no-files-found: error
+          retention-days: 3
+
+  try:
+    needs: [check, sign]
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: macos-26
+    timeout-minutes: 15
+    environment: desktop-try
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: talkmate-release-signed
+          path: sealed
+      - name: Open the signed files
+        env:
+          RELEASE_HANDOFF_PRIVATE_KEY: ${{ secrets.RELEASE_HANDOFF_PRIVATE_KEY }}
+          CHECKSUMS: ${{ needs.sign.outputs.checksums }}
+        run: bun scripts/release/cli.ts open sealed signed
+      - name: Start the app from the installer and the update
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: scripts/release/check-macos.sh signed "$VERSION"
+
+  # Only checksums and file names become public, never the files.
+  attest:
+    needs: sign
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: List the signed files' checksums
+        env:
+          CHECKSUMS: ${{ needs.sign.outputs.checksums }}
+        run: printf '%s\n' "$CHECKSUMS" >"$RUNNER_TEMP/checksums.txt"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/checksums.txt
+
+  publish:
+    needs: [check, sign, try, attest]
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-publish
+    permissions:
+      contents: read
+    env:
+      R2_BUCKET: talkmate-releases
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: talkmate-release-signed
+          path: sealed
+      - name: Open the signed files
+        env:
+          RELEASE_HANDOFF_PRIVATE_KEY: ${{ secrets.RELEASE_HANDOFF_PRIVATE_KEY }}
+          CHECKSUMS: ${{ needs.sign.outputs.checksums }}
+        run: bun scripts/release/cli.ts open sealed signed
+      - name: Offer the release to testers
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CHECKSUMS: ${{ needs.sign.outputs.checksums }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: bun scripts/release/cli.ts publish signed "$VERSION"
+      - name: Remove old versions from storage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bun scripts/release/cli.ts prune-storage
+
+  tag:
+    needs: [check, publish]
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Tag the released commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: bun scripts/release/cli.ts tag "$VERSION"

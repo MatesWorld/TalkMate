@@ -1,0 +1,452 @@
+[
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "59e1059c7766ca10b1bb9117628781d57bbce5109e99dd43a8bef008ddcc62ad",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+    "bytes": 1127,
+    "sha256": "4aee9019bf9be03b38543480feb7a76e01a415762bd96474f8f2f591705dd277",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+    "destination": "cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+    "bytes": 8727,
+    "sha256": "2b0cea92a591f7870656c67c443da500fd7fcaae1cdb9988f09d077533e8cf45",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+    "destination": "cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+    "bytes": 198499,
+    "sha256": "664cb97f69c9385d15f3fec2d14dea3fb67bd0d69fed42cbcc83d88182a34d4f",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/model.mil"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+    "bytes": 167981120,
+    "sha256": "466109cd7329c4c821a9dcd6fe100280aa07a64c7f2882a40788243d6403417f",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "c150fc09c261bf8463ba41155267c03c19dbf2be7312077f32c618e26aee574d",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_encoder.mlmodelc/coremldata.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/coremldata.bin",
+    "bytes": 540,
+    "sha256": "576fc238202d7677759121887a2fc97c904a330cafc08d40dbf77b4d83608769",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_encoder.mlmodelc/metadata.json",
+    "destination": "cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/metadata.json",
+    "bytes": 2869,
+    "sha256": "f8514a5765b65fcb6851df62365d1d93b1f2399b587834039532d6e4bf3ee5de",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_encoder.mlmodelc/model.mil",
+    "destination": "cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/model.mil",
+    "bytes": 1301280,
+    "sha256": "2b6bcd7b39131ff3b87268781fdcaa14a8c13cef2fd6cb8b48500e23be20c5b8",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/model.mil"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/cohere_encoder.mlmodelc/weights/weight.bin",
+    "destination": "cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/weights/weight.bin",
+    "bytes": 359977728,
+    "sha256": "6c7432dab450c7ada136c3b7efaceaac68cbddfba32c0cf664b07e79c8229475",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-nano-coreml",
+    "revision": "e662d2c9cf781c4a6303f023d99999e8acfcbe87",
+    "path": "q8/vocab.json",
+    "destination": "cohere-transcribe-2.0-nano/vocab.json",
+    "bytes": 322131,
+    "sha256": "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/vocab.json"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+    "destination": "cohere-transcribe-2.0/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "ceee88110bdce7450ccb21e0f7286af986c5acb8f6e7721488776845c14e947f",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+    "destination": "cohere-transcribe-2.0/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+    "bytes": 1623,
+    "sha256": "d9a0aa9779e24b34c2ea1b26b6dd64aad71794c0f5ae46ddc7e7f212e601555d",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+    "destination": "cohere-transcribe-2.0/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+    "bytes": 13820,
+    "sha256": "b6129b912736a3bdfe623f6250a867bdf6f195b462bbcbdd73dcc5ca61738fc5",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_decoder_cache_external_v3.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+    "destination": "cohere-transcribe-2.0/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+    "bytes": 384935,
+    "sha256": "55ba0e3730db1446d0fe64ec5bebc6e747acb13643ef199c10b97399cd9b588e",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_decoder_cache_external_v3.mlmodelc/model.mil"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+    "destination": "cohere-transcribe-2.0/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+    "bytes": 302232128,
+    "sha256": "d71006f19f7e9cd97f866df295583a691e7613a2de032f30d108628291e433b0",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+    "destination": "cohere-transcribe-2.0/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "36d7fd4ffdf65c7ce919526544c90c3f3676b511b2bc64fd28105de67568f1d2",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_encoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_encoder.mlmodelc/coremldata.bin",
+    "destination": "cohere-transcribe-2.0/cohere_encoder.mlmodelc/coremldata.bin",
+    "bytes": 540,
+    "sha256": "fa871747683994d31cb6458a4a0a3628a33cf24ce6d8dedc61475d2d63d2f1e3",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_encoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_encoder.mlmodelc/metadata.json",
+    "destination": "cohere-transcribe-2.0/cohere_encoder.mlmodelc/metadata.json",
+    "bytes": 2813,
+    "sha256": "f51096fb5eac61672ab66a69614ec5eef7f1b31ce706b42f40f61d44e1df08c9",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_encoder.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_encoder.mlmodelc/model.mil",
+    "destination": "cohere-transcribe-2.0/cohere_encoder.mlmodelc/model.mil",
+    "bytes": 2321010,
+    "sha256": "2d40435845772c5c5295200276528a98d0e86517376208648fd9e43792c91953",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_encoder.mlmodelc/model.mil"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/cohere_encoder.mlmodelc/weights/weight.bin",
+    "destination": "cohere-transcribe-2.0/cohere_encoder.mlmodelc/weights/weight.bin",
+    "bytes": 3949896320,
+    "sha256": "60d281eac35b82692881902d0bdb6cb2eeadd0ccd9d56268f69a350f764fac25",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/cohere_encoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "FluidInference/cohere-transcribe-2.0-coreml",
+    "revision": "3e9a4f2e3a86282173b26554533434beae79d29e",
+    "path": "f16/vocab.json",
+    "destination": "cohere-transcribe-2.0/vocab.json",
+    "bytes": 322131,
+    "sha256": "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076",
+    "url": "https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/resolve/3e9a4f2e3a86282173b26554533434beae79d29e/f16/vocab.json"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Decoder.mlmodelc/analytics/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Decoder.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "d9660ecb2a69b7444cfb066510758cb2e8a6047b829c0300d26dea3bc3dcb4ba",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Decoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Decoder.mlmodelc/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Decoder.mlmodelc/coremldata.bin",
+    "bytes": 492,
+    "sha256": "bc6009dec04d99448124a1fcbb6dd986b9ee463a20cb7bd8008524e46354e6f7",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Decoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Decoder.mlmodelc/metadata.json",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Decoder.mlmodelc/metadata.json",
+    "bytes": 3312,
+    "sha256": "fa417166b7e31c5ac77c3c089797cd9863892012c50a31c14d80a2bceaee458f",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Decoder.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Decoder.mlmodelc/model.mil",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Decoder.mlmodelc/model.mil",
+    "bytes": 11104,
+    "sha256": "36052c52826406f48733785c6db7c3a8fdb9b70f92b57531ed1d55218b294ad5",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Decoder.mlmodelc/model.mil"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Decoder.mlmodelc/weights/weight.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Decoder.mlmodelc/weights/weight.bin",
+    "bytes": 23604992,
+    "sha256": "ca377d5f7432a3019b7a9d9fb2cc4c489b87934108213adac9aba2384945b6e3",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Decoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Encoder.mlmodelc/analytics/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "01839b132224cdaff9d5e052b8b3fa7e10caae2c67afc84196b5fa38bb3dd10b",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Encoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Encoder.mlmodelc/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin",
+    "bytes": 428,
+    "sha256": "1f18c98c393d56ba4689915f49316768528a6264a3cf1a49230df116cc688311",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Encoder.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Encoder.mlmodelc/metadata.json",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/metadata.json",
+    "bytes": 2870,
+    "sha256": "5e47e9db5c96b3c90db7d83d5e68a606412aaa34fba89abc48e7d52639c47079",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Encoder.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Encoder.mlmodelc/model.mil",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
+    "bytes": 892720,
+    "sha256": "ce0de22b4c04f9e4a19e061760a5c3888b3a46fb289c71af2c94598f3dc5af14",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Encoder.mlmodelc/model.mil"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Encoder.mlmodelc/weights/weight.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/weights/weight.bin",
+    "bytes": 596344384,
+    "sha256": "f9987e515d3467b9ad6fccc9ca3b15b9f9379b5d3351064aed101b30b3e0314d",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Encoder.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "JointDecision.mlmodelc/analytics/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/JointDecisionv3.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "8714d5844e15858042bb80c8f740d2d9be793d2360a509a07df08568de038135",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/JointDecision.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "JointDecision.mlmodelc/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/JointDecisionv3.mlmodelc/coremldata.bin",
+    "bytes": 463,
+    "sha256": "a86b62650d03a4125daf9f5de0570d6cbf552b3194cab545e5781e86a70774ed",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/JointDecision.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "JointDecision.mlmodelc/metadata.json",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/JointDecisionv3.mlmodelc/metadata.json",
+    "bytes": 2729,
+    "sha256": "c5a35c18025f9054f4583e34df411c6dc92f4ac35509daa3f5f4f231dc1e19eb",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/JointDecision.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "JointDecision.mlmodelc/model.mil",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/JointDecisionv3.mlmodelc/model.mil",
+    "bytes": 6732,
+    "sha256": "763eb36ebdda483b9662d4dd5553c481f25e9e479539fa2cc626fb60b0f71a38",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/JointDecision.mlmodelc/model.mil"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "JointDecision.mlmodelc/weights/weight.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/JointDecisionv3.mlmodelc/weights/weight.bin",
+    "bytes": 12642764,
+    "sha256": "3f310b85b82341c53ec383025ab094a4e462ee1c592e1ad7c6bfe39cff66ca25",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/JointDecision.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Preprocessor.mlmodelc/analytics/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Preprocessor.mlmodelc/analytics/coremldata.bin",
+    "bytes": 243,
+    "sha256": "c9beeb989c8d66f8be11df59bc6df277ec76cee404f6865b46243835ef562f6d",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Preprocessor.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Preprocessor.mlmodelc/coremldata.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Preprocessor.mlmodelc/coremldata.bin",
+    "bytes": 486,
+    "sha256": "dbde3f2300842c1fd51ef3ff948a0bcffe65ffd2dca10707f2509f32c1d65b1d",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Preprocessor.mlmodelc/coremldata.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Preprocessor.mlmodelc/metadata.json",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Preprocessor.mlmodelc/metadata.json",
+    "bytes": 2841,
+    "sha256": "2a98699e22d279dd37fa1d238aeb1c6db1df0d6fad687775324157689d8f3acf",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Preprocessor.mlmodelc/metadata.json"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Preprocessor.mlmodelc/model.mil",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Preprocessor.mlmodelc/model.mil",
+    "bytes": 28181,
+    "sha256": "4b8518a956450fec57f06c2a21bdffc26973f7f1fa6842fb38fe917f896b6b93",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Preprocessor.mlmodelc/model.mil"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "Preprocessor.mlmodelc/weights/weight.bin",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/Preprocessor.mlmodelc/weights/weight.bin",
+    "bytes": 491072,
+    "sha256": "129b76e3aeafa8afa3ea76d995b964b145fe83700d579f6ff42c4c38fa0968ea",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/Preprocessor.mlmodelc/weights/weight.bin"
+  },
+  {
+    "repository": "TalkMate/fluid-speech-pro-coreml",
+    "revision": "764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1",
+    "path": "parakeet_vocab.json",
+    "destination": "fluid-speech-pro/parakeet-tdt-0.6b-v3/parakeet_vocab.json",
+    "bytes": 151122,
+    "sha256": "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735",
+    "url": "https://huggingface.co/TalkMate/fluid-speech-pro-coreml/resolve/764c5463ed9fa3eba4ee56ca772ecb0a0fcd16f1/parakeet_vocab.json"
+  },
+  {
+    "repository": "superwhisper/s1-mini-GGUF",
+    "revision": "ee2c0f56e56345f475749a44ff2893e21c3cb292",
+    "path": "LICENSE",
+    "destination": "cleanup/LICENSE",
+    "bytes": 11878,
+    "sha256": "d956d2d305a0639211c9cbde71501accb0e1474cc9ddf79a47820a522aff6f98",
+    "url": "https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/ee2c0f56e56345f475749a44ff2893e21c3cb292/LICENSE"
+  },
+  {
+    "repository": "superwhisper/s1-mini-GGUF",
+    "revision": "ee2c0f56e56345f475749a44ff2893e21c3cb292",
+    "path": "README.md",
+    "destination": "cleanup/README.md",
+    "bytes": 14112,
+    "sha256": "efe168e1d179bdb7cc39c70838c635304e4c13c9e5bc996a895f6227cf7d2096",
+    "url": "https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/ee2c0f56e56345f475749a44ff2893e21c3cb292/README.md"
+  },
+  {
+    "repository": "superwhisper/s1-mini-GGUF",
+    "revision": "ee2c0f56e56345f475749a44ff2893e21c3cb292",
+    "path": "s1-mini-q4_k_m.gguf",
+    "destination": "cleanup/s1-mini-q4_k_m.gguf",
+    "bytes": 484219808,
+    "sha256": "3b41ebe2502cbd03e811d5d16b022f5ab551eda58d62597d152f89535003c634",
+    "url": "https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/ee2c0f56e56345f475749a44ff2893e21c3cb292/s1-mini-q4_k_m.gguf"
+  },
+  {
+    "repository": "woahdae/s1-mini-minidictate-01-GGUF",
+    "revision": "43edf75936d1d8ef6d87e77aa58031f670ae3ba4",
+    "path": "LICENSE",
+    "destination": "cleanup/s1-mini-minidictate-01-LICENSE",
+    "bytes": 12033,
+    "sha256": "f715982df6ce767ae64864d74b95644e5d658aab54717dbceeb252eb3cbcb421",
+    "url": "https://huggingface.co/woahdae/s1-mini-minidictate-01-GGUF/resolve/43edf75936d1d8ef6d87e77aa58031f670ae3ba4/LICENSE"
+  },
+  {
+    "repository": "woahdae/s1-mini-minidictate-01-GGUF",
+    "revision": "43edf75936d1d8ef6d87e77aa58031f670ae3ba4",
+    "path": "NOTICE",
+    "destination": "cleanup/s1-mini-minidictate-01-NOTICE",
+    "bytes": 826,
+    "sha256": "2e04b2ea9d58d6ba15743197d18de4c1e202e41f88d634e9ea0dea8504ec7d63",
+    "url": "https://huggingface.co/woahdae/s1-mini-minidictate-01-GGUF/resolve/43edf75936d1d8ef6d87e77aa58031f670ae3ba4/NOTICE"
+  },
+  {
+    "repository": "woahdae/s1-mini-minidictate-01-GGUF",
+    "revision": "43edf75936d1d8ef6d87e77aa58031f670ae3ba4",
+    "path": "s1-mini-minidictate-01-q4_k_m.gguf",
+    "destination": "cleanup/s1-mini-minidictate-01-q4_k_m.gguf",
+    "bytes": 396705216,
+    "sha256": "6afbae27692cd2b3648e1c56cc4c9a94da85dbbdae809eba7a25fcf3e26e5bc2",
+    "url": "https://huggingface.co/woahdae/s1-mini-minidictate-01-GGUF/resolve/43edf75936d1d8ef6d87e77aa58031f670ae3ba4/s1-mini-minidictate-01-q4_k_m.gguf"
+  },
+  {
+    "repository": "PromethicLabs/Emberon-2",
+    "revision": "d9b5cf07c0cb5d44711011e9d41c072c709d3af2",
+    "path": "Emberon-2-Q4_K_M.gguf",
+    "destination": "cleanup/Emberon-2-Q4_K_M.gguf",
+    "bytes": 199996928,
+    "sha256": "18fead8b8df3808ed47a84cd41a5a0617e3374d1a62dd52e3ba4bfb839810ffd",
+    "url": "https://huggingface.co/PromethicLabs/Emberon-2/resolve/d9b5cf07c0cb5d44711011e9d41c072c709d3af2/Emberon-2-Q4_K_M.gguf"
+  }
+]

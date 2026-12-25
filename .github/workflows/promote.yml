@@ -1,0 +1,118 @@
+name: "Promote"
+
+# Ships a tested preview to everyone, without rebuilding: the files testers
+# ran are checked against their signatures, checksums and public build record,
+# then the everyone channel moves to them. Only then does a GitHub release
+# exist. "Roll back" puts the version before the last promotion back for new
+# downloads and updates; apps that already updated wait for a newer release.
+#
+# Secrets come from the desktop-publish environment. See release.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        options: [Promote, Roll back]
+        default: Promote
+      version:
+        description: "The preview to ship to everyone, or the version to go back to, e.g. 1.0.38"
+        required: true
+
+permissions: {}
+
+# Its own group: sharing Release's would let a queued Release cancel a waiting
+# Promote. Running beside a Release is safe: a write to a channel fails if the
+# channel moved since it was read.
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  channel:
+    if: github.repository == 'MatesWorld/TalkMate' && github.ref == 'refs/heads/main' && github.actor_id == '309725944' && github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-publish
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Move the everyone channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_BUCKET: talkmate-releases
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          case "$ACTION" in
+            Promote) bun scripts/release/cli.ts promote "$VERSION" public ;;
+            "Roll back") bun scripts/release/cli.ts roll-back "$VERSION" ;;
+            *) exit 1 ;;
+          esac
+      # The files are public from here on.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.action == 'Promote'
+        with:
+          name: talkmate-stable
+          path: public
+          if-no-files-found: error
+          retention-days: 1
+
+  github-release:
+    needs: channel
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.action == 'Promote'
+        with:
+          name: talkmate-stable
+          path: public
+      - name: Publish the GitHub release
+        if: inputs.action == 'Promote'
+        run: |
+          (cd public && sha256sum --check SHA256SUMS)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release edit "v$VERSION" --latest
+          else
+            gh release create "v$VERSION" public/*.dmg public/*.exe public/SHA256SUMS \
+              --verify-tag --latest --title "v$VERSION" --notes-file public/notes.md
+          fi
+      - name: Mark the restored version as the latest
+        if: inputs.action == 'Roll back'
+        run: |
+          # Versions from before this repository have no release here.
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release edit "v$VERSION" --latest
+          fi
+      - name: Check what the website offers everyone
+        run: bun scripts/release/cli.ts check-site "$VERSION"
+      - name: Remove old GitHub releases
+        if: inputs.action == 'Promote'
+        run: bun scripts/release/cli.ts prune-releases

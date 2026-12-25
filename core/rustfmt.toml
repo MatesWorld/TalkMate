@@ -1,0 +1,3 @@
+# Keeps the 2021 formatting style after the move to edition 2024, which the
+# Hex files in src/hex need. The 2024 style would reformat every file.
+style_edition = "2021"

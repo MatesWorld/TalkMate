@@ -1,0 +1,26 @@
+# The screens Scripts/shoot-screens.sh pictures, one a line: a tab, or a tab and the page below
+# it that -openScreen opens, such as settings/dictation. Add a page here when it is built.
+home
+home/keyboardSetup
+home/usage
+notes
+vocabulary
+vocabulary/editor
+shortcuts
+shortcuts/editor
+settings
+settings/setup
+settings/dictation
+settings/dictation/speechModel
+settings/cleanup
+settings/cleanup/cleanupModel
+settings/keyboard
+settings/keyboardSetup
+settings/about
+settings/about/notices
+settings/apiKeys
+settings/apiKeys/cost
+settings/devices
+settings/computer
+settings/computer/models
+settings/usage

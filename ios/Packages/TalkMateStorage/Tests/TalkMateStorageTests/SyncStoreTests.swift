@@ -1,0 +1,179 @@
+import Foundation
+import Testing
+import TalkMateCore
+@testable import TalkMateStorage
+
+private func temporaryStore() throws -> TransportStore {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return try TransportStore(url: directory.appendingPathComponent("transport.sqlite"))
+}
+
+@Test func clipboardMigratesOnceAndMergesDesktopCopies() async throws {
+    let store = try temporaryStore()
+    let old = try JSONDecoder().decode([ClipboardEntry].self, from: Data("""
+    [{"id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","text":"newer"},{"id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","text":"older"}]
+    """.utf8))
+    let desktop = ClipboardEntry(text: "computer", copiedAt: 1_700_000_000_123)
+    let copy = SyncIncoming(id: desktop.syncID, payload: desktop.syncPayload)
+    let applied = try await store.apply(.clipboard, incoming: [copy], removed: [])
+    #expect(applied.stored == (try await store.versions(.clipboard)))
+    try await store.migrateClipboard(old)
+    try await store.migrateClipboard(old)
+    #expect(try await store.clipboard().map(\.text) == ["newer", "older", "computer"])
+    let payloads = try await store.payloads(.clipboard, ids: [desktop.syncID])
+    #expect(payloads.first?.payload == desktop.syncPayload)
+    try await store.editClipboard { ClipboardHistory.adding("older", to: $0) }
+    #expect(try await store.clipboard().first?.id == old.last?.id)
+    _ = try await store.apply(.clipboard, incoming: [], removed: [desktop.syncID])
+    #expect(try await store.clipboard().map(\.text) == ["older", "newer"])
+}
+
+@Test func clipboardRejectsInvalidTextAndDropsOldestAcrossDevices() async throws {
+    let store = try temporaryStore()
+    let entries = (1...ClipboardHistory.limit).map { ClipboardEntry(text: "copy \($0)", copiedAt: Int64($0)) }
+    try await store.editClipboard { _ in entries }
+    let newest = ClipboardEntry(text: "newest", copiedAt: 99)
+    let incoming = [newest, ClipboardEntry(text: "  ")].map { SyncIncoming(id: $0.syncID, payload: $0.syncPayload) }
+    let result = try await store.apply(.clipboard, incoming: incoming, removed: [])
+    #expect(result.losers == [entries[0].syncID])
+    #expect(result.stored.map(\.id) == [newest.syncID])
+    let kept = try await store.clipboard()
+    #expect(kept.first == newest)
+    #expect(kept.count == ClipboardHistory.limit)
+}
+
+@Test func upgradeKeepsLocalItemsAndPeerLedgerWithAnIncompleteCloudSync() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let entry = HistoryEntry.noTranscript(id: UUID(), createdAt: Date())
+    let note = Note(html: "<p>Draft</p>", id: "n", createdAt: "2026-11-01T00:00:00.000Z")
+    let term = VocabularyTerm("TalkMate", id: "v")
+    let shortcut = VoiceShortcut(phrase: "my email", replacement: "me@example.com", id: "s")
+    do {
+        let store = try TransportStore(url: url)
+        try await store.saveHistory(entry)
+        try await store.saveNote(note)
+        try await store.updateSettings { $0.vocabulary = [term]; $0.shortcuts = [shortcut] }
+        try await store.savePeerLedger("paired", forgotten: [])
+        let old = try Connection(url: url)
+        try old.execute("CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        try old.execute("INSERT INTO sync_meta VALUES ('session', 'previous'), ('since', '2')")
+        try old.execute("CREATE TABLE synced (kind TEXT, id TEXT, version TEXT)")
+        try old.execute("INSERT INTO synced VALUES ('note', 'n', 'old')")
+    }
+    let reopened = try TransportStore(url: url)
+    #expect(try await reopened.peerLedger() == "paired")
+    #expect(try await reopened.notes() == [note])
+    #expect(try await reopened.history(limit: 1, now: Date()) == [entry])
+    let settings = try #require(try await reopened.settings(now: Date()))
+    #expect(settings.vocabulary == [term])
+    #expect(settings.shortcuts == [shortcut])
+}
+
+@Test func syncedWordsMergeIntoTheSavedVocabulary() async throws {
+    let store = try temporaryStore()
+    let mine = VocabularyTerm("Kubernetes", id: "b", createdAt: "2026-11-02T00:00:00.000Z")
+    let other = VocabularyTerm("TalkMate", id: "c", createdAt: "2026-11-03T00:00:00.000Z")
+    try await store.updateSettings { $0.vocabulary = [mine, other]; $0.style = .semiCasual }
+    // What is sent matches what is stored, so nothing echoes back.
+    let sent = try await store.payloads(.vocabulary, ids: ["b"])
+    #expect(sent.map(\.id) == ["b"] && sent[0].payload == mine.syncPayload)
+
+    // Another device's "kubernetes" has the smaller id, so it replaces this one; "c" is deleted there.
+    let theirs = VocabularyTerm("kubernetes", aliases: ["cube"], id: "a", createdAt: "2026-11-01T00:00:00.000Z")
+    let applied = try await store.apply(.vocabulary, incoming: [SyncIncoming(id: "a", payload: theirs.syncPayload)], removed: ["c"])
+    #expect(applied.losers == ["b"])
+    #expect(applied.stored == (try await store.versions(.vocabulary)))
+    let settings = try #require(try await store.settings(now: Date()))
+    #expect(settings.vocabulary == [theirs])
+    #expect(settings.style == .semiCasual)
+}
+
+@Test func recordingStaysLocalUntilItHasWords() async throws {
+    let store = try temporaryStore()
+    let now = Date()
+    let recording = HistoryEntry.noTranscript(id: UUID(), createdAt: now)
+    try await store.saveHistory(recording)
+    #expect(try await store.history(limit: 10, now: now) == [recording])
+    #expect(try await store.versions(.dictation).isEmpty)
+    #expect(try await store.payloads(.dictation, ids: [recording.syncID]).isEmpty)
+
+    let words = HistoryEntry(id: recording.id, createdAt: now, rawText: "hello", finalText: "Hello.", outcome: .cleaned)
+    try await store.updateHistory(words)
+    try await store.saveHistory(recording)
+    try await store.updateHistory(recording)
+    #expect(try await store.history(limit: 10, now: now) == [words])
+    #expect(try await store.versions(.dictation).map(\.id) == [words.syncID])
+    #expect(try await store.payloads(.dictation, ids: [words.syncID]).map(\.payload) == [words.syncPayload])
+}
+
+@Test func syncedDictationsJoinHistoryAndExpiryIsNotADelete() async throws {
+    let store = try temporaryStore()
+    let now = Date()
+    let old = HistoryEntry(id: UUID(), createdAt: now.addingTimeInterval(-HistoryEntry.retention - 60), rawText: "old", finalText: "old", outcome: .raw)
+    let kept = HistoryEntry(id: UUID(), createdAt: now.addingTimeInterval(-600), rawText: "um hi", finalText: "Hi", outcome: .cleaned)
+    let deleted = HistoryEntry(id: UUID(), createdAt: now.addingTimeInterval(-300), rawText: "bye", finalText: "bye", outcome: .raw)
+    for entry in [old, kept, deleted] { try await store.saveHistory(entry) }
+    // The desktop edits one dictation, sends a new one and one too old for History here.
+    let remote = HistoryEntry(id: UUID(), createdAt: Date(timeIntervalSince1970: (now.timeIntervalSince1970 - 100).rounded(.down)), rawText: "from afar", finalText: "From afar", outcome: .cleaned)
+    let ancient = HistoryEntry(id: UUID(), createdAt: now.addingTimeInterval(-HistoryEntry.retention * 2), rawText: "ancient", finalText: "ancient", outcome: .raw)
+    let applied = try await store.apply(.dictation, incoming: [
+        SyncIncoming(id: kept.syncID, payload: .object([
+            "id": .string(kept.syncID), "timestamp": .number(1), "text": .string("um hi"), "cleanedText": .string("Hi there"),
+            "cleanupRequested": .bool(true)])),
+        SyncIncoming(id: remote.syncID, payload: remote.syncPayload),
+        SyncIncoming(id: ancient.syncID, payload: ancient.syncPayload),
+        SyncIncoming(id: "not-a-uuid", payload: remote.syncPayload)
+    ], removed: [])
+    #expect(Set(applied.stored.map(\.id)) == [kept.syncID, remote.syncID])
+    let history = try await store.history(limit: 10, now: now)
+    #expect(history.map(\.finalText) == ["From afar", "bye", "Hi there"])
+    #expect(history.first { $0.id == kept.id }?.createdAt == kept.createdAt)
+    #expect(history.first { $0.id == remote.id } == remote)
+
+    try await store.savePeerLedger("before", forgotten: [])
+    try await store.prune(now: now)
+    try await store.deleteHistory(deleted.id)
+    // Another device's delete removes the dictation here.
+    _ = try await store.apply(.dictation, incoming: [], removed: [remote.syncID])
+    #expect(try await store.history(limit: 10, now: now).map(\.id) == [kept.id])
+    try await store.prune(now: now.addingTimeInterval(2 * 86_400))
+    let expired = try await store.expiredForPeers()
+    #expect(expired.contains(old.syncID))
+    #expect(!expired.contains(deleted.syncID))
+    try await store.savePeerLedger("after", forgotten: expired)
+    #expect(try await store.expiredForPeers().isEmpty)
+    try await store.clearPeerLedger()
+    #expect(try await store.peerLedger().isEmpty)
+}
+
+@Test func notesSyncAsTheyAreStored() async throws {
+    let store = try temporaryStore()
+    let older = Note(html: "<p>Older</p>", id: "a", createdAt: "2026-11-01T00:00:00.000Z")
+    let newer = Note(html: "<p>Newer</p>", id: "b", createdAt: "2026-11-02T00:00:00.000Z")
+    try await store.saveNote(older)
+    try await store.saveNote(newer)
+    #expect(try await store.notes() == [newer, older])
+    // What is sent matches what is stored, so nothing echoes back.
+    let sent = try await store.payloads(.note, ids: ["a"])
+    #expect(sent.map(\.id) == ["a"] && sent[0].payload == older.syncPayload)
+
+    // Another device edited "a" and deleted "b".
+    let theirs = Note(html: "<p>Edited</p>", id: "a", createdAt: older.createdAt, updatedAt: "2026-11-03T00:00:00.000Z")
+    let applied = try await store.apply(.note, incoming: [SyncIncoming(id: "a", payload: theirs.syncPayload)], removed: ["b"])
+    #expect(applied.stored == [SyncVersion(id: "a", version: SyncMerge.version(of: theirs.syncPayload))])
+    #expect(try await store.notes() == [theirs])
+    #expect(try await store.versions(.note) == applied.stored)
+}
+
+@Test func settingsThatCannotBeReadStopSyncAndAreNotReplaced() async throws {
+    let store = try temporaryStore()
+    // A vocabulary entry with no word: the list cannot be read.
+    let unreadable = ["vocabulary": [["aliases": [String]()]]]
+    try await store.put(unreadable, key: "settings", expires: .distantFuture)
+
+    // Read as empty, the list would be sent to every device as deleted.
+    await #expect(throws: (any Error).self) { try await store.versions(.vocabulary) }
+    await #expect(throws: (any Error).self) { try await store.updateSettings { $0.style = .semiCasual } }
+    #expect(try await store.get([String: [[String: [String]]]].self, key: "settings", now: Date()) == unreadable)
+}

@@ -1,0 +1,1183 @@
+{
+  "talkmateUi": {
+    "common": {
+      "add": "إضافة",
+      "cancel": "إلغاء",
+      "close": "إغلاق",
+      "continue": "متابعة",
+      "copy": "نسخ",
+      "delete": "حذف",
+      "undo": "تراجع",
+      "done": "تم",
+      "edit": "تعديل",
+      "installed": "مثبّت",
+      "notNow": "ليس الآن",
+      "required": "مطلوب",
+      "yes": "نعم"
+    },
+    "onboarding": {
+      "title": "إعداد TalkMate",
+      "downloadModels": "تنزيل النماذج",
+      "downloadingSpeech": "جارٍ تنزيل نموذج الكلام",
+      "downloadingCleanup": "جارٍ تنزيل نموذج التنقيح"
+    },
+    "personalVocabulary": {
+      "title": "المفردات",
+      "newWord": "كلمة جديدة",
+      "searchPlaceholder": "ابحث في مفرداتك",
+      "terms_zero": "لا مصطلحات",
+      "terms_one": "مصطلح واحد",
+      "terms_two": "مصطلحان",
+      "terms_few": "{{count}} مصطلحات",
+      "terms_many": "{{count}} مصطلحًا",
+      "terms_other": "{{count}} مصطلح",
+      "empty": "لا كلمات بعد",
+      "suggestedBadge": "اقترحه TalkMate من إملائك",
+      "promo": {
+        "learns": " يتعلّم *كلماتك*",
+        "body": "أضف الأسماء والمصطلحات والاختصارات مرة واحدة، وسيكتبها TalkMate بالطريقة نفسها دائمًا.",
+        "addThisTerm": "إضافة هذا المصطلح",
+        "reopen": "عرض المزيد عن المفردات"
+      },
+      "editor": {
+        "editTitle": "تعديل الكلمة",
+        "addAction": "إضافة كلمة",
+        "editAction": "حفظ التغييرات",
+        "termPlaceholder": "Priya Raghunathan",
+        "termLabel": "كلمة",
+        "misspellingToggle": "تصحيح تهجئة خاطئة",
+        "misspellingLabel": "التهجئة الخاطئة",
+        "misspellingsLabel": "التهجئات الخاطئة",
+        "addMisspelling": "إضافة تهجئة خاطئة أخرى",
+        "removeMisspelling": "إزالة التهجئة الخاطئة",
+        "removeNamedMisspelling": "إزالة «{{misspelling}}»",
+        "wordRequired": "أدخل كلمة أولًا",
+        "misspellingRequired": "أدخل تهجئة خاطئة أولًا",
+        "misspellingPlaceholder": "Pria Ragunathan"
+      },
+      "noMatches": "لا توجد مصطلحات مطابقة"
+    },
+    "voiceShortcuts": {
+      "title": "الاختصارات",
+      "newShortcut": "اختصار جديد",
+      "searchPlaceholder": "ابحث في اختصاراتك",
+      "shortcuts_zero": "لا اختصارات",
+      "shortcuts_one": "اختصار واحد",
+      "shortcuts_two": "اختصاران",
+      "shortcuts_few": "{{count}} اختصارات",
+      "shortcuts_many": "{{count}} اختصارًا",
+      "shortcuts_other": "{{count}} اختصار",
+      "emptyTitle": "لا اختصارات بعد",
+      "emptyMessage": "قل أو اكتب عبارة قصيرة لإدراج النص الكامل.",
+      "noMatchesTitle": "لا اختصارات مطابقة",
+      "noMatchesMessage": "جرّب بحثًا آخر.",
+      "promo": {
+        "headline": "قل أو اكتب كلمة لإدراج عبارة كاملة",
+        "body": "احفظ العبارات التي تكتبها كثيرًا. ثم قل أو اكتب كلمة لإدراجها.",
+        "addThisShortcut": "إضافة هذا الاختصار",
+        "reopen": "المزيد عن الاختصارات"
+      },
+      "starters": {
+        "signOff": {
+          "say": "توقيع البريد",
+          "insert": "مع أطيب التحيات، [اسمك]",
+          "spoken": "شكرًا على المراجعة السريعة، توقيع البريد",
+          "inserted": "شكرًا على المراجعة السريعة، مع أطيب التحيات، [اسمك]"
+        },
+        "late": {
+          "say": "سأتأخر قليلًا",
+          "insert": "سأتأخر نحو 10 دقائق. أعتذر عن التأخير.",
+          "spoken": "مرحبًا Priya، سأتأخر قليلًا",
+          "inserted": "مرحبًا Priya، سأتأخر نحو 10 دقائق. أعتذر عن التأخير."
+        },
+        "linkedin": {
+          "say": "حسابي على LinkedIn",
+          "insert": "linkedin.com/in/your-name",
+          "spoken": "هذا حسابي على LinkedIn، ألقِ نظرة",
+          "inserted": "هذا linkedin.com/in/your-name، ألقِ نظرة"
+        }
+      },
+      "editor": {
+        "editTitle": "تعديل الاختصار",
+        "addAction": "إضافة اختصار",
+        "editAction": "حفظ التغييرات",
+        "sayLabel": "عندما أقول",
+        "sayPlaceholder": "حسابي على LinkedIn",
+        "misspellingPlaceholder": "حسابي على لينكد ان",
+        "insertLabel": "أدرِج هذا بدلًا منه",
+        "insertPlaceholder": "linkedin.com/in/your-name",
+        "preview": "معاينة",
+        "sayOrTypeLabel": "عندما أقول أو أكتب",
+        "typeLabel": "عندما أكتب",
+        "typeShorter": "اكتب شيئًا أقصر",
+        "removeType": "إزالة الصيغة المكتوبة",
+        "typedClash": "الصيغة «{{typed}}» مستخدمة بالفعل في الاختصار «{{phrase}}»."
+      },
+      "misspellings": {
+        "addTitle": "إضافة تهجئة خاطئة",
+        "editTitle": "تعديل التهجئات الخاطئة"
+      },
+      "spaceKey": "مسافة"
+    },
+    "fallback": {
+      "title": "نسخ النص",
+      "notPasted": "تعذّر اللصق هنا",
+      "copied": "تم النسخ",
+      "copyFailed": "تعذّر النسخ",
+      "saveToNotes": "حفظ في الملاحظات",
+      "saveFailed": "تعذّر الحفظ"
+    },
+    "screenshots": {
+      "number": "لقطة الشاشة {{number}}",
+      "ofTotal": "لقطة الشاشة {{number}} من {{total}}",
+      "count_zero": "لا لقطات شاشة",
+      "count_one": "لقطة شاشة واحدة",
+      "count_two": "لقطتا شاشة",
+      "count_few": "{{count}} لقطات شاشة",
+      "count_many": "{{count}} لقطة شاشة",
+      "count_other": "{{count}} لقطة شاشة",
+      "copy": "نسخ لقطة الشاشة"
+    },
+    "suggestion": {
+      "undoFailed": "تعذّر التراجع",
+      "alias": "تغيير <b>«{{heardText}}»</b> إلى <b>«{{term}}»</b> دائمًا؟",
+      "failed": "تعذّر تحديث المفردات. حاول مرة أخرى.",
+      "title": "إضافة <b>«{{term}}»</b> إلى المفردات؟",
+      "quoted": "«{{word}}»",
+      "wordsAdded": "أُضيف <words/> إلى المفردات",
+      "misspellingAdded": "أُضيفت <b>«{{misspelling}}»</b> كتهجئة خاطئة لـ <b>«{{term}}»</b>"
+    },
+    "collection": {
+      "sort": "ترتيب",
+      "sortOrder": {
+        "newest": "الأحدث",
+        "oldest": "الأقدم",
+        "alphabetical": "أ–ي"
+      },
+      "promoHide": "إخفاء. يمكنك إظهاره لاحقًا",
+      "promoHidden": "تم الإخفاء. يمكنك إظهاره من الأسفل",
+      "confirmDelete": "نعم، احذفه",
+      "toast": {
+        "added": "تمت إضافة «{{name}}»",
+        "saved": "تم حفظ «{{name}}»",
+        "deleted": "تم حذف «{{name}}»"
+      }
+    },
+    "notes": {
+      "title": "الملاحظات",
+      "newNote": "ملاحظة جديدة",
+      "searchPlaceholder": "ابحث في الملاحظات",
+      "count_zero": "لا ملاحظات",
+      "count_one": "ملاحظة واحدة",
+      "count_two": "ملاحظتان",
+      "count_few": "{{count}} ملاحظات",
+      "count_many": "{{count}} ملاحظة",
+      "count_other": "{{count}} ملاحظة",
+      "emptyTitle": "لا ملاحظات بعد",
+      "promo": {
+        "headline": "فكّر بصوت *عالٍ*، واحتفظ بأفكارك",
+        "body": "تحدّث عن فكرة أو خطة، وسيحفظها TalkMate كملاحظة.",
+        "startThisNote": "بدء هذه الملاحظة",
+        "reopen": "عرض المزيد عن الملاحظات"
+      },
+      "starters": {
+        "meeting": "اجتماع",
+        "todo": "قائمة مهام",
+        "journal": "يوميات"
+      },
+      "noMatchesTitle": "لا ملاحظات مطابقة",
+      "untitled": "ملاحظة فارغة",
+      "placeholder": "ابدأ بالكتابة أو الإملاء…",
+      "allNotes": "كل الملاحظات",
+      "formatting": "التنسيق",
+      "history": "السجل",
+      "noHistory": "لا إصدارات سابقة بعد",
+      "copied": "تم النسخ",
+      "restored": "تمت استعادة الإصدار",
+      "saveFailed": "تعذّر حفظ هذه الملاحظة",
+      "format": {
+        "bold": "غامق",
+        "italic": "مائل",
+        "underline": "تسطير",
+        "strike": "يتوسطه خط",
+        "code": "كود",
+        "bulletList": "قائمة نقطية",
+        "orderedList": "قائمة مرقّمة",
+        "taskList": "قائمة تحقق",
+        "blockquote": "اقتباس",
+        "link": "رابط",
+        "linkPlaceholder": "الصق رابطًا"
+      },
+      "version": {
+        "created": "أُنشئت",
+        "edited": "عُدّلت",
+        "restored": "استُعيدت"
+      }
+    }
+  },
+  "tray": {
+    "home": "الرئيسية",
+    "personalVocabulary": "المفردات",
+    "voiceShortcuts": "الاختصارات",
+    "settings": "...الإعدادات",
+    "setupAssistant": "مساعد الإعداد",
+    "checkUpdates": "...التحقق من وجود تحديثات",
+    "quit": "إنهاء",
+    "cancel": "إلغاء",
+    "permissionWarning": "⚠ إذن ناقص: تسهيلات الاستخدام",
+    "secureInputWarning": "⚠ الاختصارات محجوبة بواسطة Secure Input",
+    "pause": "إيقاف TalkMate مؤقتًا",
+    "resume": "استئناف TalkMate",
+    "paused": "متوقف مؤقتًا",
+    "writeForMe": "اكتب عني…"
+  },
+  "talkmateBar": {
+    "hold": "اضغط مطولًا على {{key}} للإملاء",
+    "press": "اضغط {{key}} للإملاء",
+    "doubleTap": "اضغط مرتين على {{key}} للإملاء",
+    "dictate": "إملاء",
+    "addVoiceShortcut": "إضافة اختصار",
+    "voiceShortcuts": "الاختصارات",
+    "recentDictations": "الإملاءات الأخيرة",
+    "noRecentDictations": "لا توجد إملاءات بعد",
+    "clipboard": "الحافظة",
+    "noClipboard": "لم يُنسخ شيء بعد",
+    "clipboardDeleted": "حُذف من الحافظة"
+  },
+  "usage": {
+    "title": "الاستخدام",
+    "tokens": "الرموز",
+    "cost": "التكلفة",
+    "api": "تقدير API",
+    "total": "الإجمالي",
+    "input": "الإدخال",
+    "cached": "الإدخال المخزّن مؤقتًا",
+    "output": "الإخراج",
+    "breakdown": "التفاصيل",
+    "share": "النسبة",
+    "empty": "لا يوجد نشاط سحابي خلال هذه الفترة.",
+    "error": "تعذر تحميل الاستخدام. حاول التحديث.",
+    "rates": "بالدولار الأمريكي وفق أسعار API القياسية. باستثناء الاشتراكات والنماذج غير المسعّرة.",
+    "pastDay": "آخر 24 ساعة",
+    "period": "الفترة",
+    "metric": "المقياس",
+    "providers": "المزوّدون",
+    "allProviders": "كل المزوّدين",
+    "noProviders": "لا مزوّدين",
+    "close": "إغلاق (Esc)",
+    "about": "حول تقدير API",
+    "subscription": "اشتراك",
+    "tokenCount": "{{value}} رمز",
+    "audioMinuteCount": "{{value}} دقيقة صوت",
+    "shareOfCost": "{{share}} من التكلفة",
+    "shareOfTokens": "{{share}} من الرموز",
+    "dailyCost": "التكلفة اليومية",
+    "hourlyCost": "التكلفة بالساعة",
+    "dailyTokens": "الرموز المعالجة يوميًا",
+    "hourlyTokens": "الرموز المعالجة بالساعة",
+    "processedTokens": "الرموز المعالجة",
+    "uncached": "إدخال غير مخزّن مؤقتًا",
+    "audioMinutes": "دقائق الصوت",
+    "costByType": "التكلفة حسب النوع",
+    "tokensByType": "الرموز حسب النوع",
+    "day": "اليوم",
+    "hour": "الساعة",
+    "sum": "الإجمالي",
+    "requests_zero": "{{value}} طلب",
+    "requests_one": "طلب واحد",
+    "requests_two": "طلبان",
+    "requests_few": "{{value}} طلبات",
+    "requests_many": "{{value}} طلبًا",
+    "requests_other": "{{value}} طلب",
+    "days_zero": "{{count}} يوم",
+    "days_one": "يوم واحد",
+    "days_two": "يومان",
+    "days_few": "{{count}} أيام",
+    "days_many": "{{count}} يومًا",
+    "days_other": "{{count}} يوم",
+    "providerCount_zero": "{{count}} مزوّد",
+    "providerCount_one": "مزوّد واحد",
+    "providerCount_two": "مزوّدان",
+    "providerCount_few": "{{count}} مزوّدين",
+    "providerCount_many": "{{count}} مزوّدًا",
+    "providerCount_other": "{{count}} مزوّد"
+  },
+  "sidebar": {
+    "home": "الرئيسية",
+    "notes": "الملاحظات",
+    "personalVocabulary": "المفردات",
+    "voiceShortcuts": "الاختصارات",
+    "dictation": "الإملاء",
+    "settings": "الإعدادات",
+    "help": "المساعدة",
+    "setupAssistant": "مساعد الإعداد",
+    "supportEmail": "مراسلة الدعم",
+    "supportEmailToast": "بدأنا مسودة إلى {{email}}",
+    "toggle": "إظهار أو إخفاء الشريط الجانبي"
+  },
+  "home": {
+    "hero": {
+      "readyToListen": " جاهز للاستماع",
+      "hold": "اضغط مطولًا على مفتاح {{key}}",
+      "doubleTap": "اضغط مرتين على مفتاح {{key}}",
+      "press": "اضغط على مفتاح {{key}}",
+      "pressCombo": "اضغط على",
+      "andSpeak": "وتحدّث",
+      "comboAndSpeak": "وتحدّث"
+    },
+    "today": "اليوم",
+    "yesterday": "أمس",
+    "searchPlaceholder": "ابحث في الإملاءات",
+    "results": "النتائج",
+    "noResults": "لا إملاءات مطابقة",
+    "words": "كلمات",
+    "dictations_zero": "لا إملاءات",
+    "dictations_one": "إملاء واحد",
+    "dictations_two": "إملاءان",
+    "dictations_few": "{{count}} إملاءات",
+    "dictations_many": "{{count}} إملاءً",
+    "dictations_other": "{{count}} إملاء",
+    "last7days": "آخر 7 أيام",
+    "streak_zero": "لا أيام متتالية",
+    "streak_one": "يوم واحد متتالٍ",
+    "streak_two": "يومان متتاليان",
+    "streak_few": "{{count}} أيام متتالية",
+    "streak_many": "{{count}} يومًا متتاليًا",
+    "streak_other": "{{count}} يوم متتالٍ",
+    "streakTitle": "الأيام المتتالية",
+    "best": "الأفضل {{count}}",
+    "less": "أقل",
+    "more": "أكثر",
+    "moreActions": "خيارات إضافية",
+    "undoAiEdit": "التراجع عن تعديلات الذكاء الاصطناعي",
+    "redoAiEdit": "إعادة تعديلات الذكاء الاصطناعي",
+    "savedToNotes": "تم الحفظ في الملاحظات"
+  },
+  "onboarding": {
+    "models": {
+      "parakeet-tdt-0.6b-v2": {
+        "name": "Parakeet V2",
+        "description": ".الإنجليزية فقط. أفضل نموذج للمتحدثين بالإنجليزية"
+      },
+      "parakeet-tdt-0.6b-v3": {
+        "name": "Parakeet V3",
+        "description": ".سريع ودقيق"
+      }
+    },
+    "permissions": {
+      "title": "الأذونات المطلوبة",
+      "description": ".يحتاج TalkMate إلى بعض الأذونات ليعمل بشكل صحيح",
+      "microphone": {
+        "title": "الوصول إلى الميكروفون",
+        "description": ".مطلوب لسماع صوتك من أجل التفريغ الصوتي"
+      },
+      "accessibility": {
+        "title": "إمكانية الوصول",
+        "description": ".مطلوب لكتابة النص المفرغ في تطبيقاتك"
+      },
+      "grant": "منح الإذن",
+      "granted": "تم المنح",
+      "waiting": "...في الانتظار",
+      "allGranted": "كل شيء جاهز!",
+      "errors": {
+        "checkFailed": "فشل التحقق من الأذونات. يرجير المحاولة مرة أخرى.",
+        "requestFailed": "فشل طلب الإذن. يرجى المحاولة مرة أخرى."
+      }
+    },
+    "setup": {
+      "actions": {
+        "getStarted": "لنبدأ",
+        "next": "متابعة",
+        "back": "رجوع"
+      },
+      "tabs": {
+        "welcome": "مرحبًا",
+        "microphone": "الميكروفون",
+        "accessibility": "إمكانية الوصول",
+        "input": "الكتابة",
+        "practice": "تجربة"
+      },
+      "welcome": {
+        "line1": "توقّف عن الكتابة.",
+        "line2": "ابدأ",
+        "highlight": "بالكلام."
+      },
+      "mic": {
+        "speak": "قل <0>مرحبًا.</0>",
+        "heard": "الصوت <0>جيد.</0>",
+        "silent": "لا نسمعك. جرّب ميكروفونًا آخر.",
+        "off": "فعّل وصول TalkMate إلى الميكروفون من إعدادات Windows.",
+        "openSettings": "افتح إعدادات Windows",
+        "ask": "اسمح لـ TalkMate <0>بسماعك.</0>",
+        "allow": "السماح بالميكروفون",
+        "useRegular": "استخدام الميكروفون العادي"
+      },
+      "accessibility": {
+        "ask": "اسمح لـ TalkMate <0>بالكتابة عنك.</0>",
+        "granted": "جاهز <0>للكتابة.</0>",
+        "help": "في إعدادات النظام، انتقل إلى الخصوصية والأمن ← تسهيلات الاستخدام وفعّل TalkMate.",
+        "open": "افتح إعدادات النظام"
+      },
+      "input": {
+        "ask": "اسمح لـ TalkMate <0>بالكتابة عنك.</0>",
+        "help": "اسمح بإدخال لوحة المفاتيح ليتمكن TalkMate من الكتابة حيث يوجد المؤشر.",
+        "allow": "سماح"
+      },
+      "download": {
+        "downloading": "جارٍ تجهيز <0>الإملاء.</0>",
+        "paused": "التنزيل <0>متوقف مؤقتًا.</0>",
+        "checkConnection": "تحقّق من اتصالك بالإنترنت.",
+        "retry": "إعادة المحاولة",
+        "ready": "نماذج الذكاء الاصطناعي <0>جاهزة</0>"
+      },
+      "practice": {
+        "headlines": {
+          "question": "ردّ على <0>Maya.</0>",
+          "email": "اكتب بريدًا <0>دون استخدام يديك.</0>",
+          "emailHold": "اكتب <0>بريدًا.</0>",
+          "list": "أعدّ <0>قائمة تسوّق.</0>"
+        },
+        "hold": "اضغط مطولًا على {{key}} واقرأ بصوت عالٍ.",
+        "press": "اضغط على {{key}} واقرأ بصوت عالٍ.",
+        "doubleTap": "اضغط مرتين على {{key}} واقرأ بصوت عالٍ.",
+        "either": "اضغط مطولًا أو مرتين على {{key}} واقرأ قائمتك.",
+        "release": "ارفع إصبعك عن {{key}} للإنهاء.",
+        "tap": "انقر على {{key}} للإنهاء.",
+        "pressAgain": "اضغط على {{key}} مرة أخرى للإنهاء.",
+        "doubleTapAgain": "اضغط مرتين على {{key}} مجددًا للإنهاء.",
+        "keepHolding": "استمر في الضغط أثناء التحدث.",
+        "doubleTapOnly": "اضغط مرتين بسرعة.",
+        "tapTwice": "انقر مرتين بسرعة أو اضغط مطولًا للتحدث.",
+        "listening": "جارٍ الاستماع…",
+        "cleaning": "جارٍ تنقيح النص…",
+        "stopRecording": "إيقاف التسجيل",
+        "skip": "تخطي التدريب",
+        "examples": {
+          "question": {
+            "speech": "<0>اممم،</0> هل يمكن أن نلتقي عند البحيرة الساعة <0>الخامسة، لا،</0> السادسة",
+            "message": "مرحبًا! متى نلتقي للتمشية؟",
+            "focus": "انقر هنا للرد"
+          },
+          "email": {
+            "speech": "مرحبا jordan شكرا <0>اممم</0> سأراجعه الليلة تحياتي sam",
+            "to": "إلى:",
+            "subjectLabel": "الموضوع:",
+            "subject": "رد: اقتراح المشروع",
+            "focus": "انقر هنا لكتابة بريدك"
+          },
+          "list": {
+            "speech": "أشياء أحتاجها من المتجر بيض حليب خبز قهوة و صابون أطباق",
+            "title": "قائمة التسوق",
+            "focus": "انقر هنا لبدء قائمتك"
+          }
+        }
+      },
+      "ready": {
+        "title": "كل شيء <0>جاهز.</0>",
+        "where": "انقر حيث تكتب عادةً.",
+        "hold": "اضغط مطولًا على {{key}} وتحدّث.",
+        "press": "اضغط على {{key}} وتحدّث.",
+        "doubleTap": "اضغط مرتين على {{key}} وتحدّث."
+      }
+    }
+  },
+  "modelSelector": {
+    "custom": "مخصص"
+  },
+  "settings": {
+    "general": {
+      "title": "عام",
+      "privacy": "الخصوصية",
+      "privacyPolicy": "سياسة الخصوصية",
+      "dailyCount": "لحساب عدد عمليات التثبيت النشطة يوميًا، يرسل TalkMate معرّفًا عشوائيًا إلى gettalkmate.com. تحتفظ Cloudflare بالمعرّف ووقت الإرسال لمدة ثلاثة أشهر. لا يشمل العدد محتوى الإملاء أو بيانات الشركة.",
+      "shortcut": {
+        "errors": {
+          "set": "فشل تعيين الاختصار: {{error}}"
+        }
+      },
+      "hotkey": {
+        "fnHint": "لتجنّب التعارض، اختر في إعدادات النظام ← لوحة المفاتيح ← «اضغط على مفتاح fn/الكرة الأرضية لـ» ← «عدم إجراء أي شيء»."
+      },
+      "aiTextCleanupEnglishOnly": "يتم تخطي الإملاءات غير المكتوبة بالإنجليزية.",
+      "showDockIcon": "إظهار في Dock",
+      "keepRunningOnClose": "متابعة العمل بعد الإغلاق",
+      "automaticUpdates": "التحديثات التلقائية",
+      "liveTranscription": "النسخ المباشر",
+      "draw": {
+        "permission": "اسمح لـ TalkMate بتسجيل الشاشة من إعدادات النظام ← الخصوصية والأمن، ثم أعد فتح TalkMate.",
+        "failed": "تعذّر التقاط لقطة شاشة",
+        "preview": "معاينة لقطة الشاشة {{number}}",
+        "previous": "لقطة الشاشة السابقة",
+        "next": "لقطة الشاشة التالية",
+        "more": "+{{count}} أخرى"
+      },
+      "learnVocabulary": {
+        "title": "التعلّم من التصحيحات",
+        "description": "قد يرسل التنقيح السحابي التصحيحات إلى مزوّدك ويستهلك من رصيدك."
+      },
+      "contextAwareness": {
+        "title": "الوعي بالسياق",
+        "description": "اكتب الأسماء والمصطلحات كما يعرضها التطبيق الذي تُملي فيه."
+      },
+      "screenshotRecognition": {
+        "title": "التعرّف على لقطة الشاشة",
+        "description": "اقرأ الأسماء أيضًا من لقطة شاشة، للتطبيقات التي لا تشارك نصها."
+      },
+      "showTalkmateBar": "إظهار شريط TalkMate دائمًا",
+      "barPosition": {
+        "label": "موضع شريط TalkMate",
+        "options": {
+          "bottom": "الأسفل",
+          "top": "الأعلى",
+          "left": "اليسار",
+          "right": "اليمين"
+        }
+      },
+      "endWithFullStop": "إنهاء الإملاءات بنقطة",
+      "spokenFormatting": "التنسيق المنطوق",
+      "groups": {
+        "talkmateBar": "شريط TalkMate",
+        "formatting": "التنسيق",
+        "appearance": "المظهر",
+        "startup": "بدء التشغيل والإغلاق",
+        "audio": "الصوت",
+        "onScreen": "على الشاشة",
+        "screenAccess": "الوصول إلى الشاشة",
+        "history": "السجل",
+        "pasting": "اللصق",
+        "cleanup": "تنقيح النص بالذكاء الاصطناعي",
+        "serveMate": "ServeMate",
+        "typing": "الكتابة"
+      },
+      "indicator": {
+        "label": "المؤشر",
+        "orb": "كرة",
+        "capsule": "كبسولة"
+      },
+      "showTaskbarIcon": "إظهار في شريط المهام",
+      "cleanupStyle": {
+        "label": "أسلوب الكتابة",
+        "options": {
+          "semi_casual": "عفوي جدًا",
+          "semi_formal": "عفوي",
+          "formal": "رسمي."
+        }
+      },
+      "recordingRetention": {
+        "label": "الاحتفاظ بالتسجيلات الصوتية",
+        "description": "تبقى النصوص محفوظة.",
+        "options": {
+          "one_day": "يوم واحد",
+          "three_days": "3 أيام",
+          "seven_days": "7 أيام",
+          "thirty_days": "30 يومًا",
+          "forever": "دائمًا"
+        }
+      },
+      "spokenExample": "«مرحبًا فاصلة سام» ← «مرحبًا، سام»",
+      "typedShortcuts": {
+        "title": "الاختصارات أثناء الكتابة",
+        "off": "إيقاف",
+        "suggest_only": "اقتراح فقط",
+        "expand_on_space": "توسيع بمفتاح المسافة",
+        "offDescription": "لا تعمل الاختصارات إلا عند التحدث.",
+        "suggest_onlyDescription": "انقر على اقتراح لإدراجه.",
+        "expand_on_spaceDescription": "اضغط على مفتاح المسافة أو انقر على اقتراح لإدراجه."
+      }
+    },
+    "sound": {
+      "microphone": {
+        "title": "الميكروفون",
+        "systemDefault": "افتراضي النظام",
+        "placeholder": "...اختر الميكروفون",
+        "loading": "...جاري التحميل"
+      },
+      "dictation": {
+        "label": "الصوت أثناء الإملاء",
+        "keep_playing": "متابعة التشغيل",
+        "lower": "خفض الصوت",
+        "muffle": "تخفيف الحدة",
+        "mute": "كتم الصوت",
+        "permission": "اسمح بتسجيل صوت النظام لتخفيف الغناء وإبقاء الجهير. من دون إذن، يخفض TalkMate مستوى الصوت."
+      },
+      "audioFeedback": {
+        "label": "تنبيهات صوتية"
+      }
+    },
+    "advanced": {
+      "autostart": {
+        "label": "التشغيل عند بدء التشغيل"
+      }
+    },
+    "history": {
+      "empty": "!لا يوجد تفريغ صوتي بعد. ابدأ التسجيل لبناء سجلك",
+      "copyToClipboard": "نسخ التفريغ إلى الحافظة",
+      "delete": "حذف الإدخال",
+      "deleteError": ".فشل حذف الإدخال. يرجى المحاولة مرة أخرى",
+      "deleted": "تم حذف الإملاء",
+      "retranscribe": "إعادة النسخ",
+      "playAudio": "تشغيل الصوت",
+      "stopAudio": "إيقاف الصوت",
+      "audioError": "تعذّر تشغيل هذا التسجيل.",
+      "retryError": "فشل النسخ: {{reason}}",
+      "noTranscript": "لا يوجد نص",
+      "noSpeech": "لم يُرصد أي كلام",
+      "noSpeechHint": "جرّب تسجيلًا جديدًا، أو أعد نسخ الصوت المحفوظ.",
+      "transcriptionFailed": "فشل النسخ. يمكنك إعادة النسخ باستخدام أيقونة إعادة المحاولة."
+    },
+    "about": {
+      "title": "حول",
+      "previewCode": "رمز المعاينة",
+      "acknowledgments": {
+        "title": "شكر وتقدير",
+        "label": "شكر وتقدير",
+        "view": "عرض",
+        "cohereTranscribe2": {
+          "title": "Cohere Transcribe 2",
+          "description": "نماذج للتعرّف على الكلام تعمل على الجهاز",
+          "details": "Cohere Transcribe 2 و Cohere Transcribe 2 Nano من Cohere Labs. مرخّص بموجب Apache License 2.0."
+        },
+        "fluidSpeechPro": {
+          "title": "Fluid Speech Pro",
+          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
+          "details": "Fluid Speech Pro من FluidVoice، مبني على NVIDIA Parakeet TDT 0.6B v3 و Moondream Parakeet Ultra. مرخّص بموجب CC BY 4.0."
+        },
+        "qwen3Asr": {
+          "title": "Qwen3-ASR",
+          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز (macOS)",
+          "details": "Qwen3-ASR 1.7B من فريق Qwen في Alibaba Cloud. مرخّص بموجب Apache License 2.0."
+        },
+        "rumble2Flash": {
+          "title": "Rumble 2 Flash",
+          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
+          "details": "Rumble 2 Flash من Reson8، نسخة مضبوطة من Qwen3-ASR 0.6B. مرخّص بموجب Apache License 2.0."
+        },
+        "miniDictate01": {
+          "title": "MiniDictate 01",
+          "description": "نموذج لتنقيح النص يعمل على الجهاز",
+          "details": "MiniDictate 01 من مساهمي MiniDictate، نسخة مضبوطة من «S1-mini» من «Superwhisper»، مبنية على Qwen3-0.6B. مرخّص بموجب Apache License 2.0 مع شرط التسمية الخاص بـ S1-mini."
+        },
+        "s1Mini": {
+          "title": "S1-mini",
+          "description": "نموذج لتنقيح النص يعمل على الجهاز",
+          "details": "S1-mini من Superwhisper، مبني على Qwen3-0.6B. مرخّص بموجب Apache License 2.0."
+        },
+        "emberon2": {
+          "title": "Emberon-2",
+          "description": "نموذج لتنقيح النص يعمل على الجهاز",
+          "details": "Emberon-2 من Promethic Labs، نسخة مضبوطة لتنقيح الإملاء من LFM2.5-350M من Liquid AI. مرخّص بموجب LFM Open License v1.0."
+        },
+        "fluidAudio": {
+          "title": "FluidAudio",
+          "description": "محرّك للتعرّف على الكلام يعمل على الجهاز (macOS)",
+          "details": "حقوق النشر لمساهمي FluidInference. مرخّص بموجب Apache License 2.0."
+        },
+        "llamaCpp": {
+          "title": "llama.cpp",
+          "description": "بيئة تشغيل محلية لاستدلال الذكاء الاصطناعي",
+          "details": "حقوق النشر لمساهمي llama.cpp. مرخّص بموجب MIT License."
+        },
+        "sileroVad": {
+          "title": "Silero VAD",
+          "description": "نموذج لرصد النشاط الصوتي",
+          "details": "حقوق النشر لـ Silero Team. مرخّص بموجب MIT License."
+        },
+        "transcribeCpp": {
+          "title": "transcribe.cpp",
+          "description": "بيئة تشغيل محلية للتعرّف على الكلام",
+          "details": "حقوق النشر لمؤلفي transcribe.cpp. مرخّص بموجب MIT License."
+        },
+        "handy": {
+          "title": "Handy",
+          "description": "برنامج مفتوح المصدر يستخدمه TalkMate",
+          "details": "حقوق النشر لـ CJ Pais والمساهمين. مرخّص بموجب MIT License.",
+          "button": "عرض على GitHub"
+        },
+        "thirdPartyNotices": "عرض كل إشعارات الأطراف الخارجية"
+      }
+    },
+    "shortcuts": {
+      "title": "مفاتيح الاختصار",
+      "change": "تغيير",
+      "remove": "إزالة مفتاح الاختصار",
+      "removed": "تمت إزالة مفتاح الاختصار",
+      "notSet": "انقر لإضافة مفتاح اختصار",
+      "reset": "إعادة إلى الافتراضي",
+      "doubleTap": "ضغط مرتين",
+      "pasteLastDictation": "لصق آخر إملاء",
+      "pasteLastClipboard": "لصق آخر عنصر في الحافظة",
+      "copy": "نسخ",
+      "close": "إغلاق",
+      "stopPhrase": {
+        "title": "عبارة الإيقاف",
+        "description": "قلها لإنهاء إملاء دون استخدام اليدين"
+      },
+      "pushToTalk": {
+        "title": "اضغط للتحدث",
+        "description": "اضغط مطولًا للإملاء"
+      },
+      "handsFree": {
+        "title": "دون استخدام اليدين",
+        "description": "اضغط للبدء، واضغط مجددًا للإيقاف"
+      },
+      "draw": {
+        "title": "رسم",
+        "description": "أثناء الإملاء، اضغط مطولًا وحرّك المؤشر للرسم. أفلت المفتاح لإضافة لقطة شاشة."
+      },
+      "cancel": {
+        "title": "إلغاء",
+        "description": "تجاهل الإملاء الجاري"
+      },
+      "pasteAndSend": {
+        "title": "اللصق والإرسال",
+        "description": "إنهاء الإملاء والضغط على Enter بعد اللصق"
+      },
+      "alwaysPasteAndSend": {
+        "title": "اللصق والإرسال دائمًا",
+        "description": "الضغط على Enter بعد كل إملاء"
+      },
+      "add": "إضافة مفتاح اختصار آخر",
+      "changeShortcut": "تغيير مفتاح الاختصار",
+      "pressShortcut": "اضغط على مفتاح اختصار"
+    },
+    "aiModels": {
+      "cloud": {
+        "accounts": "حساباتك للذكاء الاصطناعي",
+        "model": "النموذج",
+        "speechModel": "نموذج الكلام",
+        "cleanupModel": "نموذج التنقيح",
+        "effort": "الجهد",
+        "geminiTiming": "يعرض الوضع المباشر الكلمات وأنت تتكلم لمدة تصل إلى 10 دقائق. للتسجيلات الأطول، اختر Gemini Transcribe 1 للنسخ بعد التسجيل.",
+        "timing": "النماذج المباشرة تعرض الكلمات وأنت تتكلم. النماذج الأخرى تنسخ بعد التسجيل.",
+        "transcription": "النسخ",
+        "smartTip": "«حرفي» يحافظ على صياغتك ويتيح لك اختيار التنقيح. «ذكي» ينقّح النص عنك.",
+        "verbatim": "حرفي",
+        "smart": "ذكي",
+        "delay": "تأخير النص المباشر",
+        "delayTip": "القيمة الأقل تعرض الكلمات أسرع. القيمة الأعلى قد تحسّن الدقة.",
+        "minimal": "أدنى",
+        "low": "منخفض",
+        "medium": "متوسط",
+        "high": "مرتفع",
+        "xhigh": "مرتفع جدًا",
+        "max": "أقصى",
+        "ultra": "فائق",
+        "persistent": "مستمر",
+        "cost": "الوضع السريع يستهلك رصيد API أكثر.",
+        "credits": "الوضع السريع يستهلك رصيد استخدام Claude.",
+        "refused": "لم يسمح Claude بالوضع السريع على هذا الحساب.",
+        "unavailable": "الوضع السريع يحتاج إلى رصيد استخدام Claude.",
+        "speed": "السرعة",
+        "normal": "عادي",
+        "fast": "سريع",
+        "stored": "المفتاح محفوظ",
+        "replace": "استبدال",
+        "enter": "أدخل مفتاح API",
+        "key": "مفتاح API",
+        "billing": "يُحاسَب استخدام API على حدة. قد تُفرض رسوم عند نفاد الرصيد.",
+        "confirmRemove": "إزالة هذا المفتاح من هذا الحاسوب؟ سيؤثر ذلك في الكلام والتنقيح.",
+        "remove": "إزالة",
+        "cancel": "إلغاء",
+        "save": "حفظ",
+        "checking": "جارٍ التحقق من المفتاح لدى {{provider}}…",
+        "checkingShort": "جارٍ التحقق…",
+        "keptKey": "مفتاحك المحفوظ لم يتغير.",
+        "locked": "GPT-6.3 Astra ينسخ وينقّح معًا بجهد منخفض.",
+        "gem": "Antigravity ينسخ وينقّح معًا."
+      },
+      "title": "نماذج الذكاء الاصطناعي",
+      "speech": "الكلام",
+      "cleanup": "التنقيح",
+      "chooseModel": "اختر نموذجًا",
+      "tags": {
+        "new": "جديد",
+        "deprecated": "متقادم"
+      },
+      "retires": "يتوقف في {{day}}. بعدها تنتقل إلى نموذج أحدث.",
+      "moreModels": "نماذج أخرى",
+      "moreModelsDetails": "استكشف كل النماذج المتاحة.",
+      "onThisComputer": "على هذا الحاسوب",
+      "fromYourSubscription": "من اشتراكك",
+      "off": "إيقاف",
+      "offDetails": "تُكتب كلماتك كما قلتها.",
+      "languagesCount_zero": "لا لغات",
+      "languagesCount_one": "لغة واحدة",
+      "languagesCount_two": "لغتان",
+      "languagesCount_few": "{{count}} لغات",
+      "languagesCount_many": "{{count}} لغة",
+      "languagesCount_other": "{{count}} لغة",
+      "advanced": "إعدادات متقدمة",
+      "cancelDownload": "إلغاء تنزيل {{name}}",
+      "delete": "حذف {{name}}",
+      "keptInUse": "{{name}} قيد الاستخدام، لذلك لم يُحذف",
+      "change": "تغيير",
+      "values": {
+        "yes": "نعم",
+        "no": "لا"
+      },
+      "downloadFailed": "تعذّر تنزيل {{name}}",
+      "modelsOn": "النماذج على {{computer}}",
+      "notReachable": "تعذّر الوصول إلى {{computer}}. تُستخدم نماذج هذا الحاسوب.",
+      "disconnectedBy": "قطع {{computer}} اتصال هذا الحاسوب. تُستخدم نماذج هذا الحاسوب.",
+      "labels": {
+        "Speed": "السرعة",
+        "Accuracy": "الدقة",
+        "Languages": "اللغات",
+        "Memory": "استخدام الذاكرة",
+        "Short messages": "رسائل قصيرة",
+        "Long dictation": "إملاء طويل",
+        "Makes lists": "ينشئ قوائم",
+        "Writing style": "أسلوب الكتابة",
+        "Varies": "متفاوت"
+      },
+      "speedNotes": {
+        "emberon2": "السرعة التقديرية · نحو 40 مللي ثانية في العينات القصيرة. تختلف حسب الحاسوب.",
+        "s1Mini": "السرعة التقديرية · نحو 52 مللي ثانية في العينات القصيرة. تختلف حسب الحاسوب.",
+        "chatgpt": "السرعة التقديرية · نحو ثانيتين في العينات القصيرة. تختلف حسب النموذج والاتصال.",
+        "codex": "السرعة التقديرية · نحو 4.5 ثانية في العينات القصيرة. تختلف حسب النموذج والاتصال.",
+        "chatPlan": "سرعة تقديرية. تختلف حسب النموذج والاتصال."
+      },
+      "problems": {
+        "failed": "حدث خطأ ما",
+        "starting": "ما زالت نماذج الذكاء الاصطناعي قيد التشغيل. حاول بعد لحظات.",
+        "wrong_code": "هذا الرمز خاطئ أو لم يعد صالحًا",
+        "too_many_tries": "رموز خاطئة كثيرة. احصل على رمز جديد.",
+        "this_computer_only": "سجّل الدخول على الحاسوب الذي يشغّل النماذج",
+        "not_available": "غير متاح بعد",
+        "unreachable": "لم يستجب ذلك الحاسوب. تأكد من أن الحاسوبين على شبكة Wi‑Fi نفسها.",
+        "key_format": "هذا ليس مفتاح API صالحًا. تحقق منه وحاول مرة أخرى.",
+        "key_rejected": "لم يقبل {{provider}} هذا المفتاح. تحقق منه وحاول مرة أخرى.",
+        "key_restricted": "رفض {{provider}} الوصول إلى قائمة نماذجه. تحقق من أذونات المفتاح.",
+        "key_unreachable": "تعذّر الوصول إلى {{provider}} للتحقق من المفتاح. تحقق من اتصالك وحاول مرة أخرى.",
+        "key_unchecked": "تعذّر على {{provider}} التحقق من المفتاح الآن. حاول بعد لحظات."
+      },
+      "plan": {
+        "notInstalled": "غير مثبّت",
+        "notAvailable": "غير متاح",
+        "signOut": "تسجيل الخروج",
+        "claudeSignOut": {
+          "title": "تسجيل الخروج من Claude؟",
+          "message": "سيسجّل هذا خروجك أيضًا من Claude Code على هذا الحاسوب."
+        },
+        "cleanupLocked": "غيّر نموذج الكلام لتبديل التنقيح.",
+        "codexEstimateNote": "تقدير GPT‑6.3 Astra · 10 مقاطع إنجليزية قصيرة · نحو 4.6 ثانية · خطآن في 143 كلمة. تختلف السرعة حسب الاتصال.",
+        "codexTestedLanguages": "اللغات المختبَرة",
+        "update": {
+          "action": "تحديث الآن",
+          "updating": "جارٍ التحديث…",
+          "retry": "إعادة المحاولة",
+          "failed": "تعذّر التحديث.",
+          "refresh": "إنعاش"
+        },
+        "codeSignIn": {
+          "title": "تسجيل الدخول إلى {{agent}}",
+          "howTo": "يعرض {{site}} رمزًا عند الانتهاء. الصقه هنا.",
+          "code": "الرمز من {{site}}",
+          "placeholder": "رمزك",
+          "finish": "إنهاء",
+          "preparing": "جارٍ تجهيز صفحة تسجيل الدخول…",
+          "checking": "جارٍ التحقق من تسجيل دخولك…",
+          "failed": "تعذّر تسجيل الدخول. حاول مرة أخرى.",
+          "openAgain": "فتح مجددًا",
+          "copyLink": "نسخ الرابط"
+        },
+        "install": {
+          "starting": "جارٍ البدء…",
+          "installing": "جارٍ التثبيت…",
+          "failed": "تعذّر التثبيت.",
+          "install": "تثبيت",
+          "retry": "إعادة المحاولة",
+          "showCommand": "إظهار الأمر",
+          "hideCommand": "إخفاء الأمر"
+        },
+        "actions": {
+          "sign_in": "تسجيل الدخول",
+          "install": "تثبيت",
+          "check_again": "التحقق مجددًا"
+        }
+      },
+      "devices": {
+        "add": "إضافة جهاز",
+        "disconnect": "قطع الاتصال",
+        "activeNow": "نشط الآن",
+        "activeAgo": "نشط {{time}}",
+        "phone": "هاتف",
+        "computer": "حاسوب",
+        "addDevice": {
+          "question": "هل TalkMate مثبّت على الجهاز الآخر؟",
+          "yes": "نعم، اربطه",
+          "yesHint": "عرض رمز يُستخدم مرة واحدة",
+          "no": "لا، احصل على التطبيق",
+          "noHint": "iPhone أو حاسوب",
+          "gotCode": "لديك رمز من حاسوب آخر؟"
+        },
+        "getApp": {
+          "title": "الحصول على التطبيق",
+          "opensAppStore": "يفتح App Store",
+          "pointCamera": "وجّه كاميرا الهاتف نحو الرمز.",
+          "openPage": "افتح هذه الصفحة على الحاسوب الآخر.",
+          "install": "ثبّت TalkMate ثم تابع."
+        },
+        "connect": {
+          "title": "ربط جهاز",
+          "scan": "امسح الرمز في تطبيق TalkMate",
+          "expiresIn": "تنتهي صلاحيته خلال",
+          "expired": "انتهت صلاحية هذا الرمز",
+          "newCode": "رمز جديد",
+          "cancelCode": "إلغاء الرمز",
+          "phoneStep1": "افتح TalkMate على هاتفك.",
+          "phoneStep2": "اضغط على Scan QR code.",
+          "phoneStep3": "وجّه الكاميرا نحو هذه الشاشة.",
+          "computerStep1": "افتح TalkMate على الحاسوب الآخر.",
+          "computerStep2": "في الإعدادات ← الأجهزة، انقر على «إضافة جهاز» تحت «مشاركة النماذج».",
+          "computerStep3": "انقر على «إدخال الرمز» واكتب هذا الرمز.",
+          "firewall": "تعذّر الاتصال؟ اسمح لـ TalkMate في جدار حماية Windows."
+        },
+        "enterCode": {
+          "title": "إدخال الرمز",
+          "onYourWifi": "على شبكة Wi‑Fi لديك",
+          "looking": "جارٍ البحث عن حواسيب…",
+          "noneFound": "لم يُعثر على أي حاسوب",
+          "code": "الرمز",
+          "digit": "الرقم {{number}}",
+          "connect": "اتصال"
+        }
+      },
+      "dictationLanguages": "لغات الإملاء",
+      "autoDetect": "اكتشاف تلقائي",
+      "noLanguage": "لم يُعثر على أي لغة"
+    },
+    "devices": {
+      "title": "الأجهزة",
+      "networkAccess": {
+        "title": "الوصول عبر الشبكة",
+        "problem": "تعذّر على TalkMate بدء الوصول عبر الشبكة. تحقق من جدار الحماية وحاول مرة أخرى."
+      },
+      "synced": {
+        "title": "مزامنة الأجهزة",
+        "none": "لا أجهزة بعد",
+        "remove": "إزالة",
+        "removeDevice": "إزالة {{name}}",
+        "confirmRemove": "إزالة {{name}}؟",
+        "removeNote": "يحتفظ الجهازان ببياناتهما. للمزامنة مجددًا، أقرنهما برمز جديد."
+      },
+      "state": {
+        "waiting": "في انتظار المزامنة",
+        "syncing": "جارٍ المزامنة…",
+        "up_to_date": "محدّث",
+        "offline": "تعذّر الوصول",
+        "off_there": "المزامنة متوقفة على ذلك الجهاز",
+        "removed": "أُزيل من ذلك الجهاز",
+        "lastSynced": "تمت المزامنة {{time}}"
+      },
+      "kinds": {
+        "title": "ما تتم مزامنته"
+      },
+      "models": "مشاركة النماذج",
+      "add": {
+        "show": "عرض رمز",
+        "showHint": "لهاتف iPhone أو لحاسوب آخر",
+        "enter": "إدخال رمز",
+        "enterHint": "معروض على حاسوب آخر",
+        "bothOn": "يجب تشغيل الوصول عبر الشبكة على الجهازين."
+      },
+      "show": {
+        "title": "إقران جهاز",
+        "phoneStep1": "افتح TalkMate على iPhone.",
+        "phoneStep2": "في Settings ← Devices، اضغط على Scan QR code.",
+        "computerStep2": "في الإعدادات ← الأجهزة، انقر على «إضافة جهاز» تحت «مزامنة الأجهزة».",
+        "computerStep3": "انقر على «إدخال رمز» واكتب هذا الرمز.",
+        "reachableAt": "يمكن للأجهزة الأخرى الوصول إلى هذا الحاسوب عبر {{addresses}}"
+      },
+      "enter": {
+        "title": "إدخال رمز",
+        "found": "على هذه الشبكة",
+        "address": "أو اكتب عنوانه",
+        "addressPlaceholder": "192.168.1.20 أو desk-pc.tailnet.ts.net",
+        "pair": "إقران",
+        "paired": "تم الإقران مع {{name}}"
+      },
+      "problems": {
+        "failed": "حدث خطأ ما",
+        "unreachable": "لم يستجب ذلك الجهاز. تحقق من العنوان ومن تشغيل الوصول عبر الشبكة عليه.",
+        "wrong_code": "هذا الرمز خاطئ أو لم يعد صالحًا. احصل على رمز جديد.",
+        "code_used": "سبق تجربة هذا الرمز. احصل على رمز جديد.",
+        "no_code": "لا يوجد رمز معروض هناك. احصل على رمز جديد.",
+        "bad_address": "هذا ليس عنوانًا",
+        "removed": "أزال ذلك الجهاز هذا الحاسوب",
+        "sync_off": "المزامنة مع هذا الحاسوب متوقفة على ذلك الجهاز",
+        "off": "الوصول عبر الشبكة متوقف على ذلك الجهاز",
+        "unknown_device": "ذلك الجهاز لا يعرف هذا الحاسوب. أقرنهما من جديد."
+      }
+    },
+    "search": {
+      "placeholder": "بحث",
+      "label": "البحث في الإعدادات",
+      "clear": "مسح البحث",
+      "noResults": "لم يتم العثور على إعدادات"
+    }
+  },
+  "footer": {
+    "checkingUpdates": "...جاري التحقق من وجود تحديثات",
+    "updateAvailableShort": "تحديث متاح",
+    "upToDate": "محدث",
+    "installedVersion": "الإصدار المثبّت: TalkMate {{version}}",
+    "upToDateMessage": "TalkMate {{version}} هو أحدث إصدار.",
+    "updateReadyMessage": "TalkMate {{version}} جاهز للتثبيت.",
+    "updateReadyWhenYouAre": "جاهز متى أردت.",
+    "downloading": "...جاري التنزيل {{progress}}%",
+    "installing": "...جاري التثبيت",
+    "preparing": "...جاري التحضير",
+    "updateAndRestart": "تحديث وإعادة التشغيل",
+    "later": "لاحقًا",
+    "checkFailed": "تعذّر التحقق من وجود تحديثات",
+    "updateFailed": "تعذّر تثبيت التحديث",
+    "checkFailedMessage": "تحقق من اتصالك وحاول مجددًا.",
+    "tryAgain": "إعادة المحاولة"
+  },
+  "whatsNew": {
+    "counter": "{{current}} من {{total}}",
+    "next": "التالي",
+    "gotIt": "حسنًا",
+    "newSpeech": "نموذج كلام جديد",
+    "newCleanup": "نموذج تنقيح جديد",
+    "download": "تنزيل",
+    "downloaded": "تم التنزيل",
+    "menu": "ما الجديد",
+    "v1_0_58": {
+      "draw": {
+        "title": "ارسم وأنت تتحدث",
+        "detail": "ارسم دائرة حول أي شيء على الشاشة. يلصق TalkMate لقطات شاشة تطابق كلامك، معلّمة بالأحرف.",
+        "caption": "«اجعل A أبرز وامنح B مساحة أكبر.»"
+      }
+    }
+  },
+  "common": {
+    "close": "إغلاق",
+    "noOptionsFound": "لم يتم العثور على خيارات",
+    "ok": "موافق"
+  },
+  "accessibility": {
+    "openSettings": "فتح إعدادات النظام",
+    "accessNeeded": "مطلوب إذن تسهيلات الاستخدام",
+    "fix": "إصلاح"
+  },
+  "errors": {
+    "micPermissionDeniedTitle": "تم رفض الوصول إلى الميكروفون",
+    "micPermissionDenied": {
+      "generic": "تم رفض الوصول إلى الميكروفون من قبل نظام التشغيل. يرجى منح إذن الميكروفون في إعدادات النظام.",
+      "windows": "قم بتمكين الوصول إلى الميكروفون في الإعدادات ← الخصوصية والأمان ← الميكروفون (بما في ذلك وصول تطبيقات سطح المكتب).",
+      "macos": "امنح الوصول إلى الميكروفون في إعدادات النظام ← الخصوصية والأمان ← الميكروفون.",
+      "linux": "امنح الوصول إلى الميكروفون في إعدادات الصوت أو الخصوصية في نظامك."
+    },
+    "noInputDeviceTitle": "لم يتم العثور على ميكروفون",
+    "noInputDevice": "لم يتم اكتشاف أي جهاز إدخال صوتي. يرجى توصيل ميكروفون أو سماعة رأس والمحاولة مرة أخرى.",
+    "recordingFailed": "فشل في بدء التسجيل: {{error}}",
+    "modelLoadFailed": "فشل في تحميل النموذج: {{model}}",
+    "modelLoadFailedUnknown": "نموذج غير معروف",
+    "pasteFailedTitle": "فشل لصق النص",
+    "pasteFailed": "تعذر لصق النص في التطبيق النشط.",
+    "transcriptionFailedTitle": "فشل التفريغ النصي"
+  },
+  "theme": {
+    "title": "سمة التطبيق",
+    "options": {
+      "system": "النظام",
+      "light": "فاتح",
+      "dark": "داكن"
+    }
+  },
+  "modelReadiness": {
+    "preparing": "جارٍ التجهيز…",
+    "ready": "جاهز",
+    "failed": "تعذّر تحميل نماذج الذكاء الاصطناعي",
+    "retry": "إعادة المحاولة"
+  },
+  "updateSetup": {
+    "title": "جارٍ إعداد كل شيء",
+    "finished": "اكتملت الخياطة",
+    "captions": {
+      "thread": "نُدخل الخيط في الإبرة…",
+      "iron": "نكوي التجاعيد…",
+      "snip": "نقصّ الخيوط الزائدة…"
+    }
+  },
+  "overlay": {
+    "transcribing": "...جاري التفريغ",
+    "processing": "...جاري المعالجة",
+    "failed": "حدث خطأ ما",
+    "computerAway": "{{name}} غير متاح",
+    "usingThisComputer": "يُستخدم هذا الحاسوب بدلًا منه"
+  },
+  "secureInput": {
+    "blockedWithCulprit_zero": "قد يحظر {{name}} {{count}} اختصار",
+    "blockedWithCulprit_one": "قد يحظر {{name}} اختصارًا واحدًا",
+    "blockedWithCulprit_two": "قد يحظر {{name}} اختصارين",
+    "blockedWithCulprit_few": "قد يحظر {{name}} {{count}} اختصارات",
+    "blockedWithCulprit_many": "قد يحظر {{name}} {{count}} اختصارًا",
+    "blockedWithCulprit_other": "قد يحظر {{name}} {{count}} اختصارات",
+    "blockedNoCulprit_zero": "يحظر macOS مؤقتًا {{count}} اختصار",
+    "blockedNoCulprit_one": "يحظر macOS مؤقتًا اختصارًا واحدًا",
+    "blockedNoCulprit_two": "يحظر macOS مؤقتًا اختصارين",
+    "blockedNoCulprit_few": "يحظر macOS مؤقتًا {{count}} اختصارات",
+    "blockedNoCulprit_many": "يحظر macOS مؤقتًا {{count}} اختصارًا",
+    "blockedNoCulprit_other": "يحظر macOS مؤقتًا {{count}} اختصارات",
+    "recorderBlockedWithCulprit": "قد يمنع {{name}} تغيير الاختصارات",
+    "recorderBlockedNoCulprit": "يمنع macOS مؤقتًا تغيير الاختصارات",
+    "learnMore": "كيفية الإصلاح",
+    "dismiss": "تجاهل"
+  },
+  "pause": {
+    "title": "TalkMate متوقف مؤقتًا",
+    "description": "مفاتيح الاختصار والميكروفون معطّلة حتى تستأنف.",
+    "resume": "استئناف"
+  },
+  "licence": {
+    "licensed": "مرخّص",
+    "title": "ترخيص المجتمع",
+    "summary": "مجاني للاستخدام الشخصي والمهني في المؤسسات من أي حجم."
+  },
+  "windowControls": {
+    "minimize": "تصغير",
+    "maximize": "تكبير",
+    "restore": "استعادة",
+    "close": "إغلاق"
+  },
+  "write": {
+    "name": "اكتب عني",
+    "duringDictation": "ابدأ الكلام، ثم اضغط على W أثناء الإملاء.",
+    "switchUnavailable": "مفتاح W غير متاح. سيستمر الإملاء.",
+    "quoted": "”{{text}}“",
+    "placeholder": {
+      "write": "قل ما تريد كتابته",
+      "change": "غيّره أو اسأل عنه"
+    },
+    "editRequest": "تعديل الطلب",
+    "sayInstead": "قله بدلًا من ذلك",
+    "typeInstead": "اكتبه بدلاً من ذلك",
+    "listening": "جارٍ الاستماع…",
+    "send": "اكتب",
+    "replace": "استبدال",
+    "notice": {
+      "needsModel": "تحتاج ميزة «اكتب عني» إلى نموذج ذكاء اصطناعي يتبع التعليمات. اختر نموذجًا لـ«التنقيح» في الإعدادات ← نماذج الذكاء الاصطناعي.",
+      "notReady": "نموذج «التنقيح» غير جاهز. تحقق منه في الإعدادات ← نماذج الذكاء الاصطناعي.",
+      "failed": "لم ينجح ذلك. حاول مرة أخرى.",
+      "unclear": "لم يكن الرد واضحًا، لذلك لم يتغير شيء. حاول مرة أخرى.",
+      "notHeard": "لم يُسمع شيء. اضغط اختصار لوحة المفاتيح وحاول مرة أخرى.",
+      "secureField": "لا يقرأ TalkMate حقول كلمات المرور.",
+      "privatePlace": "لا يقرأ TalkMate تطبيقات البنوك أو الدفع أو كلمات المرور.",
+      "holdsSecret": "يبدو أن النص يحتوي على كلمة مرور أو مفتاح أو رقم بطاقة، لذلك لم يُرسل.",
+      "tooLong": "هذا نص كثير لتغييره دفعة واحدة. حدّد جزءًا أقصر.",
+      "noChange": "لم يكن هناك ما يحتاج إلى تغيير.",
+      "declined": "لم يتمكن TalkMate من فعل ذلك.",
+      "notPasted": "لم يتمكن TalkMate من اللصق هنا. يمكنك نسخ النتيجة.",
+      "openSettings": "فتح الإعدادات"
+    },
+    "settings": {
+      "screenText": {
+        "title": "نص الشاشة في «اكتب عني»",
+        "description": "اسمح لميزة «اكتب عني» بقراءة النص في النافذة، لتناسب الردود المحادثة."
+      }
+    }
+  }
+}

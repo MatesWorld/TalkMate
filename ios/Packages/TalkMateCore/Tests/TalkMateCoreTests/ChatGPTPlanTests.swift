@@ -494,9 +494,11 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(rejection(504)?.failure == .timedOut && rejection(408)?.failure == .timedOut)
     #expect(rejection(500)?.failure == .failed && rejection(0)?.failure == .failed)
     // Repeatedly sending text when requests are refused would delay local fallback.
-    #expect(ChatGPTFailure.usageLimit.pause == 15 * 60 && ChatGPTFailure.notEligible.pause == 60 * 60)
-    #expect(ChatGPTFailure.notAllowed.pause == 60 * 60)
-    #expect(ChatGPTFailure.unavailable.pause == 3 * 60)
+    // Typed, so each is compared as the seconds it is and not as a whole number.
+    let (minute, hour): (TimeInterval, TimeInterval) = (60, 60 * 60)
+    #expect(ChatGPTFailure.usageLimit.pause == 15 * minute && ChatGPTFailure.notEligible.pause == hour)
+    #expect(ChatGPTFailure.notAllowed.pause == hour)
+    #expect(ChatGPTFailure.unavailable.pause == 3 * minute)
     for failure in [ChatGPTFailure.signIn, .timedOut, .failed] { #expect(failure.pause == nil) }
     #expect(ChatGPTFailure.usageLimit.message.hasPrefix("Usage limit reached"))
 }

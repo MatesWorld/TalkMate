@@ -14,8 +14,8 @@
 # cut at its commit. Without a runtime, promote and rollback act on this checkout's.
 #
 # A published update is on preview, which is for testers: the website gives it only to a phone
-# that sends a tester's code (scripts/preview-tester.sh keeps the list). Try it there, then
-# promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
+# that sends a screen tester's code (seven taps on the version in About ask for it). Try it
+# there, then promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
 #
 # For tests only, TALKMATE_SCREENS_TEST_STORE names a folder to use in place of the bucket,
 # with TALKMATE_SCREENS_TEST_KEY and TALKMATE_SCREENS_CERTIFICATE as a throwaway pair.

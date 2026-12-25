@@ -30,9 +30,10 @@
 // most offer something already signed.
 //
 // What is published is on preview first, and preview is for testers. The website offers it, and
-// any file without a mark, only to a request that carries a tester's code (the list is
-// testers/screens-preview-codes.json, kept by scripts/preview-tester.sh --screens). `promote` marks an update's
-// files before production offers it, so everyone can fetch what they are offered.
+// any file without a mark, only to a request that carries a code it knows as a screen tester's.
+// `promote` marks an update's files before production offers it, so everyone can fetch what
+// they are offered. A tester's phone sends its code wherever a manifest's files are, so what is
+// published for phones only ever names our own address.
 import { execFileSync } from 'node:child_process';
 import {
   createCipheriv,
@@ -278,6 +279,8 @@ export function register(store, { runtime, version, build, commit }) {
 /** Signs an exported set of screens and offers it on the preview channel. */
 export function publish(store, { exported, runtime, commit, key, certificate, url = ASSETS_URL }) {
   checkRuntime(runtime);
+  if (store.real && url !== ASSETS_URL)
+    refuse(`Phones only fetch files from ${ASSETS_URL}. Another address is for tests.`);
   const app = releasedApp(store, runtime);
   const publicKey = trusted(certificate, key);
   const files = JSON.parse(readFileSync(join(exported, 'metadata.json'), 'utf8')).fileMetadata?.ios;

@@ -56,12 +56,13 @@ export function createUpdateChecker(source: UpdateSource, now: () => number = Da
 /** Which updates a phone follows. Everyone is on production; preview is for trying one first. */
 export type Channel = 'production' | 'preview';
 
-export const otherChannel = (channel: Channel): Channel => (channel === 'preview' ? 'production' : 'preview');
+/** The headers TalkMate's own release is built with (app.config.js), before a phone changes any. */
+const BUILT_HEADERS = { 'expo-channel-name': 'production', 'x-talkmate-preview-code': '' };
 
 /**
  * What a phone sends to follow preview, or null when it may not. Preview is for testers: the
  * website offers it only to a request that carries a tester's code, and answers any other as
- * production. The build names both headers (app.config.js), and a phone can change only those.
+ * production.
  */
 export const previewHeaders = (code?: string): Record<string, string> | null => {
   const given = code?.trim() ?? '';
@@ -70,6 +71,68 @@ export const previewHeaders = (code?: string): Record<string, string> | null => 
     ? { 'expo-channel-name': 'preview', 'x-talkmate-preview-code': given }
     : null;
 };
+
+/**
+ * Changes the headers this phone sends with every request for an update or one of its files,
+ * or with null goes back to the build's own. expo-updates refuses, by throwing, a header the
+ * build does not name.
+ */
+export type SetHeaders = (headers: Record<string, string> | null) => void;
+
+export interface ChannelSwitch {
+  /** The channel this phone follows. */
+  current(): Channel;
+  /**
+   * Whether this build can follow preview. Only TalkMate's own release names the header a
+   * code travels in, and it asks only gettalkmate.com. Any other build refuses the header, so
+   * a code is never sent to another address.
+   */
+  canFollowPreview(): boolean;
+  /** Follows preview with this code, and returns the channel the phone now follows. */
+  followPreview(code: string): Channel;
+  /** Goes back to production and forgets the code. */
+  leavePreview(): Channel;
+}
+
+export function createChannelSwitch(set: SetHeaders, started: Channel): ChannelSwitch {
+  let channel = started;
+  // Asked by offering the build its own headers and taking them back: nothing is left changed,
+  // and no code is shown to a build that would refuse it.
+  const canFollowPreview = () => {
+    try {
+      set(BUILT_HEADERS);
+      set(null);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    current: () => channel,
+    canFollowPreview,
+    followPreview(code) {
+      const headers = previewHeaders(code);
+      if (channel === 'preview' || !headers || !canFollowPreview()) return channel;
+      try {
+        set(headers);
+        channel = 'preview';
+      } catch {
+        // Refused by expo-updates: the phone stays where it was.
+      }
+      return channel;
+    },
+    leavePreview() {
+      try {
+        // Production is the app's built-in setting, so going back means dropping the change.
+        set(null);
+        channel = 'production';
+      } catch {
+        // Refused by expo-updates: the phone stays where it was.
+      }
+      return channel;
+    },
+  };
+}
 
 /**
  * Counts taps on the version in About. Returns a function to call on each tap; it answers true

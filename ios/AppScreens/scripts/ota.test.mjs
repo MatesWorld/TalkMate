@@ -133,6 +133,16 @@ test('publish refuses a runtime no released app has, and says which releases exi
   expect(() => send(store({ released: false }).store)).toThrow('No release is registered yet');
 });
 
+test('what phones are sent names our own address only, where a tester\'s code may go', () => {
+  const { store: to, written } = store();
+  written.length = 0;
+  const update = { exported: exported('x'), runtime: RUNTIME, commit: 'c', key: ours.key };
+  expect(() =>
+    publish({ ...to, real: true }, { ...update, certificate: ours.certificate, url: 'https://example.com/screens' }),
+  ).toThrow('Another address is for tests');
+  expect(written).toEqual([]);
+});
+
 test('publish refuses a key that does not belong to the certificate', () => {
   const { store: to, written } = store();
   written.length = 0;
@@ -255,13 +265,14 @@ test('rollback signs a directive for production and preview, and only once confi
 
 /**
  * The website's rule for who gets what, over a store: preview and any file production has not
- * offered are for a request with a tester's code; a preview request without one is answered as
- * production. Returns what a phone asking this way is offered, and whether it can fetch a file.
+ * offered are for a request with a screen tester's code; a preview request without one is
+ * answered as production. Returns what a phone asking this way is offered, and whether it can
+ * fetch a file.
  */
-function website(folder) {
+function website(folder, testers) {
   const has = (key) => existsSync(join(folder, key));
   const read = (key) => (has(key) ? JSON.parse(readFileSync(join(folder, key), 'utf8')) : null);
-  const tester = (code) => !!code && Object.values(read('testers/preview-codes.json') ?? {}).includes(code);
+  const tester = (code) => !!code && testers.includes(code);
   return {
     offered: ({ channel, code }) =>
       read(`screens/pointers/${channel === 'preview' && tester(code) ? 'preview' : 'production'}/ios/${RUNTIME}.json`)
@@ -272,8 +283,7 @@ function website(folder) {
 
 test('what is on preview reaches testers only, until it is promoted', async () => {
   const { store: to, written, read, folder } = store();
-  to.put('testers/preview-codes.json', JSON.stringify({ sam: 'sam-7f3k' }));
-  const site = website(folder);
+  const site = website(folder, ['sam-7f3k']);
   const { id } = send(to);
   const manifest = JSON.parse(read(`screens/updates/${id}.json`).manifest);
   const hashes = [manifest.launchAsset, ...manifest.assets].map((file) => file.hash);

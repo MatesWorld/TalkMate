@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { previewHeaders } from './src/updates/policy';
+import { createChannelSwitch } from './src/updates/policy';
 
 type Updates = Record<string, unknown>;
 const config = require('./app.config.js') as {
@@ -31,11 +31,16 @@ test('a build that asks for nothing has updates off, with or without the certifi
 test("TalkMate's own release follows gettalkmate.com once the certificate exists, and not before", () => {
   const official = { TALKMATE_SCREENS_UPDATES: 'official' };
   expect(config.updatesFor(official, false)).toEqual({ enabled: false });
-  expect(config.updatesFor(official, true)).toMatchObject({
+  const ours = {
     enabled: true,
     url: 'https://gettalkmate.com/updates/screens/manifest',
     codeSigningCertificate: './keys/certificate.pem',
-  });
+  };
+  expect(config.updatesFor(official, true)).toMatchObject(ours);
+  // It asks no other address, whatever else is set.
+  expect(
+    config.updatesFor({ ...official, TALKMATE_SCREENS_UPDATES_URL: 'http://localhost:8123/manifest' }, true),
+  ).toMatchObject(ours);
 });
 
 test('with a certificate of its own a build has updates on, signed, and never holds up a launch', () => {
@@ -51,10 +56,25 @@ test('with a certificate of its own a build has updates on, signed, and never ho
   expect(config().expo.updates.url).toBe('http://localhost:8123/manifest');
 });
 
-test('a build is on production, carries no code, and names every header a tester later sends', () => {
-  process.env.TALKMATE_SCREENS_CERTIFICATE = join(import.meta.dir, 'keys', 'test.pem');
-  const built = config().expo.updates.requestHeaders as Record<string, string>;
-  expect(built).toEqual({ 'expo-channel-name': 'production', 'x-talkmate-preview-code': '' });
-  // expo-updates refuses a change to a header the build does not name.
-  expect(Object.keys(previewHeaders('sam-7f3k')!).sort()).toEqual(Object.keys(built).sort());
+test("only TalkMate's own release names the header for a tester's code, and no build carries a code", () => {
+  /** expo-updates in this build: it refuses a header the build does not name. */
+  const canFollowPreview = (updates: Updates) => {
+    const named = Object.keys(updates.requestHeaders as Record<string, string>);
+    return createChannelSwitch((headers) => {
+      if (headers && !Object.keys(headers).every((name) => named.includes(name))) throw new Error('refused');
+    }, 'production').canFollowPreview();
+  };
+  const ours = config.updatesFor({ TALKMATE_SCREENS_UPDATES: 'official' }, true);
+  expect(ours.requestHeaders).toEqual({ 'expo-channel-name': 'production', 'x-talkmate-preview-code': '' });
+  expect(canFollowPreview(ours)).toBe(true);
+
+  // The local rehearsal and another builder's service: on production, and no code can be sent.
+  const own = { TALKMATE_SCREENS_CERTIFICATE: join(import.meta.dir, 'keys', 'test.pem') };
+  for (const env of [own, { ...own, TALKMATE_SCREENS_UPDATES_URL: 'http://localhost:8123/manifest' }]) {
+    for (const mixed of [env, { ...env, TALKMATE_SCREENS_UPDATES: 'official' }]) {
+      const updates = config.updatesFor(mixed, true);
+      expect(updates.requestHeaders).toEqual({ 'expo-channel-name': 'production' });
+      expect(canFollowPreview(updates)).toBe(false);
+    }
+  }
 });

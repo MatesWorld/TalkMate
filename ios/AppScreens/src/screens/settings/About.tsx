@@ -1,12 +1,12 @@
 // Settings › About: version, licence, support and notices (`AboutView` in
 // SettingsView.swift, `NoticesView` in TalkMateApp.swift).
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { useBridge, useSnapshot } from '../../bridge';
 import { useNav } from '../../nav';
 import { palette, sans } from '../../theme';
-import { createTapCounter, toggleUpdateChannel, updateChannel } from '../../updates';
+import { canFollowPreview, createTapCounter, followPreview, leavePreview, updateChannel } from '../../updates';
 import { LinkRow, LoadState, Screen, SettingsCard, Txt, Wordmark } from '../../ui';
 import { Column, useChange } from './parts';
 import type { SettingsRoutes } from './routes';
@@ -21,20 +21,33 @@ export function About() {
   const bridge = useBridge();
   const change = useChange();
   const about = useSnapshot('about.get');
-  // Seven quick taps on the version switch this phone between production and preview updates.
+  // Seven quick taps on the version ask for a tester's code and follow preview updates with it.
+  // Seven more go back to production.
   const tapped = useRef(createTapCounter()).current;
   const [channel, setChannel] = useState(updateChannel);
   const [switched, setSwitched] = useState(false);
   if (!about.data) return <LoadState of={[about]} />;
 
-  const onVersionTap = () => {
-    if (!tapped()) return;
-    const next = toggleUpdateChannel();
-    // In a build without updates nothing changes, and nothing is said.
+  const show = (next: typeof channel) => {
     if (next === channel) return;
     setChannel(next);
     setSwitched(true);
     AccessibilityInfo.announceForAccessibility(channelLine(next));
+  };
+  const onVersionTap = () => {
+    if (!tapped()) return;
+    if (channel === 'preview') return show(leavePreview());
+    // Only TalkMate's own release can follow preview. In any other build nothing is asked or said.
+    if (!canFollowPreview()) return;
+    Alert.prompt(
+      'Preview updates',
+      'Enter your preview code.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Turn on', onPress: (code?: string) => show(followPreview(code ?? '')) },
+      ],
+      'secure-text',
+    );
   };
   const { version, policyURL } = about.data;
   return (
@@ -56,7 +69,7 @@ export function About() {
             </Txt>
           </Pressable>
         </View>
-        {/* Preview stays said for as long as it is on. Production is said only after going back to it. */}
+        {/* Preview stays said while it is asked for. Production is said only after going back to it. */}
         {channel === 'preview' || switched ? (
           <Txt font={sans('footnote')} color={palette.muted} align="center" accessibilityRole="text">
             {channelLine(channel)}
@@ -84,8 +97,11 @@ export function About() {
   );
 }
 
+// The website checks the code, and the app is not told the answer. So preview is never said to be on.
 const channelLine = (channel: ReturnType<typeof updateChannel>) =>
-  channel === 'preview' ? 'Preview updates are on' : 'Preview updates are off';
+  channel === 'preview'
+    ? 'Preview updates requested. A code that isn’t valid gets regular updates.'
+    : 'Preview updates are off';
 
 const credits =
   'TalkMate uses MiniDictate 01 by MiniDictate contributors (a fine-tune of S1-mini by Superwhisper), S1-mini by Superwhisper, Emberon-2 by Promethic Labs (a fine-tune of LFM2.5-350M by Liquid AI), Fluid Speech Pro by FluidVoice (built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra), Cohere Transcribe 2 and Cohere Transcribe 2 Nano by Cohere Labs, FluidAudio, and llama.cpp.';

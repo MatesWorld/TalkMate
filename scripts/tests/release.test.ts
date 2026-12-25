@@ -476,6 +476,7 @@ interface Step {
   with?: Record<string, unknown>;
 }
 interface Job {
+  needs?: string | string[];
   if?: string;
   uses?: string;
   secrets?: unknown;
@@ -499,6 +500,46 @@ describe("who can release, and with what", () => {
     Object.entries(jobs),
   );
   const pinned = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
+
+  test("both desktop builds wait for the signing and packaging checks", () => {
+    const { jobs } = workflows.release;
+    for (const build of [jobs.macos, jobs.windows]) {
+      expect(build.needs).toContain("preflight");
+      expect(build.needs).toContain("tools");
+    }
+    expect(jobs.tools.environment).toBeUndefined();
+    expect(jobs.tools.permissions).toEqual({ contents: "read" });
+  });
+
+  test.skipIf(!Bun.which("bash") || !Bun.which("openssl"))(
+    "the handoff check accepts a matching pair and diagnoses missing or mismatched keys",
+    () => {
+      const check = workflows.release.jobs.preflight.steps!.find(
+        (step) => step.env?.RELEASE_HANDOFF_PUBLIC_KEY,
+      )!.run!;
+      const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+        privateKeyEncoding: { type: "pkcs8", format: "pem" },
+        publicKeyEncoding: { type: "spki", format: "pem" },
+      });
+      const run = (key: string, expected: string) =>
+        Bun.spawnSync(["bash", "-eo", "pipefail", "-c", check], {
+          env: {
+            PATH: process.env.PATH,
+            SYSTEMROOT: process.env.SYSTEMROOT,
+            ENVIRONMENT: "fixture",
+            RELEASE_HANDOFF_PRIVATE_KEY: key,
+            RELEASE_HANDOFF_PUBLIC_KEY: expected,
+          },
+        });
+      expect(run(privateKey, publicKey).exitCode).toBe(0);
+      for (const result of [run("", publicKey), run(privateKey, "wrong")]) {
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr.toString()).toContain("missing or do not match");
+        expect(result.stderr.toString()).not.toContain(privateKey);
+      }
+    },
+  );
 
   test("only the owner, by hand, from main", () => {
     for (const { on, permissions, jobs } of Object.values(workflows)) {

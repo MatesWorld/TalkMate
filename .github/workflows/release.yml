@@ -6,6 +6,7 @@ name: "Release"
 #
 #   check     is this commit on main, and its version new?
 #   preflight are the credentials below in place?
+#   tools     can GitHub's Mac install the disk image builder?
 #   macos     builds the app, unsigned. No secrets.
 #   windows   builds the installer, unsigned. No secrets.
 #   sign      signs and notarizes for macOS, and signs both platforms' updates
@@ -130,15 +131,32 @@ jobs:
           RELEASE_HANDOFF_PUBLIC_KEY: ${{ vars.RELEASE_HANDOFF_PUBLIC_KEY }}
           ENVIRONMENT: ${{ matrix.environment }}
         run: |
-          public=$(openssl pkey -pubout 2>/dev/null <<<"$RELEASE_HANDOFF_PRIVATE_KEY" | tr -d '\r')
+          # A missing or unreadable key must reach the message below.
+          public=$(openssl pkey -pubout 2>/dev/null <<<"$RELEASE_HANDOFF_PRIVATE_KEY" | tr -d '\r') || true
           expected=$(tr -d '\r' <<<"$RELEASE_HANDOFF_PUBLIC_KEY")
           if [ -z "$public" ] || [ "$public" != "$expected" ]; then
             echo "ERROR: RELEASE_HANDOFF_PRIVATE_KEY in $ENVIRONMENT and the repository variable RELEASE_HANDOFF_PUBLIC_KEY are missing or do not match." >&2
             exit 1
           fi
 
+  # Needs no secrets, so a missing Python or package fails here and not after
+  # the builds.
+  tools:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the disk image builder
+        run: scripts/release/install-dmgbuild.sh "$RUNNER_TEMP/dmgbuild"
+
   macos:
-    needs: preflight
+    needs: [preflight, tools]
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
@@ -151,7 +169,7 @@ jobs:
       release: true
 
   windows:
-    needs: preflight
+    needs: [preflight, tools]
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
@@ -186,8 +204,7 @@ jobs:
       - name: Install Tauri's signer and the disk image builder
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          python3 -m venv "$RUNNER_TEMP/dmgbuild"
-          "$RUNNER_TEMP/dmgbuild/bin/pip" install --require-hashes --only-binary :all: --no-deps -r scripts/release/dmg-requirements.txt
+          scripts/release/install-dmgbuild.sh "$RUNNER_TEMP/dmgbuild"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: talkmate-release-aarch64-apple-darwin

@@ -48,6 +48,32 @@ printf '%s\n' "$APPLE_API_KEY" >"$work/notary.p8"
 # Nothing started below needs these.
 unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY keychain_password
 
+# A .p12 can omit Apple's issuing certificate. Only supplement an incomplete
+# chain, without changing any trust settings or relying on an expired issuer.
+has_identity() {
+  local identities
+  identities=$(security find-identity -v -p codesigning "$keychain") || return 1
+  [[ $identities == *"\"$identity\""* ]]
+}
+if ! has_identity; then
+  while read -r authority digest; do
+    file="$work/$authority.cer"
+    if curl --fail --silent --show-error --retry 2 --max-time 30 \
+      --output "$file" "https://www.apple.com/certificateauthority/$authority.cer" &&
+      printf '%s  %s\n' "$digest" "$file" | shasum -a 256 -c - >/dev/null; then
+      security import "$file" -k "$keychain" >/dev/null || continue
+      if has_identity; then break; fi
+    fi
+  done <<'ISSUERS'
+DeveloperIDCA 7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f
+DeveloperIDG2CA f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+ISSUERS
+fi
+if ! has_identity; then
+  echo "ERROR: APPLE_CERTIFICATE is not a valid \"$identity\" certificate with its private key. It may have expired." >&2
+  exit 1
+fi
+
 sign() {
   codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$@"
 }

@@ -8,6 +8,9 @@
 //   ota.mjs status    STORE
 //   ota.mjs released  --runtime <version> STORE     which released app this is, or a refusal
 //   ota.mjs register  --runtime <version> --version <1.2> --build <34> --commit <sha> STORE
+//   ota.mjs check-release --certificate <pem> --enabled <true|false> [--url <address>]
+//                     [--built-certificate <pem text>] [--channel <name>]
+//                                                   whether a built app's update settings may be released
 //   ota.mjs seal-key  --key <private-key.pem> --out <file>
 //
 //   STORE  --bucket <R2 bucket>   the real thing, through wrangler
@@ -17,6 +20,7 @@
 //
 // What is stored (the website's functions/_screens.ts reads the same layout):
 //   screens/assets/<sha256>                         one file of an update; never changes
+//   screens/public-assets/<sha256>                  marks a file that production has offered
 //   screens/updates/<id>.json                       { manifest, signature }; never changes
 //   screens/pointers/<channel>/ios/<runtime>.json   what a channel offers, and its last 20 changes
 //   screens/runtimes/ios/<runtime>.json             a released app: { version, build, commit }
@@ -24,6 +28,12 @@
 //
 // A phone trusts only the signature. Whoever can write to the bucket but has no key can at
 // most offer something already signed.
+//
+// What is published is on preview first, and preview is for testers. The website offers it, and
+// any file without a mark, only to a request that carries a code it knows as a screen tester's.
+// `promote` marks an update's files before production offers it, so everyone can fetch what
+// they are offered. A tester's phone sends its code wherever a manifest's files are, so what is
+// published for phones only ever names our own address.
 import { execFileSync } from 'node:child_process';
 import {
   createCipheriv,
@@ -45,6 +55,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 export const ASSETS_URL = 'https://gettalkmate.com/updates/screens';
+/** Where a released app asks for updates. */
+export const MANIFEST_URL = `${ASSETS_URL}/manifest`;
 const RUNTIME = /^[0-9a-f]{40}$/;
 const CHANNELS = ['production', 'preview'];
 const HISTORY = 20;
@@ -60,6 +72,7 @@ const refuse = (message) => {
 const sha256 = (data) => createHash('sha256').update(data).digest('base64url');
 const pointerKey = (channel, runtime) => `screens/pointers/${channel}/ios/${runtime}.json`;
 const runtimeKey = (runtime) => `screens/runtimes/ios/${runtime}.json`;
+const publicAssetKey = (hash) => `screens/public-assets/${hash}`;
 const RUNTIMES_INDEX = 'screens/runtimes/ios/index.json';
 // One version, so publishing never runs a release nobody here has tried.
 const WRANGLER = 'wrangler@4.127.0';
@@ -266,6 +279,8 @@ export function register(store, { runtime, version, build, commit }) {
 /** Signs an exported set of screens and offers it on the preview channel. */
 export function publish(store, { exported, runtime, commit, key, certificate, url = ASSETS_URL }) {
   checkRuntime(runtime);
+  if (store.real && url !== ASSETS_URL)
+    refuse(`Phones only fetch files from ${ASSETS_URL}. Another address is for tests.`);
   const app = releasedApp(store, runtime);
   const publicKey = trusted(certificate, key);
   const files = JSON.parse(readFileSync(join(exported, 'metadata.json'), 'utf8')).fileMetadata?.ios;
@@ -314,13 +329,14 @@ export function publish(store, { exported, runtime, commit, key, certificate, ur
 
 /**
  * Checks, as a phone would, the update a pointer offers: the signature, that it is for this
- * runtime, and every file against its hash. Returns a line describing it.
+ * runtime, and every file against its hash. Returns a line describing it, and its files' hashes.
  */
 function inspect(store, runtime, pointer, publicKey) {
   if (pointer.rollback) {
     if (!isSignedBy(publicKey, pointer.rollback.directive, pointer.rollback.signature))
       refuse('The rollback on preview is not signed by our key.');
-    return `back to the screens the app shipped with (signed ${JSON.parse(pointer.rollback.directive).parameters.commitTime})`;
+    const signed = JSON.parse(pointer.rollback.directive).parameters.commitTime;
+    return { what: `back to the screens the app shipped with (signed ${signed})`, hashes: [] };
   }
   const update = getJson(store, `screens/updates/${pointer.update}.json`);
   if (!update) refuse(`Update ${pointer.update} is missing from the store.`);
@@ -336,7 +352,10 @@ function inspect(store, runtime, pointer, publicKey) {
       refuse(`A file of update ${pointer.update} is missing or changed: ${file.key}`);
   }
   const commit = pointer.history?.find((each) => each.update === pointer.update && each.commit)?.commit;
-  return `update ${manifest.id}, made ${manifest.createdAt}${commit ? ` from commit ${commit}` : ''}, ${files.length} files`;
+  return {
+    what: `update ${manifest.id}, made ${manifest.createdAt}${commit ? ` from commit ${commit}` : ''}, ${files.length} files`,
+    hashes: files.map((file) => file.hash),
+  };
 }
 
 /** Offers on production exactly what preview offers now. */
@@ -346,8 +365,10 @@ export async function promote(store, { runtime, certificate, confirm }) {
   const preview = getJson(store, pointerKey('preview', runtime));
   if (!target(preview)) refuse(`Nothing is on preview for runtime ${runtime}. Publish first.`);
   if (sameTarget(preview, getJson(store, pointerKey('production', runtime)))) return { unchanged: true, runtime, app };
-  const what = inspect(store, runtime, preview, trusted(certificate));
+  const { what, hashes } = inspect(store, runtime, preview, trusted(certificate));
   await confirm(`Every phone on ${app.version} (${app.build}), or a release with the same native code, will get: ${what}.`);
+  // The marks first, then the pointer: a phone is never offered a file the website keeps for testers.
+  for (const hash of hashes) store.put(publicAssetKey(hash), 'public', 'text/plain');
   // What was just checked and shown is what is written, even if preview has moved since.
   point(store, 'production', runtime, target(preview), { by: 'promote' });
   return { runtime, app, what };
@@ -381,6 +402,45 @@ export function status(store) {
       }),
     ),
   }));
+}
+
+/**
+ * Whether a built screens framework may be released as TalkMate, from the update settings it
+ * carries (its Expo.plist) and the certificate in the repository. Said before anything is
+ * uploaded: a released app keeps these settings for good.
+ *
+ * Updates are on exactly when the repository has the certificate. Then the app asks our own
+ * address, on production, and trusts that certificate only.
+ */
+export function checkRelease({ enabled, url, builtCertificate, channel, certificate }) {
+  const compact = (text) => (text ?? '').replace(/\s/g, '');
+  const committed = existsSync(certificate) ? readFileSync(certificate, 'utf8') : null;
+  if (enabled !== 'true' && enabled !== 'false')
+    refuse('The screens framework does not say whether screen updates are on. Not releasing it.');
+  if (enabled === 'false') {
+    if (committed)
+      refuse(
+        [
+          `${certificate} is here, so this release should have screen updates on, but the screens`,
+          'framework was built with them off. It could never be given new screens. Not releasing it.',
+          'Build the screens with TALKMATE_SCREENS_UPDATES=official, as testflight.sh does.',
+        ].join('\n'),
+      );
+    return { updates: false };
+  }
+  if (!committed) refuse(`The screens framework has screen updates on, but there is no ${certificate}. Not releasing it.`);
+  try {
+    new X509Certificate(committed);
+  } catch {
+    refuse(`${certificate} is not a certificate. Not releasing it.`);
+  }
+  if (url !== MANIFEST_URL)
+    refuse(`The screens framework asks ${url || 'no address'} for updates, not ${MANIFEST_URL}. Not releasing it.`);
+  if (compact(builtCertificate) !== compact(committed))
+    refuse(`The screens framework trusts another certificate than ${certificate}. Not releasing it.`);
+  if (channel !== 'production')
+    refuse(`The screens framework follows "${channel ?? ''}", not production. Not releasing it.`);
+  return { updates: true };
 }
 
 // --- Command line -----------------------------------------------------------------------------
@@ -448,6 +508,21 @@ async function main([command, ...rest]) {
     const passphrase = await ask('Signing key passphrase: ', { hidden: true });
     checkKey({ sealed, passphrase, certificate: need('certificate') });
     return console.log('The key opens, and it belongs to the certificate.');
+  }
+
+  if (command === 'check-release') {
+    const { updates } = checkRelease({
+      enabled: need('enabled'),
+      url: options.url,
+      builtCertificate: options['built-certificate'],
+      channel: options.channel,
+      certificate: need('certificate'),
+    });
+    return console.log(
+      updates
+        ? `Screen updates are on: this release asks ${MANIFEST_URL} and trusts ${options.certificate}.`
+        : `Screen updates are off in this release: there is no ${options.certificate} yet.`,
+    );
   }
 
   if (!!options.bucket === !!options.store) refuse('Give --bucket or --store.');

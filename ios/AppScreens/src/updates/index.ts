@@ -2,7 +2,7 @@
 import { AppState } from 'react-native';
 import * as Updates from 'expo-updates';
 
-import { createUpdateChecker, otherChannel, type Channel, type UpdateSource } from './policy';
+import { createChannelSwitch, createUpdateChecker, type UpdateSource } from './policy';
 
 export { createTapCounter, type Channel } from './policy';
 
@@ -33,26 +33,18 @@ export function startUpdates(): void {
   });
 }
 
-// expo-updates reports the channel the app started with; a change made since is kept here.
-let channel: Channel = Updates.channel === 'preview' ? 'preview' : 'production';
-
-/** The channel this phone follows. */
-export const updateChannel = (): Channel => channel;
+// expo-updates reports the channel the app started with, and keeps a change across launches.
+const channels = createChannelSwitch(
+  (headers) => {
+    if (!Updates.isEnabled) throw new Error('This build has no updates.');
+    Updates.setUpdateRequestHeadersOverride(headers);
+  },
+  Updates.channel === 'preview' ? 'preview' : 'production',
+);
 
 /**
- * Switches this phone between production and preview (seven taps on the version in About),
- * and returns the channel it now follows. The choice is kept across launches by expo-updates.
- * In a build without updates nothing changes.
+ * Production or preview, for About (seven taps on the version). A tester's code is typed there,
+ * handed to expo-updates and kept nowhere else. Whether the website accepts it cannot be told
+ * here: a code it does not know gets production.
  */
-export function toggleUpdateChannel(): Channel {
-  if (!Updates.isEnabled) return channel;
-  const next = otherChannel(channel);
-  try {
-    // Production is the app's built-in setting, so going back means dropping the override.
-    Updates.setUpdateRequestHeadersOverride(next === 'preview' ? { 'expo-channel-name': 'preview' } : null);
-    channel = next;
-  } catch {
-    // Refused by expo-updates: the phone stays where it was.
-  }
-  return channel;
-}
+export const { current: updateChannel, canFollowPreview, followPreview, leavePreview } = channels;

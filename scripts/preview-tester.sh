@@ -7,12 +7,17 @@
 #   scripts/preview-tester.sh add <name>      prints the new code to send them
 #   scripts/preview-tester.sh remove <name>
 #   scripts/preview-tester.sh list
+#   scripts/preview-tester.sh --screens add <name>   iOS screen previews only
 #
 # Needs a wrangler login with write access to the talkmate-releases bucket.
 set -euo pipefail
 
 BUCKET=talkmate-releases
 KEY=testers/preview-codes.json
+if [ "${1:-}" = "--screens" ]; then
+    KEY=testers/screens-preview-codes.json
+    shift
+fi
 ACTION="${1:-}"
 NAME="${2:-}"
 
@@ -23,10 +28,18 @@ case "$ACTION" in
 esac
 
 wrangler() { bunx wrangler@4.127.0 "$@"; }
+umask 077
 LIST=$(mktemp)
-trap 'rm -f "$LIST"' EXIT
-# No list yet means no testers.
-wrangler r2 object get --remote "${BUCKET}/${KEY}" --file "$LIST" >/dev/null 2>&1 || echo "{}" >"$LIST"
+trap 'rm -f "$LIST" "$LIST.err"' EXIT
+# Only a missing list means no testers. Never overwrite it on a network failure.
+if ! wrangler r2 object get --remote "${BUCKET}/${KEY}" --file "$LIST" >"$LIST.err" 2>&1; then
+    if grep -qi 'specified key does not exist' "$LIST.err"; then
+        echo '{}' >"$LIST"
+    else
+        echo "Could not read the tester list. No changes made." >&2
+        exit 1
+    fi
+fi
 
 python3 - "$LIST" "$ACTION" "$NAME" <<'PY'
 import json, re, secrets, sys
@@ -38,10 +51,12 @@ if action == "list":
     for tester, code in sorted(codes.items()):
         print(f"{tester}: {code}")
     sys.exit()
+if not name or len(name) > 80:
+    sys.exit("Choose a tester name of 1 to 80 letters or numbers.")
 if action == "add":
     if name in codes:
         sys.exit(f"{name} is already a tester: {codes[name]}")
-    codes[name] = f"{name}-{secrets.token_hex(4)}"
+    codes[name] = f"{name}-{secrets.token_hex(16)}"
     print(f"Preview code for {name}: {codes[name]}")
 elif name not in codes:
     sys.exit(f"{name} is not a tester.")

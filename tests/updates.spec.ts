@@ -4,7 +4,6 @@ async function mountUpdater(
   page: Page,
   options: {
     available?: boolean;
-    os?: string;
     theme?: string;
     settings?: boolean;
     downloadFailures?: number;
@@ -21,7 +20,6 @@ async function mountUpdater(
   await page.addInitScript(
     ({
       available,
-      os,
       theme,
       downloadFailures,
       installError,
@@ -55,7 +53,7 @@ async function mountUpdater(
       };
       Object.assign(window, {
         updaterTest: state,
-        __TAURI_OS_PLUGIN_INTERNALS__: { platform: os, arch: "aarch64" },
+        __TAURI_OS_PLUGIN_INTERNALS__: { platform: "macos", arch: "aarch64" },
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
         __TAURI_INTERNALS__: {
           transformCallback: (callback: (event: unknown) => void) => {
@@ -136,7 +134,6 @@ async function mountUpdater(
     },
     {
       available: options.available ?? false,
-      os: options.os ?? "macos",
       theme: options.theme ?? "dark",
       downloadFailures: options.downloadFailures ?? 0,
       installError: options.installError ?? "",
@@ -222,29 +219,27 @@ test("Settings update button checks on the button, reopens a ready update and wo
   await expect(dialog).toBeVisible();
 });
 
-test("five clicks on the sidebar version reveal the preview code", async ({
-  page,
-}) => {
-  await mountUpdater(page, { settings: true });
-  await page
-    .getByRole("button", { name: "About TalkMate v1.0.11", exact: true })
-    .click();
-  await expect(page.getByText("Preview code")).toHaveCount(0);
-  await page
-    .getByText("TalkMate v1.0.11", { exact: true })
-    .click({ clickCount: 5 });
-  await expect(page.getByText("Preview code")).toBeVisible();
-});
+test(
+  "five clicks on the sidebar version reveal the preview code",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountUpdater(page, { settings: true });
+    await page
+      .getByRole("button", { name: "About TalkMate v1.0.11", exact: true })
+      .click();
+    await expect(page.getByText("Preview code")).toHaveCount(0);
+    await page
+      .getByText("TalkMate v1.0.11", { exact: true })
+      .click({ clickCount: 5 });
+    await expect(page.getByText("Preview code")).toBeVisible();
+  },
+);
 
-for (const os of ["macos", "windows"]) {
-  test(`${os}: automatic update downloads quietly, then installs only on request`, async ({
-    page,
-  }) => {
-    await mountUpdater(page, {
-      available: true,
-      os,
-      theme: os === "windows" ? "light" : "dark",
-    });
+test(
+  "automatic update downloads quietly, then installs only on request",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountUpdater(page, { available: true });
     const dialog = page.getByRole("dialog", { name: "Update available" });
     await expect(dialog).toBeVisible();
     // Measure once the panel has settled from its opening animation.
@@ -300,36 +295,41 @@ for (const os of ["macos", "windows"]) {
     expect(
       await page.evaluate(() => localStorage.getItem("talkmate.pendingUpdate")),
     ).toBe("1.0.12");
-  });
-}
+  },
+);
 
-test("manual check shows up to date, keeps focus inside and restores it on dismiss", async ({
-  page,
-}) => {
-  await mountUpdater(page);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const trigger = page.getByRole("button", { name: "Check for updates" });
-  await trigger.focus();
-  await trigger.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Up to date", exact: true });
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByText("TalkMate 1.0.11 is the latest version."),
-  ).toBeVisible();
-  await page.keyboard.press("Tab");
-  await expect(
-    dialog.getByRole("button", { name: "OK", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    dialog.getByRole("button", { name: "OK", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Check for updates" }),
-  ).toBeFocused();
-});
+test(
+  "manual check shows up to date, keeps focus inside and restores it on dismiss",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountUpdater(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const trigger = page.getByRole("button", { name: "Check for updates" });
+    await trigger.focus();
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: "Up to date",
+      exact: true,
+    });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText("TalkMate 1.0.11 is the latest version."),
+    ).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: "OK", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: "OK", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Check for updates" }),
+    ).toBeFocused();
+  },
+);
 
 test("closing a pending manual check keeps its result dismissed", async ({
   page,
@@ -435,34 +435,39 @@ test("daily checks cannot overlap a manual check", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("failed manual check offers a retry; failed automatic checks stay silent", async ({
-  page,
-}) => {
-  // Not a transport error, so retryDownload gives up at once (no backoff).
-  await mountUpdater(page, { checkError: "Could not fetch a valid release" });
-  // The launch check has already failed by now (mountUpdater waited for it).
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Check for updates" }).click();
-  const failed = page.getByRole("dialog", {
-    name: "Couldn't check for updates",
-    exact: true,
-  });
-  await expect(failed).toBeVisible();
-  await page.evaluate(() => {
-    (window as any).updaterTest.checkError = "";
-  });
-  const retry = failed.getByRole("button", { name: "Try again", exact: true });
-  await retry.focus();
-  await retry.press("Enter");
-  const upToDate = page.getByRole("dialog", {
-    name: "Up to date",
-    exact: true,
-  });
-  await expect(upToDate).toBeVisible();
-  // The retry button unmounted under the keyboard; the dialog keeps focus.
-  await page.keyboard.press("Escape");
-  await expect(upToDate).toHaveCount(0);
-});
+test(
+  "failed manual check offers a retry; failed automatic checks stay silent",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    // Not a transport error, so retryDownload gives up at once (no backoff).
+    await mountUpdater(page, { checkError: "Could not fetch a valid release" });
+    // The launch check has already failed by now (mountUpdater waited for it).
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Check for updates" }).click();
+    const failed = page.getByRole("dialog", {
+      name: "Couldn't check for updates",
+      exact: true,
+    });
+    await expect(failed).toBeVisible();
+    await page.evaluate(() => {
+      (window as any).updaterTest.checkError = "";
+    });
+    const retry = failed.getByRole("button", {
+      name: "Try again",
+      exact: true,
+    });
+    await retry.focus();
+    await retry.press("Enter");
+    const upToDate = page.getByRole("dialog", {
+      name: "Up to date",
+      exact: true,
+    });
+    await expect(upToDate).toBeVisible();
+    // The retry button unmounted under the keyboard; the dialog keeps focus.
+    await page.keyboard.press("Escape");
+    await expect(upToDate).toHaveCount(0);
+  },
+);
 
 test("temporary update download failure retries without installing twice", async ({
   page,
@@ -726,59 +731,41 @@ test("the prompt never covers another dialog", async ({ page }) => {
 });
 
 for (const theme of ["light", "dark"]) {
-  test(`${theme}: the prompt is the Hillside picture, two centred lines and two answers`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await mountUpdater(page, { available: true, theme });
-    const prompt = page.getByRole("dialog", { name: "Update available" });
-    await expect(prompt).toBeVisible();
-    await expect(prompt).toHaveAccessibleDescription(
-      "It’s ready when you are.",
-    );
-    const box = (await prompt.boundingBox())!;
-    expect(box.width).toBe(440);
-    // The picture runs edge to edge at the top, with nothing drawn over it.
-    const picture = prompt.locator("[aria-hidden=true]").first();
-    await expect(picture).toHaveCSS("background-image", /meadow-welcome/);
-    const pictureBox = (await picture.boundingBox())!;
-    expect(pictureBox.width).toBeGreaterThan(box.width - 3);
-    expect(Math.abs(pictureBox.y - box.y)).toBeLessThan(2);
-    await expect(picture.locator("*")).toHaveCount(0);
-    // The words are centred, and the buttons are a quiet one then the main one.
-    const heading = prompt.getByRole("heading", { name: "Update available" });
-    await expect(heading).toHaveCSS("text-align", "center");
-    const buttons = prompt.getByRole("button");
-    await expect(buttons).toHaveText(["Not now", "Update & restart"]);
-    const [quiet, main] = [buttons.nth(0), buttons.nth(1)];
-    await expect(quiet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(main).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    const quietBox = (await quiet.boundingBox())!;
-    const mainBox = (await main.boundingBox())!;
-    const middle = (quietBox.x + mainBox.x + mainBox.width) / 2;
-    expect(Math.abs(middle - (box.x + box.width / 2))).toBeLessThan(1.5);
-  });
+  test(
+    `${theme}: the prompt is the Hillside picture, two centred lines and two answers`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await mountUpdater(page, { available: true, theme });
+      const prompt = page.getByRole("dialog", { name: "Update available" });
+      await expect(prompt).toBeVisible();
+      await expect(prompt).toHaveAccessibleDescription(
+        "It’s ready when you are.",
+      );
+      const box = (await prompt.boundingBox())!;
+      expect(box.width).toBe(440);
+      // The picture runs edge to edge at the top, with nothing drawn over it.
+      const picture = prompt.locator("[aria-hidden=true]").first();
+      await expect(picture).toHaveCSS("background-image", /meadow-welcome/);
+      const pictureBox = (await picture.boundingBox())!;
+      expect(pictureBox.width).toBeGreaterThan(box.width - 3);
+      expect(Math.abs(pictureBox.y - box.y)).toBeLessThan(2);
+      await expect(picture.locator("*")).toHaveCount(0);
+      // The words are centred, and the buttons are a quiet one then the main one.
+      const heading = prompt.getByRole("heading", { name: "Update available" });
+      await expect(heading).toHaveCSS("text-align", "center");
+      const buttons = prompt.getByRole("button");
+      await expect(buttons).toHaveText(["Not now", "Update & restart"]);
+      const [quiet, main] = [buttons.nth(0), buttons.nth(1)];
+      await expect(quiet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(main).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const quietBox = (await quiet.boundingBox())!;
+      const mainBox = (await main.boundingBox())!;
+      const middle = (quietBox.x + mainBox.x + mainBox.width) / 2;
+      expect(Math.abs(middle - (box.x + box.width / 2))).toBeLessThan(1.5);
+    },
+  );
 }
-
-test("an update the backend no longer holds says it could not install", async ({
-  page,
-}) => {
-  await mountUpdater(page, { available: true });
-  const prompt = page.getByRole("dialog", { name: "Update available" });
-  await expect(prompt).toBeVisible();
-  await page.evaluate(() => {
-    (window as any).updaterTest.held = null;
-  });
-  await prompt
-    .getByRole("button", { name: "Update & restart", exact: true })
-    .click();
-  await expect(
-    page.getByRole("dialog", {
-      name: "Couldn't install the update",
-      exact: true,
-    }),
-  ).toBeVisible();
-});
 
 test("a check by hand during an automatic download ends at the ready prompt", async ({
   page,

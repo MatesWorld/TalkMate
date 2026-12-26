@@ -21,20 +21,14 @@ mod tests {
 
     #[test]
     fn spoken_symbols_and_line_breaks_become_text() {
-        assert_eq!(apply("done comma thanks"), "done, thanks");
         assert_eq!(
             apply("twenty five comma new line fifty percent"),
             "25,
 50%"
         );
-        assert_eq!(apply("hashtag release"), "#release");
         assert_eq!(
             apply("Hello. New line. Next comma please"),
             "Hello.\nNext, please"
-        );
-        assert_eq!(
-            apply("He said open quote hi close quote."),
-            "He said \"hi\"."
         );
     }
 

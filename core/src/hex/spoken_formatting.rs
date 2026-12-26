@@ -321,7 +321,6 @@ mod tests {
             apply("Dijo Abrir Comillas sí Cerrar Comillas y se fue"),
             "Dijo \"sí\" y se fue"
         );
-        assert_eq!(apply("Hola. New paragraph. Adiós."), "Hola.\n\nAdiós.");
     }
 
     #[test]

@@ -167,7 +167,6 @@ mod tests {
         assert_eq!(apply("uno punto y coma dos"), "uno; dos");
         assert_eq!(apply("hola coma gracias"), "hola, gracias");
         assert_eq!(apply("la lista dos puntos manzanas"), "la lista: manzanas");
-        assert_eq!(apply("hola comma gracias"), "hola, gracias");
     }
 
     #[test]

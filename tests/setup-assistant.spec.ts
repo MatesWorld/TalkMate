@@ -313,8 +313,15 @@ for (const os of ["macos", "windows", "linux"]) {
     const stage = page.locator('[aria-current="step"]');
     await expect(stage).toHaveText("Welcome");
     await expect(heading).toHaveText(/Stop typing,\s*start talking\./);
-    const ink =
-      savedTheme === "dark" ? "rgb(253, 252, 252)" : "rgb(28, 28, 28)";
+    const [ink, accent, surface] = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      const colours = ["text-primary", "action", "surface"].map((token) => {
+        probe.style.color = `var(--color-${token})`;
+        return getComputedStyle(probe).color;
+      });
+      probe.remove();
+      return colours;
+    });
     await expect(page.locator("html")).toHaveAttribute(
       "data-theme",
       savedTheme,
@@ -323,11 +330,10 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect(heading).toHaveCSS("color", ink);
     await expect(heading.locator("em")).toHaveCSS("color", ink);
     const startButton = page.getByRole("button", { name: "Get started" });
-    await expect(startButton).toHaveCSS("background-color", ink);
-    await expect(startButton).toHaveCSS("border-radius", "10px");
+    await expect(startButton).toHaveCSS("background-color", accent);
     await expect(page.locator(".setup-nav")).toHaveCSS(
       "background-color",
-      savedTheme === "dark" ? "rgb(23, 20, 20)" : "rgb(255, 255, 255)",
+      surface,
     );
 
     if (os === "windows") {

@@ -90,47 +90,51 @@ const calls = (page: Page, command: string) =>
     command,
   );
 
-test("after an update, the newest tour at or below the installed version opens once", async ({
-  page,
-}) => {
-  await launch(page, {
-    show_whats_new_on_update: true,
-    whats_new_last_seen_version: "1.0.27",
-  });
-  const dialog = page.getByRole("dialog", { name: "What’s new" });
-  await expect(dialog).toBeVisible({ timeout: 15000 });
-  // The cards behind the front one, furthest first, show how many are left.
-  const behind = dialog.locator(":scope > div[aria-hidden]");
-  for (const [count, title, opacities] of [
-    ["1 of 3", "Tour 28", ["0.55", "0.8"]],
-    ["2 of 3", "Tour 28, second", ["0", "0.8"]],
-    ["3 of 3", "Tour 28, third", ["0", "0"]],
-  ] as const) {
-    if (count !== "1 of 3")
-      await dialog.getByRole("button", { name: "Next" }).click();
-    await expect(dialog.getByText(count)).toBeVisible();
-    await expect(dialog.getByRole("heading")).toHaveText(title);
-    await expect(behind.nth(0)).toHaveCSS("opacity", opacities[0]);
-    await expect(behind.nth(1)).toHaveCSS("opacity", opacities[1]);
-    // The one button keeps focus from card to card, which Safari doesn't
-    // do by itself after a click.
-    await expect(
-      dialog.getByRole("button", {
-        name: count === "3 of 3" ? "Got it" : "Next",
-      }),
-    ).toBeFocused();
-  }
-  // Close and Got it are the only controls: no Back and no dots.
-  await expect(dialog.getByRole("button")).toHaveCount(2);
-  await dialog.getByRole("button", { name: "Got it" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(
-    await calls(page, "change_whats_new_last_seen_version_setting"),
-  ).toEqual([{ version: "1.0.28" }]);
-  // Seen now, so it stays closed while that saves.
-  await page.waitForTimeout(300);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-});
+test(
+  "after an update, the newest tour at or below the installed version opens once",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await launch(page, {
+      show_whats_new_on_update: true,
+      whats_new_last_seen_version: "1.0.27",
+    });
+    const dialog = page.getByRole("dialog", { name: "What’s new" });
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    // The cards behind the front one, furthest first, show how many are left.
+    const behind = dialog.locator(":scope > div[aria-hidden]");
+    for (const [count, title, shown] of [
+      ["1 of 3", "Tour 28", [true, true]],
+      ["2 of 3", "Tour 28, second", [false, true]],
+      ["3 of 3", "Tour 28, third", [false, false]],
+    ] as const) {
+      if (count !== "1 of 3")
+        await dialog.getByRole("button", { name: "Next" }).click();
+      await expect(dialog.getByText(count)).toBeVisible();
+      await expect(dialog.getByRole("heading")).toHaveText(title);
+      for (const [index, isShown] of shown.entries()) {
+        const card = expect(behind.nth(index));
+        await (isShown ? card.not : card).toHaveCSS("opacity", "0");
+      }
+      // The one button keeps focus from card to card, which Safari doesn't
+      // do by itself after a click.
+      await expect(
+        dialog.getByRole("button", {
+          name: count === "3 of 3" ? "Got it" : "Next",
+        }),
+      ).toBeFocused();
+    }
+    // Close and Got it are the only controls: no Back and no dots.
+    await expect(dialog.getByRole("button")).toHaveCount(2);
+    await dialog.getByRole("button", { name: "Got it" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(
+      await calls(page, "change_whats_new_last_seen_version_setting"),
+    ).toEqual([{ version: "1.0.28" }]);
+    // Seen now, so it stays closed while that saves.
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  },
+);
 
 for (const { name, settings, gate } of [
   {

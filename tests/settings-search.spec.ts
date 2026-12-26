@@ -146,64 +146,65 @@ for (const [theme, primary, muted] of [
   });
 }
 
-test("search finds a setting and opens it on its page", async ({ page }) => {
-  await openSettings(page);
-  const search = page.getByRole("combobox", { name: "Search settings" });
-
-  // "/" focuses the field. The click gives the page keyboard focus first.
-  await page.getByRole("heading", { name: "General" }).click();
-  await page.keyboard.press("/");
-  await expect(search).toBeFocused();
-
-  // A keyword finds a row whose label lacks it.
-  await search.fill("period");
-  const result = page.getByRole("option", {
-    name: /End with a full stop/,
-  });
-  await expect(result).toHaveAttribute("aria-selected", "true");
-
-  // Enter opens the row's page and flashes the row.
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Dictation", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.locator("[data-setting-row].setting-row-flash"),
-  ).toContainText("End with a full stop");
-  await expect(search).toHaveValue("");
-});
-
-for (const theme of ["light", "dark"] as const) {
-  test(`the Community Licence opens offline and privacy explains the daily count (${theme})`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await openSettings(page, theme === "dark" ? "windows" : "macos");
-    await page.context().setOffline(true);
+test(
+  "search finds a setting and opens it on its page",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await openSettings(page);
     const search = page.getByRole("combobox", { name: "Search settings" });
-    await search.fill("licence");
+
+    // "/" focuses the field. The click gives the page keyboard focus first.
+    await page.getByRole("heading", { name: "General" }).click();
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused();
+
+    // A keyword finds a row whose label lacks it.
+    await search.fill("period");
+    const result = page.getByRole("option", {
+      name: /End with a full stop/,
+    });
+    await expect(result).toHaveAttribute("aria-selected", "true");
+
+    // Enter opens the row's page and flashes the row.
     await page.keyboard.press("Enter");
-    const row = page
-      .locator("[data-setting-row]")
-      .filter({ hasText: "Community Licence" });
-    await expect(row).toContainText("work in organisations of any size");
-    await row.getByRole("button", { name: "View" }).click();
-    const terms = page.getByRole("dialog", { name: "Community Licence" });
-    await expect(terms).toContainText("including paid client work");
     await expect(
-      terms.getByRole("button", { name: "Email support" }),
+      page.getByRole("heading", { name: "Dictation", exact: true }),
     ).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(terms).toBeHidden();
-    await search.fill("daily count");
-    await page.keyboard.press("Enter");
-    const privacy = page
-      .locator("[data-setting-row]")
-      .filter({ hasText: "Privacy policy" });
-    await expect(privacy).toContainText("random ID");
-    await expect(privacy).toContainText("three months");
-  });
-}
+    await expect(
+      page.locator("[data-setting-row].setting-row-flash"),
+    ).toContainText("End with a full stop");
+    await expect(search).toHaveValue("");
+  },
+);
+
+test("the Community Licence opens offline and privacy explains the daily count", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.context().setOffline(true);
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await search.fill("licence");
+  await page.keyboard.press("Enter");
+  const row = page
+    .locator("[data-setting-row]")
+    .filter({ hasText: "Community Licence" });
+  await expect(row).toContainText("work in organisations of any size");
+  await row.getByRole("button", { name: "View" }).click();
+  const terms = page.getByRole("dialog", { name: "Community Licence" });
+  await expect(terms).toContainText("including paid client work");
+  await expect(
+    terms.getByRole("button", { name: "Email support" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(terms).toBeHidden();
+  await search.fill("daily count");
+  await page.keyboard.press("Enter");
+  const privacy = page
+    .locator("[data-setting-row]")
+    .filter({ hasText: "Privacy policy" });
+  await expect(privacy).toContainText("random ID");
+  await expect(privacy).toContainText("three months");
+});
 
 test("Escape clears the search before it closes Settings", async ({ page }) => {
   await openSettings(page);
@@ -264,208 +265,216 @@ test("language search follows the speech model and opens its language picker row
   );
 });
 
-test("mouse side buttons set for Push to talk automatically appear under Hands-free", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    (window as any).testBindings = {
-      push_to_talk: { id: "push_to_talk", current_binding: "mousex1" },
-      push_to_talk_2: { id: "push_to_talk_2", current_binding: "mousex2" },
-      push_to_talk_3: {
-        id: "push_to_talk_3",
-        current_binding: "ctrl+mousemiddle",
-      },
-      hands_free: { id: "hands_free", current_binding: "ctrl+space" },
-    };
-  });
-  await openSettings(page, "windows", "11");
-  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
-
-  const handsFree = page
-    .getByRole("heading", { name: "Hands-free" })
-    .locator("../..");
-  await expect(handsFree.getByText("Double-tap")).toHaveCount(2);
-  // Read-only Double-tap fields keep the usual 188 by 34.
-  for (const field of await handsFree
-    .getByText("Double-tap")
-    .locator("..")
-    .all()) {
-    const box = (await field.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([188, 34]);
-  }
-  await expect(handsFree.locator("kbd")).toHaveText([
-    /mousex1/i,
-    /mousex2/i,
-    "Ctrl",
-    "Space",
-  ]);
-  await expect(
-    handsFree.getByRole("button", { name: "Change hotkey Ctrl Space" }),
-  ).toHaveCount(1);
-});
-
-test("each action takes up to three shortcuts in same-size fields with Add beside them", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const slot = (id: string, current_binding = "") => [
-      id,
-      { id, name: id, current_binding },
-    ];
-    (window as any).testBindings = Object.fromEntries([
-      slot("push_to_talk", "alt_left"),
-      slot("push_to_talk_2"),
-      slot("push_to_talk_3"),
-      slot("hands_free"),
-      slot("hands_free_2"),
-      slot("hands_free_3"),
-      slot("write_for_me", "ctrl+alt+w"),
-      slot("write_for_me_2", "f13"),
-      slot("write_for_me_3", "f14"),
-      slot("draw"),
-      slot("draw_2"),
-      slot("draw_3"),
-      slot("cancel", "escape"),
-      slot("cancel_2"),
-      slot("cancel_3"),
-      slot("paste_last_dictation", "ctrl+alt+v"),
-      slot("paste_last_dictation_2"),
-      slot("paste_last_dictation_3"),
-    ]);
-  });
-  await openSettings(page, "windows", "11");
-  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
-  const row = (name: string) => page.getByRole("group", { name });
-  const push = row("Push to talk");
-  const write = row("Write for me");
-  await expect(
-    page.getByText("Start speaking, then press W during dictation."),
-  ).toHaveCount(0);
-
-  // Fields are 188 by 34 and line up whether or not Add shows.
-  const pushField = push.getByRole("button", {
-    name: "Change hotkey Left Alt",
-  });
-  const writeField = write
-    .getByRole("button", { name: /^Change hotkey/ })
-    .first();
-  const [a, b] = [
-    await pushField.boundingBox(),
-    await writeField.boundingBox(),
-  ];
-  expect(a!.height).toBeLessThanOrEqual(34);
-  // Fields start at the same place, as Add keeps its space when hidden.
-  expect(a!.x).toBeCloseTo(b!.x, 0);
-  await expect(write.locator("kbd")).toHaveCount(5);
-  await expect(
-    write.getByRole("button", { name: "Add another hotkey" }),
-  ).toHaveCount(0);
-
-  // The last dictation shortcut and Cancel's only key cannot be removed.
-  await expect(push.getByRole("button", { name: "Remove hotkey" })).toHaveCount(
-    0,
-  );
-  await expect(
-    row("Cancel").getByRole("button", { name: "Remove hotkey" }),
-  ).toHaveCount(0);
-  await expect(
-    write.getByRole("button", { name: "Remove hotkey" }),
-  ).toHaveCount(3);
-  await expect(row("Hands-free")).toContainText("Click to add a hotkey");
-
-  // Add records into a new empty field; a press elsewhere cancels it.
-  await push.getByRole("button", { name: "Add another hotkey" }).click();
-  await expect(push.getByRole("status")).toHaveText("Press a hotkey");
-  await expect(
-    push.getByRole("button", { name: "Add another hotkey" }),
-  ).toBeVisible();
-  await page.getByRole("heading", { name: "Hotkeys", exact: true }).click();
-  await expect(push.getByRole("status")).toHaveCount(0);
-  await expect(push.locator("kbd")).toHaveCount(1);
-
-  // An action with no shortcut offers Add too, which records its first.
-  const draw = row("Draw");
-  await expect(draw).toContainText("Click to add a hotkey");
-  await draw.getByRole("button", { name: "Add another hotkey" }).click();
-  await expect(draw.getByRole("status")).toHaveText("Press a hotkey");
-  await expect(draw).not.toContainText("Click to add a hotkey");
-});
-
-test("long shortcuts show every key at rest, with Change and Remove over the end on hover", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const slot = (id: string, current_binding = "") => [
-      id,
-      { id, name: id, current_binding },
-    ];
-    (window as any).testBindings = Object.fromEntries([
-      slot("push_to_talk", "ctrl+super+space"),
-      slot("push_to_talk_2"),
-      slot("push_to_talk_3"),
-      slot("hands_free", "alt+shift+v"),
-      slot("hands_free_2"),
-      slot("hands_free_3"),
-      slot("write_for_me", "ctrl+alt+shift+super+f13"),
-      slot("write_for_me_2"),
-      slot("write_for_me_3"),
-    ]);
-  });
-  await openSettings(page, "windows", "11");
-  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
-  const row = (name: string) => page.getByRole("group", { name });
-  const size = async (field: import("@playwright/test").Locator) => {
-    const box = (await field.boundingBox())!;
-    return [Math.round(box.width), Math.round(box.height)];
-  };
-
-  for (const [name, keys] of [
-    ["Push to talk", "Ctrl Windows Space"],
-    ["Hands-free", "Alt Shift V"],
-  ] as const) {
-    const keysButton = row(name).getByRole("button", {
-      name: `Change hotkey ${keys}`,
+test(
+  "mouse side buttons set for Push to talk automatically appear under Hands-free",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).testBindings = {
+        push_to_talk: { id: "push_to_talk", current_binding: "mousex1" },
+        push_to_talk_2: { id: "push_to_talk_2", current_binding: "mousex2" },
+        push_to_talk_3: {
+          id: "push_to_talk_3",
+          current_binding: "ctrl+mousemiddle",
+        },
+        hands_free: { id: "hands_free", current_binding: "ctrl+space" },
+      };
     });
-    const field = keysButton.locator("..");
-    expect(await size(field)).toEqual([188, 34]);
-    const box = (await field.boundingBox())!;
-    // Every keycap shows in full, and the hidden buttons cover none of them.
-    for (const key of await keysButton.locator("kbd").all()) {
-      const cap = (await key.boundingBox())!;
-      expect(cap.x + cap.width).toBeLessThanOrEqual(box.x + box.width - 4);
+    await openSettings(page, "windows", "11");
+    await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+
+    const handsFree = page
+      .getByRole("heading", { name: "Hands-free" })
+      .locator("../..");
+    await expect(handsFree.getByText("Double-tap")).toHaveCount(2);
+    // Read-only Double-tap fields keep the usual 188 by 34.
+    for (const field of await handsFree
+      .getByText("Double-tap")
+      .locator("..")
+      .all()) {
+      const box = (await field.boundingBox())!;
+      expect([Math.round(box.width), Math.round(box.height)]).toEqual([
+        188, 34,
+      ]);
     }
-    await expect(keysButton).not.toHaveAttribute("data-tip");
-    const change = field.getByRole("button", {
-      name: "Change hotkey",
-      exact: true,
+    await expect(handsFree.locator("kbd")).toHaveText([
+      /mousex1/i,
+      /mousex2/i,
+      "Ctrl",
+      "Space",
+    ]);
+    await expect(
+      handsFree.getByRole("button", { name: "Change hotkey Ctrl Space" }),
+    ).toHaveCount(1);
+  },
+);
+
+test(
+  "each action takes up to three shortcuts in same-size fields with Add beside them",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      const slot = (id: string, current_binding = "") => [
+        id,
+        { id, name: id, current_binding },
+      ];
+      (window as any).testBindings = Object.fromEntries([
+        slot("push_to_talk", "alt_left"),
+        slot("push_to_talk_2"),
+        slot("push_to_talk_3"),
+        slot("hands_free"),
+        slot("hands_free_2"),
+        slot("hands_free_3"),
+        slot("write_for_me", "ctrl+alt+w"),
+        slot("write_for_me_2", "f13"),
+        slot("write_for_me_3", "f14"),
+        slot("draw"),
+        slot("draw_2"),
+        slot("draw_3"),
+        slot("cancel", "escape"),
+        slot("cancel_2"),
+        slot("cancel_3"),
+        slot("paste_last_dictation", "ctrl+alt+v"),
+        slot("paste_last_dictation_2"),
+        slot("paste_last_dictation_3"),
+      ]);
     });
-    const actions = change.locator("..");
-    await expect(actions).toHaveCSS("opacity", "0");
-    await field.hover();
-    await expect(actions).toHaveCSS("opacity", "1");
-  }
-  await expect(
-    row("Push to talk").getByRole("img", { name: "Windows" }),
-  ).toBeVisible();
+    await openSettings(page, "windows", "11");
+    await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+    const row = (name: string) => page.getByRole("group", { name });
+    const push = row("Push to talk");
+    const write = row("Write for me");
+    await expect(
+      page.getByText("Start speaking, then press W during dictation."),
+    ).toHaveCount(0);
 
-  // A shortcut too long for the field keeps its full name and shows it in a tip.
-  const long = row("Write for me").getByRole("button", {
-    name: "Change hotkey Ctrl Alt Shift Windows F13",
-  });
-  expect(await size(long.locator(".."))).toEqual([188, 34]);
-  await expect(long).toHaveAttribute(
-    "data-tip",
-    /Ctrl \+ Alt \+ Shift \+ Win \+ F13/,
-  );
+    // Fields are 188 by 34 and line up whether or not Add shows.
+    const pushField = push.getByRole("button", {
+      name: "Change hotkey Left Alt",
+    });
+    const writeField = write
+      .getByRole("button", { name: /^Change hotkey/ })
+      .first();
+    const [a, b] = [
+      await pushField.boundingBox(),
+      await writeField.boundingBox(),
+    ];
+    expect(a!.height).toBeLessThanOrEqual(34);
+    // Fields start at the same place, as Add keeps its space when hidden.
+    expect(a!.x).toBeCloseTo(b!.x, 0);
+    await expect(write.locator("kbd")).toHaveCount(5);
+    await expect(
+      write.getByRole("button", { name: "Add another hotkey" }),
+    ).toHaveCount(0);
 
-  // Recording and the read-only Double-tap keep the same size.
-  await row("Hands-free")
-    .getByRole("button", { name: "Change hotkey", exact: true })
-    .click();
-  const status = row("Hands-free").getByRole("status");
-  await expect(status).toHaveText("Press a hotkey");
-  expect(await size(status.locator(".."))).toEqual([188, 34]);
-});
+    // The last dictation shortcut and Cancel's only key cannot be removed.
+    await expect(
+      push.getByRole("button", { name: "Remove hotkey" }),
+    ).toHaveCount(0);
+    await expect(
+      row("Cancel").getByRole("button", { name: "Remove hotkey" }),
+    ).toHaveCount(0);
+    await expect(
+      write.getByRole("button", { name: "Remove hotkey" }),
+    ).toHaveCount(3);
+    await expect(row("Hands-free")).toContainText("Click to add a hotkey");
+
+    // Add records into a new empty field; a press elsewhere cancels it.
+    await push.getByRole("button", { name: "Add another hotkey" }).click();
+    await expect(push.getByRole("status")).toHaveText("Press a hotkey");
+    await expect(
+      push.getByRole("button", { name: "Add another hotkey" }),
+    ).toBeVisible();
+    await page.getByRole("heading", { name: "Hotkeys", exact: true }).click();
+    await expect(push.getByRole("status")).toHaveCount(0);
+    await expect(push.locator("kbd")).toHaveCount(1);
+
+    // An action with no shortcut offers Add too, which records its first.
+    const draw = row("Draw");
+    await expect(draw).toContainText("Click to add a hotkey");
+    await draw.getByRole("button", { name: "Add another hotkey" }).click();
+    await expect(draw.getByRole("status")).toHaveText("Press a hotkey");
+    await expect(draw).not.toContainText("Click to add a hotkey");
+  },
+);
+
+test(
+  "long shortcuts show every key at rest, with Change and Remove over the end on hover",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      const slot = (id: string, current_binding = "") => [
+        id,
+        { id, name: id, current_binding },
+      ];
+      (window as any).testBindings = Object.fromEntries([
+        slot("push_to_talk", "ctrl+super+space"),
+        slot("push_to_talk_2"),
+        slot("push_to_talk_3"),
+        slot("hands_free", "alt+shift+v"),
+        slot("hands_free_2"),
+        slot("hands_free_3"),
+        slot("write_for_me", "ctrl+alt+shift+super+f13"),
+        slot("write_for_me_2"),
+        slot("write_for_me_3"),
+      ]);
+    });
+    await openSettings(page, "windows", "11");
+    await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+    const row = (name: string) => page.getByRole("group", { name });
+    const size = async (field: import("@playwright/test").Locator) => {
+      const box = (await field.boundingBox())!;
+      return [Math.round(box.width), Math.round(box.height)];
+    };
+
+    for (const [name, keys] of [
+      ["Push to talk", "Ctrl Windows Space"],
+      ["Hands-free", "Alt Shift V"],
+    ] as const) {
+      const keysButton = row(name).getByRole("button", {
+        name: `Change hotkey ${keys}`,
+      });
+      const field = keysButton.locator("..");
+      expect(await size(field)).toEqual([188, 34]);
+      const box = (await field.boundingBox())!;
+      // Every keycap shows in full, and the hidden buttons cover none of them.
+      for (const key of await keysButton.locator("kbd").all()) {
+        const cap = (await key.boundingBox())!;
+        expect(cap.x + cap.width).toBeLessThanOrEqual(box.x + box.width - 4);
+      }
+      await expect(keysButton).not.toHaveAttribute("data-tip");
+      const change = field.getByRole("button", {
+        name: "Change hotkey",
+        exact: true,
+      });
+      const actions = change.locator("..");
+      await expect(actions).toHaveCSS("opacity", "0");
+      await field.hover();
+      await expect(actions).toHaveCSS("opacity", "1");
+    }
+    await expect(
+      row("Push to talk").getByRole("img", { name: "Windows" }),
+    ).toBeVisible();
+
+    // A shortcut too long for the field keeps its full name and shows it in a tip.
+    const long = row("Write for me").getByRole("button", {
+      name: "Change hotkey Ctrl Alt Shift Windows F13",
+    });
+    expect(await size(long.locator(".."))).toEqual([188, 34]);
+    await expect(long).toHaveAttribute(
+      "data-tip",
+      /Ctrl \+ Alt \+ Shift \+ Win \+ F13/,
+    );
+
+    // Recording and the read-only Double-tap keep the same size.
+    await row("Hands-free")
+      .getByRole("button", { name: "Change hotkey", exact: true })
+      .click();
+    const status = row("Hands-free").getByRole("status");
+    await expect(status).toHaveText("Press a hotkey");
+    expect(await size(status.locator(".."))).toEqual([188, 34]);
+  },
+);
 
 test("recording takes mouse buttons and modifiers, cancels cleanly and survives switching fields", async ({
   page,

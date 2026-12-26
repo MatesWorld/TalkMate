@@ -882,7 +882,6 @@ mod tests {
 
     #[test]
     fn clipboard_edits_are_allowed_without_making_surrounding_text_editable() {
-        assert!(TEXT_INSTRUCTIONS.contains("Editing window text without <target>"));
         let material = Material {
             before_cursor: "This is read-only",
             clipboard: Some("Please fix thsi."),

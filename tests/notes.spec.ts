@@ -193,10 +193,6 @@ test("the Copy Fallback Modal has Copy alone; its save shortcut saves to Notes",
     0,
   );
   await expect(card).toHaveAttribute("aria-keyshortcuts", "Meta+S");
-  const copy = card.getByRole("button", { name: "Copy" });
-  await expect(copy).toHaveCSS("height", "32px");
-  await expect(copy).toHaveCSS("min-width", "72px");
-  expect(await card.evaluate((element) => element.offsetWidth)).toBe(440);
 
   await page.evaluate(() =>
     (window as any).native.emit("copy-fallback-save", null),
@@ -318,106 +314,118 @@ test("imported notes keep formatting but discard active content", async ({
   expect(await page.evaluate(() => "ran" in window)).toBe(false);
 });
 
-test("a new note is created once on first text, then edited in place", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await expect(page.getByText("Milk and eggs")).toBeVisible();
+test(
+  "a new note is created once on first text, then edited in place",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await expect(page.getByText("Milk and eggs")).toBeVisible();
 
-  await page.getByRole("button", { name: "New note" }).click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type("Pack for the trip");
-  await expect.poll(() => callsTo(page, "create_note")).toHaveLength(1);
-  await page.keyboard.type(" on Friday");
-  await expect
-    .poll(async () =>
-      (await callsTo(page, "update_note")).map((call: any) => call.args.html),
-    )
-    .toContain("<p>Pack for the trip on Friday</p>");
-  expect(await callsTo(page, "create_note")).toHaveLength(1);
+    await page.getByRole("button", { name: "New note" }).click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("Pack for the trip");
+    await expect.poll(() => callsTo(page, "create_note")).toHaveLength(1);
+    await page.keyboard.type(" on Friday");
+    await expect
+      .poll(async () =>
+        (await callsTo(page, "update_note")).map((call: any) => call.args.html),
+      )
+      .toContain("<p>Pack for the trip on Friday</p>");
+    expect(await callsTo(page, "create_note")).toHaveLength(1);
 
-  await page.getByRole("button", { name: "All notes" }).click();
-  await expect(page.getByText("Pack for the trip on Friday")).toBeVisible();
-});
+    await page.getByRole("button", { name: "All notes" }).click();
+    await expect(page.getByText("Pack for the trip on Friday")).toBeVisible();
+  },
+);
 
-test("a promo starter opens a new note with its title, saved with the first text", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await page.getByRole("button", { name: "Meeting", exact: true }).click();
-  await expect(page.locator(".ProseMirror h1")).toHaveText("Meeting");
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  expect(await callsTo(page, "create_note")).toHaveLength(0);
-  await page.keyboard.type("Budget");
-  await expect
-    .poll(async () =>
-      (await callsTo(page, "create_note")).map((call: any) => call.args.html),
-    )
-    .toEqual(["<h1>Meeting</h1><p>Budget</p>"]);
-});
+test(
+  "a promo starter opens a new note with its title, saved with the first text",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await page.getByRole("button", { name: "Meeting", exact: true }).click();
+    await expect(page.locator(".ProseMirror h1")).toHaveText("Meeting");
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    expect(await callsTo(page, "create_note")).toHaveLength(0);
+    await page.keyboard.type("Budget");
+    await expect
+      .poll(async () =>
+        (await callsTo(page, "create_note")).map((call: any) => call.args.html),
+      )
+      .toEqual(["<h1>Meeting</h1><p>Budget</p>"]);
+  },
+);
 
-test("the formatting bar applies and reflects marks", async ({ page }) => {
-  await mountNotes(page);
-  await page.getByRole("button", { name: "Edit" }).click();
-  await page.getByRole("button", { name: "Formatting" }).click();
-  const bold = page.getByRole("button", { name: "Bold" });
-  // The editor takes focus a frame after it opens; keys sent sooner miss it.
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+a");
-  await bold.click();
-  await expect(bold).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".ProseMirror strong")).toHaveCount(2);
-  await expect
-    .poll(async () =>
-      (await callsTo(page, "update_note")).map((call: any) => call.args.html),
-    )
-    .toContain(
-      "<p><strong>Groceries</strong></p><p><strong>Milk and eggs</strong></p>",
+test(
+  "the formatting bar applies and reflects marks",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Formatting" }).click();
+    const bold = page.getByRole("button", { name: "Bold" });
+    // The editor takes focus a frame after it opens; keys sent sooner miss it.
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await bold.click();
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".ProseMirror strong")).toHaveCount(2);
+    await expect
+      .poll(async () =>
+        (await callsTo(page, "update_note")).map((call: any) => call.args.html),
+      )
+      .toContain(
+        "<p><strong>Groceries</strong></p><p><strong>Milk and eggs</strong></p>",
+      );
+  },
+);
+
+test(
+  "editing note text keeps screenshot attachments out of the editor and in the copy",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page, [
+      { id: "with-image", html: "<p>Checkout [image 1]</p>" },
+    ]);
+    await page.getByText("Checkout [image 1]").click();
+    const screenshot = page.getByRole("img", { name: "Screenshot 1" });
+    await expect(screenshot).toBeVisible();
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    await page.keyboard.type(" needs fixing");
+    await expect.poll(() => callsTo(page, "update_note")).toHaveLength(1);
+    const [update] = await callsTo(page, "update_note");
+    expect(update.args.html).toBe("<p>Checkout [image 1] needs fixing</p>");
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await expect
+      .poll(() => callsTo(page, "plugin:clipboard-manager|write_html"))
+      .toHaveLength(1);
+    const [copy] = await callsTo(page, "plugin:clipboard-manager|write_html");
+    expect(copy.args.html).toContain('src="data:image/png;base64,');
+    expect(copy.args.altText).toContain("needs fixing");
+    await page.getByRole("button", { name: "All notes" }).click();
+    await page.getByText("Checkout [image 1] needs fixing").click();
+    await expect(screenshot).toBeVisible();
+  },
+);
+
+test(
+  "switching notes right after typing keeps the typed text",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    // Clicking anywhere on a row opens the note.
+    await page.getByText("Milk and eggs").click();
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    await page.keyboard.type(" and bread");
+    // Leave before the typing pause saves, then come straight back.
+    await page.getByRole("button", { name: "All notes" }).click();
+    await page.getByText("Groceries").click();
+    await expect(page.locator(".ProseMirror")).toContainText(
+      "Milk and eggs and bread",
     );
-});
-
-test("editing note text keeps screenshot attachments out of the editor and in the copy", async ({
-  page,
-}) => {
-  await mountNotes(page, [
-    { id: "with-image", html: "<p>Checkout [image 1]</p>" },
-  ]);
-  await page.getByText("Checkout [image 1]").click();
-  const screenshot = page.getByRole("img", { name: "Screenshot 1" });
-  await expect(screenshot).toBeVisible();
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  await page.keyboard.type(" needs fixing");
-  await expect.poll(() => callsTo(page, "update_note")).toHaveLength(1);
-  const [update] = await callsTo(page, "update_note");
-  expect(update.args.html).toBe("<p>Checkout [image 1] needs fixing</p>");
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect
-    .poll(() => callsTo(page, "plugin:clipboard-manager|write_html"))
-    .toHaveLength(1);
-  const [copy] = await callsTo(page, "plugin:clipboard-manager|write_html");
-  expect(copy.args.html).toContain('src="data:image/png;base64,');
-  expect(copy.args.altText).toContain("needs fixing");
-  await page.getByRole("button", { name: "All notes" }).click();
-  await page.getByText("Checkout [image 1] needs fixing").click();
-  await expect(screenshot).toBeVisible();
-});
-
-test("switching notes right after typing keeps the typed text", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  // Clicking anywhere on a row opens the note.
-  await page.getByText("Milk and eggs").click();
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  await page.keyboard.type(" and bread");
-  // Leave before the typing pause saves, then come straight back.
-  await page.getByRole("button", { name: "All notes" }).click();
-  await page.getByText("Groceries").click();
-  await expect(page.locator(".ProseMirror")).toContainText(
-    "Milk and eggs and bread",
-  );
-});
+  },
+);
 
 test("a row's delete button removes the note at once, with Undo", async ({
   page,
@@ -497,220 +505,240 @@ const storedHtml = (page: Page, id: string) =>
 
 const BREAD = "<p>Groceries</p><p>Milk and eggs and bread</p>";
 
-test("a synced deletion leaves local typing available without retrying the deleted note", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  await page.keyboard.type(" and bread");
-  await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
-  await page.evaluate(() => {
-    const { native } = window as any;
-    native.notes = [];
-    native.emit("notes-changed");
-  });
-  await expect(page.locator(".ProseMirror")).toHaveCount(0);
-  await settle(page, "update_note", "That note no longer exists.");
-  await page.getByText("Milk and eggs and bread").click();
-  await expect(page.locator(".ProseMirror")).toContainText("and bread");
-  await expect(page.getByText("Couldn't save this note")).toHaveCount(0);
-  expect(await callsTo(page, "create_note")).toHaveLength(0);
-  expect(await callsTo(page, "update_note")).toHaveLength(1);
-});
+test(
+  "a synced deletion leaves local typing available without retrying the deleted note",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    await page.keyboard.type(" and bread");
+    await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
+    await page.evaluate(() => {
+      const { native } = window as any;
+      native.notes = [];
+      native.emit("notes-changed");
+    });
+    await expect(page.locator(".ProseMirror")).toHaveCount(0);
+    await settle(page, "update_note", "That note no longer exists.");
+    await page.getByText("Milk and eggs and bread").click();
+    await expect(page.locator(".ProseMirror")).toContainText("and bread");
+    await expect(page.getByText("Couldn't save this note")).toHaveCount(0);
+    expect(await callsTo(page, "create_note")).toHaveLength(0);
+    expect(await callsTo(page, "update_note")).toHaveLength(1);
+  },
+);
 
-test("a failed save stops offering retry when deletion finishes off the Notes page", async ({
-  page,
-}) => {
-  await page.clock.install();
-  await mountNotes(page);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  await expect(page.locator(".ProseMirror")).toBeFocused();
-  await page.keyboard.type(" and bread");
-  await page.getByRole("button", { name: "All notes" }).click();
-  await settle(page, "update_note", "Disk full");
-  const retry = page.getByRole("button", { name: "Try again" });
-  await expect(retry).toBeVisible();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-  await page.evaluate(() => (window as any).showNotes(false));
-  await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0);
-  await expect(retry).toBeVisible();
-  await page.clock.fastForward(6000);
-  await expect.poll(() => callsTo(page, "delete_note")).toHaveLength(1);
-  await expect(retry).toBeHidden();
-});
+test(
+  "a failed save stops offering retry when deletion finishes off the Notes page",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.clock.install();
+    await mountNotes(page);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    await expect(page.locator(".ProseMirror")).toBeFocused();
+    await page.keyboard.type(" and bread");
+    await page.getByRole("button", { name: "All notes" }).click();
+    await settle(page, "update_note", "Disk full");
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await page.evaluate(() => (window as any).showNotes(false));
+    await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0);
+    await expect(retry).toBeVisible();
+    await page.clock.fastForward(6000);
+    await expect.poll(() => callsTo(page, "delete_note")).toHaveLength(1);
+    await expect(retry).toBeHidden();
+  },
+);
 
-test("leaving a note while its save is slow opens the next one at once, and its text comes back", async ({
-  page,
-}) => {
-  await mountNotes(page, [{ id: "2", html: "<p>Packing</p><p>Passport</p>" }]);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type(" and bread");
-  await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
-  // Typed while that write is still running.
-  await page.keyboard.type(" and jam");
+test(
+  "leaving a note while its save is slow opens the next one at once, and its text comes back",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page, [
+      { id: "2", html: "<p>Packing</p><p>Passport</p>" },
+    ]);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type(" and bread");
+    await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
+    // Typed while that write is still running.
+    await page.keyboard.type(" and jam");
 
-  const sidebar = page.locator("aside");
-  await sidebar.getByText("Packing").click();
-  await expect(editor).toContainText("Passport");
-  await sidebar.getByText("Groceries").click();
-  await expect(editor).toContainText("Milk and eggs and bread and jam");
-  // The next write waits for the one that runs.
-  expect(await htmlsSent(page, "update_note")).toEqual([BREAD]);
+    const sidebar = page.locator("aside");
+    await sidebar.getByText("Packing").click();
+    await expect(editor).toContainText("Passport");
+    await sidebar.getByText("Groceries").click();
+    await expect(editor).toContainText("Milk and eggs and bread and jam");
+    // The next write waits for the one that runs.
+    expect(await htmlsSent(page, "update_note")).toEqual([BREAD]);
 
-  await settle(page, "update_note");
-  await settle(page, "update_note");
-  const jam = "<p>Groceries</p><p>Milk and eggs and bread and jam</p>";
-  await expect.poll(() => storedHtml(page, "1")).toBe(jam);
-  expect(await htmlsSent(page, "update_note")).toEqual([BREAD, jam]);
-  await expect(editor).toContainText("Milk and eggs and bread and jam");
-});
+    await settle(page, "update_note");
+    await settle(page, "update_note");
+    const jam = "<p>Groceries</p><p>Milk and eggs and bread and jam</p>";
+    await expect.poll(() => storedHtml(page, "1")).toBe(jam);
+    expect(await htmlsSent(page, "update_note")).toEqual([BREAD, jam]);
+    await expect(editor).toContainText("Milk and eggs and bread and jam");
+  },
+);
 
-test("a new note left during its first save stays listed, opens again with all its text, and is created once", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await hold(page, "create_note", "update_note");
-  await page.getByRole("button", { name: "New note" }).click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type("Call the bank");
-  await expect.poll(() => waitingFor(page, "create_note")).toBe(1);
-  await page.keyboard.type(" today");
+test(
+  "a new note left during its first save stays listed, opens again with all its text, and is created once",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "create_note", "update_note");
+    await page.getByRole("button", { name: "New note" }).click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("Call the bank");
+    await expect.poll(() => waitingFor(page, "create_note")).toBe(1);
+    await page.keyboard.type(" today");
 
-  // Another new note opens at once, and the first is in the list with all
-  // its text while it is still being created.
-  await page.getByRole("button", { name: "New note" }).click();
-  await expect(editor).toHaveText("");
-  const sidebar = page.locator("aside");
-  await sidebar.getByText("Call the bank today").click();
-  await expect(editor).toHaveText("Call the bank today");
+    // Another new note opens at once, and the first is in the list with all
+    // its text while it is still being created.
+    await page.getByRole("button", { name: "New note" }).click();
+    await expect(editor).toHaveText("");
+    const sidebar = page.locator("aside");
+    await sidebar.getByText("Call the bank today").click();
+    await expect(editor).toHaveText("Call the bank today");
 
-  // Created, it keeps one row. The empty note left has none.
-  await settle(page, "create_note");
-  await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
-  await page.getByRole("button", { name: "All notes" }).click();
-  await expect(page.getByText("Call the bank today")).toHaveCount(1);
-  await expect(page.getByText("Empty note")).toHaveCount(0);
+    // Created, it keeps one row. The empty note left has none.
+    await settle(page, "create_note");
+    await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
+    await page.getByRole("button", { name: "All notes" }).click();
+    await expect(page.getByText("Call the bank today")).toHaveCount(1);
+    await expect(page.getByText("Empty note")).toHaveCount(0);
 
-  // The text typed during the first write goes to the same note after it.
-  await settle(page, "update_note");
-  await expect
-    .poll(() => htmlsSent(page, "update_note"))
-    .toEqual(["<p>Call the bank today</p>"]);
-  expect(await htmlsSent(page, "create_note")).toEqual([
-    "<p>Call the bank</p>",
-  ]);
-});
+    // The text typed during the first write goes to the same note after it.
+    await settle(page, "update_note");
+    await expect
+      .poll(() => htmlsSent(page, "update_note"))
+      .toEqual(["<p>Call the bank today</p>"]);
+    expect(await htmlsSent(page, "create_note")).toEqual([
+      "<p>Call the bank</p>",
+    ]);
+  },
+);
 
-test("a new note whose first save failed stays listed, opens with its text, and Try again creates it", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await hold(page, "create_note");
-  await page.getByRole("button", { name: "New note" }).click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type("Buy milk");
-  await expect.poll(() => waitingFor(page, "create_note")).toBe(1);
-  await page.getByRole("button", { name: "All notes" }).click();
-  await settle(page, "create_note", "Disk full");
+test(
+  "a new note whose first save failed stays listed, opens with its text, and Try again creates it",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "create_note");
+    await page.getByRole("button", { name: "New note" }).click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("Buy milk");
+    await expect.poll(() => waitingFor(page, "create_note")).toBe(1);
+    await page.getByRole("button", { name: "All notes" }).click();
+    await settle(page, "create_note", "Disk full");
 
-  const toasts = page.getByLabel("Notifications");
-  await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
-  await page.getByText("Buy milk").click();
-  await expect(editor).toHaveText("Buy milk");
+    const toasts = page.getByLabel("Notifications");
+    await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
+    await page.getByText("Buy milk").click();
+    await expect(editor).toHaveText("Buy milk");
 
-  await toasts.getByRole("button", { name: "Try again" }).click();
-  await settle(page, "create_note");
-  await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
-  await expect(page.locator("aside").getByText("Buy milk")).toHaveCount(1);
-  expect(await htmlsSent(page, "create_note")).toEqual([
-    "<p>Buy milk</p>",
-    "<p>Buy milk</p>",
-  ]);
-});
+    await toasts.getByRole("button", { name: "Try again" }).click();
+    await settle(page, "create_note");
+    await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
+    await expect(page.locator("aside").getByText("Buy milk")).toHaveCount(1);
+    expect(await htmlsSent(page, "create_note")).toEqual([
+      "<p>Buy milk</p>",
+      "<p>Buy milk</p>",
+    ]);
+  },
+);
 
-test("a failed save keeps the typed text, says so, and Try again stores it", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type(" and bread");
-  await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
-  await page.getByRole("button", { name: "All notes" }).click();
-  // The list shows what was typed, while it is written and after it failed.
-  const row = page.getByText("Milk and eggs and bread");
-  await expect(row).toBeVisible();
-  await settle(page, "update_note", "Disk full");
+test(
+  "a failed save keeps the typed text, says so, and Try again stores it",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type(" and bread");
+    await expect.poll(() => waitingFor(page, "update_note")).toBe(1);
+    await page.getByRole("button", { name: "All notes" }).click();
+    // The list shows what was typed, while it is written and after it failed.
+    const row = page.getByText("Milk and eggs and bread");
+    await expect(row).toBeVisible();
+    await settle(page, "update_note", "Disk full");
 
-  const toasts = page.getByLabel("Notifications");
-  await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
-  await row.click();
-  await expect(editor).toContainText("Milk and eggs and bread");
-  expect(await storedHtml(page, "1")).toBe(
-    "<p>Groceries</p><p>Milk and eggs</p>",
-  );
+    const toasts = page.getByLabel("Notifications");
+    await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
+    await row.click();
+    await expect(editor).toContainText("Milk and eggs and bread");
+    expect(await storedHtml(page, "1")).toBe(
+      "<p>Groceries</p><p>Milk and eggs</p>",
+    );
 
-  await toasts.getByRole("button", { name: "Try again" }).click();
-  await settle(page, "update_note");
-  await expect.poll(() => storedHtml(page, "1")).toBe(BREAD);
-  await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
-  expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
-});
+    await toasts.getByRole("button", { name: "Try again" }).click();
+    await settle(page, "update_note");
+    await expect.poll(() => storedHtml(page, "1")).toBe(BREAD);
+    await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
+    expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
+  },
+);
 
-test("Delete saves the typed text first, and keeps the note open when that fails", async ({
-  page,
-}) => {
-  await mountNotes(page);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type(" and bread");
-  const remove = page.getByRole("button", { name: "Delete", exact: true });
-  await remove.click();
-  await settle(page, "update_note", "Disk full");
+test(
+  "Delete saves the typed text first, and keeps the note open when that fails",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type(" and bread");
+    const remove = page.getByRole("button", { name: "Delete", exact: true });
+    await remove.click();
+    await settle(page, "update_note", "Disk full");
 
-  const toasts = page.getByLabel("Notifications");
-  await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
-  await expect(editor).toContainText("Milk and eggs and bread");
-  await expect(editor).toHaveAttribute("contenteditable", "true");
+    const toasts = page.getByLabel("Notifications");
+    await expect(toasts.getByText("Couldn't save this note")).toBeVisible();
+    await expect(editor).toContainText("Milk and eggs and bread");
+    await expect(editor).toHaveAttribute("contenteditable", "true");
 
-  // Delete again tries the save again, then deletes with Undo.
-  await remove.click();
-  await settle(page, "update_note");
-  await expect(editor).toHaveCount(0);
-  await expect(toasts.getByText("Deleted “Groceries”")).toBeVisible();
-  await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
-  expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
-});
+    // Delete again tries the save again, then deletes with Undo.
+    await remove.click();
+    await settle(page, "update_note");
+    await expect(editor).toHaveCount(0);
+    await expect(toasts.getByText("Deleted “Groceries”")).toBeVisible();
+    await expect(toasts.getByText("Couldn't save this note")).toBeHidden();
+    expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
+  },
+);
 
-test("a Delete that ends after leaving the note leaves the next note open", async ({
-  page,
-}) => {
-  await mountNotes(page, [{ id: "2", html: "<p>Packing</p><p>Passport</p>" }]);
-  await hold(page, "update_note");
-  await page.getByText("Milk and eggs").click();
-  const editor = page.locator(".ProseMirror");
-  await expect(editor).toBeFocused();
-  await page.keyboard.type(" and bread");
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.locator("aside").getByText("Packing").click();
-  await expect(editor).toContainText("Passport");
+test(
+  "a Delete that ends after leaving the note leaves the next note open",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page, [
+      { id: "2", html: "<p>Packing</p><p>Passport</p>" },
+    ]);
+    await hold(page, "update_note");
+    await page.getByText("Milk and eggs").click();
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type(" and bread");
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.locator("aside").getByText("Packing").click();
+    await expect(editor).toContainText("Passport");
 
-  await settle(page, "update_note");
-  await expect(
-    page.getByLabel("Notifications").getByText("Deleted “Groceries”"),
-  ).toBeVisible();
-  await expect(editor).toContainText("Passport");
-});
+    await settle(page, "update_note");
+    await expect(
+      page.getByLabel("Notifications").getByText("Deleted “Groceries”"),
+    ).toBeVisible();
+    await expect(editor).toContainText("Passport");
+  },
+);

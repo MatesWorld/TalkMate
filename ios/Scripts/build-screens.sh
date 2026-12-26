@@ -83,6 +83,7 @@ fi
 if [ -n "${SCREENS_REUSE_NATIVE:-}" ] && [ -z "${SCREENS_FORCE:-}" ] && [ -f "$work/package/Package.swift" ] \
     && [ "$(cat "$work/native-stamp" 2>/dev/null)" = "$native_stamp" ]; then
     # The kept framework carries older JavaScript, which it bundled when it was built.
+    rm -rf "$work/bundle-check"
     npx expo export --platform ios --output-dir "$work/bundle-check"
     rm -rf "$work/bundle-check"
     stamp="reused $native_stamp"

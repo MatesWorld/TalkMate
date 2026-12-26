@@ -45,7 +45,8 @@ runs:
         XCODE: ${{ steps.xcode.outputs.version }}
         BRIDGE: ${{ hashFiles('core/**', 'ios/Bridge/**', 'ios/Scripts/build-bridge.sh', '.cargo/**', 'src-tauri/tauri.conf.json') }}
         LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
-        SCREENS: ${{ hashFiles('ios/Scripts/build-screens.sh') }}
+        # The signing certificate is built in, and the runtime version does not know it.
+        SCREENS: ${{ hashFiles('ios/Scripts/build-screens.sh', 'ios/AppScreens/keys/certificate.pem') }}
       run: |
         cd ios/AppScreens
         bun install --frozen-lockfile

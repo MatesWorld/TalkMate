@@ -3,7 +3,7 @@ description: "Sets up a clean GitHub-hosted Mac, then builds or restores llama.c
 
 inputs:
   reuse:
-    description: "Restore llama.cpp and the screens when nothing they are built from has changed"
+    description: "Restore llama.cpp, the Swift bridge and the screens when nothing they are built from has changed"
     default: "true"
 
 runs:
@@ -41,14 +41,16 @@ runs:
       shell: bash
       env:
         XCODE: ${{ steps.xcode.outputs.version }}
+        BRIDGE: ${{ hashFiles('core/**', 'ios/Bridge/**', 'ios/Scripts/build-bridge.sh', '.cargo/**', 'src-tauri/tauri.conf.json') }}
         LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
         SCREENS: ${{ hashFiles('ios/AppScreens/**', 'ios/TalkMateApp/ScreenHost/**', 'ios/Packages/TalkMateScreenContract/**', 'ios/Scripts/build-screens.sh') }}
       run: |
+        echo "bridge=ios-bridge-$XCODE-$(rustc -vV | shasum -a 256 | cut -d ' ' -f 1)-$BRIDGE" >> "$GITHUB_OUTPUT"
         echo "llama=ios-llama-$XCODE-$LLAMA" >> "$GITHUB_OUTPUT"
         echo "screens=ios-screens-$XCODE-$SCREENS" >> "$GITHUB_OUTPUT"
 
-    # Pull requests only read saved builds. Runs started by hand save them:
-    # one on main serves every pull request, one on a branch only that branch.
+    # GitHub isolates saves on a pull request to later runs of that PR.
+    # A save on main is available to every PR. Use exact keys only.
     - name: Restore llama.cpp
       id: llama
       if: inputs.reuse == 'true'
@@ -62,16 +64,32 @@ runs:
       run: ios/Scripts/prepare-llama.sh
 
     - name: Save llama.cpp
-      if: github.event_name == 'workflow_dispatch' && steps.llama.outputs.cache-hit != 'true'
+      if: steps.llama.outputs.cache-hit != 'true'
       uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: ios/.build-support/llama.cpp/build-apple
         key: ${{ steps.keys.outputs.llama }}
 
-    # Adds the Rust targets for iPhone, which a clean Mac lacks.
+    # Only the generated Swift and XCFramework are needed by the app.
+    - name: Restore the shared rules for Swift
+      id: bridge
+      if: inputs.reuse == 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/Packages/TalkMateCore/Generated
+        key: ${{ steps.keys.outputs.bridge }}
+
     - name: Build the shared rules for Swift
+      if: steps.bridge.outputs.cache-hit != 'true'
       shell: bash
       run: ios/Scripts/build-bridge.sh
+
+    - name: Save the shared rules for Swift
+      if: steps.bridge.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/Packages/TalkMateCore/Generated
+        key: ${{ steps.keys.outputs.bridge }}
 
     # build-screens.sh checks the stamp itself and rebuilds if it differs.
     - name: Restore the screens
@@ -89,7 +107,7 @@ runs:
       run: ios/Scripts/build-screens.sh
 
     - name: Save the screens
-      if: github.event_name == 'workflow_dispatch' && steps.screens.outputs.cache-hit != 'true'
+      if: steps.screens.outputs.cache-hit != 'true'
       uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: |

@@ -4,9 +4,12 @@ cd "$(dirname "$0")/.."
 build_root="$PWD/.build-support"
 # The Mac check wrapper sets this, and so does CI.
 jobs="${TALKMATE_CI_JOBS:-}"
-Scripts/prepare-llama.sh
-Scripts/build-bridge.sh
-Scripts/build-screens.sh
+# In CI prepare-ios has already supplied all three packages.
+if [ "${1:-}" != --prepared ]; then
+    Scripts/prepare-llama.sh
+    Scripts/build-bridge.sh
+    Scripts/build-screens.sh
+fi
 (cd AppScreens && bun run typecheck && bun test)
 swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
 swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"

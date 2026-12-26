@@ -8,6 +8,22 @@ on:
         description: "Rebuild from scratch, including the AI engine and screens"
         type: boolean
         default: false
+  # Refresh shared builds after their inputs land. GitHub cannot share a
+  # pull request's saved output with the next pull request.
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - ".cargo/**"
+      - "src-tauri/tauri.conf.json"
+      - "ios/Bridge/**"
+      - "ios/AppScreens/**"
+      - "ios/TalkMateApp/ScreenHost/**"
+      - "ios/Packages/TalkMateScreenContract/**"
+      - "ios/Scripts/build-bridge.sh"
+      - "ios/Scripts/prepare-llama.sh"
+      - "ios/Scripts/build-screens.sh"
+      - ".github/actions/prepare-ios/**"
   pull_request:
     paths:
       - "ios/**"
@@ -23,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -75,7 +91,9 @@ jobs:
           reuse: ${{ !inputs.clean }}
 
       - name: Build and test
-        run: ios/Scripts/check.sh
+        # A push only fills the shared caches. PRs and manual runs test the app.
+        if: github.event_name != 'push'
+        run: ios/Scripts/check.sh --prepared
 
       - name: Report disk use
         if: always()

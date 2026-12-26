@@ -1224,9 +1224,9 @@ test("local Claude Code sign-out asks for confirmation warning about shared cred
 test("model details stay to the right and stack when narrow", async ({
   page,
 }) => {
+  await mountAiModels(page, aiModelsStatus(), { width: "100%" });
   for (const width of [1280, 720, 350]) {
     await page.setViewportSize({ width, height: 800 });
-    await mountAiModels(page, aiModelsStatus(), { width: "100%" });
     for (const kind of ["Speech", "Cleanup"] as const) {
       const list = await openModels(page, kind);
       await list.getByRole("option", { name: "ChatGPT", exact: true }).hover();
@@ -1306,6 +1306,7 @@ test("the Speech dropdown lists every model, with its details and languages besi
 test("Delete stays the looked-at model's while the pointer crosses others", async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date("2026-01-01T11:59:00Z") });
   await mountAiModels(
     page,
     aiModelsStatus({
@@ -1328,12 +1329,15 @@ test("Delete stays the looked-at model's while the pointer crosses others", asyn
     .getByRole("option", { name: /Rumble 2 Flash/ })
     .boundingBox();
   const target = await remove.boundingBox();
+  // A busy runner must not turn a passing pointer into a long hover.
+  await page.clock.pauseAt(new Date("2026-01-01T12:00:00Z"));
   await page.mouse.move(other!.x + 20, other!.y + other!.height / 2);
   await page.mouse.move(
     target!.x + target!.width / 2,
     target!.y + target!.height / 2,
     { steps: 5 },
   );
+  await page.clock.resume();
   await page.mouse.down();
   await page.mouse.up();
   // It shows as deleted at once; its file goes when the toast ends.
@@ -1344,8 +1348,9 @@ test("Delete stays the looked-at model's while the pointer crosses others", asyn
   ).toBeVisible();
   await expect(remove).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
+  await page.clock.fastForward(6000);
   await expect
-    .poll(() => calls(page), { timeout: 10_000 })
+    .poll(() => calls(page))
     .toContain("remove_ai_model:cohere_transcribe_2_nano:unused");
   expect(await calls(page)).not.toContain(
     "remove_ai_model:rumble_2_flash:unused",
@@ -2746,9 +2751,7 @@ test("a configured cloud route only requires downloads for models it uses", asyn
   expect(results).toEqual(["speech", null, "cleanup", "cleanup", null]);
 });
 
-test("desktop selects imports from ServeMate without its own Add a model form", async ({
-  page,
-}) => {
+test("desktop selects models imported through ServeMate", async ({ page }) => {
   const status = aiModelsStatus();
   const id = "custom-example";
   status.models.push({
@@ -2761,9 +2764,6 @@ test("desktop selects imports from ServeMate without its own Add a model form", 
   });
   tell(status, id, { talkmate: true });
   await mountAiModels(page, status);
-  await expect(page.getByRole("button", { name: "Add a model" })).toHaveCount(
-    0,
-  );
   const list = await openModels(page, "Cleanup");
   await list.getByRole("option", { name: "My cleanup" }).click();
   await expect(

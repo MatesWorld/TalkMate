@@ -9,7 +9,7 @@ whether it is copied (unchanged) or adapted (rewritten for TalkMate).
 - `core/src/hex/stop_phrase.rs`, Hex `src/dictation/stop_phrase.rs`, `f6edaaef2ae76c3272b79511641956d54fae2121`, copied
 - `core/src/hex/voice_prompt.rs`, Hex `src/dictation/voice_prompt.rs` (lines 134 to 197 only), `f6edaaef2ae76c3272b79511641956d54fae2121`, copied
 - `core/src/hex/itn.rs`, Hex `src/dictation/cleanup/v2/itn.rs`, `f6edaaef2ae76c3272b79511641956d54fae2121`, copied
-- `core/src/hex/itn_tests.rs`, Hex `src/dictation/cleanup/v2/itn_tests.rs`, `f6edaaef2ae76c3272b79511641956d54fae2121`, copied
+- `core/src/hex/itn_tests.rs`, Hex `src/dictation/cleanup/v2/itn_tests.rs` (number cases only), `f6edaaef2ae76c3272b79511641956d54fae2121`, copied
 - `src-tauri/src/stop_phrase.rs`, Hex `src/recognition/stop_phrase.rs`, `f6edaaef2ae76c3272b79511641956d54fae2121`, adapted
 - `src-tauri/src/audio_toolkit/audio/first_sound.rs`, Hex `src/dictation/audio/first_audio.rs`, `0d798b8`, adapted
 - `src-tauri/src/audio_toolkit/audio/airpods.m` and `airpods/macos.rs`, Hex `src/audio/airpods_stereo/hal.rs` and `src/microphone_activity.rs`, `32942163770fc1299732166903364961febd6fa6`, adapted

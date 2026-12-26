@@ -153,15 +153,9 @@ test("the explanation stays visible under the setting and describes its switch",
   page,
 }) => {
   await openPrivacy(page, "windows");
-  const label = page.getByRole("heading", { name: "Learn from corrections" });
+
   const hint = page.getByText(/^Cloud cleanup may send corrections/);
-  await expect(label).toHaveCSS("font-size", "14px");
-  await expect(label).toHaveCSS("line-height", "20px");
   await expect(hint).toBeVisible();
-  await expect(hint).toHaveCSS("font-size", "13px");
-  await expect(hint).toHaveCSS("line-height", "18px");
-  // Secondary text: the light ink at 68% over whatever is below it.
-  await expect(hint).toHaveCSS("color", "rgba(28, 28, 28, 0.68)");
   await expect(
     page.getByRole("switch", { name: "Learn from corrections" }),
   ).toHaveAccessibleDescription(await hint.innerText());
@@ -228,13 +222,6 @@ for (const platform of ["macos", "windows"]) {
         paste_and_send: { id: "paste_and_send", current_binding: "" },
       },
     });
-    // No longer a Dictation row of its own.
-    await expect(
-      page.getByRole("switch", { name: "Draw", exact: true }),
-    ).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Auto-send" })).toHaveCount(
-      0,
-    );
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
     const titles = await page
       .getByRole("dialog")

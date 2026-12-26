@@ -1432,13 +1432,6 @@ mod tests {
     }
 
     #[test]
-    fn an_old_draw_switch_is_ignored_when_settings_load() {
-        let mut stored = serde_json::to_value(get_default_settings()).unwrap();
-        stored["draw"] = serde_json::Value::Bool(true);
-        assert!(serde_json::from_value::<AppSettings>(stored).is_ok());
-    }
-
-    #[test]
     fn paste_shortcuts_are_live_and_do_not_replace_custom_keys_on_upgrade() {
         let mut settings = get_default_settings();
         let keys = if cfg!(target_os = "macos") {

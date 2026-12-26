@@ -1,4 +1,7 @@
 TALKMATE_BUNDLE_ID = local.talkmate.prototype
 TALKMATE_APP_GROUP = group.local.talkmate.prototype
+// Offers Sign in with ChatGPT for AI Text Cleanup. NO builds TalkMate without it: nothing of
+// it is shown, read or sent. Set it to NO in Local.xcconfig to build without it.
+CHATGPT_SIGN_IN = YES
 // Copy Local.xcconfig.example to Local.xcconfig for owned signing identifiers.
 #include? "Local.xcconfig"

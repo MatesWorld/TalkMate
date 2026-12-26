@@ -51,6 +51,9 @@ public enum BridgeMethod: String, CaseIterable, Sendable {
     case apiChange = "api.change"
     case apiAddKey = "api.addKey"
     case apiRemoveKey = "api.removeKey"
+    case apiConnectChatGPT = "api.connectChatGPT"
+    case apiDisconnectChatGPT = "api.disconnectChatGPT"
+    case apiDismissChatGPTSignOut = "api.dismissChatGPTSignOut"
 
     case keyboardGet = "keyboard.get"
     case keyboardSet = "keyboard.set"
@@ -125,6 +128,7 @@ public enum BridgeMethod: String, CaseIterable, Sendable {
         case .apiChange: (Wire.APIChange.self, nil)
         case .apiAddKey: (Wire.AddKey.self, nil)
         case .apiRemoveKey: (Wire.ProviderID.self, nil)
+        case .apiConnectChatGPT, .apiDisconnectChatGPT, .apiDismissChatGPTSignOut: (nil, nil)
         case .keyboardGet: (nil, Wire.Keyboard.self)
         case .keyboardSet: (Wire.KeyboardSet.self, nil)
         case .keyboardSetHapticStrength: (Wire.ID.self, nil)

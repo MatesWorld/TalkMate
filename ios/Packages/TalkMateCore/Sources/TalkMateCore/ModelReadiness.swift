@@ -13,11 +13,12 @@ public struct ModelReadiness: Equatable, Sendable {
     /// Whether every required model is installed.
     public let ready: Bool
 
-    /// `api` names only providers whose key is saved (`PersonalAPIChoice.usable`).
+    /// `api` names only providers whose key is saved, and the ChatGPT plan only while signed in
+    /// (`PersonalAPIChoice.usable`).
     public init(settings: DictationSettings, api: PersonalAPIChoice, installed: Set<LocalModel>) {
         var required: [LocalModel] = []
         if api.speech == nil { required.append(.speech(settings.speechModel)) }
-        if settings.cleanup, !api.usesSmart, api.cleanup == nil { required.append(.cleanup(settings.cleanupModel)) }
+        if settings.cleanup, !api.usesSmart, api.cloudCleanup == nil { required.append(.cleanup(settings.cleanupModel)) }
         self.required = required
         ready = installed.isSuperset(of: required)
     }

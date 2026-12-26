@@ -99,9 +99,11 @@ struct SettingsView: View {
         }
     }
 
-    /// What the API keys row says: whose keys are saved. The rows above say what is in use.
+    /// What the API keys row says: whose keys are saved, after ChatGPT when it is connected. The
+    /// rows above say what is in use.
     private var savedKeys: String {
-        keys.isEmpty ? "None" : APIProvider.allCases.filter(keys.contains).map(\.name).joined(separator: ", ")
+        let names = (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(keys.contains).map(\.name)
+        return names.isEmpty ? "None" : names.joined(separator: ", ")
     }
 
     private var cleanup: String {
@@ -805,7 +807,7 @@ private struct ModelPickerSheet: View {
                         ForEach(cards, id: \.model) { card in
                             // A model that waits to be deleted shows as not downloaded.
                             ModelCardView(card: card, selected: card.model == selected,
-                                          backs: card.model == own ? api[kind] : nil,
+                                          backs: card.model == own ? api.provider(of: kind) : nil,
                                           installed: coordinator.installed.contains(card.model) && !deletes.hidden.contains(key(card.model)),
                                           runsHere: runsInKeyboard(card.model),
                                           download: coordinator.modelDownload?.model == card.model ? coordinator.modelDownload : nil,
@@ -825,6 +827,14 @@ private struct ModelPickerSheet: View {
                     }
                     .frame(minHeight: 44).disabled(busy)
                     .sheet(isPresented: $addingModel) { AddModelView(coordinator: coordinator, kind: kind) }
+                    if kind == .cleanup, ChatGPT.offered {
+                        section("With your ChatGPT plan") {
+                            ChatGPTCard(api: api) { edit in
+                                PersonalAPI.change(edit)
+                                refresh()
+                            }
+                        }
+                    }
                     section("With your API key") {
                         ForEach(APIProvider.offering(kind)) { provider in
                             ProviderCard(provider: provider, kind: kind, hasKey: keys.contains(provider), api: api) { edit in
@@ -869,7 +879,7 @@ private struct ModelPickerSheet: View {
 
     /// The card in use among this device's own models: none while a provider is chosen, or before
     /// the saved one is downloaded.
-    private var selected: LocalModel? { api[kind] == nil && coordinator.installed.contains(own) ? own : nil }
+    private var selected: LocalModel? { api.provider(of: kind) == nil && coordinator.installed.contains(own) ? own : nil }
 
     /// This device's own saved model, which does the work when no provider does.
     private var own: LocalModel {
@@ -893,7 +903,9 @@ private struct ModelPickerSheet: View {
             case .cleanup(let cleanup): coordinator.settings.cleanupModel = cleanup
             }
         }
-        if api[kind] != nil {
+        // A ChatGPT plan that waits for a new sign-in is given up too, so signing in later does
+        // not take this choice back.
+        if api.provider(of: kind) != nil || (kind == .cleanup && PersonalAPI.savedChoice.chatGPT) {
             PersonalAPI.change { $0[kind] = nil }
             refresh()
         }
@@ -973,8 +985,9 @@ private struct ModelCard {
 private struct ModelCardView: View {
     let card: ModelCard
     let selected: Bool
-    /// The provider this model stands behind: it is the saved one, and runs if the provider fails.
-    let backs: APIProvider?
+    /// Whose model this one stands behind, such as "OpenAI": it is the saved one, and runs if
+    /// that one fails.
+    let backs: String?
     let installed: Bool
     /// False for a model the keyboard cannot run: its card is greyed and cannot be picked.
     let runsHere: Bool
@@ -1029,7 +1042,7 @@ private struct ModelCardView: View {
         if let download, download.failure == nil { return "Downloading \(download.progress.formatted(.percent.precision(.fractionLength(0))))" }
         if let failure = download?.failure { return failure }
         if !installed { return "\(size) · Not downloaded" }
-        return backs.map { "\(size) · Used if \($0.name) fails" } ?? size
+        return backs.map { "\(size) · Used if \($0) fails" } ?? size
     }
 
     @ViewBuilder private var corner: some View {

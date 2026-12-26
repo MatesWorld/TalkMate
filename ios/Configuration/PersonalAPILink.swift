@@ -100,7 +100,8 @@ enum PersonalAPI {
     /// it starts, so it is also where a newer signed model list is picked up.
     static var choice: PersonalAPIChoice {
         SignedListStore.useSaved()
-        return savedChoice.usable(hasKey: APIKeys.has)
+        let saved = savedChoice
+        return saved.usable(chatGPT: saved.chatGPT && ChatGPT.connected, hasKey: APIKeys.has)
     }
 
     private static let failureKey = "personalAPI.lastFailure"
@@ -152,25 +153,48 @@ enum PersonalAPI {
     static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
                       with provider: APIProvider, model: String) async throws -> (String, CleanupOutcome) {
         guard let key = APIKeys.key(provider) else { throw APIFailure.key }
-        let calls = BlockingRequests(deadline: Date().addingTimeInterval(cleanupBudget))
         return try await noting {
-            try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        continuation.resume(with: Result {
-                            try CleanupPipeline.clean(raw, settings: settings, context: context) { instructions, input in
-                                let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
-                                let (data, status) = try calls.send(urlRequest(request))
-                                let reply = try APIReply.cleanupReply(provider, status: status, body: data)
-                                SharedContainer.record(.cleanup(provider: provider.serverID, model: model, reported: reply.usage,
-                                                                instructions: instructions, input: input, output: reply.text))
-                                return reply.text
-                            }
-                        })
-                    }
-                }
-            } onCancel: { calls.cancel() }
+            try await turns(raw, settings: settings, context: context) { calls, instructions, input in
+                let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
+                let (data, status) = try calls.send(urlRequest(request))
+                let reply = try APIReply.cleanupReply(provider, status: status, body: data)
+                SharedContainer.record(.cleanup(provider: provider.serverID, model: model, reported: reply.usage,
+                                                instructions: instructions, input: input, output: reply.text))
+                return reply.text
+            }
         }
+    }
+
+    /// AI Text Cleanup with what the choice names: the provider of a key, or the ChatGPT plan.
+    /// Whichever it is, a failure is thrown and nothing else paid is asked in its place.
+    static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
+                      with cleanup: CloudCleanup, choice: PersonalAPIChoice) async throws -> (String, CleanupOutcome) {
+        switch cleanup {
+        case .api(let provider):
+            try await clean(raw, settings: settings, context: context, with: provider, model: choice.cleanupModel(for: provider).id)
+        case .chatGPT:
+            try await ChatGPT.clean(raw, settings: settings, context: context, model: ChatGPT.model(choice).id)
+        }
+    }
+
+    /// Runs the cleanup rules off the caller's thread. `reply` is one model turn, a call that
+    /// waits for its answer over `BlockingRequests`; all the turns together end within
+    /// `cleanupBudget`, or at once when the dictation is cancelled.
+    static func turns(_ raw: String, settings: DictationSettings, context: CleanupContext?,
+                      reply: @escaping @Sendable (_ calls: BlockingRequests, _ instructions: String, _ input: String) throws -> String)
+        async throws -> (String, CleanupOutcome) {
+        let calls = BlockingRequests(deadline: Date().addingTimeInterval(cleanupBudget))
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result {
+                        try CleanupPipeline.clean(raw, settings: settings, context: context) { instructions, input in
+                            try reply(calls, instructions, input)
+                        }
+                    })
+                }
+            }
+        } onCancel: { calls.cancel() }
     }
 
     /// Notes a failure for Settings, or clears the last one.
@@ -197,7 +221,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 
 /// Requests made one at a time from a thread that waits for each, for the cleanup rules, which run
 /// a model turn as a plain call. All of them together end at `deadline`.
-private final class BlockingRequests: @unchecked Sendable {
+final class BlockingRequests: @unchecked Sendable {
     private let deadline: Date
     private let lock = NSLock()
     private var task: URLSessionDataTask?

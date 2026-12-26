@@ -1,5 +1,5 @@
-// The model picker, as a sheet: one card per model with what it is good at, then one per API
-// provider. One card is chosen among them all. Tapping an installed card switches to it. A
+// The model picker, as a sheet: one card per model with what it is good at, then ChatGPT for
+// cleanup in a build that offers it, then one per API provider. One card is chosen among them all. Tapping an installed card switches to it. A
 // card's corner downloads its model, stops that download, or deletes a model that isn't in use.
 // While a provider is chosen, this device's own model stays saved and does the work if it fails.
 import { StyleSheet, View } from 'react-native';
@@ -9,6 +9,7 @@ import type { ModelCard, ModelKind } from '../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../bridge';
 import { corner, palette, sans } from '../../theme';
 import { Eyebrow, Icon, IconButton, LoadState, Press, Sheet, Txt } from '../../ui';
+import { ChatGPTCard } from './ChatGPTCard';
 import { ChoiceCard, Radio, useChange } from './parts';
 import { ProviderCard } from './ProviderCard';
 import { modelCorner, modelState } from './words';
@@ -74,6 +75,11 @@ function ModelPicker({ kind }: { kind: ModelKind }) {
           Add model
         </Txt>
       </Press>
+      {kind === 'cleanup' && api.data.chatgpt ? (
+        <Section title="With your ChatGPT plan">
+          <ChatGPTCard plan={api.data.chatgpt} />
+        </Section>
+      ) : null}
       <Section title="With your API key">
         {api.data.providers
           .filter((provider) => kind === 'cleanup' || provider.transcribes)

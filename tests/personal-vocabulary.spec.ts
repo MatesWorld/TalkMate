@@ -64,7 +64,7 @@ const savedWith = (page: Page, command: string) =>
 
 test("the misspelling switch splits the word into misspellings → correct spelling", async ({
   page,
-}, testInfo) => {
+}) => {
   await mount(page);
   await page.getByRole("button", { name: "New word", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -96,7 +96,6 @@ test("the misspelling switch splits the word into misspellings → correct spell
   expect((await word.boundingBox())!.y).toBeCloseTo(place.y, 0);
   // A comma inside one box still separates two misspellings.
   await boxes.nth(1).fill("sera, serah");
-  await page.screenshot({ path: testInfo.outputPath("add-misspelling.png") });
   await boxes.nth(1).press("Enter");
   expect(await savedWith(page, "add_personal_vocabulary")).toEqual([
     { term: "Sarah", aliases: ["sara", "sera", "serah"] },
@@ -109,7 +108,6 @@ test("the misspelling switch splits the word into misspellings → correct spell
     .getByRole("textbox", { name: "Search your vocabulary" })
     .fill("sera");
   await expect(page.getByText("Sarah", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("list.png") });
 
   // Editing opens one box per misspelling; removing one keeps the rest.
   await page.getByText("Sarah", { exact: true }).click();

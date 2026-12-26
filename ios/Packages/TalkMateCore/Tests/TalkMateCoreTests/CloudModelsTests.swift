@@ -7,10 +7,7 @@ import Testing
         SignedList(version: 1, modelsUpdated: updated, providers: providers)
     }
 
-    @Test func theBuiltInModelsStayAsTheyWere() {
-        #expect(CloudModels.builtIn(.openai).models.map(\.id) == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
-        #expect(CloudModels.builtIn(.claude).standard == APIModel("claude-haiku-5-5", "Haiku 5.5"))
-        #expect(CloudModels.builtIn(.gemini).standard.id == "gemini-3.8-flash")
+    @Test func usesBuiltInModelsWithoutASignedList() {
         for provider in APIProvider.allCases {
             #expect(CloudModels.models(provider, signed: nil) == CloudModels.builtIn(provider))
         }

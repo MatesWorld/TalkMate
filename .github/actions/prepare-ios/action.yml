@@ -42,7 +42,10 @@ runs:
       env:
         XCODE: ${{ steps.xcode.outputs.version }}
         LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
-        SCREENS: ${{ hashFiles('ios/AppScreens/**', 'ios/TalkMateApp/ScreenHost/**', 'ios/Packages/TalkMateScreenContract/**', 'ios/Scripts/build-screens.sh') }}
+        # Match build-screens.sh. Tests still run on every screens check.
+        SCREENS: >-
+          ${{ hashFiles('ios/AppScreens/**', '!ios/AppScreens/**/*.test.ts', '!ios/AppScreens/**/*.test.mjs',
+              'ios/TalkMateApp/ScreenHost/**', 'ios/Packages/TalkMateScreenContract/**', 'ios/Scripts/build-screens.sh') }}
       run: |
         echo "llama=ios-llama-$XCODE-$LLAMA" >> "$GITHUB_OUTPUT"
         echo "screens=ios-screens-$XCODE-$SCREENS" >> "$GITHUB_OUTPUT"

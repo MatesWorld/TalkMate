@@ -69,7 +69,7 @@ test("microphone fallback follows availability without replacing the saved prefe
 
 test("history plays one recording, reports retry failures, and stops playback on deletion", async ({
   page,
-}, testInfo) => {
+}) => {
   // A real PCM WAV exercises browser playback, including the generated asset URL.
   const wav = Buffer.alloc(44 + 16000 * 2 * 10);
   wav.write("RIFF", 0);
@@ -226,9 +226,6 @@ test("history plays one recording, reports retry failures, and stops playback on
     page.getByText("Recovered speech", { exact: true }),
   ).toBeVisible();
   await expect(openMenu).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath("recordings-history.png"),
-  });
   await page.keyboard.press("Escape");
   await more.nth(1).click();
   await action("Delete transcript").click();
@@ -920,7 +917,7 @@ test.describe("history sync refresh", () => {
 for (const recordingSaved of [true, false]) {
   test(`a failed dictation can be tried again and protects ${recordingSaved ? "saved" : "unsaved"} audio`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width: 480, height: 100 });
     await page.addInitScript(() => {
       let nextId = 1;
@@ -994,7 +991,6 @@ for (const recordingSaved of [true, false]) {
     await page.clock.runFor(100);
     expect(await called("arm_failure_toast_shortcut")).toBe(true);
     await expect(toast).toHaveCSS("height", "48px");
-    await page.screenshot({ path: testInfo.outputPath("failure.png") });
 
     // The countdown waits while the retry is on its way.
     await retry.click();

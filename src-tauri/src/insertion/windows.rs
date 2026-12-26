@@ -37,7 +37,7 @@ use super::{
     FocusedTextTargetIdentifier, ReadOnlySelection, READ_ONLY_SELECTION_LIMIT,
 };
 
-const CONTEXT_SIDE_LIMIT: i32 = 350;
+const CONTEXT_SIDE_LIMIT: i32 = crate::cleanup::ContextualCleanup::CONTEXT_CHARS_PER_SIDE as i32;
 const SELECTION_CONTEXT_LIMIT: usize = 700;
 const UIA_RETRY_ATTEMPTS: usize = 3;
 const UIA_RETRY_INTERVAL: Duration = Duration::from_millis(40);
@@ -1398,17 +1398,6 @@ mod tests {
 
         assert!(matches!(result, CaptureOutcome::Captured(_)));
         assert_eq!(attempts.get(), 2);
-    }
-
-    #[test]
-    fn capture_width_matches_cleanup_context_window() {
-        // Same contract as macOS capture: supply the full 350 chars per
-        // side so cleanup can trim to sentence boundaries itself.
-        assert_eq!(CONTEXT_SIDE_LIMIT, 350);
-        assert_eq!(
-            CONTEXT_SIDE_LIMIT as usize,
-            crate::cleanup::context::ContextualCleanup::CONTEXT_CHARS_PER_SIDE
-        );
     }
 
     #[test]

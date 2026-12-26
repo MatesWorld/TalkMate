@@ -684,6 +684,7 @@ for (const urgent of [false, true]) {
 test("the prompt waits for a dictation to end, but a manual check shows at once", async ({
   page,
 }) => {
+  await page.clock.install();
   await mountUpdater(page, { available: true, recording: true });
   const prompt = page.getByRole("dialog", { name: "Update available" });
   await expect
@@ -693,7 +694,8 @@ test("the prompt waits for a dictation to end, but a manual check shows at once"
   await page.evaluate(() => {
     (window as any).updaterTest.recording = false;
   });
-  await expect(prompt).toBeVisible({ timeout: 10_000 });
+  await page.clock.fastForward(5000);
+  await expect(prompt).toBeVisible();
   await prompt.getByRole("button", { name: "Not now", exact: true }).click();
 
   // Asked for, it shows whatever else is going on, "Not now" or not.
@@ -726,7 +728,7 @@ test("the prompt never covers another dialog", async ({ page }) => {
 for (const theme of ["light", "dark"]) {
   test(`${theme}: the prompt is the Hillside picture, two centred lines and two answers`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mountUpdater(page, { available: true, theme });
     const prompt = page.getByRole("dialog", { name: "Update available" });
@@ -755,7 +757,6 @@ for (const theme of ["light", "dark"]) {
     const mainBox = (await main.boundingBox())!;
     const middle = (quietBox.x + mainBox.x + mainBox.width) / 2;
     expect(Math.abs(middle - (box.x + box.width / 2))).toBeLessThan(1.5);
-    await page.screenshot({ path: testInfo.outputPath("prompt.png") });
   });
 }
 

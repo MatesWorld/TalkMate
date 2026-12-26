@@ -51,9 +51,9 @@ runtime="$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSO
 certificate="${TALKMATE_SCREENS_CERTIFICATE:-keys/certificate.pem}"
 [ -f "$certificate" ] && certificate="$(shasum "$certificate" | cut -d ' ' -f 1)" || certificate=none
 native="$runtime $certificate"
-# Everything else that goes into the framework: the JavaScript, the pictures, and what a test sets.
+# Tests run separately and are never bundled in the app.
 sources="$(find . -type f -not -path './node_modules/*' -not -path './ios/*' -not -path './.expo/*' -not -path './dist/*' \
-    -print0 | sort -z | xargs -0 shasum | shasum | cut -d ' ' -f 1)"
+    -not -name '*.test.ts' -not -name '*.test.mjs' -print0 | sort -z | xargs -0 shasum | shasum | cut -d ' ' -f 1)"
 settings="$({ env | grep -E '^(EXPO_PUBLIC_|TALKMATE_SCREENS_)' || true; } | sort | shasum | cut -d ' ' -f 1)"
 stamp="$native $sources $settings $(xcodebuild -version | xargs)"
 

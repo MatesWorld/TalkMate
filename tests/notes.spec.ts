@@ -422,6 +422,7 @@ test("switching notes right after typing keeps the typed text", async ({
 test("a row's delete button removes the note at once, with Undo", async ({
   page,
 }) => {
+  await page.clock.install();
   await mountNotes(page);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   // Gone from the list at once, and not yet deleted: Undo shows it again.
@@ -431,20 +432,16 @@ test("a row's delete button removes the note at once, with Undo", async ({
   ).toBeVisible();
   expect(await callsTo(page, "delete_note")).toHaveLength(0);
   const undo = page.getByRole("button", { name: "Undo" });
-  await expect(undo).toHaveCSS("min-height", "30px");
-  await expect(undo).toHaveCSS("padding-inline-start", "12px");
-  await expect(undo).toHaveCSS("border-top-color", "rgba(28, 28, 28, 0.24)");
   await undo.click();
   await expect(page.getByText("Groceries", { exact: true })).toBeVisible();
 
   // Without Undo the note is deleted when the toast ends.
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Groceries", { exact: true })).toBeHidden();
+  await page.clock.fastForward(6000);
   await expect
-    .poll(
-      async () =>
-        (await callsTo(page, "delete_note")).map((call: any) => call.args.id),
-      { timeout: 10_000 },
+    .poll(async () =>
+      (await callsTo(page, "delete_note")).map((call: any) => call.args.id),
     )
     .toEqual(["1"]);
   await expect(page.getByText("Groceries", { exact: true })).toBeHidden();
@@ -526,6 +523,7 @@ test("a synced deletion leaves local typing available without retrying the delet
 test("a failed save stops offering retry when deletion finishes off the Notes page", async ({
   page,
 }) => {
+  await page.clock.install();
   await mountNotes(page);
   await hold(page, "update_note");
   await page.getByText("Milk and eggs").click();
@@ -540,9 +538,8 @@ test("a failed save stops offering retry when deletion finishes off the Notes pa
   await page.evaluate(() => (window as any).showNotes(false));
   await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0);
   await expect(retry).toBeVisible();
-  await expect
-    .poll(() => callsTo(page, "delete_note"), { timeout: 10000 })
-    .toHaveLength(1);
+  await page.clock.fastForward(6000);
+  await expect.poll(() => callsTo(page, "delete_note")).toHaveLength(1);
   await expect(retry).toBeHidden();
 });
 

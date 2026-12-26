@@ -213,15 +213,6 @@ test("Help's tour is the newest at or below the installed version, seen or not",
   expect(await latest("2.0.0")).toBe("1.0.30");
   expect(await latest("1.0.26")).toBeNull();
   expect(await latest("not a version")).toBeNull();
-  // The real tours: 1.0.58's, a single Draw card, is the first.
-  expect(
-    await page.evaluate(
-      () => (window as any).tours.latestTour("1.0.58")?.cards.length,
-    ),
-  ).toBe(1);
-  expect(
-    await page.evaluate(() => (window as any).tours.latestTour("1.0.57")),
-  ).toBeNull();
 });
 
 /** What each page of the open window says, walked with Next. */

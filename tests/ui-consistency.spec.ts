@@ -105,7 +105,7 @@ test("menus skip disabled items, retain selection, dismiss and restore focus", a
 for (const theme of ["light", "dark"]) {
   test(`editors and information dialogs share styling and contain focus in ${theme}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await mount(page, theme);
     const add = page.getByRole("button", { name: "New word", exact: true });
     await add.focus();
@@ -133,9 +133,6 @@ for (const theme of ["light", "dark"]) {
       radius: getComputedStyle(el).borderRadius,
       background: getComputedStyle(el).backgroundColor,
     }));
-    await page.screenshot({
-      path: testInfo.outputPath(`vocabulary-${theme}.png`),
-    });
     await page.keyboard.press("Escape");
     await expect(add).toBeFocused();
     const info = page.getByRole("button", { name: "Open information" });
@@ -190,9 +187,6 @@ for (const theme of ["light", "dark"]) {
     const box = await dialog.boundingBox();
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(500);
-    await page.screenshot({
-      path: testInfo.outputPath(`compact-${theme}.png`),
-    });
   });
 }
 

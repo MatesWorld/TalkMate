@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import fs from 'node:fs';
 import { join } from 'node:path';
 
 const config = require('./app.config.js') as () => { expo: { updates: Record<string, unknown> } };
@@ -10,8 +10,13 @@ afterEach(() => {
 });
 
 test('without a certificate updates are off', () => {
-  if (existsSync(join(import.meta.dir, 'keys', 'certificate.pem'))) return;
-  expect(config().expo.updates).toEqual({ enabled: false });
+  delete process.env.TALKMATE_SCREENS_CERTIFICATE;
+  const exists = spyOn(fs, 'existsSync').mockReturnValue(false);
+  try {
+    expect(config().expo.updates).toEqual({ enabled: false });
+  } finally {
+    exists.mockRestore();
+  }
 });
 
 test('with a certificate updates are on, signed, and never hold up a launch', () => {

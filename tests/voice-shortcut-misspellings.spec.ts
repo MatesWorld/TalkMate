@@ -66,7 +66,7 @@ const stored = (page: Page) =>
 
 test("misspellings and a shorter typed version stay out of the way until asked for", async ({
   page,
-}, testInfo) => {
+}) => {
   await mount(page);
   await newShortcut(page);
   const editor = dialog(page);
@@ -100,10 +100,6 @@ test("misspellings and a shorter typed version stay out of the way until asked f
   );
   await boxes.fill(" my e mail, , my mail ");
   await expect(editor.getByRole("alert")).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath("shortcut-fields.png"),
-    animations: "disabled",
-  });
   await editor.getByRole("button", { name: "Add shortcut" }).click();
   await expect(page.getByText("mag", { exact: true })).toBeVisible();
   expect(await stored(page)).toMatchObject([
@@ -170,7 +166,7 @@ test("a shortcut shares its phrase by default and rejects clashing typed version
 
 test("long spoken and typed phrases leave the expansion aligned with other rows", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({ width: 820, height: 760 });
   await mount(page);
   await page.evaluate(() => {
@@ -206,8 +202,4 @@ test("long spoken and typed phrases leave the expansion aligned with other rows"
       .and(page.locator('[aria-hidden="true"]'))
       .evaluate((el) => el.getBoundingClientRect().x);
   expect(await column("Hi there!")).toEqual(await column("Best regards"));
-  await page.screenshot({
-    path: testInfo.outputPath("shortcut-rows.png"),
-    animations: "disabled",
-  });
 });

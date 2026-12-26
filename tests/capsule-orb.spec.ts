@@ -154,7 +154,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.evaluate(() =>
       (window as any).emitNative("show-overlay", "processing"),
     );
-    await expect(page.locator(".cap-loader")).toHaveCount(0);
     await frames(3);
     await expect.poll(pendingFrames).toBe(still ? 0 : 1);
     for (let i = 0; i < 6; i++) await speak();

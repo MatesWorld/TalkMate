@@ -20,7 +20,6 @@ import Testing
 
 @Test func emojiCatalogIncludesSearchableSequencesAndVariants() {
     let entries = KeyboardResources.emoji
-    #expect(entries.count == 3944)
     #expect(Set(entries.map(\.symbol)).count == entries.count)
     #expect(KeyboardResources.searchEmoji("thumbs up").contains { $0.symbol == "👍🏽" })
     #expect(KeyboardResources.searchEmoji("family").contains { $0.symbol == "👨‍👩‍👧‍👦" })

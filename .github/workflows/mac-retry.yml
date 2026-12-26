@@ -4,7 +4,9 @@ name: "mac retry"
 # after multiple attempts" and fails the run. No Mac ran, so nothing was tested and trying again
 # costs nothing. It checks out no code and uses no secrets.
 on:
-  workflow_run:
+  # This trigger is unsafe when the job runs code or files from the run it follows. This one
+  # only asks GitHub about that run, and reads its branch name as data.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["ios", "ios screens proof", "test"]
     types: [completed]
 

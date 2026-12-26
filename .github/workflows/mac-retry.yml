@@ -1,0 +1,53 @@
+name: "mac retry"
+# Starts a run again when GitHub never gave one of its jobs a Mac. GitHub tries for fifteen
+# minutes, then cancels the job with "The job was not acquired by Runner of type hosted even
+# after multiple attempts" and fails the run. No Mac ran, so nothing was tested and trying again
+# costs nothing. It checks out no code and uses no secrets.
+on:
+  # This trigger is unsafe when the job runs code or files from the run it follows. This one
+  # only asks GitHub about that run, and reads its branch name as data.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["ios", "ios screens proof", "test"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    # A run that was cancelled by hand or replaced by a newer one ends as cancelled, not failure.
+    # Four attempts in all: after that the wait is GitHub's to fix, not ours to queue for.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      EVENT: ${{ github.event.workflow_run.event }}
+    steps:
+      - name: Start the run again if a job never got a Mac
+        run: |
+          # Cancelled without a machine or a single step, in a run nobody cancelled.
+          waiting=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0) | .name] | join(", ")')
+          if [ -z "$waiting" ]; then
+            echo "Every job that failed had a machine. Nothing to retry."
+            exit 0
+          fi
+          echo "Never got a machine: $waiting"
+
+          # Starting an older run again would cancel the newer one for the same branch.
+          newest=$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then
+            echo "Run $newest is newer on $BRANCH. Leaving this one."
+            exit 0
+          fi
+
+          gh run rerun "$RUN" --failed
+          echo "Started attempt $((ATTEMPT + 1)) of run $RUN." >> "$GITHUB_STEP_SUMMARY"

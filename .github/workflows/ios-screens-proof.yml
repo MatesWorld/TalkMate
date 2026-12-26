@@ -4,7 +4,7 @@ name: "ios screens proof"
 # key. The rest picture every screen, on an iPhone and on an iPad, beside its Swift one, and a last
 # one puts the pictures on one page. The app starts empty, so the pictures hold only what a new
 # install or contract/examples.json shows. No secret is used, and nothing is signed for Apple or
-# published. Started by hand: it takes fourteen Macs, four at a time at most.
+# published. Started by hand: it takes eight Macs, three at a time.
 on:
   workflow_dispatch:
     inputs:
@@ -22,7 +22,7 @@ concurrency:
 jobs:
   prove:
     # Room for a first build of everything, the two limits below, and keeping what they made.
-    timeout-minutes: 120
+    timeout-minutes: 130
     runs-on: xcode-27
     env:
       # The standard hosted Mac has three processors.
@@ -36,6 +36,17 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/prepare-ios
+
+      # What this Mac had left each minute, kept with the summary: free disk, load, memory and the
+      # busiest processes. The hosted job ends the loop.
+      - name: Note how busy this Mac is
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens-proof"
+          (while true; do
+            echo "$(date +%H:%M:%S) $(df -Pk . | awk 'NR==2 {print int($4 / 1048576)}') GB free, load $(sysctl -n vm.loadavg), $(memory_pressure | tail -n 1)"
+            ps -Aro pcpu,rss,comm | head -n 6
+            sleep 60
+          done) >"$RUNNER_TEMP/screens-proof/mac.log" 2>&1 </dev/null &
 
       # A job that runs out of time keeps nothing: no summary, no log, no app for the pictures. So
       # the script stops itself first and says what it was doing, and each step's own limit is for
@@ -64,13 +75,15 @@ jobs:
       # asked for: those are for the pictures.
       - name: Prove the page
         if: ${{ !inputs.only }}
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           PROVE_SCREENS_PART: page
           PROVE_SCREENS_APP_ZIP: ${{ runner.temp }}/TalkMate.app.zip
-          # A hosted Mac is slower to open the app than ours.
-          PROVE_SCREENS_SECONDS: "60"
-          PROVE_SCREENS_MINUTES: "35"
+          # A hosted Mac is slower to open the app than ours, and slowest while a simulator that
+          # has just started is still busy with itself. The script waits for that to pass.
+          PROVE_SCREENS_SECONDS: "120"
+          PROVE_SCREENS_SETTLE: "15"
+          PROVE_SCREENS_MINUTES: "45"
         run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
 
       - name: Show each log's errors and its end
@@ -119,11 +132,23 @@ jobs:
 
       - uses: ./.github/actions/prepare-ios
 
+      # What this Mac had left each minute, kept with the summary: free disk, load, memory and the
+      # busiest processes. The hosted job ends the loop.
+      - name: Note how busy this Mac is
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens-proof"
+          (while true; do
+            echo "$(date +%H:%M:%S) $(df -Pk . | awk 'NR==2 {print int($4 / 1048576)}') GB free, load $(sysctl -n vm.loadavg), $(memory_pressure | tail -n 1)"
+            ps -Aro pcpu,rss,comm | head -n 6
+            sleep 60
+          done) >"$RUNNER_TEMP/screens-proof/mac.log" 2>&1 </dev/null &
+
       - name: Rehearse updates
         timeout-minutes: 90
         env:
           PROVE_SCREENS_PART: updates
-          PROVE_SCREENS_SECONDS: "60"
+          PROVE_SCREENS_SECONDS: "120"
+          PROVE_SCREENS_SETTLE: "15"
           PROVE_SCREENS_MINUTES: "80"
         run: ios/Scripts/prove-screens.sh "$RUNNER_TEMP/screens-proof"
 
@@ -157,22 +182,22 @@ jobs:
           fi
           du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
 
-  # A simulator takes all three processors of a hosted Mac, and the Mac falls further behind the
-  # longer it runs: one given every screen had not finished after 90 minutes, and kept nothing. So
-  # each Mac pictures a few screens of one device. At most three run at once, which leaves Macs
-  # for the rehearsal and a pull request's check: a job that waits too long for one is cancelled.
+  # A simulator takes all three processors of a hosted Mac and at times most of its memory, and a
+  # Mac given every screen had not finished after 90 minutes and kept nothing. So each Mac
+  # pictures a third of the screens on one device. Two run at once, which leaves Macs for the
+  # rehearsal and a pull request's check: a job that waits a quarter of an hour for one is cancelled.
   pictures:
     name: pictures (${{ matrix.device }}, ${{ matrix.part }})
     needs: prove
     if: ${{ !cancelled() && needs.prove.outputs.app }}
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         device: [iphone, ipad]
-        # Six parts of the list, or one Mac for the screens that were asked for.
-        part: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
-    timeout-minutes: 60
+        # Three parts of the list, or one Mac for the screens that were asked for.
+        part: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3]') }}
+    timeout-minutes: 75
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -188,8 +213,8 @@ jobs:
           name: screens-proof-app
           path: ${{ runner.temp }}/app
 
-      # What this Mac had left each minute, kept with the pictures: free disk, load, memory and
-      # the busiest processes. The hosted job ends the loop.
+      # What this Mac had left each minute, kept with the pictures: free disk, load, memory and the
+      # busiest processes. The hosted job ends the loop.
       - name: Note how busy this Mac is
         run: |
           mkdir -p "$RUNNER_TEMP/screens"
@@ -204,12 +229,15 @@ jobs:
           SHOOT_SCREENS_DEVICES: ${{ matrix.device }}
           ONLY: ${{ inputs.only }}
           PART: ${{ matrix.part }}
-          SHOOT_SCREENS_SECONDS: "120"
+          # Changing to dark or to the largest text makes the simulator draw its own wallpapers and
+          # widgets again, and a screen opened meanwhile has taken over three minutes.
+          SHOOT_SCREENS_SECONDS: "240"
+          SHOOT_SCREENS_SETTLE: "15"
           # Under the job's limit, so that a run that is too slow still keeps its pictures.
-          SHOOT_SCREENS_MINUTES: "45"
+          SHOOT_SCREENS_MINUTES: "60"
         run: |
-          # Every sixth screen of the list, from this part's place in it.
-          routes="${ONLY:-$(grep -v '^ *#' ios/Scripts/screens-proof/routes.txt | grep . | awk -v part="$PART" 'NR % 6 == part % 6')}"
+          # Every third screen of the list, from this part's place in it.
+          routes="${ONLY:-$(grep -v '^ *#' ios/Scripts/screens-proof/routes.txt | grep . | awk -v part="$PART" 'NR % 3 == part % 3')}"
           ditto -x -k "$RUNNER_TEMP/app/TalkMate.app.zip" "$RUNNER_TEMP/app"
           SHOOT_SCREENS_ROUTES="$routes" ios/Scripts/shoot-screens.sh "$RUNNER_TEMP/app/TalkMate.app" "$RUNNER_TEMP/screens"
 

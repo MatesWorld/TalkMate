@@ -20,8 +20,10 @@
 # simulators make each other slow, and a screen that opens late is still pictured:
 # prove-screens.sh measures speed on its own. SHOOT_SCREENS_SECONDS changes the minute.
 # SHOOT_SCREENS_MINUTES=<minutes> stops a run that takes longer, and it fails with the pictures
-# taken by then: CI sets it, so that a simulator that hangs does not cost the job all of them. The
-# simulators are removed on the way out. It installs nothing on the Mac.
+# taken by then: CI sets it, so that a simulator that hangs does not cost the job all of them.
+# SHOOT_SCREENS_SETTLE=<minutes> waits up to that long after a simulator has started, until the Mac
+# has come to rest (screens-proof/settle.sh). The simulators are removed on the way out. It
+# installs nothing on the Mac.
 set -uo pipefail
 app="${1:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
 out="${2:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
@@ -70,6 +72,7 @@ routes="${SHOOT_SCREENS_ROUTES:-$(grep -v '^ *#' "$routes_file" | grep .)}"
 devices="${SHOOT_SCREENS_DEVICES:-iphone ipad}"
 case "$devices" in iphone | ipad | "iphone ipad") ;; *) echo "SHOOT_SCREENS_DEVICES is iphone or ipad, not $devices" >&2; exit 1 ;; esac
 limit_minutes="${SHOOT_SCREENS_MINUTES:-}"
+settle_minutes="${SHOOT_SCREENS_SETTLE:-}"
 case "$limit_minutes" in *[!0-9]*) echo "SHOOT_SCREENS_MINUTES is a whole number of minutes, not $limit_minutes" >&2; exit 1 ;; esac
 
 choice="$(xcrun simctl list -j | node "$(dirname "$0")/pick-simulator.mjs" "$(xcrun --sdk iphonesimulator --show-sdk-version)")" || exit 1
@@ -128,6 +131,7 @@ shoot_device() {
         xcrun simctl install "$device" "$app"
         # The same clock, signal and battery in every picture.
         xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+        [ -n "$settle_minutes" ] && "$(dirname "$0")/screens-proof/settle.sh" "$settle_minutes"
     } >>"$folder/simctl.log" 2>&1
     xcrun simctl ui "$device" appearance light >/dev/null 2>&1
     xcrun simctl ui "$device" content_size large >/dev/null 2>&1

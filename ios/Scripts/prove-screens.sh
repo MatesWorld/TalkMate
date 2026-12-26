@@ -14,7 +14,8 @@
 # needs a quiet Mac that is used again: the second build, the comparison with a build without the
 # screens, and putting the ordinary framework back. PROVE_SCREENS_MINUTES=<minutes> stops a run that
 # takes longer, so that a build or a simulator that hangs still leaves its summary and logs. The
-# summary ends with how long each part took.
+# summary ends with how long each part took. PROVE_SCREENS_SETTLE=<minutes> waits up to that long
+# after a simulator has started, until the Mac has come to rest (screens-proof/settle.sh).
 #
 # One hosted Mac is too small for the whole run, so CI also splits it with PROVE_SCREENS_PART:
 #   app      builds the app, keeps its zip, and stops
@@ -50,6 +51,7 @@ baseline_project="$ios/TalkMateBaseline.xcodeproj"
 app_zip="${PROVE_SCREENS_APP_ZIP:-}"
 ready_seconds="${PROVE_SCREENS_SECONDS:-20}" # How long the proof page may take. Longer on CI.
 limit_minutes="${PROVE_SCREENS_MINUTES:-}"   # How long the whole run may take. Only CI sets it.
+settle_minutes="${PROVE_SCREENS_SETTLE:-}"   # How long to wait for a new simulator to come to rest. Only CI sets it.
 part="${PROVE_SCREENS_PART:-}"               # Which part to run. Empty for the whole run.
 case "$part" in "" | app | page | updates) ;; *) echo "PROVE_SCREENS_PART is app, page or updates, not $part" >&2; exit 1 ;; esac
 case "$limit_minutes" in *[!0-9]*) echo "PROVE_SCREENS_MINUTES is a whole number of minutes, not $limit_minutes" >&2; exit 1 ;; esac
@@ -216,6 +218,7 @@ terminate() { xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1; sle
 boot() {
     xcrun simctl boot "$device" >>"$out/simctl.log" 2>&1
     xcrun simctl bootstatus "$device" -b >>"$out/simctl.log" 2>&1
+    [ -n "$settle_minutes" ] && Scripts/screens-proof/settle.sh "$settle_minutes" >>"$out/simctl.log" 2>&1
 }
 # launch <arguments>: a cold start. Sets `pid`.
 launch() {
@@ -293,13 +296,20 @@ start_server() {
     wait_request 10 "listening" "$((listens + 1))" || fail "The local update server did not start"
     listens=$((listens + 1))
 }
-# publish <label> [crash]: exports the screens with that label and makes them the current update.
+# export_update <label> [crash]: exports the screens with that label, for `publish` later. All of
+# them are exported before the simulator starts: beside a started one on a hosted Mac, bundling
+# that takes half a minute has taken nineteen.
+export_update() {
+    (cd "$secrets/AppScreens" && EXPO_PUBLIC_PROOF_LABEL="$1" EXPO_PUBLIC_PROOF_CRASH="${2:-0}" \
+        npx expo export --platform ios --output-dir "$secrets/export-$1" >>"$out/export.log" 2>&1) && return 0
+    rm -rf "$secrets/export-$1"
+    fail "expo export failed for $1 (export.log)"
+}
+# publish <label>: makes the screens exported with that label the current update.
 # Sets `published`, `published_id`, `published_bundle`.
 publish() {
-    rm -rf "$secrets/export"
-    (cd "$secrets/AppScreens" && EXPO_PUBLIC_PROOF_LABEL="$1" EXPO_PUBLIC_PROOF_CRASH="${2:-0}" \
-        npx expo export --platform ios --output-dir "$secrets/export" >>"$out/export.log" 2>&1) || { fail "expo export failed for $1 (export.log)"; return 1; }
-    published="$(node "$server" publish --store "$secrets/store" --export "$secrets/export" --runtime "$runtime" \
+    [ -d "$secrets/export-$1" ] || return 1
+    published="$(node "$server" publish --store "$secrets/store" --export "$secrets/export-$1" --runtime "$runtime" \
         --key "$secrets/keys/private-key.pem" --url "http://localhost:$port")" || { fail "Publishing $1 failed"; return 1; }
     published_id="$(node -p 'JSON.parse(process.argv[1]).id' "$published")"
     published_bundle="$(node -p 'JSON.parse(process.argv[1]).bundle' "$published")"
@@ -535,8 +545,8 @@ port="$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>
 listens=0
 export TALKMATE_SCREENS_UPDATES_URL="http://localhost:$port/manifest"
 export TALKMATE_SCREENS_CERTIFICATE="$secrets/keys/certificate.pem"
-# A started simulator holds memory and processors that this build needs, and a hosted Mac has
-# little of either. It is started again for the checks below.
+# A started simulator holds memory and processors that the build and the exports need, and a
+# hosted Mac has little of either. It is started again for the checks below.
 stage "building the test framework and app"
 [ -n "$device" ] && xcrun simctl shutdown "$device" >>"$out/simctl.log" 2>&1
 if Scripts/build-screens.sh >"$out/build-screens-test.log" 2>&1 && build_app test; then
@@ -546,11 +556,6 @@ else
     exit 1
 fi
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
-stage "starting the simulator"
-if [ -z "$device" ]; then
-    device="$(xcrun simctl create "$simulator_name" "$sim_type" "$sim_runtime")" || { fail "Could not create a simulator"; exit 1; }
-fi
-boot
 runtime="$(framework_runtime)"
 if [ -z "$runtime" ]; then
     fail "The test framework carries no runtime version file, so the app cannot ask for updates"
@@ -566,6 +571,22 @@ mkdir -p "$secrets/AppScreens"
     -exec cp -R {} "$secrets/AppScreens/" \;)
 (cd "$secrets/AppScreens" && bun install --frozen-lockfile >>"$out/export.log" 2>&1) || { fail "Could not install packages in the copy of the screens (export.log)"; exit 1; }
 
+stage "exporting the updates"
+# The first comes with a changed picture. The app must not have the picture already, or it rightly
+# fetches nothing: a line after the end of a JPEG changes the file and not what it shows.
+picture="$secrets/AppScreens/assets/proof.jpg"
+{ cat "$ios/Resources/Backdrops/backdrop-notes.jpg"; echo "update-a"; } >"$picture"
+export_update update-a
+picture_hash="$(node -p 'require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("base64url")' "$picture")"
+cp "$ios/AppScreens/assets/proof.jpg" "$picture"
+export_update update-b
+export_update update-crash 1
+
+stage "starting the simulator"
+if [ -z "$device" ]; then
+    device="$(xcrun simctl create "$simulator_name" "$sim_type" "$sim_runtime")" || { fail "Could not create a simulator"; exit 1; }
+fi
+boot
 xcrun simctl uninstall "$device" "$bundle_id" >>"$out/simctl.log" 2>&1
 xcrun simctl install "$device" "$app" >>"$out/simctl.log" 2>&1
 
@@ -604,12 +625,7 @@ fi
 
 # A new bundle, with a changed picture.
 stage "rehearsing an update, and offline after it"
-# The app must not have the picture already, or it rightly fetches nothing: a line after the end of
-# a JPEG changes the file and not what it shows.
-picture="$secrets/AppScreens/assets/proof.jpg"
-{ cat "$ios/Resources/Backdrops/backdrop-notes.jpg"; echo "update-a"; } >"$picture"
 if publish update-a; then
-    picture_hash="$(node -p 'require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("base64url")' "$picture")"
     download_then_relaunch update-a
     if [ "$label" = update-a ] && [ "$embedded" = false ]; then
         pass "A new bundle shows on the second launch (update $update_id)"
@@ -632,7 +648,6 @@ if publish update-a; then
     fi
     start_server
 fi
-cp "$ios/AppScreens/assets/proof.jpg" "$secrets/AppScreens/assets/proof.jpg"
 
 stage "rehearsing a second update"
 # A second update replaces the first. It is used from the next cold start: `reloadAsync` leaves a
@@ -659,7 +674,7 @@ fi
 
 # A bundle that fails at start.
 stage "rehearsing a bundle that fails at start"
-if publish update-crash 1; then
+if publish update-crash; then
     open_page
     wait_request 30 "asset $published_bundle 200" || note "The app did not fetch the failing bundle within 30 s"
     sleep 3

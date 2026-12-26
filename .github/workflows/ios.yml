@@ -44,9 +44,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # What every pull request gets: about a minute on Linux, and no Mac.
+  # What every pull request gets: about a minute on Linux, and no Mac. Adding
+  # the ios label replaces the run in progress, so that run starts this again.
   screens-code:
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ios')
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     defaults:

@@ -440,8 +440,9 @@ public enum CleanupPlace: Equatable, Sendable {
     case none
     /// On the computer that transcribed it. Should it not clean, this device does, as when it is away.
     case computer
-    /// With the provider of an API key saved on this device, for a dictation this device
-    /// transcribed. Should it not clean, this device's own model does, never another paid provider.
+    /// With the provider of an API key saved on this device, or the ChatGPT plan it is signed in
+    /// to, for a dictation this device transcribed. Should it not clean, this device's own model
+    /// does, never another paid provider.
     case personalAPI
     /// On this device.
     case device
@@ -453,7 +454,7 @@ public enum CleanupPlace: Equatable, Sendable {
         }
         // A local fallback after Smart fails must not spend a hidden cleanup key.
         self.init(cleanupOn: cleanupOn, transcribedOnComputer: engine == .connectedComputer,
-                  computerCleans: computer?.cleanupChoice != nil, personalAPI: !api.usesSmart && api.cleanup != nil)
+                  computerCleans: computer?.cleanupChoice != nil, personalAPI: !api.usesSmart && api.cloudCleanup != nil)
     }
 
     public init(cleanupOn: Bool, transcribedOnComputer: Bool, computerCleans: Bool, personalAPI: Bool = false) {

@@ -196,6 +196,8 @@ final class DictationCoordinator: ObservableObject {
     func prepare() async {
         guard store == nil else { return }
         Task.detached(priority: .utility) { Self.forgetLegacySignIn() }
+        // A ChatGPT disconnect that TalkMate was closed in the middle of.
+        Task { await ChatGPT.finishDisconnect() }
         do {
             let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             do { store = try SharedContainer.open(); sharedAccess = true }
@@ -613,10 +615,9 @@ final class DictationCoordinator: ObservableObject {
         if place == .computer, let computer, let done = try await ComputerLink.shared.clean(raw, settings: settings, context: nil, on: computer) {
             (cleaned, outcome) = done
         }
-        if place == .personalAPI, let provider = api.cleanup {
+        if place == .personalAPI, let cloud = api.cloudCleanup {
             do {
-                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: nil, with: provider,
-                                                                 model: api.cleanupModel(for: provider).id)
+                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: nil, with: cloud, choice: api)
             } catch {
                 try Task.checkCancellation()
                 (cleaned, outcome) = (raw, .raw)

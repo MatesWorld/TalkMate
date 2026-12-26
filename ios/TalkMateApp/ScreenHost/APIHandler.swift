@@ -4,7 +4,8 @@ import TalkMateScreenContract
 
 /// `api.*`: which providers have a key and what each is used for, as API keys and the model
 /// pickers show them. A key is typed on a Swift page and never comes here: the screens learn
-/// only that a provider has one.
+/// only that a provider has one. The same goes for the ChatGPT plan: the user signs in on a Swift
+/// sheet, and the screens learn only whether it is connected, to which address, and its models.
 @MainActor
 final class APIHandler {
     private let feed: ChangeFeed<Wire.API>
@@ -17,7 +18,11 @@ final class APIHandler {
         feed.follow(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: KeyboardPreferences.store))
         self.feed = feed
 
-        handlers.answer(.apiGet) { feed.value() }
+        handlers.answer(.apiGet) { () -> Wire.API in
+            // The account's models, read again once they are a day old. It sends none of the user's words.
+            Task { await ChatGPT.readModels() }
+            return feed.value()
+        }
         handlers.run(.apiChange) { (change: Wire.APIChange) in
             let patch = change.patch
             // Everything is checked before anything changes.
@@ -25,6 +30,13 @@ final class APIHandler {
             let cleanup = try patch.cleanup.map(Self.provider)
             if let speech { guard APIKeys.has(speech), speech.transcribes else { throw BridgeError.badParams } }
             if let cleanup { guard APIKeys.has(cleanup), !cleanup.cleanupModels.isEmpty else { throw BridgeError.badParams } }
+            // The plan is chosen, never unchosen: choosing anything else does that.
+            let plan = patch.chatgpt != nil
+            if plan { guard patch.chatgpt == true, cleanup == nil, ChatGPT.status == .connected else { throw BridgeError.badParams } }
+            let planModel = patch.chatgptModel
+            if let planModel {
+                guard ChatGPT.models?.models.contains(where: { $0.id == planModel }) == true else { throw BridgeError.badParams }
+            }
             let model = try patch.cleanupModel.map { choice in
                 let provider = try Self.provider(choice.provider)
                 guard provider.cleanupModels.contains(where: { $0.id == choice.id }) else { throw BridgeError.badParams }
@@ -37,7 +49,24 @@ final class APIHandler {
                 if let live = patch.live { choice.live = live }
                 if let mode { choice.geminiMode = mode }
                 if let model { choice.cleanupModels[model.0.rawValue] = model.1 }
+                if plan { choice.chatGPT = true }
+                if let planModel { choice.chatGPTModel = planModel }
             }
+            feed.changed()
+        }
+        handlers.run(.apiConnectChatGPT) {
+            // No sign-in starts while a disconnect is finishing.
+            guard ChatGPT.offered, ChatGPT.status != .connected, ChatGPT.signOut != .ending else { throw BridgeError.badParams }
+            app.presenter.connectChatGPT()
+        }
+        handlers.run(.apiDisconnectChatGPT) {
+            guard ChatGPT.status != .notConnected else { throw BridgeError.notFound }
+            // Signed out on this device at once. The answer waits for OpenAI's, which `signOut` tells.
+            await ChatGPT.disconnect()
+            feed.changed()
+        }
+        handlers.run(.apiDismissChatGPTSignOut) {
+            ChatGPT.dismissSignOut()
             feed.changed()
         }
         handlers.run(.apiAddKey) { (request: Wire.AddKey) in
@@ -57,6 +86,27 @@ final class APIHandler {
         return provider
     }
 
+    /// The plan as the pages show it, or nil in a build that does not offer it.
+    private static func chatGPT(_ api: PersonalAPIChoice) -> Wire.ChatGPT? {
+        guard ChatGPT.offered else { return nil }
+        let (status, models, failure) = (ChatGPT.status, ChatGPT.models, ChatGPT.lastFailure)
+        let shown: Wire.ChatGPTStatus = switch status {
+        case .notConnected: .notConnected
+        case .connected: .connected
+        case .signInAgain: .signInAgain
+        }
+        let signOut: Wire.ChatGPTSignOut? = switch ChatGPT.signOut {
+        case .ending: .ending
+        case .unconfirmed: .unconfirmed
+        case nil: nil
+        }
+        return Wire.ChatGPT(status: shown, signOut: signOut, account: ChatGPT.account?.identity.email, selected: api.chatGPT,
+                            model: models?.model(api.chatGPTModel).id ?? "",
+                            models: models?.models.map { Wire.Option(id: $0.id, title: $0.name) } ?? [],
+                            lastFailure: status == .connected ? failure?.message : nil,
+                            limitReached: status == .connected && failure == .usageLimit)
+    }
+
     private static func state() -> Wire.API {
         let api = PersonalAPI.choice
         func wire(_ provider: APIProvider?) -> Wire.APIProvider? { provider.flatMap { Wire.APIProvider(rawValue: $0.rawValue) } }
@@ -74,6 +124,7 @@ final class APIHandler {
                                                geminiMode: api.geminiMode == .smart ? .smart : .verbatim,
                                                cleanup: wire(api.cleanup), cleanupModels: models, usesSmart: api.usesSmart),
                         saved: APIProvider.allCases.filter(APIKeys.has).compactMap(wire),
-                        lastFailure: PersonalAPI.lastFailure, providers: providers, computer: ComputerStore.active?.name)
+                        lastFailure: PersonalAPI.lastFailure, providers: providers, computer: ComputerStore.active?.name,
+                        chatgpt: chatGPT(api))
     }
 }

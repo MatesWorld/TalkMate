@@ -74,6 +74,8 @@ struct UsageView: View {
                     }
                     Text("Only completed cloud requests from TalkMate and its keyboard on this device are included. API costs use standard USD rates and exclude subscriptions and unpriced models.")
                         .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                    // A connected ChatGPT plan is limited at OpenAI, so the page leads there.
+                    if ChatGPT.status == .connected { ChatGPTUsageRow() }
                 } else if !failed {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 156)
                 }

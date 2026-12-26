@@ -10,6 +10,10 @@ protocol NativePresenting: AnyObject {
     /// from a Model Picker; without, it is only saved. `APIKeys.changed` says when one was saved.
     func addAPIKey(provider: APIProvider, use: ModelKind?)
 
+    /// Opens Connect ChatGPT, which says what is shared and signs in only if the user continues.
+    /// `APIKeys.changed` says when the plan was connected.
+    func connectChatGPT()
+
     /// Opens Add model for speech or cleanup.
     func addModel(kind: ModelKind)
 

@@ -7,7 +7,7 @@ on:
   # This trigger is unsafe when the job runs code or files from the run it follows. This one
   # only asks GitHub about that run, and reads its branch name as data.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["ios", "ios screens proof", "test"]
+    workflows: ["ios", "test"]
     types: [completed]
 
 permissions: {}

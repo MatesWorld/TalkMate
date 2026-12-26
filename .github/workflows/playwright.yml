@@ -25,6 +25,11 @@ concurrency:
 jobs:
   playwright:
     runs-on: ubuntu-24.04
+    # Match @playwright/test in bun.lock. The image already has Chromium,
+    # WebKit and their system libraries, so shards don't compete for apt mirrors.
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --shm-size=1g
     strategy:
       fail-fast: false
       matrix:
@@ -41,16 +46,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        # Normally under a minute. Retry setup once if a download stalls,
-        # without spending the entire job timeout or retrying any tests.
-        timeout-minutes: 5
-        run: |
-          install_browsers() {
-            timeout --kill-after=15s 2m bunx playwright install --with-deps --only-shell chromium webkit
-          }
-          install_browsers || install_browsers
 
       - name: Run Playwright tests
         # Leave one of the public runner's four cores for Vite and browser helpers.

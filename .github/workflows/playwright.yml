@@ -43,7 +43,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps --only-shell chromium webkit
+        # Normally under a minute. Retry setup once if a download stalls,
+        # without spending the entire job timeout or retrying any tests.
+        timeout-minutes: 5
+        run: |
+          install_browsers() {
+            timeout --kill-after=15s 2m bunx playwright install --with-deps --only-shell chromium webkit
+          }
+          install_browsers || install_browsers
 
       - name: Run Playwright tests
         # Leave one of the public runner's four cores for Vite and browser helpers.

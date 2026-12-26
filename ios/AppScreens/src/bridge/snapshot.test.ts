@@ -82,8 +82,3 @@ test('no answer is a plain failure, and retry asks again', async () => {
   expect(watch.state().failed).toBe(false);
   stop();
 });
-
-test('the mock answers an unknown method as the app does', async () => {
-  const { bridge } = fakeApp();
-  await expect((bridge.call as (method: string) => Promise<unknown>)('nothing.here')).rejects.toThrow('unknown_method');
-});

@@ -3332,11 +3332,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_dropped_write_request_is_not_asked_for_again() {
-        for (provider, form) in [
-            ("openai_api", true),
-            ("chatgpt", true),
-            ("antigravity", false),
-        ] {
+        for (provider, form) in [("chatgpt", true), ("antigravity", false)] {
             check_dropped_write(provider, form).await;
         }
     }

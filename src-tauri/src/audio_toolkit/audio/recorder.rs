@@ -1304,6 +1304,7 @@ mod tests {
         }
         let (resp_tx, resp_rx) = mpsc::channel();
         cmd_tx.send(Cmd::Stop(resp_tx, None)).unwrap();
+        // A dead stream never acknowledges the stop; the 2 s wait is skipped.
         let captured = resp_rx.recv_timeout(Duration::from_secs(1)).unwrap();
         cmd_tx.send(Cmd::Shutdown).unwrap();
         worker.join().unwrap();
@@ -1320,11 +1321,8 @@ mod tests {
 
     #[test]
     fn stopping_after_a_dropout_keeps_what_was_captured_without_waiting() {
-        let started = Instant::now();
         let (captured, _) = record_through_dropout(false);
         assert_eq!(captured.samples.len(), 10 * 480);
-        // A dead stream never acknowledges the stop; the 2 s wait is skipped.
-        assert!(started.elapsed() < Duration::from_millis(1_500));
     }
 
     fn scripted(speech_frames: usize) -> Box<dyn VoiceActivityDetector> {

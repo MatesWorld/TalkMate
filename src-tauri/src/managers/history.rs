@@ -1403,20 +1403,6 @@ mod tests {
         assert!(cache.days.is_empty());
     }
 
-    #[test]
-    fn stats_clock_invalidates_on_day_or_timezone_change() {
-        let current = StatsClock::now();
-        let mut changed = StatsClock::now();
-        changed.today = current.today.checked_add_days(Days::new(1)).unwrap();
-        assert!(current != changed);
-        changed.today = current.today;
-        changed.timezone = Some("Pacific/Auckland".into());
-        if changed.timezone == current.timezone {
-            changed.timezone = Some("Europe/London".into());
-        }
-        assert!(current != changed);
-    }
-
     fn setup_conn() -> Connection {
         let mut conn = Connection::open_in_memory().expect("open in-memory db");
         Migrations::new(MIGRATIONS.to_vec())

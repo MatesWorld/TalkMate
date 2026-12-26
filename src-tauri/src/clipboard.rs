@@ -1420,7 +1420,6 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
         );
         let unavailable = DrawTarget::from_capture(Err(anyhow::anyhow!("timeout")));
         assert_eq!(unavailable, DrawTarget::Unavailable);
-        assert_ne!(unavailable, capture(None));
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]

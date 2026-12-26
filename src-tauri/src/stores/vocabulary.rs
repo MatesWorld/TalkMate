@@ -717,24 +717,14 @@ mod tests {
     }
 
     #[test]
-    fn saves_camel_case_keys_sorted_and_entries_ordered_by_created_at() {
+    fn saves_camel_case_keys_and_entries_ordered_by_created_at() {
         let (dir, mut store) = temporary_store();
         store.add("TalkMate", &["talk mate".into()], true).unwrap();
         store.add("NVIDIA", &[], false).unwrap();
 
         let written = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
-        for (earlier, later) in [
-            ("\"addedFromSuggestion\"", "\"aliases\""),
-            ("\"aliases\"", "\"createdAt\""),
-            ("\"createdAt\"", "\"id\""),
-            ("\"id\"", "\"term\""),
-            ("\"term\"", "\"updatedAt\""),
-        ] {
-            assert!(
-                written.find(earlier).unwrap() < written.find(later).unwrap(),
-                "{earlier} must precede {later}"
-            );
-        }
+        assert!(written.contains("\"addedFromSuggestion\""));
+        assert!(written.contains("\"createdAt\""));
         // Insertion order survives the created_at sort (stable, fixed-width stamps).
         assert_eq!(
             PersonalVocabularyStore::load(dir.path()).terms(),

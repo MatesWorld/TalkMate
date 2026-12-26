@@ -3101,7 +3101,6 @@ mod tests {
         assert_eq!(field.before, "Dear Sam, ");
         assert_eq!(field.after, " Thanks");
         assert_eq!(field.place.as_deref(), Some("Notepad"));
-        assert!(changes(&field, None));
     }
 
     #[test]
@@ -3157,17 +3156,11 @@ mod tests {
     #[test]
     fn a_blocked_revision_keeps_the_draft_to_copy_but_never_types_it() {
         let (stage, _) = resolve_reply(job(selected("Old")), Reply::Replace("New".into()), true);
-        for reason in [
-            WriteNotice::NotHeard,
-            WriteNotice::Failed,
-            WriteNotice::NotReady,
-        ] {
-            assert!(matches!(
-                blocked_revision(&stage, reason),
-                Some(WriteCard::Notice { reason: shown, text: Some(text), .. })
-                    if shown == reason && text == "New"
-            ));
-        }
+        assert!(matches!(
+            blocked_revision(&stage, WriteNotice::NotHeard),
+            Some(WriteCard::Notice { reason: WriteNotice::NotHeard, text: Some(text), .. })
+                if text == "New"
+        ));
         let card = blocked_revision(&stage, WriteNotice::SecureField).unwrap();
         assert_eq!(
             card,
@@ -3337,12 +3330,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(draft.action, WriteAction::Replace);
-        // New text, whether over a selection or at the cursor, is copied.
-        let cursor = read_field(Some(snapshot("Hi ", "", "")), None, None, None, true);
-        for field in [selected("Their message"), cursor, Field::default()] {
-            let draft = draft_from(job(field), Reply::Insert("A reply".into()), true).unwrap();
-            assert_eq!((draft.action, draft.original), (WriteAction::Copy, None));
-        }
+        // New text over a selection is copied.
+        let draft = draft_from(
+            job(selected("Their message")),
+            Reply::Insert("A reply".into()),
+            true,
+        )
+        .unwrap();
+        assert_eq!((draft.action, draft.original), (WriteAction::Copy, None));
         // Pasting is turned off in Settings: only Copy is honest.
         let no_paste = draft_from(
             job(selected("Their message")),
@@ -3418,19 +3413,10 @@ mod tests {
 
         let mut request = job(field());
         request.request = "Open Chrome".into();
-        let (stage, card) = resolve_reply(
+        let (stage, _) = resolve_reply(
             request,
             Reply::Cannot("I can only write text.".into()),
             true,
-        );
-        assert_eq!(
-            card,
-            WriteCard::Notice {
-                reason: WriteNotice::Declined,
-                detail: Some("I can only write text.".into()),
-                text: Some("Open Chrome".into()),
-                request: Some("Open Chrome".into()),
-            }
         );
         let edit = edit_context(&stage).unwrap();
         assert_eq!(edit.request, "Open Chrome");

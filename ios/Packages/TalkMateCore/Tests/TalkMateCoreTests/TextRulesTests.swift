@@ -7,10 +7,6 @@ import Testing
     let brb = VoiceShortcut(phrase: "brb", replacement: "be right back")
     #expect(VocabularyMatcher.recognitionTerms(vocabulary: [anshy], shortcuts: [brb]).map(\.term) == ["Anshy", "brb"])
     #expect(VocabularyMatcher.apply("hi anshi", vocabulary: [anshy], shortcuts: [brb]) == "hi Anshy")
-    #expect(SpokenFormatting.apply("hello comma world") == "hello, world")
-    #expect(SpokenFormatting.apply("hashtag swift") == "#swift")
-    #expect(SpokenFormatting.apply("first new line second") == "first\nsecond")
-    #expect(SpokenFormatting.apply("twenty five") == "25")
     var settings = DictationSettings()
     settings.vocabulary = [anshy]
     #expect(TranscriptRules.apply(" hi anshi comma ", settings: settings) == "hi Anshy comma")

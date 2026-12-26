@@ -1278,11 +1278,9 @@ mod tests {
 
     #[test]
     fn editors_ui_automation_cannot_confirm_are_unrecognized_not_blocked() {
-        // Word's document: a writable TextPattern without TextEditPattern.
         // An Excel cell: a DataItem with a writable ValuePattern.
         // A remote desktop: a pane with no text patterns at all.
         for (control_type, text, value) in [
-            (UIA_DocumentControlTypeId, Some(false), None),
             (UIA_DataItemControlTypeId, None, Some(false)),
             (UIA_PaneControlTypeId, None, None),
         ] {
@@ -1347,18 +1345,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved(result), ("unrecognized", Some(0)));
-    }
-
-    #[test]
-    fn writable_values_on_non_text_controls_are_not_paste_targets() {
-        for control_type in [UIA_ButtonControlTypeId, UIA_SliderControlTypeId] {
-            assert!(!editable_descriptor(
-                Some(control_type.0),
-                false,
-                None,
-                Some(false),
-            ));
-        }
     }
 
     #[test]

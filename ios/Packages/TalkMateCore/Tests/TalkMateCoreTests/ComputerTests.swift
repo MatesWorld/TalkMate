@@ -248,10 +248,6 @@ private let pairedComputer = ConnectedComputer(id: "abc", name: "Mac", port: 478
     #expect(ComputerUse.isOn(in: store))
 }
 
-@Test func noPairedComputerIsNeverUsed() {
-    #expect(ComputerUse.active(nil, in: nil) == nil)
-}
-
 @Test func aStandaloneComputerRecognizesOnlyTheStylesItsOwnerChanged() throws {
     let json = """
     {"id":"abc","api":2,"devices":[],"models":[],

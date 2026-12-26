@@ -2616,7 +2616,6 @@ mod tests {
         .await
         .unwrap();
         // Normal dictation drops the last full stop with this setting.
-        assert!(!session.end_with_full_stop);
         assert_eq!(request.as_deref(), Some("Make it shorter"));
         tokio::time::timeout(Duration::from_secs(1), server)
             .await

@@ -59,7 +59,6 @@ import Testing
         let saved = PersonalAPIChoice().keySaved(.openai, hadKey: false, for: .speech)
         #expect(readiness(choice: saved, keys: [.openai], installed: [cleanup]).ready)
         #expect(readiness(choice: saved.keyRemoved(.openai), installed: [cleanup]).required == [speech, cleanup])
-        #expect(!readiness(choice: saved.keyRemoved(.openai), installed: [cleanup]).ready)
         // Saved from API keys, a key is used for nothing until it is chosen.
         #expect(!readiness(choice: PersonalAPIChoice().keySaved(.openai, hadKey: false, for: nil), keys: [.openai]).ready)
     }

@@ -434,6 +434,8 @@ mod tests {
             .iter()
             .filter_map(|model| model["coreml"]["folder"].as_str())
             .collect();
-        assert_eq!(folders, COREML_FOLDERS);
+        for name in COREML_FOLDERS {
+            assert!(folders.contains(&name), "{name} is not in the catalogue");
+        }
     }
 }

@@ -209,7 +209,7 @@ struct TypingParityTests {
         #expect(keyboard.field.text == "andMary ")
     }
 
-    @Test func vocabularyStaysOutOfTheJournal() async throws {
+    @Test func vocabularyStaysOutOfTheJournal() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         let dictionary = TypingDictionary { url }
@@ -228,12 +228,9 @@ struct TypingParityTests {
         keyboard.delete(); keyboard.delete(); keyboard.delete()
         keyboard.type("ord ")
         dictionary.endSession()
-        // The last write has the last fix.
-        var saved = ""
-        for _ in 0..<100 where !saved.contains("wrod") {
-            try await Task.sleep(for: .milliseconds(20))
-            saved = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").lowercased()
-        }
+        // The last write has the last fix. A fresh load runs behind the queued save.
+        _ = TypingDictionary(journalURL: { url }).ownWords
+        let saved = try String(contentsOf: url, encoding: .utf8).lowercased()
         #expect(saved.contains("wrod"))
         #expect(!saved.contains("hexa") && !saved.contains("zorvia"))
     }

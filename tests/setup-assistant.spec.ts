@@ -483,7 +483,9 @@ for (const os of ["macos", "windows", "linux"]) {
       await expect(heading).toHaveText("Sounds good.");
     }
     if (os === "macos") {
+      // Silence, so a meter that reopens stays on "Say hello." until sound returns.
       await page.evaluate(() => {
+        (window as any).micCheck.mode = "silent";
         (window as any).micCheck.lidClosed = true;
       });
       await expect(

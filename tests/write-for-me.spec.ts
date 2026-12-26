@@ -379,11 +379,13 @@ test("while a request is processed, its words are centred both ways", async ({
     "text-align",
     "start",
   );
-  const centred = async () => {
-    const { above, below, before, after } = await placement(page);
-    expect(Math.abs(above - below)).toBeLessThan(1);
-    expect(Math.abs(before - after)).toBeLessThan(1);
-  };
+  // The card resizes around new words, so measure until it has settled.
+  const centred = () =>
+    expect(async () => {
+      const { above, below, before, after } = await placement(page);
+      expect(Math.abs(above - below)).toBeLessThan(1);
+      expect(Math.abs(before - after)).toBeLessThan(1);
+    }).toPass({ timeout: 5000 });
   // Transcribed: the words heard, centred.
   await show(page, working());
   await expect(page.locator(".live-card")).toHaveText("make it");

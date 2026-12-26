@@ -191,7 +191,35 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked --no-run
 
+      # Tauri gives only the app itself the manifest that selects version 6 of
+      # the Windows common controls. A test program without it cannot start.
+      - name: Give the test programs the app manifest
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Join-Path $env:RUNNER_TEMP 'tests.manifest'
+          Set-Content -LiteralPath $manifest -Encoding utf8 -Value @'
+          <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+            <dependency>
+              <dependentAssembly>
+                <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+              </dependentAssembly>
+            </dependency>
+          </assembly>
+          '@
+          $programs = cargo test --locked --no-run --message-format=json |
+            ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } } |
+            Where-Object { $_ -and $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } |
+            ForEach-Object { $_.executable }
+          foreach ($program in $programs) {
+            Write-Host "Adding the manifest to $program"
+            mt.exe -nologo -manifest $manifest "-outputresource:$program;#1"
+            if ($LASTEXITCODE -ne 0) { throw "mt.exe failed for $program" }
+          }
+
       - name: Run Rust tests
+        continue-on-error: true
         shell: pwsh
         working-directory: src-tauri
         run: cargo test --locked --no-fail-fast

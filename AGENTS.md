@@ -33,6 +33,7 @@ Open related repositories only as needed. Use this T3 Code thread's copy and rea
 - If the security check finds a vulnerable dependency, follow the steps at the top of `.github/osv-scanner.toml`.
 - Rust example on Mac: `scripts/mac-check.sh cargo test --manifest-path core/Cargo.toml <filter>`. Desktop tests use `src-tauri/Cargo.toml` and require the submodule.
 - For iOS, see `ios/AGENTS.md`. For clean builds, run the GitHub test workflows manually.
+- A Mac job cancelled after fifteen minutes with no steps means GitHub had no Mac to give, not that the change is wrong. The `mac retry` workflow starts such a run again, up to three times.
 
 ## Changes and desktop releases
 

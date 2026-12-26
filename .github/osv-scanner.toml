@@ -81,11 +81,12 @@ id = "RUSTSEC-2026-0620"
 ignoreUntil = 2027-03-25
 reason = "Affects only the AVX-512 backend, which 4.1.3 builds on nightly Rust. Releases use stable Rust."
 
-# glib: src-tauri/Cargo.lock. Reviewed in #93.
+# glib: src-tauri/Cargo.lock. Reviewed in #93 and again in December 2026.
+# GitHub lists it as GHSA-wrw7-89jp-8q8g.
 [[IgnoredVulns]]
 id = "RUSTSEC-2024-0429"
 ignoreUntil = 2027-03-25
-reason = "Linux only. No use of the affected string iterator was found. The fix needs a move off GTK 3."
+reason = "Linux only. Nothing outside glib uses the affected string iterator. The fix, glib 0.20, needs Tauri 2.13 and a replacement for gtk-layer-shell, which stops at glib 0.18."
 
 # Unmaintained packages with no known vulnerability. #93 left replacing them as
 # follow-up work. The first group is Linux only.

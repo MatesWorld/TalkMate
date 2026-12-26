@@ -17,6 +17,16 @@ This guide describes the code in this repository. The [privacy policy](https://g
 
 A paired computer can use an online provider that its owner chose. It then forwards the audio or text there. Each provider's own terms and retention rules apply.
 
+### ChatGPT on iPhone and iPad
+
+If you choose ChatGPT for AI Text Cleanup, TalkMate says what it will send and asks for permission before connecting. Sign-in opens with OpenAI in the system browser. TalkMate keeps the connection in the device’s Keychain so the app and keyboard can use it. Your credentials don’t sync to your other devices.
+
+While ChatGPT is connected, your device sends each transcript straight to OpenAI under your ChatGPT account, along with the text around the cursor and your vocabulary, shortcuts and writing style. None of it passes through TalkMate’s servers. This connection doesn’t send audio or give TalkMate access to your ChatGPT conversations. TalkMate keeps your ChatGPT email address and account ID on your device and never sends them to TalkMate. Your speech model is a separate choice. Choose on-device speech if you want to keep audio on your device.
+
+Cleanup uses your eligible ChatGPT plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage). If ChatGPT is unavailable, TalkMate tries on-device cleanup and keeps the original transcript if that also fails. It never switches to paid API credits on its own.
+
+Disconnecting removes the local tokens and email address. TalkMate keeps the account, client and installation IDs in the Keychain so you can reconnect the same account. If OpenAI can’t confirm sign-out, TalkMate tells you how to disconnect it in ChatGPT settings.
+
 ### Text and pictures from your screen
 
 - **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings â€º Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.

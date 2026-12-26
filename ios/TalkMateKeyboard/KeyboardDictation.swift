@@ -652,7 +652,7 @@ final class KeyboardDictation {
             // loads first, so cleanup never takes its room: cleanup loads after transcription.
             let speechMissing = !computer && !AppleSpeechRecognizer.isInstalled
                 && self.speechLoaded != directory && self.speechLoad == nil
-            if !computer, !api.usesSmart, api.cleanup == nil, let model = self.cleanupModel,
+            if !computer, !api.usesSmart, api.cloudCleanup == nil, let model = self.cleanupModel,
                self.memoryPolicy.canPreloadCleanup(
                    speechLoading: self.speechLoad != nil,
                    speechMissing: speechMissing,
@@ -1273,21 +1273,20 @@ final class KeyboardDictation {
             // Should the computer stop answering or fail, this device cleans, as when it is away.
             deviceCleans = true
         }
-        // This device's API key cleans a dictation this device transcribed. Should it fail, this
-        // device's own model cleans, never another paid provider.
-        if place == .personalAPI, let provider = api.cleanup {
+        // This device's API key or ChatGPT plan cleans a dictation this device transcribed. Should
+        // it fail, this device's own model cleans what was said, never another paid provider.
+        if place == .personalAPI, let cloud = api.cloudCleanup {
             try stillCurrent(recording)
             showCleaning(recording)
             let cleanupStarted = Date()
             do {
-                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: window, with: provider,
-                                                                 model: api.cleanupModel(for: provider).id)
-                cleanupRan = "\(provider.name) API"
+                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: window, with: cloud, choice: api)
+                cleanupRan = cloud.title
             } catch {
                 if Task.isCancelled { throw CancellationError() }
                 (cleaned, outcome) = (raw, .raw)
             }
-            KeyboardDictationLog.write("cleanup on the \(provider.name) API: \(cleanupRan == nil ? "failed, falling back to the iPhone" : outcome.rawValue) in \(Self.seconds(since: cleanupStarted)) s")
+            KeyboardDictationLog.write("cleanup on the \(cloud.title): \(cleanupRan == nil ? "failed, falling back to the iPhone" : outcome.rawValue) in \(Self.seconds(since: cleanupStarted)) s")
         }
         // Cleanup runs on the GPU page where it can, unless the page itself failed this dictation's
         // speech: both then run natively. A cleanup the page cannot finish runs natively, below,

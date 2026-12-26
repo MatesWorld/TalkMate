@@ -74,10 +74,10 @@ final class ModelsHandler {
         let cards = cards(kind).map { card in
             // A model that waits to be deleted shows as not downloaded.
             let installed = coordinator.installed.contains(card.model) && !app.deletes.hidden.contains(Self.key(card.model))
-            let backs = card.model == own ? api[kind] : nil
+            let backs = card.model == own ? api.provider(of: kind) : nil
             let download = coordinator.modelDownload?.model == card.model ? coordinator.modelDownload : nil
             return Wire.ModelCard(id: Self.id(card.model), title: card.name, recommended: card.recommended, stats: card.stats,
-                                  installed: installed, selected: card.model == selected, backs: backs?.name,
+                                  installed: installed, selected: card.model == selected, backs: backs,
                                   size: coordinator.modelSize(card.model), runsInKeyboard: coordinator.runsInKeyboard(card.model),
                                   deletable: installed && card.model != selected && backs == nil && (download == nil || download?.failure != nil),
                                   download: download.map { Wire.ModelDownload(progress: $0.progress, failure: $0.failure) })
@@ -104,7 +104,7 @@ final class ModelsHandler {
     /// the saved one is downloaded.
     private func selected(_ kind: ModelKind, _ api: PersonalAPIChoice) -> LocalModel? {
         let own = own(kind)
-        return api[kind] == nil && app.coordinator.installed.contains(own) ? own : nil
+        return api.provider(of: kind) == nil && app.coordinator.installed.contains(own) ? own : nil
     }
 
     /// Uses this device's own `model`, in place of any provider chosen for this job.
@@ -122,7 +122,11 @@ final class ModelsHandler {
             case .cleanup(let cleanup): coordinator.settings.cleanupModel = cleanup
             }
         }
-        if api[kind] != nil { PersonalAPI.change { $0[kind] = nil } }
+        // A ChatGPT plan that waits for a new sign-in is given up too, so signing in later does
+        // not take this choice back.
+        if api.provider(of: kind) != nil || (kind == .cleanup && PersonalAPI.savedChoice.chatGPT) {
+            PersonalAPI.change { $0[kind] = nil }
+        }
     }
 
     private var importedCards: [(ModelKind, Card)] {

@@ -25,28 +25,31 @@ concurrency:
 jobs:
   playwright:
     runs-on: ubuntu-24.04
+    # Match @playwright/test in bun.lock. The image already has Chromium,
+    # WebKit and their system libraries, so shards don't compete for apt mirrors.
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --shm-size=1g
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     # Include browser setup and time to upload traces if a test fails.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.5.0
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: bunx playwright install --with-deps --only-shell chromium webkit
+        # The Playwright image has npm but lacks unzip, which setup-bun needs.
+        run: |
+          npm install --global --no-audit --no-fund bun@1.5.0
+          bun install --frozen-lockfile
 
       - name: Run Playwright tests
-        run: bun run test:playwright --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        # Leave one of the public runner's four cores for Vite and browser helpers.
+        run: bun run test:playwright --workers=3 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload test results
         if: failure()

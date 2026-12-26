@@ -980,9 +980,12 @@ for (const recordingSaved of [true, false]) {
           recording_saved,
         });
       }, saved);
-    const called = (command: string) =>
+    const callCount = (command: string) =>
       page.evaluate(
-        (command) => (window as any).recovery.calls.includes(command),
+        (command) =>
+          (window as any).recovery.calls.filter(
+            (call: string) => call === command,
+          ).length,
         command,
       );
     await page.clock.install();
@@ -991,16 +994,16 @@ for (const recordingSaved of [true, false]) {
     const retry = page.getByRole("button", { name: "Try again", exact: true });
     await expect(page.getByRole("status")).toHaveText("Something went wrong");
     await expect(page.getByRole("button")).toHaveCount(1);
-    await page.clock.runFor(100);
-    expect(await called("arm_failure_toast_shortcut")).toBe(true);
+    await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(1);
     await expect(toast).toHaveCSS("height", "48px");
     await page.screenshot({ path: testInfo.outputPath("failure.png") });
 
     // The countdown waits while the retry is on its way.
     await retry.click();
     await expect(retry).toBeDisabled();
-    await page.clock.runFor(10_000);
-    expect(await called("dismiss_failed_dictation")).toBe(false);
+    // Jump past the toast's timeout without replaying every frame in WebKit.
+    await page.clock.fastForward(10_000);
+    expect(await callCount("dismiss_failed_dictation")).toBe(0);
 
     // Preparation can fail before the retry command resolves. The new failure
     // must survive that late completion rather than disappear into a blank card.
@@ -1013,8 +1016,12 @@ for (const recordingSaved of [true, false]) {
     await expect(page.locator(".overlay-toast-time")).toHaveCount(
       recordingSaved ? 1 : 0,
     );
-    await page.clock.runFor(10_000);
-    expect(await called("dismiss_failed_dictation")).toBe(recordingSaved);
+    // The shortcut is armed after the new toast has mounted and set its timer.
+    await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(2);
+    await page.clock.fastForward(10_000);
+    expect(await callCount("dismiss_failed_dictation")).toBe(
+      recordingSaved ? 1 : 0,
+    );
     if (!recordingSaved) await expect(retry).toBeVisible();
   });
 }

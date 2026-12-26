@@ -29,14 +29,14 @@ Disconnecting removes the local tokens and email address. TalkMate keeps the acc
 
 ### Text and pictures from your screen
 
-- **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings › Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.
+- **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings â€º Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.
 - **Screenshot recognition** is off by default. It reads text from a picture of the active window using your operating system. The picture stays in memory and is never sent. Text read from it can become part of the cleanup details.
 - **Screenshots** you make with Draw are never sent to AI. They stay with the dictation and can sync to your paired computers.
 - **The Clipboard list** is never sent to AI. It syncs only if you turn that on. Pasting into another app gives that app the text, as usual.
 
 ## Sync between your devices
 
-Network access in Settings › Devices is off until you turn it on. Devices pair with a one-time code and connect directly over Wi-Fi, a cable or a VPN. The connection is encrypted, and each device checks the other's identity.
+Network access in Settings â€º Devices is off until you turn it on. Devices pair with a one-time code and connect directly over Wi-Fi, a cable or a VPN. The connection is encrypted, and each device checks the other's identity.
 
 Only items selected on both devices travel. These can be dictations, notes, Vocabulary, Shortcuts and the Clipboard list, which starts turned off. Computers also sync attached screenshots. Recordings and keys never sync.
 
@@ -94,7 +94,7 @@ These requests don't include your audio, dictations, Vocabulary or Shortcuts. Ev
 | `gettalkmate.com`                               | At launch and once a day, only if you saved a licence key                                          | The licence key                                                                                                  |
 | `gettalkmate.com`                               | Up to every six hours, for the signed model list                                                   | Nothing extra                                                                                                    |
 | `itunes.apple.com`                              | On iPhone and iPad, at most hourly                                                                 | A request for the latest App Store version. If it is newer, TalkMate asks `gettalkmate.com` whether it is urgent |
-| `gettalkmate.com`                               | On iPhone and iPad, in builds with [screen updates](verify.md#models-and-iphone-screens) turned on | A random ID, the current screens and any error that crashed them                                                 |
+| `gettalkmate.com`                               | On iPhone and iPad, in builds with [screen updates](verify.md#models-and-iphone-screens) turned on | A random ID, the current screens, any crash error and the screen preview code if you entered one                 |
 | `huggingface.co` and its download servers       | When you download a model                                                                          | The model requested                                                                                              |
 | `raw.githubusercontent.com` or `api.github.com` | When you open Usage                                                                                | A request for a public price list                                                                                |
 

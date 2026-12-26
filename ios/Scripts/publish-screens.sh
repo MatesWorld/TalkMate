@@ -13,8 +13,9 @@
 # refuses when no released app matches this checkout: fix a released app from a release branch
 # cut at its commit. Without a runtime, promote and rollback act on this checkout's.
 #
-# Try a published update on a phone that follows preview (seven taps on the version in About),
-# then promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
+# A published update is on preview, which is for testers: the website gives it only to a phone
+# that sends a screen tester's code (seven taps on the version in About ask for it). Try it
+# there, then promote. Signing asks for the key's passphrase; promote and rollback ask for a typed word.
 #
 # For tests only, TALKMATE_SCREENS_TEST_STORE names a folder to use in place of the bucket,
 # with TALKMATE_SCREENS_TEST_KEY and TALKMATE_SCREENS_CERTIFICATE as a throwaway pair.
@@ -35,6 +36,8 @@ else
     # Never with the test settings of prove-screens.sh: they change what is exported.
     unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE TALKMATE_SCREENS_TEST_KEY \
         EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
+    # The settings of a release, so this checkout's runtime version is a released app's.
+    export TALKMATE_SCREENS_UPDATES=official
     store=(--bucket talkmate-releases)
     key=(--sealed-key "$sealed")
     certificate="keys/certificate.pem"
@@ -101,7 +104,7 @@ publish)
         || { cat "$work/export.log" >&2; exit 1; }
     ota publish --export "$work/export" --runtime "$runtime" --commit "$(git rev-parse HEAD)" \
         --certificate "$certificate" "${key[@]}"
-    echo "Try it on a phone that follows preview, then: Scripts/publish-screens.sh promote"
+    echo "Try it on a tester's phone that follows preview, then: Scripts/publish-screens.sh promote"
     ;;
 promote)
     need_certificate

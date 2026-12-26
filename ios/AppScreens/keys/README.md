@@ -4,7 +4,8 @@ A phone accepts new screens only when they are signed by the key whose public ce
 built into the app. Two files:
 
 - `keys/certificate.pem`, here, public, committed. Until it exists, builds have updates off and
-  run the screens they shipped with.
+  run the screens they shipped with. Once it exists, only TalkMate's own releases
+  (`testflight.sh`) have updates on. Any other build of this repository still has them off.
 - A passphrase-protected private key on the authorised signing Mac. Keep it out of the
   repository, CI, logs and the website.
 
@@ -40,6 +41,9 @@ delete it. Then:
 `publish-screens.sh check-key` says at any time whether the key and passphrase work. Run it
 before the release in step 4, since a released app trusts that certificate only.
 
+Once the certificate is committed, `testflight.sh` stops before it uploads anything if the
+release would have updates off, or would follow another address or certificate.
+
 ## Use it
 
 Releasing with `testflight.sh` registers each release, so its screens can be updated.
@@ -48,6 +52,10 @@ Releasing with `testflight.sh` registers each release, so its screens can be upd
     ios/Scripts/publish-screens.sh promote     asks for the word "production"; needs no key
     ios/Scripts/publish-screens.sh rollback    asks for both
 
+- What `publish` sends is on preview, which is for testers. The website gives it, and its files,
+  only to a phone that sends a tester's code. Use `scripts/preview-tester.sh --screens add <name>`
+  to issue a code and `--screens remove <name>` to revoke it. Desktop preview codes are separate.
+  `promote` makes the files public and offers the update to everyone.
 - A phone downloads an update when TalkMate opens and shows it at the next fresh start, so a
   change appears on the second launch.
 - `rollback` returns phones to the screens their app shipped with. To return to an earlier

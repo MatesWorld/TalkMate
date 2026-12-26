@@ -4,6 +4,8 @@
 # Open index.html in the folder to compare them.
 #
 #   Scripts/shoot-screens.sh <TalkMate.app built for the simulator> <folder>
+#   Scripts/shoot-screens.sh --page <folder>     only writes index.html, for the pictures in the
+#                                                folder: CI takes them on several Macs
 #
 # prove-screens.sh runs it with the app it has just built. Nothing is built here: each device
 # is started once, and each screen is launched once and pictured three times. Both devices run at
@@ -24,6 +26,35 @@ set -uo pipefail
 app="${1:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
 out="${2:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
 routes_file="$(cd "$(dirname "$0")" && pwd)/screens-proof/routes.txt"
+
+# One page that puts the three kinds of each screen beside each other.
+write_page() {
+    local name route look kind picture
+    echo '<!doctype html><meta charset="utf-8"><title>TalkMate screens</title>'
+    echo '<style>body{font:14px -apple-system,sans-serif;margin:24px;background:#f5f5f5;color:#1c1c1c}'
+    echo 'table{border-collapse:collapse;margin-bottom:32px}td,th{padding:8px;vertical-align:top;text-align:left}'
+    echo 'img{width:300px;border:1px solid #ccc;display:block}.ipad img{width:420px}</style>'
+    for name in $devices; do
+        echo "<h1>$name</h1><table class=\"$name\"><tr><th></th><th>Swift</th><th>React Native</th><th>React Native, example data</th></tr>"
+        for route in $routes; do
+            for look in light dark largest; do
+                echo "<tr><th>$route<br>$look</th>"
+                for kind in swift react react-fixtures; do
+                    picture="$name/$(echo "$route" | tr '/' '-')-$kind-$look.png"
+                    if [ -f "$out/$picture" ]; then echo "<td><img src=\"$picture\" alt=\"$route, $kind, $look\"></td>"; else echo '<td></td>'; fi
+                done
+                echo '</tr>'
+            done
+        done
+        echo '</table>'
+    done
+}
+if [ "$app" = --page ]; then
+    devices="iphone ipad"
+    routes="${SHOOT_SCREENS_ROUTES:-$(grep -v '^ *#' "$routes_file" | grep .)}"
+    write_page >"$out/index.html"
+    exit
+fi
 # The name prove-screens.sh removes leftovers by.
 simulator_name="TalkMate screens proof"
 
@@ -52,13 +83,25 @@ scrub() {
         sed -i '' -e "s|$HOME|~|g" -e "s|/Users/$user|~|g" -e "s|$user|user|g" "$file" 2>/dev/null
     done
 }
+# brief <seconds> <command>: ends the command if it takes longer. On a Mac that is too busy,
+# simctl can wait for its simulator without end, and the time limit is no longer running.
+brief() {
+    local seconds="$1" command timer
+    shift
+    "$@" &
+    command=$!
+    (sleep "$seconds"; kill -KILL "$command") </dev/null >/dev/null 2>&1 &
+    timer=$!
+    wait "$command" 2>/dev/null
+    kill "$timer" 2>/dev/null
+}
 watchdog=""
 cleanup() {
     local device
     [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
     for device in $(cat "$out/.devices" 2>/dev/null); do
-        xcrun simctl shutdown "$device" >/dev/null 2>&1
-        xcrun simctl delete "$device" >/dev/null 2>&1
+        brief 60 xcrun simctl shutdown "$device" >/dev/null 2>&1
+        brief 60 xcrun simctl delete "$device" >/dev/null 2>&1
     done
     rm -f "$out/.devices"
     scrub
@@ -74,7 +117,7 @@ open_seconds="${SHOOT_SCREENS_SECONDS:-60}" # Longer on CI, whose Macs are slowe
 # shoot_device <iphone|ipad> <device type>: every route in every kind, on one simulator.
 # Failures go to <folder>/<name>-failures.txt, one a line.
 shoot_device() {
-    local name="$1" type="$2" device folder pid line route tab kind file deadline
+    local name="$1" type="$2" device folder pid line route tab kind file deadline container
     folder="$out/$name"
     mkdir -p "$folder"
     device="$(xcrun simctl create "$simulator_name" "$type" "$sim_runtime")" || { echo "Could not create the $name simulator" >>"$out/$name-failures.txt"; return; }
@@ -88,13 +131,16 @@ shoot_device() {
     } >>"$folder/simctl.log" 2>&1
     xcrun simctl ui "$device" appearance light >/dev/null 2>&1
     xcrun simctl ui "$device" content_size large >/dev/null 2>&1
-    # What the app notes about itself (ScreenProof.note). Asked for each time: the folder is made late.
-    notes() { cat "$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)/tmp/screens-proof.log" 2>/dev/null; }
+    # What the app notes about itself (ScreenProof.note). Its folder is made late, so it is asked
+    # for until there is one, and then no more: each question is a process on a Mac with few to spare.
+    container=""
+    notes() { cat "$container/tmp/screens-proof.log" 2>/dev/null; }
 
     # wait_line <seconds> <text>: waits for a line of the running app holding the text. Sets `line`.
     wait_line() {
         deadline=$((SECONDS + $1))
         while [ $SECONDS -le "$deadline" ]; do
+            [ -n "$container" ] || container="$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)"
             line="$(notes | grep "^pid=$pid " | grep -- "$2" | tail -n 1)"
             [ -n "$line" ] && return 0
             sleep 0.2
@@ -177,27 +223,7 @@ done
 for each in $shooting; do wait "$each"; done
 [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
 
-# One page that puts the three kinds of each screen beside each other.
-{
-    echo '<!doctype html><meta charset="utf-8"><title>TalkMate screens</title>'
-    echo '<style>body{font:14px -apple-system,sans-serif;margin:24px;background:#f5f5f5;color:#1c1c1c}'
-    echo 'table{border-collapse:collapse;margin-bottom:32px}td,th{padding:8px;vertical-align:top;text-align:left}'
-    echo 'img{width:300px;border:1px solid #ccc;display:block}.ipad img{width:420px}</style>'
-    for name in $devices; do
-        echo "<h1>$name</h1><table class=\"$name\"><tr><th></th><th>Swift</th><th>React Native</th><th>React Native, example data</th></tr>"
-        for route in $routes; do
-            for look in light dark largest; do
-                echo "<tr><th>$route<br>$look</th>"
-                for kind in swift react react-fixtures; do
-                    picture="$name/$(echo "$route" | tr '/' '-')-$kind-$look.png"
-                    if [ -f "$out/$picture" ]; then echo "<td><img src=\"$picture\" alt=\"$route, $kind, $look\"></td>"; else echo '<td></td>'; fi
-                done
-                echo '</tr>'
-            done
-        done
-        echo '</table>'
-    done
-} >"$out/index.html"
+write_page >"$out/index.html"
 
 cat "$out"/*-times.txt 2>/dev/null
 pictures="$(find "$out" -name '*.png' | wc -l | xargs)"

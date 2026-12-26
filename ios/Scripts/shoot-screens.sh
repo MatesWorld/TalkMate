@@ -143,7 +143,7 @@ shoot_device() {
             [ -n "$container" ] || container="$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)"
             line="$(notes | grep "^pid=$pid " | grep -- "$2" | tail -n 1)"
             [ -n "$line" ] && return 0
-            sleep 0.2
+            sleep 0.5
         done
         return 1
     }

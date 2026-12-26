@@ -206,8 +206,12 @@ build_baseline() {
     rm -rf "$baseline_project"
     return $result
 }
-proof_log() { echo "$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)/tmp/screens-proof.log"; }
-lines() { cat "$(proof_log)" 2>/dev/null; }
+# Where the app keeps what it notes. simctl is asked once after each launch, and not at every
+# look: each question is a process, on a Mac whose simulator leaves it few to spare.
+container=""
+find_container() { [ -n "$container" ] || container="$(xcrun simctl get_app_container "$device" "$bundle_id" data 2>/dev/null)"; }
+proof_log() { echo "$container/tmp/screens-proof.log"; }
+lines() { [ -n "$container" ] && cat "$(proof_log)" 2>/dev/null; }
 terminate() { xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1; sleep 1; }
 boot() {
     xcrun simctl boot "$device" >>"$out/simctl.log" 2>&1
@@ -216,15 +220,17 @@ boot() {
 # launch <arguments>: a cold start. Sets `pid`.
 launch() {
     terminate
+    container=""   # another one after the app is installed again
     pid="$(xcrun simctl launch "$device" "$bundle_id" "$@" 2>>"$out/simctl.log" | sed 's/.*: //')"
 }
 # wait_line <seconds> <pid> <text>: waits for a line of that process holding the text. Sets `line`.
 wait_line() {
     local deadline=$((SECONDS + $1))
     while [ $SECONDS -le "$deadline" ]; do
+        find_container
         line="$(lines | grep "^pid=$2 " | grep -- "$3" | tail -n 1)"
         [ -n "$line" ] && return 0
-        sleep 0.2
+        sleep 0.5
     done
     return 1
 }
@@ -671,6 +677,7 @@ if publish update-crash 1; then
         fail "After a bundle that fails at start the app shows label=${recovered:-nothing} in $launches launches"
     fi
 fi
+find_container
 cp "$(proof_log)" "$out/screens-proof.log" 2>/dev/null
 cp "$secrets/store/requests.log" "$out/update-requests.log" 2>/dev/null
 stop_server

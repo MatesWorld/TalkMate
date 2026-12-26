@@ -40,12 +40,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.5.0
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        # The Playwright image has npm but lacks unzip, which setup-bun needs.
+        run: |
+          npm install --global --no-audit --no-fund bun@1.5.0
+          bun install --frozen-lockfile
 
       - name: Run Playwright tests
         # Leave one of the public runner's four cores for Vite and browser helpers.

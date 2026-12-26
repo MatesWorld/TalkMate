@@ -65,6 +65,8 @@
 	<string>TalkMate uses on-device speech recognition to transcribe your voice while its speech model loads.</string>
 	<key>TalkMateAppGroup</key>
 	<string>$(TALKMATE_APP_GROUP)</string>
+	<key>TalkMateChatGPTSignIn</key>
+	<string>$(CHATGPT_SIGN_IN)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Fonts/Inter-Regular.ttf</string>

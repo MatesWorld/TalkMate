@@ -90,8 +90,31 @@ public enum GeminiTranscription: String, Codable, CaseIterable, Sendable {
     case smart, verbatim
 }
 
-/// What this device uses its API keys for, chosen in the model pickers. Saved on this device only,
-/// never synced, as the keys are. Nil means this device's own models.
+/// What cleans a dictation in place of this device's own model: the provider of a saved key, or
+/// the plan of the ChatGPT account the user signed in to (`ChatGPTPlan`).
+public enum CloudCleanup: Equatable, Sendable {
+    case api(APIProvider)
+    case chatGPT
+
+    /// Whose it is, as a model card says what it stands behind: "Used if ChatGPT fails".
+    public var name: String {
+        switch self {
+        case .api(let provider): provider.name
+        case .chatGPT: "ChatGPT"
+        }
+    }
+
+    /// What the keyboard's log calls it.
+    public var title: String {
+        switch self {
+        case .api(let provider): "\(provider.name) API"
+        case .chatGPT: ChatGPTPlan.name
+        }
+    }
+}
+
+/// What this device uses its API keys and its ChatGPT plan for, chosen in the model pickers. Saved
+/// on this device only, never synced, as the keys are. Nil means this device's own models.
 public struct PersonalAPIChoice: Codable, Equatable, Sendable {
     public static let key = "personalAPI.choice"
 
@@ -107,9 +130,32 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
     }
     public var usesSmart: Bool { speech == .gemini && geminiMode == .smart }
 
-    public var cleanup: APIProvider?
+    /// The provider whose key cleans. Choosing one stops using the ChatGPT plan.
+    public var cleanup: APIProvider? {
+        didSet { if cleanup != nil { savedChatGPT = nil } }
+    }
     /// Each provider's chosen cleanup model, by provider.
     public var cleanupModels: [String: String] = [:]
+    // Older choices have neither of these.
+    private var savedChatGPT: Bool?
+    /// Whether the ChatGPT plan cleans, in place of a key's provider.
+    public var chatGPT: Bool {
+        get { savedChatGPT ?? false }
+        set {
+            savedChatGPT = newValue ? true : nil
+            if newValue { cleanup = nil }
+        }
+    }
+    /// The plan's chosen model, by OpenAI's name for it. Nil is the standard one (`ChatGPTModels`).
+    public var chatGPTModel: String?
+
+    /// What cleans in place of this device's own model, if anything does.
+    public var cloudCleanup: CloudCleanup? { chatGPT ? .chatGPT : cleanup.map(CloudCleanup.api) }
+
+    /// Whose model does one job in place of this device's own, such as "OpenAI". Nil for none.
+    public func provider(of kind: ModelKind) -> String? {
+        kind == .speech ? speech?.name : cloudCleanup?.name
+    }
 
     public init(speech: APIProvider? = nil, live: Bool = true, cleanup: APIProvider? = nil) {
         (self.speech, self.live, self.cleanup) = (speech, live, cleanup)
@@ -120,10 +166,13 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
         CloudModels.current(provider).model(cleanupModels[provider.rawValue])
     }
 
-    /// The provider chosen for one job.
+    /// The provider chosen for one job. Setting cleanup's, to a provider or to none, stops using
+    /// the ChatGPT plan: none is this device's own model.
     public subscript(kind: ModelKind) -> APIProvider? {
         get { kind == .speech ? speech : cleanup }
-        set { if kind == .speech { speech = newValue } else { cleanup = newValue } }
+        set {
+            if kind == .speech { speech = newValue } else { (cleanup, savedChatGPT) = (newValue, nil) }
+        }
     }
 
     /// The jobs `provider` is chosen for.
@@ -132,6 +181,7 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
     /// What Settings names as in use for one job, such as "OpenAI API" or "Claude Haiku 5.5". Nil
     /// for this device's own models.
     public func title(for kind: ModelKind) -> String? {
+        if kind == .cleanup, chatGPT { return ChatGPTPlan.name }
         guard let provider = self[kind] else { return nil }
         guard kind == .cleanup else { return "\(provider.name) API" }
         let model = cleanupModel(for: provider).name
@@ -155,12 +205,14 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
         return choice
     }
 
-    /// What is chosen now, with only the providers that have a key (`hasKey`). A choice whose key is
-    /// gone reads as this device's own models: no other paid provider takes its place.
-    public func usable(hasKey: (APIProvider) -> Bool) -> PersonalAPIChoice {
+    /// What is chosen now, with only the providers that have a key (`hasKey`) and the ChatGPT plan
+    /// only while this device is signed in to it (`chatGPT`). A choice whose key or sign-in is
+    /// gone reads as this device's own models: no paid provider takes its place.
+    public func usable(chatGPT connected: Bool = false, hasKey: (APIProvider) -> Bool) -> PersonalAPIChoice {
         var usable = self
         if let speech, !speech.transcribes || !hasKey(speech) { usable.speech = nil }
         if let cleanup, !hasKey(cleanup) { usable.cleanup = nil }
+        if !connected { usable.chatGPT = false }
         return usable
     }
 

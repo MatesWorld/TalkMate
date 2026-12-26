@@ -1,17 +1,19 @@
 // Settings › API keys: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
 // says what uses each (`APIKeysView.swift`). A key is typed, pasted and checked on the app's own
-// page, in Swift: these pages learn only that a provider has one.
+// page, in Swift: these pages learn only that a provider has one. A build that offers it also
+// connects and disconnects the user's ChatGPT plan here, signed in to on a Swift sheet.
 import { StyleSheet, View } from 'react-native';
 
 import type { API } from '../../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../../bridge';
 import { useNav } from '../../../nav';
 import { corner, palette, sans } from '../../../theme';
-import { CompactButton, LinkRow, LoadState, Press, Screen, SettingsCard, Txt } from '../../../ui';
+import { CompactButton, Icon, LinkRow, LoadState, Press, Screen, SettingsCard, Txt } from '../../../ui';
+import { PlanUsage } from '../ChatGPTCard';
 import { confirm, useDevice } from '../shared';
 import { Column, Footnote, useChange } from '../parts';
 import type { SettingsRoutes } from '../routes';
-import { keyLine } from './words';
+import { costAndPrivacy, keyLine, planAction, planLine, planSignOutNote, planUsagePage } from './words';
 
 // One provider in a model picker, and Gemini's Smart or Verbatim.
 export { GeminiModePicker, ProviderCard } from '../ProviderCard';
@@ -26,7 +28,17 @@ export function APIKeys() {
   const change = useChange();
 
   if (!api.data || !hello.data) return <LoadState of={[api, hello]} />;
-  const { saved, computer, lastFailure, providers } = api.data;
+  const { saved, computer, lastFailure, providers, chatgpt } = api.data;
+  const connect = chatgpt ? planAction(chatgpt.status) : null;
+
+  const disconnect = async () => {
+    const yes = await confirm({
+      title: 'Disconnect ChatGPT?',
+      message: `AI Text Cleanup goes back to this ${device}’s own model. Your dictations, notes, keys and sync stay as they are.`,
+      action: 'Disconnect',
+    });
+    if (yes) change(bridge.call('api.disconnectChatGPT'));
+  };
 
   const remove = async (provider: Provider) => {
     const yes = await confirm({
@@ -41,6 +53,82 @@ export function APIKeys() {
     <Screen>
       <Column gap={16}>
         <Footnote text="Choose what uses a saved key in Speech model and in AI Text Cleanup." />
+        {chatgpt ? (
+          <View style={styles.plan}>
+            <SettingsCard title="ChatGPT plan">
+              <View style={styles.key}>
+                <View style={styles.name}>
+                  <Txt>ChatGPT</Txt>
+                  <Txt font={sans('footnote')} color={palette.muted}>
+                    {planLine({ choice: api.data.choice, chatgpt })}
+                  </Txt>
+                </View>
+                {/* No sign-in starts while a disconnect is finishing. */}
+                {chatgpt.signOut === 'ending' ? null : connect ? (
+                  <CompactButton
+                    title={connect.title}
+                    quiet
+                    accessibilityLabel={connect.label}
+                    onPress={() => change(bridge.call('api.connectChatGPT'))}
+                  />
+                ) : (
+                  <Press
+                    feel="plain"
+                    dim={0.8}
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    onPress={() => void disconnect()}
+                    accessibilityLabel="Disconnect ChatGPT"
+                    style={styles.remove}
+                  >
+                    <Txt font={sans('footnote', 'medium')} color={palette.error}>
+                      Disconnect
+                    </Txt>
+                  </Press>
+                )}
+              </View>
+              {chatgpt.status !== 'notConnected' ? <PlanUsage plan={chatgpt} /> : null}
+            </SettingsCard>
+            {chatgpt.status === 'signInAgain' ? (
+              <Press feel="plain" dim={0.6} onPress={() => void disconnect()} style={styles.forget}>
+                <Txt font={sans('footnote', 'medium')} color={palette.error}>
+                  Disconnect ChatGPT
+                </Txt>
+              </Press>
+            ) : null}
+            {chatgpt.lastFailure && !chatgpt.limitReached ? (
+              <Footnote text={`Last request: ${chatgpt.lastFailure}`} />
+            ) : null}
+            {chatgpt.signOut === 'unconfirmed' ? (
+              <View>
+                <Footnote text={planSignOutNote(device)} />
+                <View style={styles.actions}>
+                  <Press
+                    feel="plain"
+                    dim={0.6}
+                    onPress={() => change(bridge.call('app.openURL', { url: planUsagePage }))}
+                    accessibilityRole="link"
+                    style={styles.action}
+                  >
+                    <Txt font={sans('footnote', 'medium')} color={palette.accent}>
+                      Open ChatGPT settings
+                    </Txt>
+                    <Icon name="open" size={13} color={palette.accent} />
+                  </Press>
+                  <Press
+                    feel="plain"
+                    dim={0.6}
+                    onPress={() => change(bridge.call('api.dismissChatGPTSignOut'))}
+                    style={styles.action}
+                  >
+                    <Txt font={sans('footnote', 'medium')} color={palette.muted}>
+                      Dismiss
+                    </Txt>
+                  </Press>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         <SettingsCard title="Keys">
           {providers.map((provider) => (
             <View key={provider.id} style={styles.key}>
@@ -89,16 +177,15 @@ export function APIKeys() {
   );
 }
 
-/** Settings › API keys › Cost and privacy: what a key costs, what it sends and where it is kept. */
+/**
+ * Settings › API keys › Cost and privacy: what a key costs, what it sends and where it is kept,
+ * and the same for the ChatGPT plan in a build that offers it.
+ */
 export function CostAndPrivacy() {
   const { hello, device } = useDevice();
-  if (!hello.data) return <LoadState of={[hello]} />;
-  const paragraphs = [
-    'Speech sends audio. Cleanup sends text. Each provider bills your API account and applies its own data policy.',
-    'Retry and Re-transcribe can incur new charges. Automatic recovery of unfinished recordings uses no API credits.',
-    `TalkMate keeps each key in this ${device}’s Keychain and sends it only to its provider.`,
-    `If a request fails, this ${device} uses its own models. TalkMate never switches to another paid provider.`,
-  ];
+  const api = useSnapshot('api.get', { changed: 'api.changed' });
+  if (!hello.data || !api.data) return <LoadState of={[hello, api]} />;
+  const paragraphs = costAndPrivacy(device, api.data.chatgpt !== null);
   return (
     <Screen>
       <Column gap={16}>
@@ -113,6 +200,12 @@ export function CostAndPrivacy() {
 }
 
 const styles = StyleSheet.create({
+  plan: { gap: 8 },
+  // A finger-sized line under the card, in line with the cards' text.
+  forget: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' },
+  // What an unconfirmed disconnect offers, each a finger-sized line under its words.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingHorizontal: 4 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { flex: 1, gap: 2 },
   // `CompactButton`'s quiet face, with its word in red.

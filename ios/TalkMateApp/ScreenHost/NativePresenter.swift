@@ -39,6 +39,11 @@ final class NativePresenter: NativePresenting {
         }
     }
 
+    func connectChatGPT() {
+        let sheet = Sheet()
+        open(sheet) { ChatGPTConnectView { sheet.shown = false } }
+    }
+
     func addModel(kind: ModelKind) {
         guard let coordinator else { return }
         open(Sheet()) { AddModelView(coordinator: coordinator, kind: kind) }

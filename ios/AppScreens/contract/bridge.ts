@@ -296,6 +296,32 @@ export const APIChoice = z.object({
   usesSmart: z.boolean(),
 });
 
+/**
+ * The user's ChatGPT plan, which cleans up in place of an API key. The user signs in on a Swift
+ * sheet: these pages learn only whether it is connected, to which address, and its models.
+ */
+export const ChatGPT = z.object({
+  /** `signInAgain`: the sign-in ended or was revoked, and the account waits to be signed in to again. */
+  status: z.enum(['notConnected', 'connected', 'signInAgain']),
+  /**
+   * After Disconnect, which signs out on this device at once. `ending`: OpenAI is being asked to
+   * end the session, and no sign-in starts until it is done. `unconfirmed`: OpenAI did not confirm
+   * it, and the user can end it in ChatGPT's own settings.
+   */
+  signOut: z.enum(['ending', 'unconfirmed']).nullable(),
+  /** The connected account's address, when OpenAI gave one. */
+  account: z.string().nullable(),
+  /** Whether the plan cleans up now: connected, and chosen in place of every provider. */
+  selected: z.boolean(),
+  /** The plan's model in use, among `models`. Empty until the account's models are read. */
+  model: z.string(),
+  models: z.array(Option),
+  /** Why the last cleanup with the plan failed, in the app's words. */
+  lastFailure: z.string().nullable(),
+  /** The plan's limit, or the one the user set for TalkMate, is reached. */
+  limitReached: z.boolean(),
+});
+
 export const API = z.object({
   choice: APIChoice,
   saved: z.array(APIProvider),
@@ -306,15 +332,20 @@ export const API = z.object({
   ),
   /** The Connected Computer's name while Use computer is on: it chooses the models then. */
   computer: z.string().nullable(),
+  /** Null in a build that does not offer the connection. */
+  chatgpt: ChatGPT.nullable(),
 });
 
-/** A provider can be chosen only once its key is saved. */
+/** A provider can be chosen only once its key is saved, and the ChatGPT plan only while connected. */
 export const APIPatch = z.object({
   speech: APIProvider.optional(),
   cleanup: APIProvider.optional(),
   live: z.boolean().optional(),
   geminiMode: GeminiMode.optional(),
   cleanupModel: z.object({ provider: APIProvider, id: z.string() }).optional(),
+  /** Cleans up with the ChatGPT plan, in place of any provider. Choosing anything else ends it. */
+  chatgpt: z.literal(true).optional(),
+  chatgptModel: z.string().optional(),
 });
 
 // MARK: keyboard
@@ -582,6 +613,19 @@ export const methods = {
   /** Opens the Swift page that takes the key. With `use`, a saved key does that job at once. */
   'api.addKey': { params: z.object({ provider: APIProvider, use: ModelKind.nullable() }), result: none },
   'api.removeKey': { params: z.object({ provider: APIProvider }), result: none },
+  /**
+   * Opens the Swift sheet that says what the plan is sent and signs in to ChatGPT. Once signed
+   * in, the plan cleans up. Closed or failed, nothing changes.
+   */
+  'api.connectChatGPT': { params: none, result: none },
+  /**
+   * Signs out of ChatGPT on this device, whether or not OpenAI can be reached. Cleanup goes back
+   * to this device's own model. Answers once OpenAI was asked to end the session; `signOut` says
+   * how that went.
+   */
+  'api.disconnectChatGPT': { params: none, result: none },
+  /** Puts away what an unconfirmed disconnect said. */
+  'api.dismissChatGPTSignOut': { params: none, result: none },
 
   'keyboard.get': { params: none, result: Keyboard },
   'keyboard.set': { params: z.object({ id: z.string(), on: z.boolean() }), result: none },
@@ -708,6 +752,7 @@ export type ModelCard = z.infer<typeof ModelCard>;
 export type Models = z.infer<typeof Models>;
 export type APIChoice = z.infer<typeof APIChoice>;
 export type API = z.infer<typeof API>;
+export type ChatGPT = z.infer<typeof ChatGPT>;
 export type APIPatch = z.infer<typeof APIPatch>;
 export type KeyboardGroup = z.infer<typeof KeyboardGroup>;
 export type WholeLine = z.infer<typeof WholeLine>;

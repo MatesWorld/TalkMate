@@ -29,15 +29,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # GitHub's Apple Silicon Mac, starting from GitHub's cache. Mac minutes on a
-  # private repository would use up the free allowance within days, so until
-  # the repository is public this runs only when started manually.
-  # The core and desktop suites use separate target directories and do not share
-  # files, so they run on separate Macs instead of making the desktop suite wait.
+  # The shared rules have no platform dependencies. Leave the Mac for the
+  # desktop suite, which builds the native app and ServeMate.
   core-tests:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.repository.private)
     timeout-minutes: 10
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

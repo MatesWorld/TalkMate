@@ -8,7 +8,7 @@
 #                                                folder: CI takes them on several Macs
 #
 # prove-screens.sh runs it with the app it has just built. Nothing is built here: each device
-# is started once, and each screen is launched once and pictured three times. Both devices run at
+# is started once, and each screen is launched and pictured three times. Both devices run at
 # once, or only the one that SHOOT_SCREENS_DEVICES names (iphone or ipad): CI gives each its own Mac.
 #
 # The screens are the routes in screens-proof/routes.txt, or those in SHOOT_SCREENS_ROUTES. Each is pictured as:
@@ -21,8 +21,9 @@
 # prove-screens.sh measures speed on its own. SHOOT_SCREENS_SECONDS changes the minute.
 # SHOOT_SCREENS_MINUTES=<minutes> stops a run that takes longer, and it fails with the pictures
 # taken by then: CI sets it, so that a simulator that hangs does not cost the job all of them.
-# SHOOT_SCREENS_SETTLE=<minutes> waits up to that long after a simulator has started, until the Mac
-# has come to rest (screens-proof/settle.sh). The simulators are removed on the way out. It
+# SHOOT_SCREENS_SETTLE=<minutes> waits up to that long after a simulator has started and after
+# each change to dark or to the largest text, until the Mac has come to rest
+# (screens-proof/settle.sh). The simulators are removed on the way out. It
 # installs nothing on the Mac.
 set -uo pipefail
 app="${1:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
@@ -120,7 +121,7 @@ open_seconds="${SHOOT_SCREENS_SECONDS:-60}" # Longer on CI, whose Macs are slowe
 # shoot_device <iphone|ipad> <device type>: every route in every kind, on one simulator.
 # Failures go to <folder>/<name>-failures.txt, one a line.
 shoot_device() {
-    local name="$1" type="$2" device folder pid line route tab kind file deadline container
+    local name="$1" type="$2" device folder pid line route tab kind look file deadline container
     folder="$out/$name"
     mkdir -p "$folder"
     device="$(xcrun simctl create "$simulator_name" "$type" "$sim_runtime")" || { echo "Could not create the $name simulator" >>"$out/$name-failures.txt"; return; }
@@ -131,10 +132,10 @@ shoot_device() {
         xcrun simctl install "$device" "$app"
         # The same clock, signal and battery in every picture.
         xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-        [ -n "$settle_minutes" ] && "$(dirname "$0")/screens-proof/settle.sh" "$settle_minutes"
     } >>"$folder/simctl.log" 2>&1
     xcrun simctl ui "$device" appearance light >/dev/null 2>&1
     xcrun simctl ui "$device" content_size large >/dev/null 2>&1
+    [ -n "$settle_minutes" ] && "$(dirname "$0")/screens-proof/settle.sh" "$settle_minutes" >>"$folder/simctl.log" 2>&1
     # What the app notes about itself (ScreenProof.note). Its folder is made late, so it is asked
     # for until there is one, and then no more: each question is a process on a Mac with few to spare.
     container=""
@@ -153,54 +154,62 @@ shoot_device() {
     }
     # never_opened: tells a screen that hung from an app that never started.
     never_opened() {
-        echo "$name $route $kind: did not open within $open_seconds s (process ${pid:-not started}; last note: $(notes | grep "^pid=${pid:-none} " | tail -n 1 | cut -c 1-300))" >>"$out/$name-failures.txt"
+        echo "$name $route $kind, $look: did not open within $open_seconds s (process ${pid:-not started}; last note: $(notes | grep "^pid=${pid:-none} " | tail -n 1 | cut -c 1-300))" >>"$out/$name-failures.txt"
     }
     picture() { sleep 1; xcrun simctl io "$device" screenshot "$folder/$file-$1.png" >/dev/null 2>&1; }
 
-    for route in $routes; do
-        tab="${route%%/*}"
-        for kind in swift react react-fixtures; do
-            # Swift has one screen per tab to compare with.
-            [ "$kind" = swift ] && [ "$route" != "$tab" ] && continue
-            file="$(echo "$route" | tr '/' '-')-$kind"
-            set -- -onboardingComplete YES -updatePrompt.live "<$no_update>" -openScreen "$route"
-            case "$kind" in
-                swift) set -- "$@" -swiftScreens ;;
-                react) ;;
-                react-fixtures) set -- "$@" -screenFixtures ;;
-            esac
-            xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1
-            pid="$(xcrun simctl launch "$device" "$bundle_id" "$@" 2>>"$folder/simctl.log" | sed 's/.*: //')"
-            if [ "$kind" = swift ]; then
-                wait_line "$open_seconds" " shown" || never_opened
-                sleep 2
-            elif wait_line "$open_seconds" "ready surface=$tab "; then
-                echo "$name $route $kind: app.ready after $(echo "$line" | tr ' ' '\n' | sed -n 's/^ms=//p') ms" >>"$out/$name-times.txt"
-            else
-                never_opened
-            fi
-            # An editor opens with the caret in its field, which must show over the keyboard.
-            case "$route $kind" in
-            */editor\ react*)
-                if ! wait_line 30 " field "; then
-                    echo "$name $route $kind: no field took the caret with its keyboard up" >>"$out/$name-failures.txt"
-                elif [ "${line#* field shown=yes }" = "$line" ]; then
-                    echo "$name $route $kind: the field with the caret cannot be seen (${line#* field })" >>"$out/$name-failures.txt"
+    # All the screens in light, then all in dark, then all at the largest text size. Each change
+    # makes the simulator draw its own wallpapers and widgets again, which takes most of a hosted
+    # Mac's memory for minutes: changing for every screen has ended such a Mac.
+    for look in light dark largest; do
+        case "$look" in
+            dark) xcrun simctl ui "$device" appearance dark ;;
+            largest)
+                xcrun simctl ui "$device" appearance light
+                xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large ;;
+        esac >/dev/null 2>&1
+        if [ "$look" != light ] && [ -n "$settle_minutes" ]; then
+            "$(dirname "$0")/screens-proof/settle.sh" "$settle_minutes" >>"$folder/simctl.log" 2>&1
+        fi
+        for route in $routes; do
+            tab="${route%%/*}"
+            for kind in swift react react-fixtures; do
+                # Swift has one screen per tab to compare with.
+                [ "$kind" = swift ] && [ "$route" != "$tab" ] && continue
+                file="$(echo "$route" | tr '/' '-')-$kind"
+                set -- -onboardingComplete YES -updatePrompt.live "<$no_update>" -openScreen "$route"
+                case "$kind" in
+                    swift) set -- "$@" -swiftScreens ;;
+                    react) ;;
+                    react-fixtures) set -- "$@" -screenFixtures ;;
+                esac
+                xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1
+                pid="$(xcrun simctl launch "$device" "$bundle_id" "$@" 2>>"$folder/simctl.log" | sed 's/.*: //')"
+                if [ "$kind" = swift ]; then
+                    wait_line "$open_seconds" " shown" || never_opened
+                    sleep 2
+                elif wait_line "$open_seconds" "ready surface=$tab "; then
+                    [ "$look" = light ] && echo "$name $route $kind: app.ready after $(echo "$line" | tr ' ' '\n' | sed -n 's/^ms=//p') ms" >>"$out/$name-times.txt"
                 else
-                    echo "$name $route $kind: the field with the caret shows (${line#* field })" >>"$out/$name-times.txt"
-                fi ;;
-            esac
-            picture light
-            xcrun simctl ui "$device" appearance dark >/dev/null 2>&1
-            picture dark
-            xcrun simctl ui "$device" appearance light >/dev/null 2>&1
-            xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large >/dev/null 2>&1
-            picture largest
-            xcrun simctl ui "$device" content_size large >/dev/null 2>&1
-            if [ "$kind" != swift ] && line="$(notes | grep "^pid=$pid " | grep "jsError" | tail -n 1)" && [ -n "$line" ]; then
-                # What it said stays in the log, which is cleaned of this Mac's names before it is kept.
-                echo "$name $route $kind: the screen reported an error ($name-screens.log)" >>"$out/$name-failures.txt"
-            fi
+                    never_opened
+                fi
+                # An editor opens with the caret in its field, which must show over the keyboard.
+                case "$route $kind $look" in
+                */editor\ react*\ light)
+                    if ! wait_line 30 " field "; then
+                        echo "$name $route $kind: no field took the caret with its keyboard up" >>"$out/$name-failures.txt"
+                    elif [ "${line#* field shown=yes }" = "$line" ]; then
+                        echo "$name $route $kind: the field with the caret cannot be seen (${line#* field })" >>"$out/$name-failures.txt"
+                    else
+                        echo "$name $route $kind: the field with the caret shows (${line#* field })" >>"$out/$name-times.txt"
+                    fi ;;
+                esac
+                picture "$look"
+                if [ "$kind" != swift ] && line="$(notes | grep "^pid=$pid " | grep "jsError" | tail -n 1)" && [ -n "$line" ]; then
+                    # What it said stays in the log, which is cleaned of this Mac's names before it is kept.
+                    echo "$name $route $kind, $look: the screen reported an error ($name-screens.log)" >>"$out/$name-failures.txt"
+                fi
+            done
         done
     done
     xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1

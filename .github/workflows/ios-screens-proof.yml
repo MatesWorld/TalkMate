@@ -182,10 +182,11 @@ jobs:
           fi
           du -sh ios/.build-support/* ios/Bridge/target 2>/dev/null | sort -rh || true
 
-  # A simulator takes all three processors of a hosted Mac and at times most of its memory, and a
-  # Mac given every screen had not finished after 90 minutes and kept nothing. So each Mac
-  # pictures a third of the screens on one device. Two run at once, which leaves Macs for the
-  # rehearsal and a pull request's check: a job that waits a quarter of an hour for one is cancelled.
+  # A simulator takes all three processors of a hosted Mac and at times most of its memory, and
+  # Macs given every screen, or a few with a change of look for each, stopped answering and kept
+  # nothing. So each Mac pictures a third of the screens on one device. Two run at once, which
+  # leaves Macs for the rehearsal and a pull request's check: a job that waits a quarter of an
+  # hour for one is cancelled.
   pictures:
     name: pictures (${{ matrix.device }}, ${{ matrix.part }})
     needs: prove
@@ -197,7 +198,7 @@ jobs:
         device: [iphone, ipad]
         # Three parts of the list, or one Mac for the screens that were asked for.
         part: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3]') }}
-    timeout-minutes: 75
+    timeout-minutes: 85
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -229,12 +230,11 @@ jobs:
           SHOOT_SCREENS_DEVICES: ${{ matrix.device }}
           ONLY: ${{ inputs.only }}
           PART: ${{ matrix.part }}
-          # Changing to dark or to the largest text makes the simulator draw its own wallpapers and
-          # widgets again, and a screen opened meanwhile has taken over three minutes.
+          # A screen opened while the simulator is busy with itself has taken over three minutes.
           SHOOT_SCREENS_SECONDS: "240"
-          SHOOT_SCREENS_SETTLE: "15"
+          SHOOT_SCREENS_SETTLE: "10"
           # Under the job's limit, so that a run that is too slow still keeps its pictures.
-          SHOOT_SCREENS_MINUTES: "60"
+          SHOOT_SCREENS_MINUTES: "70"
         run: |
           # Every third screen of the list, from this part's place in it.
           routes="${ONLY:-$(grep -v '^ *#' ios/Scripts/screens-proof/routes.txt | grep . | awk -v part="$PART" 'NR % 3 == part % 3')}"

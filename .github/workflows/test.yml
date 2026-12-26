@@ -24,6 +24,33 @@ jobs:
   # GitHub's Apple Silicon Mac, starting from GitHub's cache. Mac minutes on a
   # private repository would use up the free allowance within days, so until
   # the repository is public this runs only when started manually.
+  # The core and desktop suites use separate target directories and do not share
+  # files, so they run on separate Macs instead of making the desktop suite wait.
+  core-tests:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    timeout-minutes: 10
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core -> target
+
+      - name: Run core tests
+        working-directory: core
+        run: cargo test --locked
+
+      - name: Report disk use
+        if: always()
+        run: df -h .
+
   rust-tests:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     timeout-minutes: 60
@@ -48,13 +75,11 @@ jobs:
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Keep the existing cache key for the long desktop build. The core
+          # job has its own cache and can populate it independently.
           workspaces: |
             core -> target
             src-tauri -> target
-
-      - name: Run core tests
-        working-directory: core
-        run: cargo test --locked
 
       - name: Run Rust tests
         working-directory: src-tauri

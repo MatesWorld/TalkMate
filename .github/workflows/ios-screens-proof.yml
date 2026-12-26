@@ -181,6 +181,17 @@ jobs:
           name: screens-proof-app
           path: ${{ runner.temp }}/app
 
+      # What this Mac had left each minute, kept with the pictures: free disk, load, memory and
+      # the busiest processes. The hosted job ends the loop.
+      - name: Note how busy this Mac is
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens"
+          (while true; do
+            echo "$(date +%H:%M:%S) $(df -Pk . | awk 'NR==2 {print int($4 / 1048576)}') GB free, load $(sysctl -n vm.loadavg), $(memory_pressure | tail -n 1)"
+            ps -Aro pcpu,rss,comm | head -n 6
+            sleep 60
+          done) >"$RUNNER_TEMP/screens/mac.log" 2>&1 </dev/null &
+
       - name: Picture every screen
         env:
           SHOOT_SCREENS_DEVICES: ${{ matrix.device }}

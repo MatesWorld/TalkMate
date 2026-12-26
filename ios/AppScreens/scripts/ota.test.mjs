@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  checkRelease,
   folderStore,
   isSignedBy,
+  MANIFEST_URL,
   openKey,
   promote,
   publish,
@@ -18,6 +20,7 @@ import {
   status,
 } from './ota.mjs';
 import { X509Certificate } from 'node:crypto';
+import appConfig from '../app.config.js';
 
 const RUNTIME = 'a'.repeat(40);
 const work = mkdtempSync(join(tmpdir(), 'ota-test-'));
@@ -128,6 +131,16 @@ test('publish refuses a runtime no released app has, and says which releases exi
   ).toThrow('Not a runtime version');
   expect(written).toEqual([]);
   expect(() => send(store({ released: false }).store)).toThrow('No release is registered yet');
+});
+
+test('what phones are sent names our own address only, where a tester\'s code may go', () => {
+  const { store: to, written } = store();
+  written.length = 0;
+  const update = { exported: exported('x'), runtime: RUNTIME, commit: 'c', key: ours.key };
+  expect(() =>
+    publish({ ...to, real: true }, { ...update, certificate: ours.certificate, url: 'https://example.com/screens' }),
+  ).toThrow('Another address is for tests');
+  expect(written).toEqual([]);
 });
 
 test('publish refuses a key that does not belong to the certificate', () => {
@@ -248,6 +261,126 @@ test('rollback signs a directive for production and preview, and only once confi
     build: '45',
     channels: { production: { by: 'rollback' }, preview: { by: 'rollback' } },
   });
+});
+
+/**
+ * The website's rule for who gets what, over a store: preview and any file production has not
+ * offered are for a request with a screen tester's code; a preview request without one is
+ * answered as production. Returns what a phone asking this way is offered, and whether it can
+ * fetch a file.
+ */
+function website(folder, testers) {
+  const has = (key) => existsSync(join(folder, key));
+  const read = (key) => (has(key) ? JSON.parse(readFileSync(join(folder, key), 'utf8')) : null);
+  const tester = (code) => !!code && testers.includes(code);
+  return {
+    offered: ({ channel, code }) =>
+      read(`screens/pointers/${channel === 'preview' && tester(code) ? 'preview' : 'production'}/ios/${RUNTIME}.json`)
+        ?.update ?? null,
+    fetches: (hash, code) => has(`screens/assets/${hash}`) && (has(`screens/public-assets/${hash}`) || tester(code)),
+  };
+}
+
+test('what is on preview reaches testers only, until it is promoted', async () => {
+  const { store: to, written, read, folder } = store();
+  const site = website(folder, ['sam-7f3k']);
+  const { id } = send(to);
+  const manifest = JSON.parse(read(`screens/updates/${id}.json`).manifest);
+  const hashes = [manifest.launchAsset, ...manifest.assets].map((file) => file.hash);
+  expect(hashes.length).toBe(2);
+
+  // Knowing how to ask for preview is not enough, and neither is knowing a file's name.
+  for (const code of [undefined, '', 'sam-7f3x']) {
+    expect(site.offered({ channel: 'preview', code })).toBeNull();
+    expect(hashes.some((hash) => site.fetches(hash, code))).toBe(false);
+  }
+  expect(site.offered({ channel: 'production', code: 'sam-7f3k' })).toBeNull();
+  expect(site.offered({ channel: 'preview', code: 'sam-7f3k' })).toBe(id);
+  expect(hashes.every((hash) => site.fetches(hash, 'sam-7f3k'))).toBe(true);
+
+  // Not confirmed: nothing becomes public.
+  await expect(promote(to, { runtime: RUNTIME, certificate: ours.certificate, confirm: no })).rejects.toThrow();
+  expect(existsSync(join(folder, 'screens/public-assets'))).toBe(false);
+
+  // The files are made public before production offers them, never after.
+  written.length = 0;
+  await promote(to, { runtime: RUNTIME, certificate: ours.certificate, confirm: yes });
+  expect(written).toEqual([
+    ...hashes.map((hash) => `screens/public-assets/${hash}`),
+    `screens/pointers/production/ios/${RUNTIME}.json`,
+  ]);
+  expect(site.offered({ channel: 'preview' })).toBe(id);
+  expect(hashes.every((hash) => site.fetches(hash))).toBe(true);
+
+  // The next one is for testers again, while everyone keeps the promoted one.
+  const next = send(to, 'two');
+  expect(site.offered({ channel: 'preview' })).toBe(id);
+  expect(site.offered({ channel: 'preview', code: 'sam-7f3k' })).toBe(next.id);
+  const bundle = JSON.parse(read(`screens/updates/${next.id}.json`).manifest).launchAsset.hash;
+  expect(site.fetches(bundle)).toBe(false);
+});
+
+test('a release is stopped unless its screens are set up as the repository says', () => {
+  const certificate = ours.certificate;
+  const none = join(work, 'no-certificate.pem');
+  const built = readFileSync(certificate, 'utf8');
+  const on = { enabled: 'true', url: MANIFEST_URL, builtCertificate: built, channel: 'production' };
+
+  // No certificate yet: a release has updates off, and that is as intended.
+  expect(checkRelease({ enabled: 'false', certificate: none })).toEqual({ updates: false });
+  expect(() => checkRelease({ ...on, certificate: none })).toThrow('there is no');
+
+  // With the certificate, updates are on, ours and nobody else's. PlistBuddy's text has no spaces.
+  expect(checkRelease({ ...on, certificate })).toEqual({ updates: true });
+  expect(checkRelease({ ...on, builtCertificate: built.replace(/\s/g, ''), certificate })).toEqual({ updates: true });
+  expect(() => checkRelease({ enabled: 'false', certificate })).toThrow('built with them off');
+  expect(() => checkRelease({ ...on, enabled: '', certificate })).toThrow('does not say whether');
+  expect(() => checkRelease({ ...on, url: 'http://localhost:8123/manifest', certificate })).toThrow('not https://');
+  expect(() => checkRelease({ ...on, url: '', certificate })).toThrow('no address');
+  const other = readFileSync(theirs.certificate, 'utf8');
+  expect(() => checkRelease({ ...on, builtCertificate: other, certificate })).toThrow('another certificate');
+  expect(() => checkRelease({ ...on, builtCertificate: '', certificate })).toThrow('another certificate');
+  expect(() => checkRelease({ ...on, channel: 'preview', certificate })).toThrow('not production');
+  writeFileSync(none, 'not a certificate');
+  expect(() => checkRelease({ ...on, builtCertificate: 'not a certificate', certificate: none })).toThrow(
+    'is not a certificate',
+  );
+  rmSync(none);
+
+  // What app.config.js gives each kind of build, as the check sees it once the certificate exists.
+  const asBuilt = (env) => {
+    const updates = appConfig.updatesFor(env, true);
+    return {
+      enabled: String(updates.enabled),
+      url: updates.url,
+      builtCertificate: updates.enabled ? built : undefined,
+      channel: updates.requestHeaders?.['expo-channel-name'],
+      certificate,
+    };
+  };
+  expect(checkRelease(asBuilt({ TALKMATE_SCREENS_UPDATES: 'official' }))).toEqual({ updates: true });
+  expect(() => checkRelease(asBuilt({}))).toThrow('built with them off');
+  expect(() =>
+    checkRelease(
+      asBuilt({ TALKMATE_SCREENS_CERTIFICATE: certificate, TALKMATE_SCREENS_UPDATES_URL: 'http://localhost:1/manifest' }),
+    ),
+  ).toThrow('not https://');
+
+  // As testflight.sh asks: a refusal is a failure, with nothing but the reason.
+  const run = (...args) => spawnSync(process.execPath, [ota, 'check-release', ...args], { encoding: 'utf8' });
+  const off = run('--certificate', none, '--enabled', 'false', '--url', '', '--built-certificate', '', '--channel', '');
+  expect(off.status, off.stderr).toBe(0);
+  expect(off.stdout).toContain('Screen updates are off in this release');
+  const wrong = run('--certificate', certificate, '--enabled', 'false', '--url', '', '--built-certificate', '');
+  expect(wrong.status).toBe(1);
+  expect(wrong.stderr).toContain('built with them off');
+  expect(wrong.stderr).not.toContain('    at ');
+  const right = run(
+    ...['--certificate', certificate, '--enabled', 'true', '--url', MANIFEST_URL],
+    ...['--built-certificate', built.replace(/\s/g, ''), '--channel', 'production'],
+  );
+  expect(right.status, right.stderr).toBe(0);
+  expect(right.stdout).toContain('Screen updates are on');
 });
 
 /** Runs ota.mjs with `bunx wrangler` replaced by a stand-in that keeps the bucket in a folder. */

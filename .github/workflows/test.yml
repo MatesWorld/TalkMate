@@ -1,6 +1,14 @@
 name: "test"
 on:
   workflow_dispatch:
+  # Only main can seed a cache that every pull request can read.
+  push:
+    branches: [main]
+    paths:
+      - "server"
+      - ".cargo/**"
+      - "src-tauri/Cargo.lock"
+      - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "core/**"
@@ -17,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +35,7 @@ jobs:
   # The core and desktop suites use separate target directories and do not share
   # files, so they run on separate Macs instead of making the desktop suite wait.
   core-tests:
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.repository.private)
     timeout-minutes: 10
     runs-on: macos-26
     steps:
@@ -73,17 +81,33 @@ jobs:
             xcrun --no-cache -sdk macosx metal --version
           fi
 
+      - name: Identify Xcode for the native dependencies
+        id: native
+        run: |
+          version=$(xcodebuild -version)
+          echo "xcode=${version##* }" >> "$GITHUB_OUTPUT"
+
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
         with:
-          # Keep the existing cache key for the long desktop build. The core
-          # job has its own cache and can populate it independently.
+          key: ${{ steps.native.outputs.xcode }}-${{ hashFiles('.cargo/**', 'server/.cargo/**') }}
+          # Limit large saves to main so private PR copies don't crowd it out.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
-            core -> target
             src-tauri -> target
+            server -> ../servemate-target
 
       - name: Run Rust tests
+        if: github.event_name != 'push' || steps.cache.outputs.cache-hit != 'true'
         working-directory: src-tauri
-        run: cargo test --locked
+        # build.rs nests ServeMate under the desktop target. Keep its output
+        # separate during cache cleanup so Rust Cache uses ServeMate's own
+        # dependency list when deciding which compiled crates to keep.
+        run: |
+          mkdir -p target ../servemate-target
+          mv ../servemate-target target/server
+          cargo test --locked
+          mv target/server ../servemate-target
 
       - name: Report disk use
         if: always()

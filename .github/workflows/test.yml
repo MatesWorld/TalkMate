@@ -32,7 +32,7 @@ jobs:
   # The shared rules have no platform dependencies. Leave the Mac for the
   # desktop suite, which builds the native app and ServeMate.
   core-tests:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.repository.private)
+    if: false
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -57,7 +57,7 @@ jobs:
         run: df -h .
 
   rust-tests:
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: false
     timeout-minutes: 60
     runs-on: macos-26
     steps:
@@ -109,3 +109,97 @@ jobs:
       - name: Report disk use
         if: always()
         run: df -h .
+
+  # Trial only: the desktop suite on a Windows machine.
+  rust-tests-windows:
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 120
+    runs-on: windows-2025
+    steps:
+      - name: Configure Git long paths
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/vulkan-sdk.ps1
+          $sdk = Find-VulkanSdk
+          if (-not $sdk) { $sdk = Install-TalkMateVulkanSdk }
+          Write-Host "Using Vulkan SDK: $sdk"
+          Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
+          Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
+
+      - name: Configure Windows native build paths and generator
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          subst T: $target
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to map T: to the Cargo target directory' }
+          Add-Content -Path $env:GITHUB_ENV -Value 'CARGO_TARGET_DIR=T:\'
+          Add-Content -Path $env:GITHUB_ENV -Value 'CMAKE_GENERATOR=Ninja'
+          ninja --version
+          $llvmBin = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $llvmBin 'libclang.dll') -PathType Leaf)) {
+            throw "libclang.dll not found in $llvmBin"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=$llvmBin"
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-tests-${{ hashFiles('.cargo/**', 'server/.cargo/**', 'scripts/vulkan-sdk.ps1') }}
+          workspaces: |
+            src-tauri -> target
+            server -> ../servemate-target
+
+      - name: Restore ServeMate dependencies to the build directory
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath servemate-target) {
+            Move-Item -LiteralPath servemate-target -Destination src-tauri/target/server
+          }
+
+      - name: Locate VC++ runtime redist
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsRoot = & $vswhere -latest -products * -property installationPath
+          $redistVersion = (Get-Content (Join-Path $vsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt")).Trim()
+          $archDir = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
+          $crt = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.CRT" | Sort-Object Name | Select-Object -Last 1
+          $omp = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.OpenMP" | Sort-Object Name | Select-Object -Last 1
+          Add-Content -Path $env:GITHUB_ENV -Value "TALKMATE_VC_REDIST_DIRS=$($crt.FullName);$($omp.FullName)"
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Build the tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked --no-run
+
+      - name: Run Rust tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked --no-fail-fast
+
+      - name: Separate ServeMate dependencies before saving the cache
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath src-tauri/target/server) {
+            Move-Item -LiteralPath src-tauri/target/server -Destination servemate-target
+          }

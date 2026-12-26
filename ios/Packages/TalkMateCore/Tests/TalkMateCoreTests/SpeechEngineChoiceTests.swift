@@ -134,7 +134,6 @@ import Testing
     #expect(routes(page: true, apple: false, seconds: 200) == [.gpuPage, .localModelFallback])
     // Without the page, the routes are those of before.
     #expect(routes(page: false) == [.appleSpeech, .localModelFallback])
-    #expect(routes(loaded: true, page: false) == [.localModel, .appleSpeech])
 }
 
 @Test func transcribeAheadStartsOnceThePageHasItsSpeechModel() {

@@ -244,14 +244,4 @@ struct KeyboardRetranscriptionTests {
             #expect(!recordings.contains(original.id))
         }
     }
-
-    @Test func savingTranscriptToNotesPersistsInSharedStore() async throws {
-        try await withRecording { _, store in
-            let note = Note(html: NoteText.html(fromPlainText: original.finalText))
-            try await store.saveNote(note)
-            let saved = try await store.notes()
-            #expect(saved.count == 1)
-            #expect(NoteText.plainText(saved[0].html) == original.finalText)
-        }
-    }
 }

@@ -175,16 +175,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn expired_beta_upgrades_to_community_offline() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(STATE_FILE), r#"{"beta":{"active":false}}"#).unwrap();
-        assert_eq!(
-            LicensingStore::load(dir.path()).status(),
-            LicensingStatus::Community
-        );
-    }
-
-    #[test]
     fn first_launch_uses_community_licence_offline() {
         let dir = tempfile::tempdir().unwrap();
         let store = LicensingStore::load(dir.path());

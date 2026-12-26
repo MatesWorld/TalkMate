@@ -34,8 +34,8 @@ echo "Building TalkMate for ${phone#* }. The first time takes a while."
 
 Scripts/prepare-llama.sh
 Scripts/build-bridge.sh
-# Never with the test settings of prove-screens.sh.
-env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE \
+# Never with the test settings of prove-screens.sh, nor with a check's older JavaScript.
+env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE -u SCREENS_REUSE_NATIVE \
     -u EXPO_PUBLIC_PROOF_LABEL -u EXPO_PUBLIC_PROOF_CRASH Scripts/build-screens.sh
 
 out="$PWD/.build-support/iPhone"

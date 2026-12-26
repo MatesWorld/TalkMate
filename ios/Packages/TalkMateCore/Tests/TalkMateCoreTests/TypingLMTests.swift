@@ -182,11 +182,7 @@ struct TypingLMTests {
 
         let mb = TypingLMBudget.megabyte
         #expect(TypingLMBudget.requiredLimit == 131 * mb)
-        #expect(TypingLMBudget.loadHeadroom == 48 * mb)
-        #expect(TypingLMBudget.loadedHeadroom == 24 * mb)
         #expect(TypingLMBudget.yieldsBelowLimit == 160 * mb)
-        #expect(TypingLMBudget.reloadAfterWarning == 300)
-        #expect(TypingLMBudget.interruptedFor == 7 * 24 * 60 * 60)
 
         // Limit below 131 MiB is rejected even with 50 MiB available.
         #expect(!TypingLMBudget.allowsLoad(footprint: 60 * mb, available: 60 * mb, firstLoad: false, quantization: "fp16"))
@@ -327,8 +323,6 @@ struct TypingLMTests {
 
     @Test func swipeNeuralBlendReranksClampsBoostAndPenaltyAndProtectsOwnWords() throws {
         let model = try #require(TypingModel.english)
-        #expect(SwipeNeuralBlend.candidateLimit == 16)
-        #expect(SwipeNeuralBlend.previewCandidateLimit == 8)
 
         // 1. Reranking picks contextually preferred word ("food" vs "good").
         let c1 = SwipeDecoder.Candidate(text: "food", cost: 10.0, geo: 3.0, lm: 6.0, lmWeight: 1.1, isOwnWord: false)

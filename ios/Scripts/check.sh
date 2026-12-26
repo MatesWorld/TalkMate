@@ -24,6 +24,26 @@ choice="$(xcrun simctl list -j | node Scripts/pick-simulator.mjs "$(xcrun --sdk 
 read -r sim_runtime sim_type _ <<<"$choice"
 device="$(xcrun simctl create "TalkMate tests" "$sim_type" "$sim_runtime")"
 trap 'xcrun simctl delete "$device"' EXIT
-xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -scheme TalkMateTests -configuration Debug \
-    -destination "id=$device" -derivedDataPath "$build_root/SimulatorBuild" -parallel-testing-enabled NO \
-    CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO test
+simulator_tests=(xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -scheme TalkMateTests -configuration Debug
+    -destination "id=$device" -derivedDataPath "$build_root/SimulatorBuild" -parallel-testing-enabled NO
+    CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
+"${simulator_tests[@]}" build-for-testing
+# Xcode sometimes never reaches the test runner in the simulator, and waits most of an hour
+# before it says so. The tests take a few minutes: a run that takes fifteen is stopped, and
+# tried once more on a restarted simulator.
+for attempt in 1 2; do
+    "${simulator_tests[@]}" test-without-building &
+    tests=$!
+    (sleep 900 && kill "$tests") >/dev/null 2>&1 &
+    limit=$!
+    result=0
+    wait "$tests" || result=$?
+    if kill -0 "$limit" 2>/dev/null; then
+        pkill -P "$limit" 2>/dev/null || true
+        kill "$limit" 2>/dev/null || true
+        exit "$result"
+    fi
+    echo "The simulator tests did not finish in fifteen minutes (attempt $attempt)." >&2
+    xcrun simctl shutdown "$device" || true
+done
+exit 1

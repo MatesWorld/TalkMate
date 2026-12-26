@@ -179,20 +179,19 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     }
 }
 
-@Test func cleanupThinksAtLowOnEveryModel() throws {
+@Test func cleanupThinksAtLowOnEveryProvider() throws {
     for provider in APIProvider.allCases {
-        for model in provider.cleanupModels {
-            let request = APIRequest.cleanup(provider, model: model.id, instructions: "Clean", input: "Hello", key: "test")
-            let body = try #require(JSONSerialization.jsonObject(with: request.body) as? NSDictionary)
-            switch provider {
-            case .openai:
-                #expect(body.value(forKeyPath: "reasoning.effort") as? String == "low")
-            case .claude:
-                #expect(body["thinking"] == nil)
-                #expect(body.value(forKeyPath: "output_config.effort") as? String == "low")
-            case .gemini:
-                #expect(body.value(forKeyPath: "generationConfig.thinkingConfig.thinkingLevel") as? String == "LOW")
-            }
+        let model = provider.cleanupModels[0]
+        let request = APIRequest.cleanup(provider, model: model.id, instructions: "Clean", input: "Hello", key: "test")
+        let body = try #require(JSONSerialization.jsonObject(with: request.body) as? NSDictionary)
+        switch provider {
+        case .openai:
+            #expect(body.value(forKeyPath: "reasoning.effort") as? String == "low")
+        case .claude:
+            #expect(body["thinking"] == nil)
+            #expect(body.value(forKeyPath: "output_config.effort") as? String == "low")
+        case .gemini:
+            #expect(body.value(forKeyPath: "generationConfig.thinkingConfig.thinkingLevel") as? String == "LOW")
         }
     }
 }

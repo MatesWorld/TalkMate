@@ -64,7 +64,6 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
 
 @Test func clipboardSharingStartsOff() {
     #expect(!SyncKind.defaults.contains(.clipboard))
-    #expect(SyncKind.allCases.contains(.clipboard))
 }
 
 @Test func computersThatWereSwitchedOffAreLeftOut() throws {

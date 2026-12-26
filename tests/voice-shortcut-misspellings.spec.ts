@@ -64,75 +64,75 @@ const typeShorter = (page: Page) =>
 const stored = (page: Page) =>
   page.evaluate(() => (window as any).native.shortcuts);
 
-test("misspellings and a shorter typed version stay out of the way until asked for", async ({
-  page,
-}, testInfo) => {
-  await mount(page);
-  await newShortcut(page);
-  const editor = dialog(page);
-  await expect(editor).toHaveAccessibleName("Add shortcut");
-  await expect(editor.getByRole("textbox")).toHaveCount(2);
+test(
+  "misspellings and a shorter typed version stay out of the way until asked for",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mount(page);
+    await newShortcut(page);
+    const editor = dialog(page);
+    await expect(editor).toHaveAccessibleName("Add shortcut");
+    await expect(editor.getByRole("textbox")).toHaveCount(2);
 
-  // The keyboard icon shows once there is a phrase to shorten.
-  const phrase = editor.getByLabel("When I say", { exact: true });
-  const either = editor.getByLabel("When I say or type");
-  await expect(either).toBeFocused();
-  await expect(typeShorter(page)).toHaveCount(0);
-  await either.fill("my email");
-  await typeShorter(page).click();
-  const typed = editor.getByLabel("When I type");
-  await expect(typed).toBeFocused();
-  await expect(typeShorter(page)).toHaveCount(0);
-  await expect(phrase).toHaveValue("my email");
-  await editor.getByRole("button", { name: "Remove typed version" }).click();
-  await expect(either).toBeFocused();
-  await typeShorter(page).click();
-  await typed.fill("mag");
+    // The keyboard icon shows once there is a phrase to shorten.
+    const phrase = editor.getByLabel("When I say", { exact: true });
+    const either = editor.getByLabel("When I say or type");
+    await expect(either).toBeFocused();
+    await expect(typeShorter(page)).toHaveCount(0);
+    await either.fill("my email");
+    await typeShorter(page).click();
+    const typed = editor.getByLabel("When I type");
+    await expect(typed).toBeFocused();
+    await expect(typeShorter(page)).toHaveCount(0);
+    await expect(phrase).toHaveValue("my email");
+    await editor.getByRole("button", { name: "Remove typed version" }).click();
+    await expect(either).toBeFocused();
+    await typeShorter(page).click();
+    await typed.fill("mag");
 
-  const toggle = editor.getByRole("switch", { name: "Correct a misspelling" });
-  await toggle.click();
-  const boxes = editor.getByRole("textbox", { name: "Misspelling" });
-  await expect(boxes).toBeFocused();
-  await editor.getByLabel("Insert this instead").fill("sam@example.com");
-  await editor.getByRole("button", { name: "Add shortcut" }).click();
-  await expect(editor.getByRole("alert")).toHaveText(
-    "Enter a misspelling first",
-  );
-  await boxes.fill(" my e mail, , my mail ");
-  await expect(editor.getByRole("alert")).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath("shortcut-fields.png"),
-    animations: "disabled",
-  });
-  await editor.getByRole("button", { name: "Add shortcut" }).click();
-  await expect(page.getByText("mag", { exact: true })).toBeVisible();
-  expect(await stored(page)).toMatchObject([
-    {
-      abbreviation: "my email",
-      replacement: "sam@example.com",
-      aliases: ["my e mail", "my mail"],
-      typedVersion: "mag",
-    },
-  ]);
+    const toggle = editor.getByRole("switch", {
+      name: "Correct a misspelling",
+    });
+    await toggle.click();
+    const boxes = editor.getByRole("textbox", { name: "Misspelling" });
+    await expect(boxes).toBeFocused();
+    await editor.getByLabel("Insert this instead").fill("sam@example.com");
+    await editor.getByRole("button", { name: "Add shortcut" }).click();
+    await expect(editor.getByRole("alert")).toHaveText(
+      "Enter a misspelling first",
+    );
+    await boxes.fill(" my e mail, , my mail ");
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+    await editor.getByRole("button", { name: "Add shortcut" }).click();
+    await expect(page.getByText("mag", { exact: true })).toBeVisible();
+    expect(await stored(page)).toMatchObject([
+      {
+        abbreviation: "my email",
+        replacement: "sam@example.com",
+        aliases: ["my e mail", "my mail"],
+        typedVersion: "mag",
+      },
+    ]);
 
-  await page.getByRole("button", { name: "Search your shortcuts" }).click();
-  const search = page.getByRole("textbox", { name: "Search your shortcuts" });
-  await search.fill("MAG");
-  await page.getByText("my email", { exact: true }).click();
-  await expect(editor).toHaveAccessibleName("Edit shortcut");
-  await expect(typed).toHaveValue("mag");
-  await expect(boxes).toHaveCount(2);
-  await expect(boxes.nth(1)).toHaveValue("my mail");
-  await editor.getByRole("button", { name: "Remove typed version" }).click();
-  await toggle.click();
-  await expect(either).toHaveValue("my email");
-  await expect(editor.getByRole("textbox")).toHaveCount(2);
-  await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("No matching shortcuts")).toBeVisible();
-  expect(await stored(page)).toMatchObject([
-    { typedVersion: null, aliases: [] },
-  ]);
-});
+    await page.getByRole("button", { name: "Search your shortcuts" }).click();
+    const search = page.getByRole("textbox", { name: "Search your shortcuts" });
+    await search.fill("MAG");
+    await page.getByText("my email", { exact: true }).click();
+    await expect(editor).toHaveAccessibleName("Edit shortcut");
+    await expect(typed).toHaveValue("mag");
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(1)).toHaveValue("my mail");
+    await editor.getByRole("button", { name: "Remove typed version" }).click();
+    await toggle.click();
+    await expect(either).toHaveValue("my email");
+    await expect(editor.getByRole("textbox")).toHaveCount(2);
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("No matching shortcuts")).toBeVisible();
+    expect(await stored(page)).toMatchObject([
+      { typedVersion: null, aliases: [] },
+    ]);
+  },
+);
 
 test("a shortcut shares its phrase by default and rejects clashing typed versions without losing edits", async ({
   page,
@@ -168,46 +168,44 @@ test("a shortcut shares its phrase by default and rejects clashing typed version
   ]);
 });
 
-test("long spoken and typed phrases leave the expansion aligned with other rows", async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 820, height: 760 });
-  await mount(page);
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "light";
-  });
-  const phrase = "an introduction for new colleagues";
-  const version = "introductory-greeting";
-  const editor = dialog(page);
-  await newShortcut(page);
-  await editor.getByLabel("When I say or type").fill(phrase);
-  await typeShorter(page).click();
-  await editor.getByLabel("When I type").fill(version);
-  await editor.getByLabel("Insert this instead").fill("Hi there!");
-  await editor.getByRole("button", { name: "Add shortcut" }).click();
-  await newShortcut(page);
-  await editor.getByLabel("When I say or type").fill("sign off");
-  await editor.getByLabel("Insert this instead").fill("Best regards");
-  await editor.getByRole("button", { name: "Add shortcut" }).click();
-  await expect(editor).toHaveCount(0);
-  for (const text of [phrase, version]) {
-    const clipped = await page
-      .getByText(text, { exact: true })
-      .evaluate(
-        (el) =>
-          getComputedStyle(el).textOverflow === "ellipsis" &&
-          el.scrollWidth > el.clientWidth,
-      );
-    expect(clipped).toBe(true);
-  }
-  const column = (text: string) =>
-    page
-      .getByText(text, { exact: true })
-      .and(page.locator('[aria-hidden="true"]'))
-      .evaluate((el) => el.getBoundingClientRect().x);
-  expect(await column("Hi there!")).toEqual(await column("Best regards"));
-  await page.screenshot({
-    path: testInfo.outputPath("shortcut-rows.png"),
-    animations: "disabled",
-  });
-});
+test(
+  "long spoken and typed phrases leave the expansion aligned with other rows",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 760 });
+    await mount(page);
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = "light";
+    });
+    const phrase = "an introduction for new colleagues";
+    const version = "introductory-greeting";
+    const editor = dialog(page);
+    await newShortcut(page);
+    await editor.getByLabel("When I say or type").fill(phrase);
+    await typeShorter(page).click();
+    await editor.getByLabel("When I type").fill(version);
+    await editor.getByLabel("Insert this instead").fill("Hi there!");
+    await editor.getByRole("button", { name: "Add shortcut" }).click();
+    await newShortcut(page);
+    await editor.getByLabel("When I say or type").fill("sign off");
+    await editor.getByLabel("Insert this instead").fill("Best regards");
+    await editor.getByRole("button", { name: "Add shortcut" }).click();
+    await expect(editor).toHaveCount(0);
+    for (const text of [phrase, version]) {
+      const clipped = await page
+        .getByText(text, { exact: true })
+        .evaluate(
+          (el) =>
+            getComputedStyle(el).textOverflow === "ellipsis" &&
+            el.scrollWidth > el.clientWidth,
+        );
+      expect(clipped).toBe(true);
+    }
+    const column = (text: string) =>
+      page
+        .getByText(text, { exact: true })
+        .and(page.locator('[aria-hidden="true"]'))
+        .evaluate((el) => el.getBoundingClientRect().x);
+    expect(await column("Hi there!")).toEqual(await column("Best regards"));
+  },
+);

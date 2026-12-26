@@ -8,23 +8,22 @@ on:
         description: "Rebuild from scratch, including the AI engine and screens"
         type: boolean
         default: false
-  # Refresh shared builds after their inputs land. GitHub cannot share a
-  # pull request's saved output with the next pull request.
+  # After a merge: the full build and tests, which also refresh the shared
+  # builds. GitHub cannot share a pull request's saved output with the next one.
   push:
     branches: [main]
     paths:
+      - "ios/**"
+      # The shared rules the bridge builds for Swift.
       - "core/**"
       - ".cargo/**"
+      # The key the bridge checks the signed model list with.
       - "src-tauri/tauri.conf.json"
-      - "ios/Bridge/**"
-      - "ios/AppScreens/**"
-      - "ios/TalkMateApp/ScreenHost/**"
-      - "ios/Packages/TalkMateScreenContract/**"
-      - "ios/Scripts/build-bridge.sh"
-      - "ios/Scripts/prepare-llama.sh"
-      - "ios/Scripts/build-screens.sh"
+      - ".github/workflows/ios.yml"
       - ".github/actions/prepare-ios/**"
   pull_request:
+    # `labeled` starts the Mac check when the ios label is added.
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "ios/**"
       # The shared rules the bridge builds for Swift.
@@ -39,16 +38,49 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # A label other than ios starts a run that does nothing. It gets a group of
+  # its own, so that it cannot cancel a check in progress.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'ios' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
+  # What every pull request gets: about a minute on Linux, and no Mac. Adding
+  # the ios label replaces the run in progress, so that run starts this again.
+  screens-code:
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ios')
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ios/AppScreens
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check types
+        run: bun run typecheck
+
+      - name: Run the screens' tests
+        run: bun test
+
   # Builds the app and keyboard for iPhone and the simulator and runs the
-  # package, app and keyboard tests. Mac minutes on a private repository would
-  # use up the free allowance within days, so until the repository is public
-  # this runs only when started by hand.
+  # package, app and keyboard tests. Each run holds one of the five Macs GitHub
+  # lends at a time for up to an hour, so it runs after a merge, when started by
+  # hand, and on a pull request only once that carries the ios label.
   check:
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'ios') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ios'))
     timeout-minutes: 120
     runs-on: xcode-27
     env:
@@ -64,8 +96,6 @@ jobs:
           reuse: ${{ !inputs.clean }}
 
       - name: Build and test
-        # A push only fills the shared caches. PRs and manual runs test the app.
-        if: github.event_name != 'push'
         run: ios/Scripts/check.sh --prepared
 
       - name: Report disk use

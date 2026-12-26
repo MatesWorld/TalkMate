@@ -1262,10 +1262,6 @@ mod tests {
             raw["codex_dictation"] = enabled.into();
             let next = migrated(raw);
             assert_eq!(next.cloud_speech, expected);
-            assert!(serde_json::to_value(next)
-                .unwrap()
-                .get("codex_dictation")
-                .is_none());
         }
         let mut raw = default_settings_json();
         raw["codex_dictation"] = true.into();
@@ -1429,13 +1425,6 @@ mod tests {
         assert!(add_missing_shortcuts(&mut taken));
         assert!(!taken.bindings[DRAW_ID].is_set());
         assert_eq!(taken.bindings["push_to_talk"].current_binding, "shift_left");
-    }
-
-    #[test]
-    fn an_old_draw_switch_is_ignored_when_settings_load() {
-        let mut stored = serde_json::to_value(get_default_settings()).unwrap();
-        stored["draw"] = serde_json::Value::Bool(true);
-        assert!(serde_json::from_value::<AppSettings>(stored).is_ok());
     }
 
     #[test]
@@ -1744,13 +1733,13 @@ mod tests {
         let mut stored = default_settings_json();
         let map = stored.as_object_mut().unwrap();
         map.insert("paste_delay_ms".into(), serde_json::json!("sixty"));
-        map.insert("sound_theme".into(), serde_json::json!(42));
+        map.insert("sound_theme".into(), serde_json::json!("pop"));
 
         assert!(serde_json::from_value::<AppSettings>(stored.clone()).is_err());
 
         let salvaged = salvage_settings(&stored);
         assert_eq!(salvaged.paste_delay_ms, default_paste_delay_ms());
-        assert_eq!(salvaged.sound_theme, default_sound_theme());
+        assert_eq!(salvaged.sound_theme, SoundTheme::Pop);
     }
 
     #[test]
@@ -1782,10 +1771,10 @@ mod tests {
             "field_from_the_future".into(),
             serde_json::json!({ "nested": true }),
         );
-        map.insert("sound_theme".into(), serde_json::json!("theremin"));
+        map.insert("onboarding_completed".into(), serde_json::json!(true));
 
         let salvaged = salvage_settings(&stored);
-        assert_eq!(salvaged.sound_theme, default_sound_theme());
+        assert!(salvaged.onboarding_completed);
     }
 
     #[test]

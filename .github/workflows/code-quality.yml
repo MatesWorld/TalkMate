@@ -49,11 +49,12 @@ jobs:
       - name: Check repo rules
         run: bun run check:rules
 
-      - name: Check that cleanup keeps unfinished work
-        run: bun test scripts/tests/clean-settled.test.ts
-
-      - name: Check the release steps and who can run them
-        run: bun test scripts/tests/release.test.ts
+      # Cleanup, the release steps, the Tauri launcher, and the small checks
+      # that sit beside the settings and update code. Each of those is a script.
+      - name: Run the script and app logic tests
+        run: |
+          bun test scripts/tests
+          find src -name "*.test.ts" -print0 | xargs -0 -n 1 bun
 
       - name: Run ESLint and check Prettier and Rust formatting
         run: bun run --parallel lint format:check

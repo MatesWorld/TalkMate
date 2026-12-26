@@ -58,51 +58,53 @@ test("production allows the editor but blocks inline, external and evaluated scr
   expect(security.assetProtocol?.enable).toBeFalsy();
 });
 
-test("the bar toast keeps its layout with Tauri's style nonces", async ({
-  page,
-}) => {
-  await mockNative(page, { window: "bar_toast" });
-  // Tauri adds a nonce to each inline style and expands each token in
-  // the HTML separately. Browsers then ignore unsafe-inline for styles.
-  const nonces: string[] = [];
-  const html = readFileSync("src/overlay/toast.html", "utf8")
-    .replaceAll("<style>", '<style nonce="__TAURI_STYLE_NONCE__">')
-    .replaceAll("__TAURI_STYLE_NONCE__", () => {
-      const nonce = `test${nonces.length}`;
-      nonces.push(`'nonce-${nonce}'`);
-      return nonce;
-    })
-    .replace("/src/overlay/toast.tsx", "/toast-entry.js");
-  await page.route("**/toast-entry.js", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: `${preamble} await import('/src/overlay/toast.tsx');`,
-    }),
-  );
-  await page.route("**/bar-toast", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      headers: {
-        "Content-Security-Policy": policy.replace(
-          "style-src",
-          `style-src ${nonces.join(" ")}`,
-        ),
-      },
-      body: html,
-    }),
-  );
-  await page.goto("/bar-toast");
-  const region = page.locator(".toasts");
-  await region.waitFor({ state: "attached" });
-  await page.evaluate(() =>
-    ((window as any).native as Native).emit("saved-to-notes", true),
-  );
-  await expect(region.getByText("Saved to Notes")).toBeVisible();
-  await expect(region).toHaveCSS("position", "fixed");
-  await expect(region).toHaveCSS("display", "flex");
-  await expect(region).toHaveCSS("bottom", "0px");
-  await expect(region).toHaveCSS("right", "0px");
-});
+test(
+  "the bar toast keeps its layout with Tauri's style nonces",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockNative(page, { window: "bar_toast" });
+    // Tauri adds a nonce to each inline style and expands each token in
+    // the HTML separately. Browsers then ignore unsafe-inline for styles.
+    const nonces: string[] = [];
+    const html = readFileSync("src/overlay/toast.html", "utf8")
+      .replaceAll("<style>", '<style nonce="__TAURI_STYLE_NONCE__">')
+      .replaceAll("__TAURI_STYLE_NONCE__", () => {
+        const nonce = `test${nonces.length}`;
+        nonces.push(`'nonce-${nonce}'`);
+        return nonce;
+      })
+      .replace("/src/overlay/toast.tsx", "/toast-entry.js");
+    await page.route("**/toast-entry.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `${preamble} await import('/src/overlay/toast.tsx');`,
+      }),
+    );
+    await page.route("**/bar-toast", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: {
+          "Content-Security-Policy": policy.replace(
+            "style-src",
+            `style-src ${nonces.join(" ")}`,
+          ),
+        },
+        body: html,
+      }),
+    );
+    await page.goto("/bar-toast");
+    const region = page.locator(".toasts");
+    await region.waitFor({ state: "attached" });
+    await page.evaluate(() =>
+      ((window as any).native as Native).emit("saved-to-notes", true),
+    );
+    await expect(region.getByText("Saved to Notes")).toBeVisible();
+    await expect(region).toHaveCSS("position", "fixed");
+    await expect(region).toHaveCSS("display", "flex");
+    await expect(region).toHaveCSS("bottom", "0px");
+    await expect(region).toHaveCSS("right", "0px");
+  },
+);
 
 test("Write for me displays provider output literally", async ({ page }) => {
   const text =

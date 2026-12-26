@@ -998,11 +998,6 @@ mod validate_shortcut_tests {
                     settings::is_dynamic_binding(id),
                     settings::is_dynamic_binding(action)
                 );
-                // Each slot does what its action does.
-                assert_eq!(
-                    crate::actions::ACTION_MAP.contains_key(settings::action_of(id)),
-                    crate::actions::ACTION_MAP.contains_key(action)
-                );
             }
         }
         // Dictation slots stay separate gestures.

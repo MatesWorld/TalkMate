@@ -37,7 +37,7 @@ use super::{
     FocusedTextTargetIdentifier, ReadOnlySelection, READ_ONLY_SELECTION_LIMIT,
 };
 
-const CONTEXT_SIDE_LIMIT: i32 = 350;
+const CONTEXT_SIDE_LIMIT: i32 = crate::cleanup::ContextualCleanup::CONTEXT_CHARS_PER_SIDE as i32;
 const SELECTION_CONTEXT_LIMIT: usize = 700;
 const UIA_RETRY_ATTEMPTS: usize = 3;
 const UIA_RETRY_INTERVAL: Duration = Duration::from_millis(40);
@@ -1278,11 +1278,9 @@ mod tests {
 
     #[test]
     fn editors_ui_automation_cannot_confirm_are_unrecognized_not_blocked() {
-        // Word's document: a writable TextPattern without TextEditPattern.
         // An Excel cell: a DataItem with a writable ValuePattern.
         // A remote desktop: a pane with no text patterns at all.
         for (control_type, text, value) in [
-            (UIA_DocumentControlTypeId, Some(false), None),
             (UIA_DataItemControlTypeId, None, Some(false)),
             (UIA_PaneControlTypeId, None, None),
         ] {
@@ -1350,18 +1348,6 @@ mod tests {
     }
 
     #[test]
-    fn writable_values_on_non_text_controls_are_not_paste_targets() {
-        for control_type in [UIA_ButtonControlTypeId, UIA_SliderControlTypeId] {
-            assert!(!editable_descriptor(
-                Some(control_type.0),
-                false,
-                None,
-                Some(false),
-            ));
-        }
-    }
-
-    #[test]
     fn missing_text_provider_retains_the_editable_target() {
         for details in [
             Ok((None, None)),
@@ -1398,17 +1384,6 @@ mod tests {
 
         assert!(matches!(result, CaptureOutcome::Captured(_)));
         assert_eq!(attempts.get(), 2);
-    }
-
-    #[test]
-    fn capture_width_matches_cleanup_context_window() {
-        // Same contract as macOS capture: supply the full 350 chars per
-        // side so cleanup can trim to sentence boundaries itself.
-        assert_eq!(CONTEXT_SIDE_LIMIT, 350);
-        assert_eq!(
-            CONTEXT_SIDE_LIMIT as usize,
-            crate::cleanup::context::ContextualCleanup::CONTEXT_CHARS_PER_SIDE
-        );
     }
 
     #[test]

@@ -26,8 +26,8 @@ pub struct ContextualCleanup;
 const RESUME_ANCHOR_WORDS: usize = 3;
 
 impl ContextualCleanup {
-    /// Mirrors the platform capture width (`CONTEXT_SIDE_LIMIT` = 350 in both
-    /// macOS and Windows capture). The window trims to the nearest genuine
+    /// Used by both macOS and Windows to capture text around the cursor.
+    /// The window trims to the nearest genuine
     /// sentence ending when one exists; otherwise it keeps the captured text
     /// up to this width.
     pub const CONTEXT_CHARS_PER_SIDE: usize = 350;

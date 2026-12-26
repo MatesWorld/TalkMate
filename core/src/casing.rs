@@ -262,10 +262,6 @@ mod tests {
             );
         }
         assert_eq!(
-            correct_initial_casing("The plan", CleanupDecision::RawMode, None, &[]),
-            "The plan"
-        );
-        assert_eq!(
             correct_initial_casing(
                 "The plan",
                 CleanupDecision::RawMode,

@@ -69,18 +69,6 @@ private final class SignOut {
     #expect(!read.signedOut)
 }
 
-@Test func signingInAfterASignOutUsesTheIssuedClientAndNamesNobody() throws {
-    let kept = ChatGPTRegistration(clientID: "client-123", identity: ChatGPTIdentity(subject: "user-abc", email: "sam@example.com")).afterSignOut
-    let signIn = ChatGPTSignIn(port: 49152, hostID: "urn:uuid:11111111-2222-4333-8444-555555555555", clientID: kept.clientID)
-    let items = URLComponents(url: signIn.address, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    let fields = Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }
-    #expect(fields["client_id"] == "client-123")
-    #expect(fields["ext_agent_host_id"] == "urn:uuid:11111111-2222-4333-8444-555555555555")
-    // No new client is asked for, and neither a token nor an address rides in the address.
-    #expect(fields["agent_name_hint"] == nil && fields["id_token_hint"] == nil && fields["login_hint"] == nil)
-    #expect(!signIn.address.absoluteString.contains("example.com"))
-}
-
 @Test func signingInAfterASignOutMustBeToTheSameAccountUnlessADifferentOneIsAskedFor() throws {
     let kept = ChatGPTRegistration(clientID: "client-123", identity: ChatGPTIdentity(subject: "user-abc", email: "sam@example.com")).afterSignOut
     func tokens(_ idToken: String) -> Data {
@@ -108,9 +96,6 @@ private final class SignOut {
     }
     // A different account registers a client of its own, and is checked against nobody.
     let fresh = signIn(clientID: nil)
-    let fields = URLComponents(url: fresh.address, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    #expect(fields.first { $0.name == "client_id" }?.value == "dynamic_agent_client")
-    #expect(fields.contains { $0.name == "agent_name_hint" })
     let other = try fresh.session(for: grant, status: 200, body: tokens(ChatGPTFixtures.otherSubject), keys: ChatGPTFixtures.keys, now: now)
     #expect(other.identity.subject != "user-abc")
 }

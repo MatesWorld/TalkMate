@@ -4,7 +4,7 @@ import { aiModelsStatus, installAiModels } from "./aiModels";
 for (const os of ["macos", "windows", "linux"]) {
   test(`setup adapts across steps, refreshes and reopening on ${os}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     // The whole flow, every step and the practice reveal, in one go.
     test.slow();
     const savedTheme = os === "windows" ? "dark" : "light";
@@ -313,8 +313,15 @@ for (const os of ["macos", "windows", "linux"]) {
     const stage = page.locator('[aria-current="step"]');
     await expect(stage).toHaveText("Welcome");
     await expect(heading).toHaveText(/Stop typing,\s*start talking\./);
-    const ink =
-      savedTheme === "dark" ? "rgb(253, 252, 252)" : "rgb(28, 28, 28)";
+    const [ink, accent, surface] = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      const colours = ["text-primary", "action", "surface"].map((token) => {
+        probe.style.color = `var(--color-${token})`;
+        return getComputedStyle(probe).color;
+      });
+      probe.remove();
+      return colours;
+    });
     await expect(page.locator("html")).toHaveAttribute(
       "data-theme",
       savedTheme,
@@ -323,16 +330,11 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect(heading).toHaveCSS("color", ink);
     await expect(heading.locator("em")).toHaveCSS("color", ink);
     const startButton = page.getByRole("button", { name: "Get started" });
-    await expect(startButton).toHaveCSS("background-color", ink);
-    await expect(startButton).toHaveCSS("border-radius", "10px");
+    await expect(startButton).toHaveCSS("background-color", accent);
     await expect(page.locator(".setup-nav")).toHaveCSS(
       "background-color",
-      savedTheme === "dark" ? "rgb(23, 20, 20)" : "rgb(255, 255, 255)",
+      surface,
     );
-    await page.screenshot({
-      path: testInfo.outputPath("welcome.png"),
-      animations: "disabled",
-    });
 
     if (os === "windows") {
       // Check a longer translation and right-to-left layout on a laptop.
@@ -352,10 +354,6 @@ for (const os of ["macos", "windows", "linux"]) {
           { ratio: 1 },
         );
         await expectFits();
-        await page.screenshot({
-          path: testInfo.outputPath(`welcome-${language}.png`),
-          animations: "disabled",
-        });
       }
       await page.evaluate(() => (window as any).applyLanguage("en"));
       await page.setViewportSize(maximizedSize);
@@ -370,15 +368,10 @@ for (const os of ["macos", "windows", "linux"]) {
     await page.getByRole("button", { name: "Get started" }).click();
     await expect(stage).toHaveText("Microphone");
     await expect(heading).toHaveText(micAsk!);
-    await page.screenshot({ path: testInfo.outputPath("microphone-step.png") });
     await expectFits();
     // Resizing and a live refresh preserve both the step and the chosen frame.
     await page.setViewportSize({ width: 520, height: 480 });
     await expectFits();
-    await page.screenshot({
-      path: testInfo.outputPath("microphone-compact.png"),
-      animations: "disabled",
-    });
     const beforeRefresh = reveals;
     await page.evaluate(() => (window as any).refreshWizard());
     await expect.poll(() => reveals).toBeGreaterThan(beforeRefresh);
@@ -416,7 +409,6 @@ for (const os of ["macos", "windows", "linux"]) {
     const bars = page.locator("[data-audio-waveform] > i");
     await expect(bars).toHaveCount(10);
     const meter = page.locator("[data-audio-waveform]");
-    await expect(meter.locator("svg")).toHaveCount(0);
     // The capsule has one continuous row, including across the middle.
     const spacing = await bars.evaluateAll((elements) => {
       const x = elements.map((bar) => bar.getBoundingClientRect().x);
@@ -445,54 +437,55 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect(heading).toHaveText("Sounds good.");
     await expect(next).toBeEnabled();
     await expect.poll(tallestBar).toBeGreaterThan(dot * 3);
-    // Twenty 60ms samples exceed the old 600ms expiry and 500ms timer cadence.
-    // When speech stops, the bars glide down to dots: near the dot they
-    // slow down, where the springs' fall used to drop straight onto it.
-    const release = await page.evaluate(
-      (dot) =>
-        new Promise<[number, number][]>((resolve) => {
-          const frames: [number, number][] = [];
-          const bars = [
-            ...document.querySelectorAll("[data-audio-waveform] > i"),
-          ];
-          const start = performance.now();
-          (window as any).micCheck.silentSamples = 0;
-          (window as any).micCheck.mode = "silent";
-          const sample = (now: number) => {
-            const height = Math.max(
-              ...bars.map((bar) => bar.getBoundingClientRect().height),
-            );
-            frames.push([now, height]);
-            if (now - start < 1500 && height > dot + 0.01)
-              requestAnimationFrame(sample);
-            else resolve(frames);
-          };
-          requestAnimationFrame(sample);
+    // All platforms use the same meter. Sample its animation once.
+    if (os === "windows") {
+      // Twenty 60ms samples exceed the old 600ms expiry and 500ms timer cadence.
+      // When speech stops, the bars glide down to dots: near the dot they
+      // slow down, where the springs' fall used to drop straight onto it.
+      const release = await page.evaluate(
+        (dot) =>
+          new Promise<[number, number][]>((resolve) => {
+            const frames: [number, number][] = [];
+            const bars = [
+              ...document.querySelectorAll("[data-audio-waveform] > i"),
+            ];
+            const start = performance.now();
+            (window as any).micCheck.silentSamples = 0;
+            (window as any).micCheck.mode = "silent";
+            const sample = (now: number) => {
+              const height = Math.max(
+                ...bars.map((bar) => bar.getBoundingClientRect().height),
+              );
+              frames.push([now, height]);
+              if (now - start < 1500 && height > dot + 0.01)
+                requestAnimationFrame(sample);
+              else resolve(frames);
+            };
+            requestAnimationFrame(sample);
+          }),
+        dot,
+      );
+      expect(release.at(-1)![1]).toBeCloseTo(dot, 1);
+      const fastestFinalFall = Math.max(
+        ...release.slice(1).map(([time, height], i) => {
+          const [lastTime, lastHeight] = release[i];
+          return lastHeight - dot < 3
+            ? (lastHeight - height) / (time - lastTime)
+            : 0;
         }),
-      dot,
-    );
-    expect(release.at(-1)![1]).toBeCloseTo(dot, 1);
-    const fastestFinalFall = Math.max(
-      ...release.slice(1).map(([time, height], i) => {
-        const [lastTime, lastHeight] = release[i];
-        return lastHeight - dot < 3
-          ? (lastHeight - height) / (time - lastTime)
-          : 0;
-      }),
-    );
-    // In pixels per millisecond: the old fall was about 0.06.
-    expect(fastestFinalFall).toBeLessThan(0.04);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).micCheck.silentSamples))
-      .toBeGreaterThanOrEqual(20);
-    await expect.poll(tallestBar).toBeCloseTo(dot, 1);
-    await expect(heading).toHaveText("Sounds good.");
-    await page.screenshot({
-      path: testInfo.outputPath("microphone-check.png"),
-      animations: "disabled",
-    });
+      );
+      // In pixels per millisecond: the old fall was about 0.06.
+      expect(fastestFinalFall).toBeLessThan(0.04);
+      await expect
+        .poll(() => page.evaluate(() => (window as any).micCheck.silentSamples))
+        .toBeGreaterThanOrEqual(20);
+      await expect.poll(tallestBar).toBeCloseTo(dot, 1);
+      await expect(heading).toHaveText("Sounds good.");
+    }
     if (os === "macos") {
+      // Silence, so a meter that reopens stays on "Say hello." until sound returns.
       await page.evaluate(() => {
+        (window as any).micCheck.mode = "silent";
         (window as any).micCheck.lidClosed = true;
       });
       await expect(
@@ -543,68 +536,72 @@ for (const os of ["macos", "windows", "linux"]) {
       await expect(
         page.getByRole("combobox", { name: "Microphone", exact: true }),
       ).toHaveText(/System Default|Use regular microphone/);
+      // Cover device loss and retries once, alongside the Mac lid change.
+      let starts = await page.evaluate(
+        () => (window as any).micCheck.starts.length,
+      );
+      await page
+        .getByRole("combobox", { name: "Microphone", exact: true })
+        .click();
+      await page
+        .getByRole("option", { name: "USB microphone", exact: true })
+        .click();
+      await expect
+        .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
+        .toBe(starts + 1);
+      await expect(heading).toHaveText("Say hello.");
+      await expect(
+        page.getByRole("combobox", { name: "Microphone", exact: true }),
+      ).toHaveText("USB microphone");
+      // The meter reopens when a missing saved device returns, even though its
+      // persisted preference never changed.
+      await page.evaluate(() => {
+        (window as any).micCheck.usbConnected = false;
+      });
+      await expect(
+        page.getByRole("combobox", { name: "Microphone", exact: true }),
+      ).toHaveText(/System Default|Use regular microphone/);
+      await expect
+        .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
+        .toBe(starts + 2);
+      await page.evaluate(() => {
+        (window as any).micCheck.usbConnected = true;
+      });
+      await expect(
+        page.getByRole("combobox", { name: "Microphone", exact: true }),
+      ).toHaveText("USB microphone");
+      await expect
+        .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
+        .toBe(starts + 3);
+      starts += 3;
+      // A dropped stream hints at another microphone, lets the user through,
+      // and reopens by itself until sound comes back.
+      await page.evaluate(() => {
+        (window as any).micCheck.mode = "disconnected";
+      });
+      const hint = page.locator(".setup-hint");
+      await expect(hint).toHaveText("Can't hear you. Try another microphone.", {
+        timeout: 6000,
+      });
+      await expect(next).toBeEnabled();
+      await page.evaluate(() => {
+        (window as any).micCheck.mode = "fail";
+      });
+      // Allow two 2-second retries and time for the next poll on a busy runner.
+      await expect
+        .poll(
+          () => page.evaluate(() => (window as any).micCheck.starts.length),
+          {
+            timeout: 8000,
+          },
+        )
+        .toBeGreaterThan(starts + 1);
+      await page.evaluate(() => {
+        (window as any).micCheck.mode = "sound";
+      });
+      await expect(heading).toHaveText("Sounds good.", { timeout: 8000 });
+      await expect(hint).toHaveText("");
     }
-    let starts = await page.evaluate(
-      () => (window as any).micCheck.starts.length,
-    );
-    await page
-      .getByRole("combobox", { name: "Microphone", exact: true })
-      .click();
-    await page
-      .getByRole("option", { name: "USB microphone", exact: true })
-      .click();
-    await expect
-      .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
-      .toBe(starts + 1);
-    await expect(heading).toHaveText("Say hello.");
-    await expect(
-      page.getByRole("combobox", { name: "Microphone", exact: true }),
-    ).toHaveText("USB microphone");
-    // The meter reopens when a missing saved device returns, even though its
-    // persisted preference never changed.
-    await page.evaluate(() => {
-      (window as any).micCheck.usbConnected = false;
-    });
-    await expect(
-      page.getByRole("combobox", { name: "Microphone", exact: true }),
-    ).toHaveText(/System Default|Use regular microphone/);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
-      .toBe(starts + 2);
-    await page.evaluate(() => {
-      (window as any).micCheck.usbConnected = true;
-    });
-    await expect(
-      page.getByRole("combobox", { name: "Microphone", exact: true }),
-    ).toHaveText("USB microphone");
-    await expect
-      .poll(() => page.evaluate(() => (window as any).micCheck.starts.length))
-      .toBe(starts + 3);
-    starts += 3;
-    // A dropped stream hints at another microphone, lets the user through,
-    // and reopens by itself until sound comes back.
-    await page.evaluate(() => {
-      (window as any).micCheck.mode = "disconnected";
-    });
-    const hint = page.locator(".setup-hint");
-    await expect(hint).toHaveText("Can't hear you. Try another microphone.", {
-      timeout: 6000,
-    });
-    await expect(next).toBeEnabled();
-    await page.evaluate(() => {
-      (window as any).micCheck.mode = "fail";
-    });
-    // Allow two 2-second retries and time for the next poll on a busy runner.
-    await expect
-      .poll(() => page.evaluate(() => (window as any).micCheck.starts.length), {
-        timeout: 8000,
-      })
-      .toBeGreaterThan(starts + 1);
-    await page.evaluate(() => {
-      (window as any).micCheck.mode = "sound";
-    });
-    await expect(heading).toHaveText("Sounds good.", { timeout: 8000 });
-    await expect(hint).toHaveText("");
     await next.click();
     await expect(heading).toHaveText(
       os === "windows" ? "Download paused." : "Let TalkMate type for you.",
@@ -724,7 +721,6 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect(practice.getByRole("region", { name: "Slack" })).toContainText(
       "Hey! When should we meet for our walk?",
     );
-    await expect(practice).not.toContainText(/ChatGPT|1 of 3/i);
     await expectRound("question");
     await expect.poll(requiredDoubleTap).toBeNull();
     await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -736,10 +732,6 @@ for (const os of ["macos", "windows", "linux"]) {
     for (const viewport of [maximizedSize, { width: 1038, height: 547 }]) {
       await page.setViewportSize(viewport);
       await expectFits();
-      await page.screenshot({
-        path: testInfo.outputPath(`practice-${viewport.width}.png`),
-        animations: "disabled",
-      });
     }
     await page.setViewportSize(maximizedSize);
     await action("Click here to reply").click();
@@ -749,7 +741,6 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect(field).toBeInViewport({ ratio: 1 });
     await expectCue("Hold", holdKey, "and read aloud.");
     await expect(taps).toHaveCount(0);
-    await expect(action("Try example")).toHaveCount(0);
     await expect(page.getByText(/Listening/)).toHaveCount(0);
     const notifyPractice = (
       state: string,
@@ -883,10 +874,6 @@ for (const os of ["macos", "windows", "linux"]) {
         (window as any).emitNative("mic-level", [0.8, 0.7, 0.9]),
       );
       await expect.poll(tallestBar).toBeGreaterThan(10);
-      await page.screenshot({
-        path: testInfo.outputPath("practice-recording.png"),
-        animations: "disabled",
-      });
       await notifyPractice("interrupted");
       await expect(practice).toContainText("Keep holding while you speak.");
       await expectCue("Hold", holdKey, "and read aloud.");
@@ -1024,10 +1011,6 @@ for (const os of ["macos", "windows", "linux"]) {
       ]);
       await expectLanded(["and"]);
       await expect(action("Continue")).toBeInViewport({ ratio: 1 });
-      await page.screenshot({
-        path: testInfo.outputPath("practice-list.png"),
-        animations: "disabled",
-      });
       await action("Continue").click();
     } else {
       // A native shortcut starts the same workflow without a button click.

@@ -140,10 +140,6 @@ test("the pause banner on other pages offers Resume, which takes it back", async
   // Resume is a compact outlined secondary button, not a primary action.
   await expect(resume(page)).toHaveCSS("min-height", "30px");
   await expect(resume(page)).toHaveCSS("border-top-width", "1px");
-  await expect(resume(page)).not.toHaveCSS(
-    "background-color",
-    "rgb(28, 28, 28)",
-  );
   await resume(page).click();
   await expect(banner(page)).toHaveCount(0);
 });

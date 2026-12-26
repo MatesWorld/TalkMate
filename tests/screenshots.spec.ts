@@ -115,96 +115,100 @@ async function showFallback(
     .toHaveLength(1);
 }
 
-test("the Copy Fallback Modal shows text, then screenshots, then Copy alone, and saves both to Notes", async ({
-  page,
-}) => {
-  await showFallback(page, [shot(1), shot(2)]);
-  const card = page.locator(".fallback-card");
-  await expect(card).toHaveClass(/with-shots/);
-  await expect(card.locator(".fb-chip")).toHaveText([
-    "[image 1]",
-    "[image 2: C]",
-  ]);
-  await expect(card.locator(".fb-thumb")).toHaveCount(2);
-  await expect(card.locator(".fb-badge")).toHaveText(["1", "2"]);
-  // It says why it shows, centred in the card.
-  const title = card.getByRole("heading", { name: "Couldn't paste here" });
-  await expect(title).toBeVisible();
-  // Copy alone, beside the screenshots at the end of the card, measured
-  // once its entrance has settled.
-  await expect(card.getByRole("button")).toHaveCount(2);
-  await card.evaluate((node) =>
-    Promise.all(node.getAnimations().map((animation) => animation.finished)),
-  );
-  const copy = (await card
-    .getByRole("button", { name: "Copy" })
-    .boundingBox())!;
-  const shots = (await card.locator(".fb-shots").boundingBox())!;
-  const box = (await card.boundingBox())!;
-  const words = await title.evaluate((node) => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const { x, width } = range.getBoundingClientRect();
-    return x + width / 2;
-  });
-  expect(Math.abs(words - (box.x + box.width / 2))).toBeLessThan(1);
-  expect(copy.y + copy.height).toBeCloseTo(shots.y + shots.height, 0);
-  expect(copy.x).toBeGreaterThan(shots.x + shots.width);
-  expect(box.x + box.width - (copy.x + copy.width)).toBeCloseTo(17, 0);
-  // Layout size, unaffected by the card's pop-in scale.
-  expect(await card.evaluate((element) => element.offsetWidth)).toBe(440);
-  // It fits its window, shadow and all.
-  expect(await card.evaluate((element) => element.offsetHeight)).toBeLessThan(
-    300 - 30 - 20,
-  );
-
-  // ⌘S saves the dictation with its screenshots. A toast says so, and the
-  // modal closes.
-  await page.evaluate(() =>
-    (window as any).native.emit("copy-fallback-save", null),
-  );
-  await expect
-    .poll(() => callsTo(page, "save_dictation_to_notes"))
-    .toEqual([{ text: TEXT, screenshots: ["s1", "s2"] }]);
-  await expect
-    .poll(() => callsTo(page, "plugin:event|emit"))
-    .toEqual([
-      expect.objectContaining({ event: "saved-to-notes", payload: true }),
+test(
+  "the Copy Fallback Modal shows text, then screenshots, then Copy alone, and saves both to Notes",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await showFallback(page, [shot(1), shot(2)]);
+    const card = page.locator(".fallback-card");
+    await expect(card).toHaveClass(/with-shots/);
+    await expect(card.locator(".fb-chip")).toHaveText([
+      "[image 1]",
+      "[image 2: C]",
     ]);
-  await expect(card).toHaveCount(0);
-});
+    await expect(card.locator(".fb-thumb")).toHaveCount(2);
+    await expect(card.locator(".fb-badge")).toHaveText(["1", "2"]);
+    // It says why it shows, centred in the card.
+    const title = card.getByRole("heading", { name: "Couldn't paste here" });
+    await expect(title).toBeVisible();
+    // Copy alone, beside the screenshots at the end of the card, measured
+    // once its entrance has settled.
+    await expect(card.getByRole("button")).toHaveCount(2);
+    await card.evaluate((node) =>
+      Promise.all(node.getAnimations().map((animation) => animation.finished)),
+    );
+    const copy = (await card
+      .getByRole("button", { name: "Copy" })
+      .boundingBox())!;
+    const shots = (await card.locator(".fb-shots").boundingBox())!;
+    const box = (await card.boundingBox())!;
+    const words = await title.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { x, width } = range.getBoundingClientRect();
+      return x + width / 2;
+    });
+    expect(Math.abs(words - (box.x + box.width / 2))).toBeLessThan(1);
+    expect(copy.y + copy.height).toBeCloseTo(shots.y + shots.height, 0);
+    expect(copy.x).toBeGreaterThan(shots.x + shots.width);
+    expect(box.x + box.width - (copy.x + copy.width)).toBeCloseTo(17, 0);
+    // Layout size, unaffected by the card's pop-in scale.
+    expect(await card.evaluate((element) => element.offsetWidth)).toBe(440);
+    // It fits its window, shadow and all.
+    expect(await card.evaluate((element) => element.offsetHeight)).toBeLessThan(
+      300 - 30 - 20,
+    );
 
-test("the Copy Fallback Modal shows six lines, then fades and scrolls, and Copy fits its label", async ({
-  page,
-}) => {
-  await showFallback(page, []);
-  const card = page.locator(".fallback-card");
-  const body = card.locator(".fb-body");
-  await expect(body).not.toHaveAttribute("data-more");
+    // ⌘S saves the dictation with its screenshots. A toast says so, and the
+    // modal closes.
+    await page.evaluate(() =>
+      (window as any).native.emit("copy-fallback-save", null),
+    );
+    await expect
+      .poll(() => callsTo(page, "save_dictation_to_notes"))
+      .toEqual([{ text: TEXT, screenshots: ["s1", "s2"] }]);
+    await expect
+      .poll(() => callsTo(page, "plugin:event|emit"))
+      .toEqual([
+        expect.objectContaining({ event: "saved-to-notes", payload: true }),
+      ]);
+    await expect(card).toHaveCount(0);
+  },
+);
 
-  const long = Array(20).fill("Thanks for the notes from Tuesday.").join(" ");
-  await page.evaluate(
-    (text) =>
-      (window as any).native.emit("copy-fallback", { text, screenshots: [] }),
-    long,
-  );
-  await expect(body).toHaveAttribute("data-more");
-  expect(await body.evaluate((node) => node.clientHeight)).toBe(6 * 22);
-  // The whole card fits its window, with room for its shadow.
-  expect(await card.evaluate((node) => node.offsetTop)).toBeGreaterThanOrEqual(
-    16,
-  );
-  // At its end, nothing fades.
-  await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  await expect(body).not.toHaveAttribute("data-more");
+test(
+  "the Copy Fallback Modal shows six lines, then fades and scrolls, and Copy fits its label",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await showFallback(page, []);
+    const card = page.locator(".fallback-card");
+    const body = card.locator(".fb-body");
+    await expect(body).not.toHaveAttribute("data-more");
 
-  const copy = card.getByRole("button", { name: "Copy" });
-  expect(await copy.evaluate((node) => node.offsetWidth)).toBe(72);
-  await copy.click();
-  expect(await callsTo(page, "plugin:clipboard-manager|write_text")).toEqual([
-    expect.objectContaining({ text: long }),
-  ]);
-});
+    const long = Array(20).fill("Thanks for the notes from Tuesday.").join(" ");
+    await page.evaluate(
+      (text) =>
+        (window as any).native.emit("copy-fallback", { text, screenshots: [] }),
+      long,
+    );
+    await expect(body).toHaveAttribute("data-more");
+    expect(await body.evaluate((node) => node.clientHeight)).toBe(6 * 22);
+    // The whole card fits its window, with room for its shadow.
+    expect(
+      await card.evaluate((node) => node.offsetTop),
+    ).toBeGreaterThanOrEqual(16);
+    // At its end, nothing fades.
+    await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    await expect(body).not.toHaveAttribute("data-more");
+
+    const copy = card.getByRole("button", { name: "Copy" });
+    expect(await copy.evaluate((node) => node.offsetWidth)).toBe(72);
+    await copy.click();
+    expect(await callsTo(page, "plugin:clipboard-manager|write_text")).toEqual([
+      expect.objectContaining({ text: long }),
+    ]);
+  },
+);
 
 test("macOS Copy includes every screenshot, HTML and text", async ({
   page,
@@ -254,47 +258,51 @@ test("Windows Copy includes native screenshots, HTML and text in one write", asy
   expect(await callsTo(page, "cancel_operation")).toEqual([]);
 });
 
-test("a dragged screenshot leaves its slot empty until the drag ends", async ({
-  page,
-}) => {
-  await showFallback(page, [shot(1), shot(2)]);
-  const second = page.locator(".fb-thumb").nth(1);
-  const box = (await second.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + 20);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 40, box.y + 30);
-  await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
-  expect(await callsTo(page, "drag_screenshots")).toEqual([{ ids: ["s2"] }]);
-  await page.mouse.up();
-  await page.evaluate(() => (window as any).native.endDrag());
-  await expect(page.locator(".fb-thumb.slot")).toHaveCount(0);
-  await expect(page.locator(".fb-thumb")).toHaveCount(2);
-});
+test(
+  "a dragged screenshot leaves its slot empty until the drag ends",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await showFallback(page, [shot(1), shot(2)]);
+    const second = page.locator(".fb-thumb").nth(1);
+    const box = (await second.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, box.y + 30);
+    await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
+    expect(await callsTo(page, "drag_screenshots")).toEqual([{ ids: ["s2"] }]);
+    await page.mouse.up();
+    await page.evaluate(() => (window as any).native.endDrag());
+    await expect(page.locator(".fb-thumb.slot")).toHaveCount(0);
+    await expect(page.locator(".fb-thumb")).toHaveCount(2);
+  },
+);
 
-test("dragging a screenshot pauses the countdown until the drag ends, off the card too", async ({
-  page,
-}) => {
-  await page.clock.install();
-  await showFallback(page, [shot(1), shot(2)]);
-  const first = page.locator(".fb-thumb").first();
-  const box = (await first.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + 20);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 40, box.y + 30);
-  await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
-  // The system owns the drag now, wherever the pointer goes.
-  await page.mouse.move(2, 300);
-  // The countdown uses elapsed time. Advance one frame across the deadline,
-  // without forcing WebKit to render hundreds of intermediate frames.
-  await page.clock.fastForward(10_000);
-  await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
-  expect(await callsTo(page, "cancel_operation")).toEqual([]);
-  await page.mouse.up();
-  await page.evaluate(() => (window as any).native.endDrag());
-  await expect(page.locator(".fb-thumb.slot")).toHaveCount(0);
-  await page.clock.fastForward(10_000);
-  await expect.poll(() => callsTo(page, "cancel_operation")).toHaveLength(1);
-});
+test(
+  "dragging a screenshot pauses the countdown until the drag ends, off the card too",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.clock.install();
+    await showFallback(page, [shot(1), shot(2)]);
+    const first = page.locator(".fb-thumb").first();
+    const box = (await first.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, box.y + 30);
+    await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
+    // The system owns the drag now, wherever the pointer goes.
+    await page.mouse.move(2, 300);
+    // The countdown uses elapsed time. Advance one frame across the deadline,
+    // without forcing WebKit to render hundreds of intermediate frames.
+    await page.clock.fastForward(10_000);
+    await expect(page.locator(".fb-thumb.slot")).toHaveCount(1);
+    expect(await callsTo(page, "cancel_operation")).toEqual([]);
+    await page.mouse.up();
+    await page.evaluate(() => (window as any).native.endDrag());
+    await expect(page.locator(".fb-thumb.slot")).toHaveCount(0);
+    await page.clock.fastForward(10_000);
+    await expect.poll(() => callsTo(page, "cancel_operation")).toHaveLength(1);
+  },
+);
 
 test("after a paste stopped partway, Copy still takes the whole text and every screenshot", async ({
   page,
@@ -302,7 +310,6 @@ test("after a paste stopped partway, Copy still takes the whole text and every s
   // The backend sends every screenshot again, pasted or not.
   await showFallback(page, [shot(1), shot(2)]);
   await expect(page.locator(".fb-thumb")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: /rest/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Copy" }).click();
   await expect.poll(() => callsTo(page, "draw_copy")).toHaveLength(1);
   const [write] = await callsTo(page, "draw_copy");
@@ -312,46 +319,51 @@ test("after a paste stopped partway, Copy still takes the whole text and every s
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
 });
 
-test("eight screenshots scroll, with an arrow only at a hovered faded edge", async ({
-  page,
-}) => {
-  await showFallback(
-    page,
-    Array.from({ length: 8 }, (_, index) => shot(index + 1)),
-  );
-  const strip = page.locator(".fb-strip");
-  await expect(strip).toBeVisible();
-  expect(
-    await page
-      .locator(".fb-thumb")
-      .first()
-      .evaluate((thumb) => [thumb.offsetWidth, thumb.offsetHeight]),
-  ).toEqual([96, 60]);
-  await expect(page.locator(".fb-fade.right")).toBeVisible();
-  await expect(page.locator(".fb-fade.left")).toHaveCount(0);
-  await expect(page.locator(".fb-chev")).toHaveCount(0);
+test(
+  "eight screenshots scroll, with an arrow only at a hovered faded edge",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await showFallback(
+      page,
+      Array.from({ length: 8 }, (_, index) => shot(index + 1)),
+    );
+    const strip = page.locator(".fb-strip");
+    await expect(strip).toBeVisible();
+    expect(
+      await page
+        .locator(".fb-thumb")
+        .first()
+        .evaluate((thumb) => [thumb.offsetWidth, thumb.offsetHeight]),
+    ).toEqual([96, 60]);
+    await expect(page.locator(".fb-fade.right")).toBeVisible();
+    await expect(page.locator(".fb-fade.left")).toHaveCount(0);
+    await expect(page.locator(".fb-chev")).toHaveCount(0);
 
-  // The backend reports the pointer at the right edge of the row.
-  const card = (await page.locator(".fallback-card").boundingBox())!;
-  const row = (await strip.boundingBox())!;
-  await page.evaluate(
-    (point) => (window as any).native.emit("modal-pointer", point),
-    [
-      Math.round(row.x + row.width - 10 - card.x),
-      Math.round(row.y + row.height / 2 - card.y),
-    ],
-  );
-  const next = page.getByRole("button", { name: "Next screenshot" });
-  await expect(next).toBeVisible();
-  expect(
-    await next.evaluate((button) => [button.offsetWidth, button.offsetHeight]),
-  ).toEqual([28, 28]);
-  await next.click();
-  await expect
-    .poll(() => page.locator(".fb-rail").evaluate((rail) => rail.scrollLeft))
-    .toBeGreaterThan(0);
-  await expect(page.locator(".fb-fade.left")).toBeVisible();
-});
+    // The backend reports the pointer at the right edge of the row.
+    const card = (await page.locator(".fallback-card").boundingBox())!;
+    const row = (await strip.boundingBox())!;
+    await page.evaluate(
+      (point) => (window as any).native.emit("modal-pointer", point),
+      [
+        Math.round(row.x + row.width - 10 - card.x),
+        Math.round(row.y + row.height / 2 - card.y),
+      ],
+    );
+    const next = page.getByRole("button", { name: "Next screenshot" });
+    await expect(next).toBeVisible();
+    expect(
+      await next.evaluate((button) => [
+        button.offsetWidth,
+        button.offsetHeight,
+      ]),
+    ).toEqual([28, 28]);
+    await next.click();
+    await expect
+      .poll(() => page.locator(".fb-rail").evaluate((rail) => rail.scrollLeft))
+      .toBeGreaterThan(0);
+    await expect(page.locator(".fb-fade.left")).toBeVisible();
+  },
+);
 
 test("history shows a dictation's screenshots, opens the viewer at a marker, and copies one", async ({
   page,

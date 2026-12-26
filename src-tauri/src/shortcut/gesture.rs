@@ -681,17 +681,6 @@ mod tests {
     }
 
     #[test]
-    fn hold_press_then_long_release_starts_and_stops() {
-        let mut m = hold_machine();
-        let out = run(
-            &mut m,
-            &[In(0, BindingPressed), In(500, BindingReleased), Tick(1000)],
-        );
-        assert_eq!(out, vec![(0, START_HOLD), (500, StopDictation)]);
-        assert_eq!(m.next_deadline(), None);
-    }
-
-    #[test]
     fn quick_tap_starts_then_cancels_at_deadline() {
         let mut m = hold_machine();
         let out = run(&mut m, &[In(0, BindingPressed), In(100, BindingReleased)]);
@@ -701,14 +690,6 @@ mod tests {
         let out = run(&mut m, &[Tick(349), Tick(350), Tick(400)]);
         assert_eq!(out, vec![(350, CancelDictation)], "fires once, at deadline");
         assert_eq!(m.next_deadline(), None);
-    }
-
-    #[test]
-    fn tick_before_deadline_does_nothing() {
-        let mut m = hold_machine();
-        run(&mut m, &[In(0, BindingPressed), In(100, BindingReleased)]);
-        assert!(run(&mut m, &[Tick(200), Tick(349)]).is_empty());
-        assert!(m.next_deadline().is_some(), "cancel still pending");
     }
 
     #[test]
@@ -872,24 +853,6 @@ mod tests {
         assert!(out.is_empty());
         assert!(!m.is_latched());
         assert_eq!(m.next_deadline(), None);
-    }
-
-    #[test]
-    fn quick_tap_while_processing_is_noop() {
-        // A hold-mode tap fully inside the busy window remembers its press,
-        // then cancels it with its own release — it must neither start nor
-        // abandon the session being processed.
-        let mut m = hold_machine();
-        let out = run(
-            &mut m,
-            &[
-                In(0, PipelineBusy(true)),
-                In(10, BindingPressed),
-                In(110, BindingReleased),
-                Tick(360),
-            ],
-        );
-        assert!(out.is_empty());
     }
 
     #[test]

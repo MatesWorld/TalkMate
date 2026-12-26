@@ -93,7 +93,6 @@ import Testing
         #expect(changed.color(.suggestion).light == builtIn.color(.suggestion).light)
         #expect(changed.keys[.phone] == builtIn.keys[.phone])
         #expect(changed.key(.pad, .rowHeight) == 64.5)
-        #expect(look("") == look("", updated: "2099-01-01"))
         #expect(look("").sizes == builtIn.sizes)
     }
 

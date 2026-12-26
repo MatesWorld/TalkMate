@@ -98,34 +98,36 @@ const calls = (page: Page, command: string) =>
     command,
   );
 
-test("a listed update shows setup until it finishes, without saying what runs", async ({
-  page,
-}) => {
-  await launch(page, {
-    versions: ["1.0.29"],
-    seen: "1.0.28",
-    readiness: "preparing",
-  });
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Setting things up");
-  await expect(dialog).toContainText("Threading the needle…");
-  expect(await calls(page, "change_update_setup_seen_version_setting")).toEqual(
-    [{ version: "1.0.29" }],
-  );
+test(
+  "a listed update shows setup until it finishes, without saying what runs",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await launch(page, {
+      versions: ["1.0.29"],
+      seen: "1.0.28",
+      readiness: "preparing",
+    });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Setting things up");
+    await expect(dialog).toContainText("Threading the needle…");
+    expect(
+      await calls(page, "change_update_setup_seen_version_setting"),
+    ).toEqual([{ version: "1.0.29" }]);
 
-  await page.evaluate(() => (window as any).native.setReadiness("failed"));
-  await expect(dialog).toContainText("Couldn't load the AI models");
-  await page.getByRole("button", { name: "Try again", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("Setting things up");
-  // The footer button hides while preparing; focus stays in the dialog.
-  await expect(dialog).toBeFocused();
+    await page.evaluate(() => (window as any).native.setReadiness("failed"));
+    await expect(dialog).toContainText("Couldn't load the AI models");
+    await page.getByRole("button", { name: "Try again", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toContainText("Setting things up");
+    // The footer button hides while preparing; focus stays in the dialog.
+    await expect(dialog).toBeFocused();
 
-  await page.evaluate(() => (window as any).native.setReadiness("ready"));
-  await expect(dialog).toContainText("All sewn up");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-});
+    await page.evaluate(() => (window as any).native.setReadiness("ready"));
+    await expect(dialog).toContainText("All sewn up");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  },
+);
 
 for (const { name, launchWith, marksSeen } of [
   {

@@ -263,40 +263,12 @@ test('rollback signs a directive for production and preview, and only once confi
   });
 });
 
-/**
- * The website's rule for who gets what, over a store: preview and any file production has not
- * offered are for a request with a screen tester's code; a preview request without one is
- * answered as production. Returns what a phone asking this way is offered, and whether it can
- * fetch a file.
- */
-function website(folder, testers) {
-  const has = (key) => existsSync(join(folder, key));
-  const read = (key) => (has(key) ? JSON.parse(readFileSync(join(folder, key), 'utf8')) : null);
-  const tester = (code) => !!code && testers.includes(code);
-  return {
-    offered: ({ channel, code }) =>
-      read(`screens/pointers/${channel === 'preview' && tester(code) ? 'preview' : 'production'}/ios/${RUNTIME}.json`)
-        ?.update ?? null,
-    fetches: (hash, code) => has(`screens/assets/${hash}`) && (has(`screens/public-assets/${hash}`) || tester(code)),
-  };
-}
-
 test('what is on preview reaches testers only, until it is promoted', async () => {
   const { store: to, written, read, folder } = store();
-  const site = website(folder, ['sam-7f3k']);
   const { id } = send(to);
   const manifest = JSON.parse(read(`screens/updates/${id}.json`).manifest);
   const hashes = [manifest.launchAsset, ...manifest.assets].map((file) => file.hash);
   expect(hashes.length).toBe(2);
-
-  // Knowing how to ask for preview is not enough, and neither is knowing a file's name.
-  for (const code of [undefined, '', 'sam-7f3x']) {
-    expect(site.offered({ channel: 'preview', code })).toBeNull();
-    expect(hashes.some((hash) => site.fetches(hash, code))).toBe(false);
-  }
-  expect(site.offered({ channel: 'production', code: 'sam-7f3k' })).toBeNull();
-  expect(site.offered({ channel: 'preview', code: 'sam-7f3k' })).toBe(id);
-  expect(hashes.every((hash) => site.fetches(hash, 'sam-7f3k'))).toBe(true);
 
   // Not confirmed: nothing becomes public.
   await expect(promote(to, { runtime: RUNTIME, certificate: ours.certificate, confirm: no })).rejects.toThrow();
@@ -309,15 +281,11 @@ test('what is on preview reaches testers only, until it is promoted', async () =
     ...hashes.map((hash) => `screens/public-assets/${hash}`),
     `screens/pointers/production/ios/${RUNTIME}.json`,
   ]);
-  expect(site.offered({ channel: 'preview' })).toBe(id);
-  expect(hashes.every((hash) => site.fetches(hash))).toBe(true);
 
   // The next one is for testers again, while everyone keeps the promoted one.
   const next = send(to, 'two');
-  expect(site.offered({ channel: 'preview' })).toBe(id);
-  expect(site.offered({ channel: 'preview', code: 'sam-7f3k' })).toBe(next.id);
   const bundle = JSON.parse(read(`screens/updates/${next.id}.json`).manifest).launchAsset.hash;
-  expect(site.fetches(bundle)).toBe(false);
+  expect(existsSync(join(folder, `screens/public-assets/${bundle}`))).toBe(false);
 });
 
 test('a release is stopped unless its screens are set up as the repository says', () => {

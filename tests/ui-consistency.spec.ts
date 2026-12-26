@@ -61,139 +61,143 @@ async function mount(page: Page, theme = "light") {
   await expect(page.getByRole("heading", { name: "Vocabulary" })).toBeVisible();
 }
 
-test("menus skip disabled items, retain selection, dismiss and restore focus", async ({
-  page,
-}) => {
-  await mount(page);
-  const picker = page.getByRole("combobox", { name: "Picker", exact: true });
-  await picker.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "First" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "Last" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(picker).toHaveText("Last");
-  await expect(picker).toHaveAttribute("aria-disabled", "true");
-  await expect(picker).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
-  await page.evaluate(() => (window as any).finishSelection());
-  await expect(picker).toHaveAttribute("aria-disabled", "false");
-  await expect(picker).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("option", { name: "Last" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
-  await expect(picker).toBeFocused();
-  const sort = page.getByRole("button", { name: "Sort", exact: true });
-  await sort.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("menuitemradio", { name: "Newest" }),
-  ).toBeFocused();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
-  await sort.click();
-  await expect(
-    page.getByRole("menuitemradio", { name: "A–Z" }),
-  ).toHaveAttribute("aria-checked", "true");
-});
+test(
+  "menus skip disabled items, retain selection, dismiss and restore focus",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mount(page);
+    const picker = page.getByRole("combobox", { name: "Picker", exact: true });
+    await picker.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "First" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Last" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(picker).toHaveText("Last");
+    await expect(picker).toHaveAttribute("aria-disabled", "true");
+    await expect(picker).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await page.evaluate(() => (window as any).finishSelection());
+    await expect(picker).toHaveAttribute("aria-disabled", "false");
+    await expect(picker).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByRole("option", { name: "Last" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(picker).toBeFocused();
+    const sort = page.getByRole("button", { name: "Sort", exact: true });
+    await sort.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Newest" }),
+    ).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await sort.click();
+    await expect(
+      page.getByRole("menuitemradio", { name: "A–Z" }),
+    ).toHaveAttribute("aria-checked", "true");
+  },
+);
 
 for (const theme of ["light", "dark"]) {
-  test(`editors and information dialogs share styling and contain focus in ${theme}`, async ({
-    page,
-  }, testInfo) => {
-    await mount(page, theme);
-    const add = page.getByRole("button", { name: "New word", exact: true });
-    await add.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog");
-    await expect(
-      page.getByRole("textbox", { name: "Word", exact: true }),
-    ).toBeFocused();
-    await expect(
-      dialog.getByRole("switch", { name: "Correct a misspelling" }),
-    ).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Word", exact: true })
-      .fill("Example");
-    await dialog.getByRole("button", { name: "Add word", exact: true }).focus();
-    await page.keyboard.press("Tab");
-    await expect(
-      dialog.getByRole("textbox", { name: "Word", exact: true }),
-    ).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(
-      dialog.getByRole("button", { name: "Add word", exact: true }),
-    ).toBeFocused();
-    const editorStyle = await dialog.evaluate((el) => ({
-      radius: getComputedStyle(el).borderRadius,
-      background: getComputedStyle(el).backgroundColor,
-    }));
-    await page.screenshot({
-      path: testInfo.outputPath(`vocabulary-${theme}.png`),
-    });
-    await page.keyboard.press("Escape");
-    await expect(add).toBeFocused();
-    const info = page.getByRole("button", { name: "Open information" });
-    await info.focus();
-    await page.keyboard.press("Enter");
-    expect(
-      await dialog.evaluate((el) => ({
+  test(
+    `editors and information dialogs share styling and contain focus in ${theme}`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await mount(page, theme);
+      const add = page.getByRole("button", { name: "New word", exact: true });
+      await add.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(
+        page.getByRole("textbox", { name: "Word", exact: true }),
+      ).toBeFocused();
+      await expect(
+        dialog.getByRole("switch", { name: "Correct a misspelling" }),
+      ).toBeVisible();
+      await page
+        .getByRole("textbox", { name: "Word", exact: true })
+        .fill("Example");
+      await dialog
+        .getByRole("button", { name: "Add word", exact: true })
+        .focus();
+      await page.keyboard.press("Tab");
+      await expect(
+        dialog.getByRole("textbox", { name: "Word", exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(
+        dialog.getByRole("button", { name: "Add word", exact: true }),
+      ).toBeFocused();
+      const editorStyle = await dialog.evaluate((el) => ({
         radius: getComputedStyle(el).borderRadius,
         background: getComputedStyle(el).backgroundColor,
-      })),
-    ).toEqual(editorStyle);
-    await page.keyboard.press("Tab");
-    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(info).toBeFocused();
-    // Escape still closes after focus falls out of the dialog.
-    await page.keyboard.press("Enter");
-    await expect(dialog).toBeFocused();
-    await dialog.evaluate((el) => (el as HTMLElement).blur());
-    await page.keyboard.press("Escape");
-    await expect(info).toBeFocused();
-    await page.getByRole("button", { name: "Search your vocabulary" }).click();
-    await page
-      .getByRole("textbox", { name: "Search your vocabulary" })
-      .fill("not-present");
-    await expect(
-      page.getByText("No matching words", { exact: true }),
-    ).toBeVisible();
-    await add.click();
-    await page
-      .getByRole("textbox", { name: "Word", exact: true })
-      .fill("Example");
-    await dialog.getByRole("button", { name: "Add word", exact: true }).click();
-    const notifications = page.locator("[data-slot=toast-region]");
-    await expect(
-      notifications.getByText("Added “Example”", { exact: true }),
-    ).toBeVisible();
-    expect(
-      await notifications.evaluate((el) => getComputedStyle(el).fontFamily),
-    ).toContain("Inter");
-    // A success toast has 12px corners and a green tick.
-    const added = notifications.locator(".toast", {
-      hasText: "Added “Example”",
-    });
-    await expect(added).toHaveCSS("border-top-left-radius", "12px");
-    await expect(added.locator("svg").first()).toHaveCSS(
-      "color",
-      theme === "light" ? "rgb(26, 143, 52)" : "rgb(76, 199, 100)",
-    );
-    await page.setViewportSize({ width: 700, height: 500 });
-    await add.click();
-    const box = await dialog.boundingBox();
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(500);
-    await page.screenshot({
-      path: testInfo.outputPath(`compact-${theme}.png`),
-    });
-  });
+      }));
+      await page.keyboard.press("Escape");
+      await expect(add).toBeFocused();
+      const info = page.getByRole("button", { name: "Open information" });
+      await info.focus();
+      await page.keyboard.press("Enter");
+      expect(
+        await dialog.evaluate((el) => ({
+          radius: getComputedStyle(el).borderRadius,
+          background: getComputedStyle(el).backgroundColor,
+        })),
+      ).toEqual(editorStyle);
+      await page.keyboard.press("Tab");
+      await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(info).toBeFocused();
+      // Escape still closes after focus falls out of the dialog.
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeFocused();
+      await dialog.evaluate((el) => (el as HTMLElement).blur());
+      await page.keyboard.press("Escape");
+      await expect(info).toBeFocused();
+      await page
+        .getByRole("button", { name: "Search your vocabulary" })
+        .click();
+      await page
+        .getByRole("textbox", { name: "Search your vocabulary" })
+        .fill("not-present");
+      await expect(
+        page.getByText("No matching words", { exact: true }),
+      ).toBeVisible();
+      await add.click();
+      await page
+        .getByRole("textbox", { name: "Word", exact: true })
+        .fill("Example");
+      await dialog
+        .getByRole("button", { name: "Add word", exact: true })
+        .click();
+      const notifications = page.locator("[data-slot=toast-region]");
+      await expect(
+        notifications.getByText("Added “Example”", { exact: true }),
+      ).toBeVisible();
+      expect(
+        await notifications.evaluate((el) => getComputedStyle(el).fontFamily),
+      ).toContain("Inter");
+      // A success toast has 12px corners and a green tick.
+      const added = notifications.locator(".toast", {
+        hasText: "Added “Example”",
+      });
+      await expect(added).toHaveCSS("border-top-left-radius", "12px");
+      await expect(added.locator("svg").first()).toHaveCSS(
+        "color",
+        theme === "light" ? "rgb(26, 143, 52)" : "rgb(76, 199, 100)",
+      );
+      await page.setViewportSize({ width: 700, height: 500 });
+      await add.click();
+      const box = await dialog.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(500);
+    },
+  );
 }
 
 // The approved theme (DESIGN.md, "Colour"): neutral in light, warm in dark.
@@ -267,47 +271,49 @@ for (const [theme, want] of Object.entries(THEMES)) {
   });
 }
 
-test("a closed dialog leaves a lifeless copy to fade out, unless motion is reduced", async ({
-  page,
-}) => {
-  await mount(page);
-  const info = page.getByRole("button", { name: "Open information" });
-  // Closes the dialog once it has faded in, and reports the copies present
-  // right after.
-  const close = () =>
-    page.evaluate(async () => {
-      await Promise.all(
+test(
+  "a closed dialog leaves a lifeless copy to fade out, unless motion is reduced",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mount(page);
+    const info = page.getByRole("button", { name: "Open information" });
+    // Closes the dialog once it has faded in, and reports the copies present
+    // right after.
+    const close = () =>
+      page.evaluate(async () => {
+        await Promise.all(
+          document
+            .querySelector(".modal-backdrop")!
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished),
+        );
         document
-          .querySelector(".modal-backdrop")!
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished),
-      );
-      document
-        .querySelector<HTMLElement>("[role=dialog] [aria-label=Close]")!
-        .click();
-      await new Promise((resolve) => setTimeout(resolve));
-      return Array.from(
-        document.querySelectorAll("[data-leaving]"),
-        (copy) => ({
-          text: copy.textContent,
-          hidden: copy.getAttribute("aria-hidden"),
-          dialogs: copy.querySelectorAll("[role=dialog]").length,
-        }),
-      );
-    });
+          .querySelector<HTMLElement>("[role=dialog] [aria-label=Close]")!
+          .click();
+        await new Promise((resolve) => setTimeout(resolve));
+        return Array.from(
+          document.querySelectorAll("[data-leaving]"),
+          (copy) => ({
+            text: copy.textContent,
+            hidden: copy.getAttribute("aria-hidden"),
+            dialogs: copy.querySelectorAll("[role=dialog]").length,
+          }),
+        );
+      });
 
-  await info.focus();
-  await page.keyboard.press("Enter");
-  // One copy of the backdrop, one of the panel.
-  expect(await close()).toEqual([
-    { text: "", hidden: "true", dialogs: 0 },
-    { text: "InformationDetails", hidden: "true", dialogs: 0 },
-  ]);
-  await expect(info).toBeFocused();
-  await expect(page.locator("[data-leaving]")).toHaveCount(0);
+    await info.focus();
+    await page.keyboard.press("Enter");
+    // One copy of the backdrop, one of the panel.
+    expect(await close()).toEqual([
+      { text: "", hidden: "true", dialogs: 0 },
+      { text: "InformationDetails", hidden: "true", dialogs: 0 },
+    ]);
+    await expect(info).toBeFocused();
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await info.focus();
-  await page.keyboard.press("Enter");
-  expect(await close()).toEqual([]);
-});
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await info.focus();
+    await page.keyboard.press("Enter");
+    expect(await close()).toEqual([]);
+  },
+);

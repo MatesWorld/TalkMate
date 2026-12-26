@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { Day, HistoryEntry } from '../../../contract/bridge';
 import { dayTitle, groupHistory, matching, searchTexts } from './history';
-import { barHeight, count, dictationsText, heatLevel, monthLabels, rowLabels, weekColumns } from './numbers';
+import { barHeight, dictationsText, heatLevel, monthLabels, rowLabels, weekColumns } from './numbers';
 
 const entry = (id: string, at: Date, finalText: string, rawText = finalText): HistoryEntry => ({
   id,
@@ -66,7 +66,6 @@ test('search results form one group', () => {
 test('counts read as the stats cards write them', () => {
   expect(dictationsText(1)).toBe('1 dictation');
   expect(dictationsText(0)).toBe('0 dictations');
-  expect(count(5158)).toBe(new Intl.NumberFormat().format(5158));
   expect(barHeight(0, 100)).toBe(5);
   expect(barHeight(1, 1000)).toBe(8);
   expect(barHeight(500, 1000)).toBe(40);

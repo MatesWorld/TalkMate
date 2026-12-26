@@ -16,8 +16,8 @@ Scripts/build-bridge.sh
 # This is TalkMate's own release: its screens follow our update service once the signing
 # certificate exists. Any other build of this repository runs the screens it shipped with.
 export TALKMATE_SCREENS_UPDATES=official
-# Never with the test settings of prove-screens.sh.
-env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE \
+# Never with the test settings of prove-screens.sh, nor with a check's older JavaScript.
+env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE -u SCREENS_REUSE_NATIVE \
     -u EXPO_PUBLIC_PROOF_LABEL -u EXPO_PUBLIC_PROOF_CRASH Scripts/build-screens.sh
 # Nothing is uploaded unless what is about to ship is as intended. Without a certificate in the
 # repository, screen updates are off. With one they are on, and the app follows our own address

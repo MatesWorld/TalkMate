@@ -13,6 +13,10 @@
 # AppScreens/ios and Packages/TalkMateScreens, and both come back from there quickly.
 #
 # SCREENS_FORCE=1 generates the native project again and rebuilds, whatever changed.
+#
+# SCREENS_REUSE_NATIVE=1 is for checks only, never for a build that ships. It accepts a kept
+# package built from the same native side, whatever JavaScript it holds, and proves that this
+# checkout's JavaScript still bundles. A check only needs the app to build against the screens.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ios="$PWD"
@@ -51,11 +55,15 @@ runtime="$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSO
 certificate="${TALKMATE_SCREENS_CERTIFICATE:-keys/certificate.pem}"
 [ -f "$certificate" ] && certificate="$(shasum "$certificate" | cut -d ' ' -f 1)" || certificate=none
 native="$runtime $certificate"
-# Everything else that goes into the framework: the JavaScript, the pictures, and what a test sets.
+# Everything else that goes into the framework: the JavaScript, the pictures, and what a test
+# sets. The screens' own tests run separately and are never bundled.
 sources="$(find . -type f -not -path './node_modules/*' -not -path './ios/*' -not -path './.expo/*' -not -path './dist/*' \
-    -print0 | sort -z | xargs -0 shasum | shasum | cut -d ' ' -f 1)"
+    -not -name '*.test.ts' -not -name '*.test.mjs' -print0 | sort -z | xargs -0 shasum | shasum | cut -d ' ' -f 1)"
 settings="$({ env | grep -E '^(EXPO_PUBLIC_|TALKMATE_SCREENS_)' || true; } | sort | shasum | cut -d ' ' -f 1)"
-stamp="$native $sources $settings $(xcodebuild -version | xargs)"
+xcode="$(xcodebuild -version | xargs)"
+stamp="$native $sources $settings $xcode"
+# What the compiled frameworks are made from, leaving out the JavaScript inside them.
+native_stamp="$native $settings $xcode"
 
 # Copies the finished package to where the app looks for it, unless that copy is already it.
 place() {
@@ -72,6 +80,17 @@ if [ -z "${SCREENS_FORCE:-}" ] && [ -f "$work/package/Package.swift" ] && [ "$(c
     echo "TalkMateScreens is up to date (runtime $runtime)."
     exit 0
 fi
+if [ -n "${SCREENS_REUSE_NATIVE:-}" ] && [ -z "${SCREENS_FORCE:-}" ] && [ -f "$work/package/Package.swift" ] \
+    && [ "$(cat "$work/native-stamp" 2>/dev/null)" = "$native_stamp" ]; then
+    # The kept framework carries older JavaScript, which it bundled when it was built.
+    rm -rf "$work/bundle-check"
+    npx expo export --platform ios --output-dir "$work/bundle-check"
+    rm -rf "$work/bundle-check"
+    stamp="reused $native_stamp"
+    place
+    echo "TalkMateScreens is reused for runtime $runtime. Its JavaScript is older than this checkout's, which bundles."
+    exit 0
+fi
 # A full disk would also break whatever else this Mac is building.
 # Building over the kept output writes over most of it, so that needs less.
 needed=15
@@ -81,7 +100,7 @@ if [ "$free" -lt "$needed" ]; then
     echo "build-screens.sh needs $needed GB of free disk space here; there are $free GB." >&2
     exit 1
 fi
-rm -f "$work/stamp"
+rm -f "$work/stamp" "$work/native-stamp"
 
 # The pods and the compiled output live in the generated project while it is used, and in
 # the kept folder otherwise, where nothing deletes them.
@@ -172,5 +191,6 @@ fi
 [ -n "${TALKMATE_SCREENS_UPDATES_URL:-}${TALKMATE_SCREENS_CERTIFICATE:-}" ] && echo test > "$work/package/.settings" || echo ordinary > "$work/package/.settings"
 
 echo "$stamp" > "$work/stamp"
+echo "$native_stamp" > "$work/native-stamp"
 place
 echo "$kind build, $((SECONDS - started)) s, runtime $runtime" | tee "$work/last-build.txt"

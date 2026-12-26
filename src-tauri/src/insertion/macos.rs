@@ -29,7 +29,7 @@ use super::{
     FocusedTextTargetIdentifier, ReadOnlySelection, READ_ONLY_SELECTION_LIMIT,
 };
 
-const CONTEXT_SIDE_LIMIT: usize = 350;
+const CONTEXT_SIDE_LIMIT: usize = crate::cleanup::ContextualCleanup::CONTEXT_CHARS_PER_SIDE;
 const SELECTION_CONTEXT_LIMIT: usize = 700;
 const OBSERVATION_LIMIT: usize = 20_000;
 const PARAGRAPH_CAPTURE_LIMIT: usize = 64;
@@ -997,17 +997,5 @@ mod tests {
                 "What's going on? "
             );
         }
-    }
-
-    #[test]
-    fn capture_width_matches_cleanup_context_window() {
-        // AI cleanup's context window keeps up to 350 chars per side; macOS
-        // capture must supply exactly that width so no sentence context is
-        // lost before cleanup trims to sentence boundaries.
-        assert_eq!(CONTEXT_SIDE_LIMIT, 350);
-        assert_eq!(
-            CONTEXT_SIDE_LIMIT,
-            crate::cleanup::context::ContextualCleanup::CONTEXT_CHARS_PER_SIDE
-        );
     }
 }

@@ -35,7 +35,9 @@ runs:
         no-cache: true
 
     # Each key names everything its build is made from. The hashes are taken
-    # before a build adds files to those folders.
+    # before a build adds files to those folders. The screens are the frameworks
+    # that take half an hour to compile, so their key is their native side alone:
+    # a change to their JavaScript or tests reuses them.
     - name: Name the saved builds
       id: keys
       shell: bash
@@ -43,11 +45,15 @@ runs:
         XCODE: ${{ steps.xcode.outputs.version }}
         BRIDGE: ${{ hashFiles('core/**', 'ios/Bridge/**', 'ios/Scripts/build-bridge.sh', '.cargo/**', 'src-tauri/tauri.conf.json') }}
         LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
-        SCREENS: ${{ hashFiles('ios/AppScreens/**', 'ios/TalkMateApp/ScreenHost/**', 'ios/Packages/TalkMateScreenContract/**', 'ios/Scripts/build-screens.sh') }}
+        # The signing certificate is built in, and the runtime version does not know it.
+        SCREENS: ${{ hashFiles('ios/Scripts/build-screens.sh', 'ios/AppScreens/keys/certificate.pem') }}
       run: |
+        cd ios/AppScreens
+        bun install --frozen-lockfile
+        runtime="$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion')"
         echo "bridge=ios-bridge-$XCODE-$(rustc -vV | shasum -a 256 | cut -d ' ' -f 1)-$BRIDGE" >> "$GITHUB_OUTPUT"
         echo "llama=ios-llama-$XCODE-$LLAMA" >> "$GITHUB_OUTPUT"
-        echo "screens=ios-screens-$XCODE-$SCREENS" >> "$GITHUB_OUTPUT"
+        echo "screens=ios-screens-$XCODE-$runtime-$SCREENS" >> "$GITHUB_OUTPUT"
 
     # GitHub isolates saves on a pull request to later runs of that PR.
     # A save on main is available to every PR. Use exact keys only.
@@ -91,7 +97,7 @@ runs:
         path: ios/Packages/TalkMateCore/Generated
         key: ${{ steps.keys.outputs.bridge }}
 
-    # build-screens.sh checks the stamp itself and rebuilds if it differs.
+    # build-screens.sh checks the stamps itself and rebuilds if the native side differs.
     - name: Restore the screens
       id: screens
       if: inputs.reuse == 'true'
@@ -100,10 +106,13 @@ runs:
         path: |
           ios/.build-support/screens/package
           ios/.build-support/screens/stamp
+          ios/.build-support/screens/native-stamp
         key: ${{ steps.keys.outputs.screens }}
 
     - name: Build the screens if they were not restored
       shell: bash
+      env:
+        SCREENS_REUSE_NATIVE: ${{ inputs.reuse == 'true' && '1' || '' }}
       run: ios/Scripts/build-screens.sh
 
     - name: Save the screens
@@ -113,4 +122,5 @@ runs:
         path: |
           ios/.build-support/screens/package
           ios/.build-support/screens/stamp
+          ios/.build-support/screens/native-stamp
         key: ${{ steps.keys.outputs.screens }}

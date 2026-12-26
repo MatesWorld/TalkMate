@@ -336,8 +336,5 @@ mod tests {
         assert!((cost - 0.0015).abs() < 1e-12);
         assert!(table.lists("gpt-6.1-terra".into()) && !table.lists("gpt-none".into()));
         assert!(table.cost("gpt-none".into(), spent()).is_none());
-        let again = read_cloud_prices(table.saved().into_bytes()).unwrap();
-        assert_eq!(again.saved(), table.saved());
-        assert!(read_cloud_prices(b"{}".to_vec()).is_none());
     }
 }

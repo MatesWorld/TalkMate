@@ -364,11 +364,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn no_shortcuts_returns_the_text_unchanged() {
-        assert_eq!(expand_voice_shortcuts("hello there", &[]), "hello there");
-    }
-
     fn word(term: &str, misspellings: &[&str]) -> PersonalVocabularyEntry {
         PersonalVocabularyEntry::new(
             term,

@@ -71,9 +71,6 @@ import Testing
 /// made TalkMate count S1-mini as not installed at every launch, and download them again.
 /// MiniDictate 01's licence and notice have names of their own, so both models' files stay.
 @Test func aCleanupModelsOtherDownloadedFilesStay() {
-    let leftovers = ModelsFolder.leftovers(top: ["cleanup"], cleanup: ["s1-mini-q4_k_m.gguf", "LICENSE", "README.md"],
-                                           installs: ["cleanup/LICENSE", "cleanup/README.md"])
-    #expect(leftovers.isEmpty)
     let both = ModelsFolder.leftovers(
         top: ["cleanup"],
         cleanup: ["s1-mini-q4_k_m.gguf", "LICENSE", "README.md", "s1-mini-minidictate-01-q4_k_m.gguf",

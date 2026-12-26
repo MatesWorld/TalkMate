@@ -69,7 +69,7 @@ test("microphone fallback follows availability without replacing the saved prefe
 
 test("history plays one recording, reports retry failures, and stops playback on deletion", async ({
   page,
-}, testInfo) => {
+}) => {
   // A real PCM WAV exercises browser playback, including the generated asset URL.
   const wav = Buffer.alloc(44 + 16000 * 2 * 10);
   wav.write("RIFF", 0);
@@ -226,9 +226,6 @@ test("history plays one recording, reports retry failures, and stops playback on
     page.getByText("Recovered speech", { exact: true }),
   ).toBeVisible();
   await expect(openMenu).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath("recordings-history.png"),
-  });
   await page.keyboard.press("Escape");
   await more.nth(1).click();
   await action("Delete transcript").click();
@@ -496,69 +493,71 @@ test.describe("transcript search", () => {
     ).toBeVisible();
   });
 
-  test("keeps focus through typing, results, empty results, and clearing", async ({
-    page,
-  }) => {
-    const input = page.getByPlaceholder("Search transcripts");
-    // The icon and input sit together in one 32px field, outlined at rest
-    // and glowing while the input has focus.
-    const field = page.locator("label.field-chrome", { has: input });
-    await expect(field).toHaveCSS("height", "32px");
-    const restShadow = await field.evaluate(
-      (el) => getComputedStyle(el).boxShadow,
-    );
-    expect(restShadow).toContain("inset");
-    await input.click();
-    await expect(field).not.toHaveCSS("box-shadow", restShadow);
-    await page.keyboard.type("hello", { delay: 30 });
-    await expect(input).toBeFocused();
-    await expect(input).toHaveValue("hello");
-    await expect
-      .poll(() => page.evaluate(() => (window as any).searches))
-      .toEqual(["hello"]);
-    await page.evaluate(() => {
-      const w = window as any;
-      w.pendingSearches.get("hello")([
-        w.searchRow(2, "Hello world. HELLO world."),
+  test(
+    "keeps focus through typing, results, empty results, and clearing",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      const input = page.getByPlaceholder("Search transcripts");
+      // The icon and input sit together in one 32px field, outlined at rest
+      // and glowing while the input has focus.
+      const field = page.locator("label.field-chrome", { has: input });
+      await expect(field).toHaveCSS("height", "32px");
+      const restShadow = await field.evaluate(
+        (el) => getComputedStyle(el).boxShadow,
+      );
+      expect(restShadow).toContain("inset");
+      await input.click();
+      await expect(field).not.toHaveCSS("box-shadow", restShadow);
+      await page.keyboard.type("hello", { delay: 30 });
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("hello");
+      await expect
+        .poll(() => page.evaluate(() => (window as any).searches))
+        .toEqual(["hello"]);
+      await page.evaluate(() => {
+        const w = window as any;
+        w.pendingSearches.get("hello")([
+          w.searchRow(2, "Hello world. HELLO world."),
+        ]);
+      });
+      await expect(page.locator("mark")).toHaveText(["Hello", "HELLO"]);
+      await expect(input).toBeFocused();
+      await page.keyboard.type(" world", { delay: 30 });
+      await expect(input).toHaveValue("hello world");
+      await expect
+        .poll(() => page.evaluate(() => (window as any).searches))
+        .toEqual(["hello", "hello world"]);
+      await page.evaluate(() => {
+        const w = window as any;
+        w.pendingSearches.get("hello world")([
+          w.searchRow(2, "Hello world. HELLO world."),
+        ]);
+      });
+      await expect(page.locator("mark")).toHaveText([
+        "Hello world",
+        "HELLO world",
       ]);
-    });
-    await expect(page.locator("mark")).toHaveText(["Hello", "HELLO"]);
-    await expect(input).toBeFocused();
-    await page.keyboard.type(" world", { delay: 30 });
-    await expect(input).toHaveValue("hello world");
-    await expect
-      .poll(() => page.evaluate(() => (window as any).searches))
-      .toEqual(["hello", "hello world"]);
-    await page.evaluate(() => {
-      const w = window as any;
-      w.pendingSearches.get("hello world")([
-        w.searchRow(2, "Hello world. HELLO world."),
-      ]);
-    });
-    await expect(page.locator("mark")).toHaveText([
-      "Hello world",
-      "HELLO world",
-    ]);
-    await input.fill("nothing");
-    await expect
-      .poll(() =>
-        page.evaluate(() => (window as any).pendingSearches.has("nothing")),
-      )
-      .toBe(true);
-    await page.evaluate(() =>
-      (window as any).pendingSearches.get("nothing")([]),
-    );
-    await expect(
-      page.getByRole("button", { name: "More options" }),
-    ).toHaveCount(0);
-    await expect(input).toBeFocused();
-    await input.fill("");
-    await expect(
-      page.getByText("Original history", { exact: true }),
-    ).toBeVisible();
-    await expect(input).toBeFocused();
-    await expect(page.locator("mark")).toHaveCount(0);
-  });
+      await input.fill("nothing");
+      await expect
+        .poll(() =>
+          page.evaluate(() => (window as any).pendingSearches.has("nothing")),
+        )
+        .toBe(true);
+      await page.evaluate(() =>
+        (window as any).pendingSearches.get("nothing")([]),
+      );
+      await expect(
+        page.getByRole("button", { name: "More options" }),
+      ).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await input.fill("");
+      await expect(
+        page.getByText("Original history", { exact: true }),
+      ).toBeVisible();
+      await expect(input).toBeFocused();
+      await expect(page.locator("mark")).toHaveCount(0);
+    },
+  );
 
   test("highlights literal punctuation and reveals matches in the raw transcript", async ({
     page,
@@ -765,72 +764,80 @@ test.describe("history sync refresh", () => {
     await expect.poll(() => requests(page, "pages")).toHaveLength(1);
   });
 
-  test("keeps history and search usable, and refreshes an open search", async ({
-    page,
-  }) => {
-    await reply(page, "pages", 0, {
-      entries: [row(1, "Old history"), row(2, "Second history")],
-      has_more: false,
-    });
-    await expect(page.getByText("Old history", { exact: true })).toBeVisible();
+  test(
+    "keeps history and search usable, and refreshes an open search",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await reply(page, "pages", 0, {
+        entries: [row(1, "Old history"), row(2, "Second history")],
+        has_more: false,
+      });
+      await expect(
+        page.getByText("Old history", { exact: true }),
+      ).toBeVisible();
 
-    // While a refresh runs, the list stays readable and search takes typing.
-    await sync(page);
-    await expect.poll(() => requests(page, "pages")).toHaveLength(2);
-    await expect(page.getByText("Old history", { exact: true })).toBeVisible();
-    const input = page.getByPlaceholder("Search transcripts");
-    await input.click();
-    await page.keyboard.type("Old", { delay: 30 });
-    await expect(input).toBeFocused();
-    await expect(input).toHaveValue("Old");
-    await expect.poll(() => requests(page, "searches")).toEqual(["Old"]);
-    await reply(page, "searches", 0, [row(1, "Old history")]);
-    await expect(page.locator("mark")).toHaveText(["Old"]);
+      // While a refresh runs, the list stays readable and search takes typing.
+      await sync(page);
+      await expect.poll(() => requests(page, "pages")).toHaveLength(2);
+      await expect(
+        page.getByText("Old history", { exact: true }),
+      ).toBeVisible();
+      const input = page.getByPlaceholder("Search transcripts");
+      await input.click();
+      await page.keyboard.type("Old", { delay: 30 });
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("Old");
+      await expect.poll(() => requests(page, "searches")).toEqual(["Old"]);
+      await reply(page, "searches", 0, [row(1, "Old history")]);
+      await expect(page.locator("mark")).toHaveText(["Old"]);
 
-    // A sync runs the open search again and keeps its results until then.
-    await sync(page);
-    await expect.poll(() => requests(page, "searches")).toEqual(["Old", "Old"]);
-    await expect(page.locator("mark")).toHaveText(["Old"]);
-    await sync(page);
-    await expect
-      .poll(() => requests(page, "searches"))
-      .toEqual(["Old", "Old", "Old"]);
-    await reply(page, "searches", 2, [
-      row(3, "Old synced history"),
-      row(1, "Old history"),
-    ]);
-    await reply(page, "searches", 1, [row(9, "Old stale search")]);
-    await expect(
-      page.getByText("Old synced history", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Old stale search", { exact: true }),
-    ).toHaveCount(0);
+      // A sync runs the open search again and keeps its results until then.
+      await sync(page);
+      await expect
+        .poll(() => requests(page, "searches"))
+        .toEqual(["Old", "Old"]);
+      await expect(page.locator("mark")).toHaveText(["Old"]);
+      await sync(page);
+      await expect
+        .poll(() => requests(page, "searches"))
+        .toEqual(["Old", "Old", "Old"]);
+      await reply(page, "searches", 2, [
+        row(3, "Old synced history"),
+        row(1, "Old history"),
+      ]);
+      await reply(page, "searches", 1, [row(9, "Old stale search")]);
+      await expect(
+        page.getByText("Old synced history", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Old stale search", { exact: true }),
+      ).toHaveCount(0);
 
-    // Only the newest refresh replaces the list, whatever order replies come in.
-    expect(await requests(page, "pages")).toHaveLength(4);
-    await reply(page, "pages", 3, {
-      entries: [row(3, "Synced history"), row(1, "Old history")],
-      has_more: false,
-    });
-    await reply(page, "pages", 2, {
-      entries: [row(8, "Stale history")],
-      has_more: false,
-    });
-    await reply(page, "pages", 1, {
-      entries: [row(8, "Stale history")],
-      has_more: false,
-    });
-    await expect(input).toBeFocused();
-    await input.fill("");
-    await expect(
-      page.getByText("Synced history", { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("Stale history", { exact: true })).toHaveCount(
-      0,
-    );
-    await expect(input).toBeFocused();
-  });
+      // Only the newest refresh replaces the list, whatever order replies come in.
+      expect(await requests(page, "pages")).toHaveLength(4);
+      await reply(page, "pages", 3, {
+        entries: [row(3, "Synced history"), row(1, "Old history")],
+        has_more: false,
+      });
+      await reply(page, "pages", 2, {
+        entries: [row(8, "Stale history")],
+        has_more: false,
+      });
+      await reply(page, "pages", 1, {
+        entries: [row(8, "Stale history")],
+        has_more: false,
+      });
+      await expect(input).toBeFocused();
+      await input.fill("");
+      await expect(
+        page.getByText("Synced history", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Stale history", { exact: true }),
+      ).toHaveCount(0);
+      await expect(input).toBeFocused();
+    },
+  );
 
   test("a dictation added during a refresh is not undone by its reply", async ({
     page,
@@ -865,163 +872,177 @@ test.describe("history sync refresh", () => {
     );
   });
 
-  test("keeps history through a failed refresh and keeps scrolling after one", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 600 });
-    await reply(page, "pages", 0, {
-      entries: rows("History", 30),
-      has_more: true,
-    });
-    await expect(page.getByText("History 1", { exact: true })).toBeVisible();
+  test(
+    "keeps history through a failed refresh and keeps scrolling after one",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await reply(page, "pages", 0, {
+        entries: rows("History", 30),
+        has_more: true,
+      });
+      await expect(page.getByText("History 1", { exact: true })).toBeVisible();
 
-    await sync(page);
-    await expect.poll(() => requests(page, "pages")).toHaveLength(2);
-    await fail(page, 1);
-    await expect(page.getByText("History 1", { exact: true })).toBeVisible();
+      await sync(page);
+      await expect.poll(() => requests(page, "pages")).toHaveLength(2);
+      await fail(page, 1);
+      await expect(page.getByText("History 1", { exact: true })).toBeVisible();
 
-    // A page that lands after a newer refresh is dropped, and the sentinel
-    // still in view then asks for the next page of the new list.
-    await page.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
-    await expect
-      .poll(() => requests(page, "pages"))
-      .toEqual([
-        { cursor: null, limit: 30 },
-        { cursor: null, limit: 30 },
-        { cursor: 30, limit: 30 },
-      ]);
-    await sync(page);
-    await expect.poll(() => requests(page, "pages")).toHaveLength(4);
-    await reply(page, "pages", 3, {
-      entries: rows("Fresh", 30),
-      has_more: true,
-    });
-    await reply(page, "pages", 2, {
-      entries: [row(31, "Stale page")],
-      has_more: false,
-    });
-    await expect(page.getByText("Fresh 30", { exact: true })).toBeVisible();
-    await expect.poll(() => requests(page, "pages")).toHaveLength(5);
-    expect((await requests(page, "pages"))[4]).toEqual({
-      cursor: 30,
-      limit: 30,
-    });
-    await reply(page, "pages", 4, {
-      entries: [row(31, "Next page")],
-      has_more: false,
-    });
-    await expect(page.getByText("Next page", { exact: true })).toBeVisible();
-    await expect(page.getByText("Stale page", { exact: true })).toHaveCount(0);
-  });
+      // A page that lands after a newer refresh is dropped, and the sentinel
+      // still in view then asks for the next page of the new list.
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      await expect
+        .poll(() => requests(page, "pages"))
+        .toEqual([
+          { cursor: null, limit: 30 },
+          { cursor: null, limit: 30 },
+          { cursor: 30, limit: 30 },
+        ]);
+      await sync(page);
+      await expect.poll(() => requests(page, "pages")).toHaveLength(4);
+      await reply(page, "pages", 3, {
+        entries: rows("Fresh", 30),
+        has_more: true,
+      });
+      await reply(page, "pages", 2, {
+        entries: [row(31, "Stale page")],
+        has_more: false,
+      });
+      await expect(page.getByText("Fresh 30", { exact: true })).toBeVisible();
+      await expect.poll(() => requests(page, "pages")).toHaveLength(5);
+      expect((await requests(page, "pages"))[4]).toEqual({
+        cursor: 30,
+        limit: 30,
+      });
+      await reply(page, "pages", 4, {
+        entries: [row(31, "Next page")],
+        has_more: false,
+      });
+      await expect(page.getByText("Next page", { exact: true })).toBeVisible();
+      await expect(page.getByText("Stale page", { exact: true })).toHaveCount(
+        0,
+      );
+    },
+  );
 });
 
 for (const recordingSaved of [true, false]) {
-  test(`a failed dictation can be tried again and protects ${recordingSaved ? "saved" : "unsaved"} audio`, async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 480, height: 100 });
-    await page.addInitScript(() => {
-      let nextId = 1;
-      const callbacks = new Map<number, (event: unknown) => void>();
-      const listeners = new Map<number, { event: string; handler: number }>();
-      const recovery = {
-        retries: 0,
-        calls: [] as string[],
-        resolve: undefined as (() => void) | undefined,
-      };
-      Object.assign(window, {
-        recovery,
-        emitNative: (event: string, payload: unknown) => {
-          for (const [id, listener] of listeners) {
-            if (listener.event === event)
-              callbacks.get(listener.handler)?.({ id, event, payload });
-          }
-        },
-        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-        __TAURI_INTERNALS__: {
-          metadata: { currentWindow: { label: "recording_overlay" } },
-          transformCallback: (callback: (event: unknown) => void) => {
-            const id = nextId++;
-            callbacks.set(id, callback);
-            return id;
+  test(
+    `a failed dictation can be tried again and protects ${recordingSaved ? "saved" : "unsaved"} audio`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 480, height: 100 });
+      await page.addInitScript(() => {
+        let nextId = 1;
+        const callbacks = new Map<number, (event: unknown) => void>();
+        const listeners = new Map<number, { event: string; handler: number }>();
+        const recovery = {
+          retries: 0,
+          calls: [] as string[],
+          resolve: undefined as (() => void) | undefined,
+        };
+        Object.assign(window, {
+          recovery,
+          emitNative: (event: string, payload: unknown) => {
+            for (const [id, listener] of listeners) {
+              if (listener.event === event)
+                callbacks.get(listener.handler)?.({ id, event, payload });
+            }
           },
-          invoke: async (command: string, args: any) => {
-            recovery.calls.push(command);
-            if (command === "plugin:event|listen") {
+          __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+          __TAURI_INTERNALS__: {
+            metadata: { currentWindow: { label: "recording_overlay" } },
+            transformCallback: (callback: (event: unknown) => void) => {
               const id = nextId++;
-              listeners.set(id, args);
+              callbacks.set(id, callback);
               return id;
-            }
-            if (command === "plugin:event|unlisten")
-              listeners.delete(args.eventId);
-            if (command === "get_app_settings")
-              return { app_language: "en", theme: "dark", push_to_talk: true };
-            if (command === "get_overlay_state")
-              return { visible: true, state: "recording", latched: false };
-            if (command === "retry_failed_dictation") {
-              recovery.retries++;
-              await new Promise<void>((resolve) => {
-                recovery.resolve = resolve;
-              });
-            }
-            return null;
+            },
+            invoke: async (command: string, args: any) => {
+              recovery.calls.push(command);
+              if (command === "plugin:event|listen") {
+                const id = nextId++;
+                listeners.set(id, args);
+                return id;
+              }
+              if (command === "plugin:event|unlisten")
+                listeners.delete(args.eventId);
+              if (command === "get_app_settings")
+                return {
+                  app_language: "en",
+                  theme: "dark",
+                  push_to_talk: true,
+                };
+              if (command === "get_overlay_state")
+                return { visible: true, state: "recording", latched: false };
+              if (command === "retry_failed_dictation") {
+                recovery.retries++;
+                await new Promise<void>((resolve) => {
+                  recovery.resolve = resolve;
+                });
+              }
+              return null;
+            },
           },
-        },
-      });
-    });
-    await page.goto("/src/overlay/index.html");
-    await expect(page.locator(".cap")).toBeVisible();
-    const fail = (saved: boolean) =>
-      page.evaluate((recording_saved) => {
-        (window as any).emitNative("show-overlay", "transcription_failure");
-        (window as any).emitNative("transcription-failure", {
-          recording_saved,
         });
-      }, saved);
-    const callCount = (command: string) =>
-      page.evaluate(
-        (command) =>
-          (window as any).recovery.calls.filter(
-            (call: string) => call === command,
-          ).length,
-        command,
+      });
+      await page.goto("/src/overlay/index.html");
+      await expect(page.locator(".cap")).toBeVisible();
+      const fail = (saved: boolean) =>
+        page.evaluate((recording_saved) => {
+          (window as any).emitNative("show-overlay", "transcription_failure");
+          (window as any).emitNative("transcription-failure", {
+            recording_saved,
+          });
+        }, saved);
+      const callCount = (command: string) =>
+        page.evaluate(
+          (command) =>
+            (window as any).recovery.calls.filter(
+              (call: string) => call === command,
+            ).length,
+          command,
+        );
+      await page.clock.install();
+      await fail(recordingSaved);
+      const toast = page.locator(".overlay-toast");
+      const retry = page.getByRole("button", {
+        name: "Try again",
+        exact: true,
+      });
+      await expect(page.getByRole("status")).toHaveText("Something went wrong");
+      await expect(page.getByRole("button")).toHaveCount(1);
+      await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(1);
+      await expect(toast).toHaveCSS("height", "48px");
+
+      // The countdown waits while the retry is on its way.
+      await retry.click();
+      await expect(retry).toBeDisabled();
+      // Jump past the toast's timeout without replaying every frame in WebKit.
+      await page.clock.fastForward(10_000);
+      expect(await callCount("dismiss_failed_dictation")).toBe(0);
+
+      // Preparation can fail before the retry command resolves. The new failure
+      // must survive that late completion rather than disappear into a blank card.
+      await fail(recordingSaved);
+      await page.evaluate(() => (window as any).recovery.resolve());
+      await expect(retry).toBeEnabled();
+      expect(await page.evaluate(() => (window as any).recovery.retries)).toBe(
+        1,
       );
-    await page.clock.install();
-    await fail(recordingSaved);
-    const toast = page.locator(".overlay-toast");
-    const retry = page.getByRole("button", { name: "Try again", exact: true });
-    await expect(page.getByRole("status")).toHaveText("Something went wrong");
-    await expect(page.getByRole("button")).toHaveCount(1);
-    await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(1);
-    await expect(toast).toHaveCSS("height", "48px");
-    await page.screenshot({ path: testInfo.outputPath("failure.png") });
 
-    // The countdown waits while the retry is on its way.
-    await retry.click();
-    await expect(retry).toBeDisabled();
-    // Jump past the toast's timeout without replaying every frame in WebKit.
-    await page.clock.fastForward(10_000);
-    expect(await callCount("dismiss_failed_dictation")).toBe(0);
-
-    // Preparation can fail before the retry command resolves. The new failure
-    // must survive that late completion rather than disappear into a blank card.
-    await fail(recordingSaved);
-    await page.evaluate(() => (window as any).recovery.resolve());
-    await expect(retry).toBeEnabled();
-    expect(await page.evaluate(() => (window as any).recovery.retries)).toBe(1);
-
-    // Only a saved recording's toast runs out: the other is all that is left.
-    await expect(page.locator(".overlay-toast-time")).toHaveCount(
-      recordingSaved ? 1 : 0,
-    );
-    // The shortcut is armed after the new toast has mounted and set its timer.
-    await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(2);
-    await page.clock.fastForward(10_000);
-    expect(await callCount("dismiss_failed_dictation")).toBe(
-      recordingSaved ? 1 : 0,
-    );
-    if (!recordingSaved) await expect(retry).toBeVisible();
-  });
+      // Only a saved recording's toast runs out: the other is all that is left.
+      await expect(page.locator(".overlay-toast-time")).toHaveCount(
+        recordingSaved ? 1 : 0,
+      );
+      // The shortcut is armed after the new toast has mounted and set its timer.
+      await expect.poll(() => callCount("arm_failure_toast_shortcut")).toBe(2);
+      await page.clock.fastForward(10_000);
+      expect(await callCount("dismiss_failed_dictation")).toBe(
+        recordingSaved ? 1 : 0,
+      );
+      if (!recordingSaved) await expect(retry).toBeVisible();
+    },
+  );
 }

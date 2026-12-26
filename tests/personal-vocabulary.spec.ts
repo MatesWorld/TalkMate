@@ -62,75 +62,79 @@ const savedWith = (page: Page, command: string) =>
     command,
   );
 
-test("the misspelling switch splits the word into misspellings → correct spelling", async ({
-  page,
-}, testInfo) => {
-  await mount(page);
-  await page.getByRole("button", { name: "New word", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toHaveAccessibleName("Add word");
-  const word = dialog.getByRole("textbox", { name: "Word", exact: true });
-  await expect(word).toBeFocused();
-  await word.fill("Sarah");
+test(
+  "the misspelling switch splits the word into misspellings → correct spelling",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mount(page);
+    await page.getByRole("button", { name: "New word", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName("Add word");
+    const word = dialog.getByRole("textbox", { name: "Word", exact: true });
+    await expect(word).toBeFocused();
+    await word.fill("Sarah");
 
-  await dialog.getByRole("switch", { name: "Correct a misspelling" }).click();
-  // The word moves to the right; the misspelling is next to fill in.
-  const boxes = dialog.getByRole("textbox", { name: "Misspelling" });
-  await expect(boxes.first()).toBeFocused();
-  await expect(word).toHaveValue("Sarah");
-  await expect(dialog.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Add word" }).click();
-  await expect(dialog.getByText("Enter a misspelling first")).toBeVisible();
+    await dialog.getByRole("switch", { name: "Correct a misspelling" }).click();
+    // The word moves to the right; the misspelling is next to fill in.
+    const boxes = dialog.getByRole("textbox", { name: "Misspelling" });
+    await expect(boxes.first()).toBeFocused();
+    await expect(word).toHaveValue("Sarah");
+    await expect(dialog.getByRole("button", { name: /^Remove/ })).toHaveCount(
+      0,
+    );
+    await dialog.getByRole("button", { name: "Add word" }).click();
+    await expect(dialog.getByText("Enter a misspelling first")).toBeVisible();
 
-  // Each misspelling gets its own box; an empty last box is reused.
-  const addAnother = dialog.getByRole("button", {
-    name: "Add another misspelling",
-  });
-  await boxes.first().fill("sara");
-  const place = (await word.boundingBox())!;
-  await addAnother.click();
-  await expect(boxes.nth(1)).toBeFocused();
-  await addAnother.click();
-  await expect(boxes).toHaveCount(2);
-  // The word keeps its place as boxes come and go.
-  expect((await word.boundingBox())!.y).toBeCloseTo(place.y, 0);
-  // A comma inside one box still separates two misspellings.
-  await boxes.nth(1).fill("sera, serah");
-  await page.screenshot({ path: testInfo.outputPath("add-misspelling.png") });
-  await boxes.nth(1).press("Enter");
-  expect(await savedWith(page, "add_personal_vocabulary")).toEqual([
-    { term: "Sarah", aliases: ["sara", "sera", "serah"] },
-  ]);
-  await expect(
-    page.getByText("sara, sera, serah", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Search your vocabulary" }).click();
-  await page
-    .getByRole("textbox", { name: "Search your vocabulary" })
-    .fill("sera");
-  await expect(page.getByText("Sarah", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("list.png") });
+    // Each misspelling gets its own box; an empty last box is reused.
+    const addAnother = dialog.getByRole("button", {
+      name: "Add another misspelling",
+    });
+    await boxes.first().fill("sara");
+    const place = (await word.boundingBox())!;
+    await addAnother.click();
+    await expect(boxes.nth(1)).toBeFocused();
+    await addAnother.click();
+    await expect(boxes).toHaveCount(2);
+    // The word keeps its place as boxes come and go.
+    expect((await word.boundingBox())!.y).toBeCloseTo(place.y, 0);
+    // A comma inside one box still separates two misspellings.
+    await boxes.nth(1).fill("sera, serah");
+    await boxes.nth(1).press("Enter");
+    expect(await savedWith(page, "add_personal_vocabulary")).toEqual([
+      { term: "Sarah", aliases: ["sara", "sera", "serah"] },
+    ]);
+    await expect(
+      page.getByText("sara, sera, serah", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Search your vocabulary" }).click();
+    await page
+      .getByRole("textbox", { name: "Search your vocabulary" })
+      .fill("sera");
+    await expect(page.getByText("Sarah", { exact: true })).toBeVisible();
 
-  // Editing opens one box per misspelling; removing one keeps the rest.
-  await page.getByText("Sarah", { exact: true }).click();
-  await expect(boxes).toHaveCount(3);
-  await dialog.getByRole("button", { name: "Remove “sara”" }).click();
-  await expect(boxes).toHaveCount(2);
-  await expect(boxes.first()).toHaveValue("sera");
-  await expect(boxes.first()).toBeFocused();
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+    // Editing opens one box per misspelling; removing one keeps the rest.
+    await page.getByText("Sarah", { exact: true }).click();
+    await expect(boxes).toHaveCount(3);
+    await dialog.getByRole("button", { name: "Remove “sara”" }).click();
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.first()).toHaveValue("sera");
+    await expect(boxes.first()).toBeFocused();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
 
-  // Turning the switch off and saving clears the misspellings.
-  await page.getByText("Sarah", { exact: true }).click();
-  await dialog.getByRole("switch", { name: "Correct a misspelling" }).click();
-  await expect(word).toBeFocused();
-  await expect(word).toHaveValue("Sarah");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  expect(await savedWith(page, "update_personal_vocabulary")).toEqual([
-    { term: "Sarah", aliases: ["sera", "serah"] },
-    { term: "Sarah", aliases: [] },
-  ]);
-  await page.getByRole("textbox", { name: "Search your vocabulary" }).fill("");
-  await expect(page.getByText("Sarah", { exact: true })).toBeVisible();
-  await expect(page.getByText("sera, serah", { exact: true })).toHaveCount(0);
-});
+    // Turning the switch off and saving clears the misspellings.
+    await page.getByText("Sarah", { exact: true }).click();
+    await dialog.getByRole("switch", { name: "Correct a misspelling" }).click();
+    await expect(word).toBeFocused();
+    await expect(word).toHaveValue("Sarah");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    expect(await savedWith(page, "update_personal_vocabulary")).toEqual([
+      { term: "Sarah", aliases: ["sera", "serah"] },
+      { term: "Sarah", aliases: [] },
+    ]);
+    await page
+      .getByRole("textbox", { name: "Search your vocabulary" })
+      .fill("");
+    await expect(page.getByText("Sarah", { exact: true })).toBeVisible();
+    await expect(page.getByText("sera, serah", { exact: true })).toHaveCount(0);
+  },
+);

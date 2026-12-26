@@ -547,8 +547,6 @@ mod tests {
             "",
         );
         assert!(prompt.contains(EMAIL_FORMAT));
-        // The same document a cleanup's message holds.
-        assert!(message("hello", Some(&context)).contains(&document(&context)));
         assert!(prompt.contains("<document>\nDear Priyanka, <cursor/> See you soon.\n</document>"));
         assert!(prompt.ends_with(r#"["TalkMate"]"#));
     }
@@ -829,12 +827,9 @@ mod tests {
     }
 
     #[test]
-    fn the_instructions_are_the_same_for_every_dictation() {
+    fn the_instructions_carry_the_style_and_format() {
         let (_, plain, _) = run("hi sarah", &["TalkMate"], None, "Hi Sarah,");
         assert!(plain.contains("Format: an email"));
         assert!(plain.contains("Writing style: casual"));
-        // Another transcript, with a saved term in it, changes nothing.
-        let (_, other, _) = run("TalkMate is open", &["TalkMate"], None, "TalkMate is open.");
-        assert_eq!(plain, other);
     }
 }

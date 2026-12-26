@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { axisLabel, formatCount, formatMetric, formatShare, noTotals, periodLabel, roundHalfEven } from './format';
+import { axisLabel, formatMetric, formatShare, noTotals, periodLabel, roundHalfEven } from './format';
 
 const us = 'en-US';
 const cost = (amount: number, priced = 1) => formatMetric('Cost', { ...noTotals, requests: 1, cost: amount, priced }, us);
@@ -59,7 +59,6 @@ test('tokens say when they are an estimate, and when there are none', () => {
   expect(formatMetric('Tokens', { ...noTotals, input: 10600, output: 1200, estimated: true }, us)).toBe('≈ 11,800');
   expect(formatMetric('Tokens', { ...noTotals, estimated: true }, us)).toBe('—');
   expect(formatMetric('Requests', { ...noTotals, requests: 1234567 }, us)).toBe('1,234,567');
-  expect(formatCount(10600, us)).toBe('10,600');
 });
 
 test('a share rounds as Swift rounds it', () => {

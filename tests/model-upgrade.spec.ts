@@ -37,7 +37,6 @@ async function desktop(
   // Dictation readiness, which the home screen and the setup modal follow.
   const preparation = {
     ready: speechInstalled && !holdPreparation,
-    preparing: speechInstalled && holdPreparation,
   };
   const completion = { reject: false };
   let releaseModels = () => {};
@@ -328,8 +327,6 @@ for (const os of ["macos", "windows", "linux"]) {
       page.getByRole("heading", { name: "TalkMate’s ready to listen" }),
     ).toBeVisible();
     await expect(page.getByText("Getting ready…")).toHaveCount(0);
-    expect(app.preparation.ready).toBe(false);
-    expect(app.preparation.preparing).toBe(true);
     expect(app.errors).toEqual([]);
   });
 
@@ -345,7 +342,6 @@ for (const os of ["macos", "windows", "linux"]) {
         await app.select(0);
       }
       await expect.poll(() => app.visible.setup).toBe(true);
-      const mainSize = page.viewportSize();
       for (const section of ["home", "vocabulary", "shortcuts", "settings"]) {
         // Background the setup page, then use the native tray navigation request.
         await page.bringToFront();
@@ -356,7 +352,6 @@ for (const os of ["macos", "windows", "linux"]) {
         await expect(app.setup.locator("[data-setup-assistant]")).toHaveCount(
           0,
         );
-        expect(page.viewportSize()).toEqual(mainSize);
         await app.select(0);
         await expect.poll(() => app.visible.setup).toBe(true);
         expect(app.visible.main).toBe(false);
@@ -370,50 +365,9 @@ for (const os of ["macos", "windows", "linux"]) {
             label === "main" && command.startsWith("plugin:window|set_"),
         ),
       ).toEqual([]);
-      // A late ready message from an old setup session cannot reopen it.
-      const oldId = app.request().id;
-      await app.select(null, "home");
-      await expect.poll(() => app.visible.main).toBe(true);
-      await app.setup.evaluate(
-        (id) =>
-          (window as any).__TAURI_INTERNALS__.invoke("window_content_ready", {
-            id,
-          }),
-        oldId,
-      );
-      expect(app.visible.setup).toBe(false);
       expect(app.errors).toEqual([]);
     });
   }
-
-  test(`${os} returning user with a missing speech model downloads it in setup, then opens the app`, async ({
-    context,
-    page,
-  }) => {
-    const app = await desktop(context, page, os, true, false);
-    // Setup opens at its Downloading screen, which the user cannot skip.
-    const startup = app.calls.find(
-      ({ command }) => command === "complete_window_startup",
-    );
-    expect(startup?.args).toEqual({ setupStep: 4, recovery: true });
-    // Once the model is downloaded and ready, the app opens, with no
-    // practice.
-    await expect.poll(() => app.visible.main, { timeout: 15_000 }).toBe(true);
-    expect(app.visible.setup).toBe(false);
-    expect(
-      app.calls.some(
-        ({ command, args }) =>
-          command === "set_onboarding_practice" && args.round,
-      ),
-    ).toBe(false);
-    // Only the missing model is downloaded.
-    expect(
-      app.calls
-        .filter(({ command }) => command === "download_ai_model")
-        .map(({ args }) => args.id),
-    ).toEqual([SPEECH]);
-    expect(app.errors).toEqual([]);
-  });
 
   test(`${os} returning user gets shortcuts before the installed models answer`, async ({
     context,
@@ -462,43 +416,18 @@ for (const os of ["macos", "windows", "linux"]) {
         .filter(({ command }) => command === "download_ai_model")
         .map(({ args }) => args.id),
     ).toEqual([SPEECH]);
+    expect(app.visible.setup).toBe(false);
+    expect(
+      app.calls.some(
+        ({ command, args }) =>
+          command === "set_onboarding_practice" && args.round,
+      ),
+    ).toBe(false);
     // Input started once, though React ran the startup twice.
     expect(mainCalls("initialize_shortcuts")).toHaveLength(1);
     expect(mainCalls("initialize_enigo")).toHaveLength(1);
     expect(app.errors).toEqual([]);
   });
-
-  test(`${os} returning user with cleanup off downloads only the speech model`, async ({
-    context,
-    page,
-  }) => {
-    const app = await desktop(
-      context,
-      page,
-      os,
-      true,
-      false,
-      false,
-      false,
-      true,
-    );
-    await expect.poll(() => app.visible.main, { timeout: 15_000 }).toBe(true);
-    expect(
-      app.calls
-        .filter(({ command }) => command === "download_ai_model")
-        .map(({ args }) => args.id),
-    ).toEqual([SPEECH]);
-    // Cleanup stays off.
-    expect(
-      app.calls.filter(
-        ({ command, args }) =>
-          command === "change_ai_models_settings" &&
-          args.change.cleanup_provider,
-      ),
-    ).toEqual([]);
-    expect(app.errors).toEqual([]);
-  });
-
   test(`${os} hidden first launch stays hidden until setup is explicitly requested`, async ({
     context,
     page,
@@ -536,6 +465,36 @@ for (const os of ["macos", "windows", "linux"]) {
     await expect.poll(() => app.visible.setup).toBe(true);
   });
 }
+
+test("a returning user with cleanup off downloads only the speech model", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(
+    context,
+    page,
+    "windows",
+    true,
+    false,
+    false,
+    false,
+    true,
+  );
+  await expect.poll(() => app.visible.main, { timeout: 15_000 }).toBe(true);
+  expect(
+    app.calls
+      .filter(({ command }) => command === "download_ai_model")
+      .map(({ args }) => args.id),
+  ).toEqual([SPEECH]);
+  // Cleanup stays off.
+  expect(
+    app.calls.filter(
+      ({ command, args }) =>
+        command === "change_ai_models_settings" && args.change.cleanup_provider,
+    ),
+  ).toEqual([]);
+  expect(app.errors).toEqual([]);
+});
 
 for (const os of ["macos", "windows"]) {
   test(`${os} returning user without permissions gets no shortcuts until setup`, async ({

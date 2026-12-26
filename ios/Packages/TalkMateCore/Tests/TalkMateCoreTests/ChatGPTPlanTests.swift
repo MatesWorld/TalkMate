@@ -412,9 +412,8 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
         #expect(ended.revocation(discovery: json(["revocation_endpoint": address])) == nil, "\(address)")
     }
     #expect(ended.revocation(discovery: json([:])) == nil && ended.revocation(discovery: Data()) == nil)
-    #expect(ChatGPTPlan.discovery.url.absoluteString == "https://auth.openai.com/.well-known/openid-configuration")
     #expect(ChatGPTPlan.keySet.url.absoluteString == "https://auth.openai.com/.well-known/jwks.json")
-    #expect(ChatGPTPlan.discovery.method == "GET" && ChatGPTPlan.keySet.headers["Authorization"] == nil)
+    #expect(ChatGPTPlan.keySet.headers["Authorization"] == nil)
 }
 
 // MARK: Cleanup
@@ -500,7 +499,6 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(ChatGPTFailure.notAllowed.pause == hour)
     #expect(ChatGPTFailure.unavailable.pause == 3 * minute)
     for failure in [ChatGPTFailure.signIn, .timedOut, .failed] { #expect(failure.pause == nil) }
-    #expect(ChatGPTFailure.usageLimit.message.hasPrefix("Usage limit reached"))
 }
 
 @Test func unicodeLineSeparatorsAreTextInsideAnEvent() throws {

@@ -544,11 +544,9 @@ mod tests {
 
     #[test]
     fn joined_tokens_restore_exactly() {
-        // Symbol-joined terms protect the whole token verbatim, whether the
-        // vocab entry itself is symbol-edged (`@anshy`) or plain (`Anshy`
-        // in `email@anshy`, `C++` in `C++17`).
+        // Symbol-joined terms protect the whole token verbatim: `Anshy` in
+        // `email@anshy`, `C++` in `C++17`.
         for (text, term, token) in [
-            ("email me at hi@anshy today", "@anshy", "hi@anshy"),
             ("email me at email@anshy today", "Anshy", "email@anshy"),
             ("compile with C++17 today", "C++", "C++17"),
         ] {

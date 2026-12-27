@@ -43,24 +43,31 @@ enum KeyboardFamily: Equatable {
             family = .padLarge
         }
         metrics.symbolsKeyScale = 1
-        // The Keyboard look's sizes. Built in: 9-point gaps between 64.5-point rows, or 7 between
-        // 68-point rows under a 52.5-point number row.
         metrics.take(family)
+        // Apple's docked rows measured on iPadOS 27.2. The 13-inch layout
+        // also keeps its separate, shorter number row.
+        let large = self == .padLarge
         if landscape {
-            // The iPad mini's sideways keyboard: 86-point rows with 11-point gaps, and 14-point key gaps.
-            let taller: CGFloat = 86 / 64.5
-            metrics.rowHeight = (metrics.rowHeight * taller).rounded()
-            metrics.numberRowHeight = metrics.numberRowHeight.map { ($0 * taller).rounded() }
-            metrics.rowGap = metrics.rowGap.map { ($0 * 11 / 9).rounded() }
-            metrics.keyGap = (metrics.keyGap * 14 / 12).rounded()
+            let pitch: CGFloat = large ? 88 : 85.84
+            metrics.rowHeight *= pitch / (large ? 68 : 64.5)
+            metrics.numberRowHeight = metrics.numberRowHeight.map { ($0 * pitch / 68).rounded() }
+            let gap: CGFloat = large ? 9 : (self == .padMini ? 11.17 : 12.17)
+            metrics.rowGap = metrics.rowGap.map { $0 * gap / (large ? 7 : 9) }
+            let keyGap: CGFloat = large ? 10 : 14
+            metrics.keyGap *= keyGap / (large ? 7 : (self == .padMini ? 12 : 10))
+            metrics.horizontalInset = self == .pad ? 8 : 0
+            metrics.padBottomInset = large ? 4 : (self == .padMini ? 9.83 : 10.83)
+        } else {
+            if large { metrics.rowHeight += 0.17 }
+            metrics.padBottomInset = large ? 3.83 : 8
         }
         return metrics
     }
 
-    /// The keys' height: every row. A sideways iPhone's keys are shorter, which the caller handles.
-    func keysHeight(landscape: Bool) -> CGFloat {
+    func keysHeight(landscape: Bool, phoneRows: PhoneKeyboardRows) -> CGFloat {
+        if self == .phone { return phoneRows.height }
         let metrics = metrics(landscape: landscape)
-        return metrics.rowHeight * 4 + (metrics.numberRowHeight ?? 0)
+        return metrics.rowHeight * 4 + (metrics.numberRowHeight ?? 0) + metrics.padBottomInset - (metrics.rowGap ?? 0) / 2
     }
 }
 

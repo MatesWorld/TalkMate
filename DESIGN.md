@@ -411,13 +411,16 @@ at their native size.
 - **iPad.** A single column of rows is centred in the page.
 - **The TalkMate keyboard.** It looks like the iPhone's own keyboard: the
   same key shape, Apple's font on the keys and suggestions, and the
-  background iOS draws behind every keyboard. Ours are the colours: cream
-  keys with ink letters, and the accent on the Talk Button, on an action
-  key such as Send, and on the Done Button. The round buttons stay round;
+  background iOS draws behind every keyboard. On iPhone and iPad, use
+  Apple's light and dark keys on the letters, numbers and symbols pages.
+  Search, Go, Send and other actions are blue with white icons when enabled.
+  Keep TalkMate's accent on the Talk Button and the Dictation Screen's
+  Done Button. The round buttons stay round;
   those other than Talk take the keys' cream. On the Keyboard Bar, only the
   Talk Button has a circle: the Options Button and the Options Row's
   buttons are bare icons. Every Back Button is a bare icon too. The Options Row
   shows three filled icons without labels in the same slots as the Suggestions.
-  The bar's buttons sit on the outer edges of the keys below. The Hide
-  Keyboard Button is a short plain bar.
+  The bar's buttons sit on the outer edges of the keys below. On iPhone,
+  swipe down on the Keyboard Bar to hide the keyboard. Leave a small gap
+  above the Talk Button for the rounded corner.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

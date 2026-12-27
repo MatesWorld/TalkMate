@@ -94,7 +94,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $rust = Start-ThreadJob {
-            rustup toolchain install stable --profile minimal --no-self-update
+            # rustup writes progress to stderr. Forward it as text so Receive-Job
+            # only raises an error when the command actually fails.
+            rustup toolchain install stable --profile minimal --no-self-update 2>&1 | ForEach-Object { "$_" }
             if ($LASTEXITCODE) { throw 'Failed to install stable Rust' }
           }
           . ./scripts/vulkan-sdk.ps1

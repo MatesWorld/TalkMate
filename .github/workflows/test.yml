@@ -164,22 +164,29 @@ jobs:
         with:
           arch: x64
 
-      # Main saves the build before the tests run, so that a failing test does
-      # not cost the next run a build from scratch.
+      # On main, distinguish a failed build from a failing test. We can still
+      # save dependencies in the latter case.
       - name: Build the tests
+        id: build
         if: steps.saved.outputs.save == 'true'
         shell: pwsh
         working-directory: src-tauri
         run: cargo test --locked --no-run
 
-      # The app's own code is rebuilt on every run, so its build is left out.
+      # Run the binaries before removing them from the saved build.
+      - name: Run Rust tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked
+
       - name: Leave the app out of the saved build
-        if: steps.saved.outputs.save == 'true'
+        id: trim
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
 
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: steps.saved.outputs.save == 'true'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         with:
           path: |
             src-tauri/target
@@ -187,11 +194,6 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: ${{ steps.saved.outputs.key }}
-
-      - name: Run Rust tests
-        shell: pwsh
-        working-directory: src-tauri
-        run: cargo test --locked
 
       - name: Report disk use
         if: always()
@@ -227,21 +229,27 @@ jobs:
       - uses: ./.github/actions/desktop-saved-build
         id: saved
 
-      # Main saves the build before the tests run, so that a failing test does
-      # not cost the next run a build from scratch.
+      # On main, distinguish a failed build from a failing test. We can still
+      # save dependencies in the latter case.
       - name: Build the tests
+        id: build
         if: steps.saved.outputs.save == 'true'
         working-directory: src-tauri
         run: cargo test --locked --no-run
 
-      # The app's own code is rebuilt on every run, so its build is left out.
+      # Run the binaries before removing them from the saved build.
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
       - name: Leave the app out of the saved build
-        if: steps.saved.outputs.save == 'true'
+        id: trim
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
 
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: steps.saved.outputs.save == 'true'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         with:
           path: |
             src-tauri/target
@@ -249,10 +257,6 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: ${{ steps.saved.outputs.key }}
-
-      - name: Run Rust tests
-        working-directory: src-tauri
-        run: cargo test --locked
 
       - name: Report disk use
         if: always()

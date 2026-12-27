@@ -1119,8 +1119,8 @@ struct KeyboardSettingsView: View {
                     KeyboardSetupSteps()
                 }
                 ForEach(KeyboardSetting.SettingsGroup.allCases, id: \.self) { group in
-                    // Spatial autocorrect refines Autocorrect, so it shows only while Autocorrect is on.
-                    let shown = Self.settings.filter { $0.group == group && (autocorrect || $0 != .spatialAutocorrect) }
+                    // Both refinements depend on Autocorrect.
+                    let shown = Self.settings.filter { $0.group == group && (autocorrect || ($0 != .spatialAutocorrect && $0 != .lingoboard)) }
                     if !shown.isEmpty {
                         SettingsCard(group.title) {
                             ForEach(shown) { SettingToggle(setting: $0) }
@@ -1183,7 +1183,7 @@ private extension KeyboardSetting {
 
     var group: SettingsGroup {
         switch self {
-        case .autoCapitalization, .autocorrect, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions, .smartPunctuation,
+        case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions, .smartPunctuation,
              .periodShortcut: .typing
         case .slideToType, .characterPreview: .gestures
         case .sounds, .haptics: .feedback

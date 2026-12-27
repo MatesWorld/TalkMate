@@ -435,12 +435,13 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
 
     // MARK: - Logit arithmetic
 
-    static func row(_ logits: MLMultiArray, at position: Int) -> [Float]? {
-        guard logits.shape.count == 3, position >= 0, position < logits.shape[1].intValue else { return nil }
+    static func row(_ logits: MLMultiArray, at position: Int, batch: Int = 0) -> [Float]? {
+        guard logits.shape.count == 3, batch >= 0, batch < logits.shape[0].intValue,
+              position >= 0, position < logits.shape[1].intValue else { return nil }
         let count = logits.shape[2].intValue
-        let rowStride = logits.strides[1].intValue
+        let offset = batch * logits.strides[0].intValue + position * logits.strides[1].intValue
         let step = logits.strides[2].intValue
-        let last = position * rowStride + (count - 1) * step
+        let last = offset + (count - 1) * step
         var out = [Float](repeating: 0, count: count)
         let type = logits.dataType
         let read: Bool = logits.withUnsafeBytes { raw in
@@ -448,11 +449,11 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
             case .float16:
                 let values = raw.bindMemory(to: Float16.self)
                 guard last < values.count else { return false }
-                for i in 0..<count { out[i] = Float(values[position * rowStride + i * step]) }
+                for i in 0..<count { out[i] = Float(values[offset + i * step]) }
             case .float32:
                 let values = raw.bindMemory(to: Float.self)
                 guard last < values.count else { return false }
-                for i in 0..<count { out[i] = values[position * rowStride + i * step] }
+                for i in 0..<count { out[i] = values[offset + i * step] }
             default:
                 return false
             }

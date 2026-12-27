@@ -7,6 +7,7 @@ jobs="${TALKMATE_CI_JOBS:-}"
 # In CI prepare-ios has already supplied all three packages.
 if [ "${1:-}" != --prepared ]; then
     Scripts/prepare-llama.sh
+    bash Scripts/prepare-lingoboard.sh
     Scripts/build-bridge.sh
     Scripts/build-screens.sh
 fi

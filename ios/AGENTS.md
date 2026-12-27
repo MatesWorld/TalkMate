@@ -6,6 +6,7 @@ For iOS terminology, `ios/GLOSSARY.md` takes precedence over the shared glossary
 
 - Add the `ios` label to PRs that change Swift, the bridge or the native side of the screens so the full app and keyboard tests run before merge.
 - For screen changes, run `bun run typecheck` and `bun test` in `ios/AppScreens/`.
+- For direct Xcode builds, run `bash ios/Scripts/prepare-lingoboard.sh` on a fresh checkout or after updating Xcode or the keyboard model.
 - Before building directly in Xcode, run `ios/Scripts/build-bridge.sh` after changes to `core/` or `ios/Bridge/` and `ios/Scripts/build-screens.sh` after changes to `ios/AppScreens/`. Run both on a fresh checkout.
 - Add new Swift files for the app or keyboard to `ios/TalkMate.xcodeproj/project.pbxproj` by hand.
 

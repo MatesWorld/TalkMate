@@ -7,7 +7,7 @@ import TalkMateCore
 /// the App Group; the keyboard reads them when it appears. Until a user changes one, it follows
 /// Apple's keyboard default, which the keyboard also uses when it cannot read the group.
 enum KeyboardSetting: String, CaseIterable, Identifiable {
-    case autoCapitalization, autocorrect, spatialAutocorrect, learnHowIType, capsLock, predictiveText, shortcuts, emojiSuggestions, smartPunctuation, slideToType,
+    case autoCapitalization, autocorrect, lingoboard, spatialAutocorrect, learnHowIType, capsLock, predictiveText, shortcuts, emojiSuggestions, smartPunctuation, slideToType,
          characterPreview, periodShortcut, sounds, haptics
 
     var id: String { rawValue }
@@ -15,7 +15,8 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .autoCapitalization: "Auto-capitalization"
-        case .autocorrect: "Autocorrect"
+        case .autocorrect: "Auto-Correction"
+        case .lingoboard: "AI Auto-Correction"
         case .spatialAutocorrect: "Spatial autocorrect"
         case .learnHowIType: "Learn how I type"
         case .capsLock: "Caps Lock"
@@ -30,7 +31,7 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
         case .haptics: "Haptic feedback"
         }
     }
-    /// Apple's keyboard default; TalkMate's own (Spatial autocorrect, Learn how I type) are on by default too.
+    /// Apple's keyboard default; TalkMate's own (Lingoboard, Spatial autocorrect, Learn how I type) are on by default too.
     var appleDefault: Bool { self != .haptics }
     var isOn: Bool { KeyboardPreferences.store?.object(forKey: key) as? Bool ?? appleDefault }
 }

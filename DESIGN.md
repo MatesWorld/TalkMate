@@ -141,10 +141,9 @@ Every page, Home included, has the same side margins: 44px, or 24px in a
 narrow window.
 
 Put the tool row above the list and below any promo banner. Show the count
-on the left and quiet 32px icon buttons on the right for search, sort and
-sync. The search icon opens a search box in the row. Show sync only when
-the user is signed in and syncs that kind of item. Hide the whole row until
-the page has an item, but keep it when a search finds nothing. Home shows its
+on the left and quiet 32px icon buttons on the right for search and sort.
+The search icon opens a search box in the row. Hide the whole row until the
+page has an item, but keep it when a search finds nothing. Home shows its
 search and heading the same way, once there's history.
 
 Lead a row with the word or the phrase you say. Shortcuts keep their
@@ -360,9 +359,10 @@ steps and recovery paths.
 
 ## iPhone and iPad
 
-The iOS app uses the same font, corners, colours, banners and graphs. Its
-tokens live in `ios/TalkMateApp/Screens/Theme.swift` (`Palette`,
-`Corner`, `Font.sans`).
+The iOS app uses the same font, corners, colours, banners and graphs.
+Use `ios/AppScreens/src/theme/` for React Native screens and
+`ios/TalkMateApp/Screens/Theme.swift` for Swift views. Keep their values
+in sync.
 
 Use these default sizes for custom iOS headings and counts. Scale them
 with Dynamic Type. Keep the existing Inter styling. A navigation bar's
@@ -402,9 +402,8 @@ at their native size.
 - **Collection pages** (Notes, Vocabulary, Shortcuts).
   Keep the title and its "New …" button on one line. On iPhone shorten
   the button to "New" where needed. Below any promo banner, let the boxed
-  search field fill the space beside the 44pt sort and sync tiles.
-  Show sync only when signed in and syncing that kind of item. Show the
-  count as a small label above the list.
+  search field fill the space beside the 44pt sort tile. Show the count
+  as a small label above the list.
 - **Search and text entry.** Every search box, the keyboard's included, has a
   magnifier, a clear button and readable prompt text. Carets and selections
   use TalkMate's accent, never system blue.

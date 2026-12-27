@@ -1,0 +1,57 @@
+name: "Restore the desktop tests' saved build"
+description: >
+  Restores everything the desktop tests build except the app's own code:
+  the dependencies, ServeMate and the speech library. The engines take most
+  of a cold build and seldom change.
+
+outputs:
+  key:
+    description: "The name to save this build under"
+    value: ${{ steps.name.outputs.exact }}
+  save:
+    description: "true on main when no build is saved under that name yet"
+    value: ${{ steps.name.outputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+
+runs:
+  using: composite
+  steps:
+    # The name changes with the compiler, with the engines' source and with the
+    # dependency list.
+    - name: Name the saved build
+      id: name
+      shell: bash
+      env:
+        ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
+        FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+      run: |
+        tools=$( { rustc -Vv; if [ "$RUNNER_OS" = macOS ]; then xcodebuild -version; fi; } | git hash-object --stdin)
+        engines=$( { git rev-parse HEAD:server; git ls-tree -r HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1; } | git hash-object --stdin)
+        # Without the app's own version, so a version bump keeps the saved build.
+        lock=$( { sed '/^name = "talkmate"/{n;d;}' src-tauri/Cargo.lock; sed '/^version = /d' src-tauri/Cargo.toml; } | git hash-object --stdin)
+        echo "exact=desktop-tests-$RUNNER_OS-$tools-$engines-$lock" >> "$GITHUB_OUTPUT"
+        # A pull request may start from a build saved for other dependencies.
+        # Main never does, so what it saves holds nothing stale.
+        if [ "$FOR_PULL_REQUEST" = true ]; then
+          echo "nearest=desktop-tests-$RUNNER_OS-$tools-$engines-" >> "$GITHUB_OUTPUT"
+        fi
+        echo "save=$ON_MAIN" >> "$GITHUB_OUTPUT"
+
+    # Cargo rebuilds a local package when a source file is newer than its
+    # build, and a checkout makes every file new. The engines' source is part
+    # of the saved build's name, so a saved build always matches it: give that
+    # source one fixed date, and Cargo keeps the engines it restored. The
+    # app's own code keeps its new dates and is always rebuilt.
+    - name: Date the engines' source
+      shell: bash
+      run: find server src-tauri/vendor -exec env TZ=UTC touch -h -t 202001010000 {} +
+
+    - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      id: restore
+      with:
+        path: |
+          src-tauri/target
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: ${{ steps.name.outputs.exact }}
+        restore-keys: ${{ steps.name.outputs.nearest }}

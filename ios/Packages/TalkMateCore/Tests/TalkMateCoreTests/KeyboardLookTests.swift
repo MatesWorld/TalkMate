@@ -14,8 +14,8 @@ import Testing
         builtIn.taking(remote: #"{"format":1,"updated":"\#(updated)"\#(body.isEmpty ? "" : ",")\#(body)}"#) { !missing.contains($0) }
     }
 
-    /// The colours, sizes, icons and order the keyboard had in its code before the file held them.
-    @Test func theBuiltInFileIsTheLookTheKeyboardHad() {
+    /// The default colours, sizes, icons and Options menu order.
+    @Test func builtInKeyboardLook() {
         let colors: [KeyboardLook.ColorName: KeyboardLook.Shade] = [
             .key: .init(light: Self.cream, dark: Self.gray(250 / 255, 0.133)),
             .keyPressed: .init(light: Color(red: 0.74, green: 0.75, blue: 0.78), dark: Self.gray(105 / 255)),
@@ -31,8 +31,8 @@ import Testing
         ]
         #expect(builtIn.colors == colors)
         #expect(builtIn.sizes == [
-            .barHeight: 52, .hideButtonHeight: 18, .controlHeight: 40, .roundButtonSize: 42,
-            .iconSize: 24, .talkIconSize: 22, .optionsIconSize: 29, .slotCornerRadius: 8,
+            .barHeight: 44, .barButtonSize: 36, .hideButtonHeight: 18, .controlHeight: 40, .roundButtonSize: 42,
+            .iconSize: 24, .talkIconSize: 22, .optionsIconSize: 21, .slotCornerRadius: 8,
             .suggestionFont: 17, .suggestionEmojiFont: 22, .messageFont: 15, .pillHeight: 34, .pillGap: 6,
             .dictationTitleFont: 20, .dictationDetailFont: 15, .dictationButtonGap: 10,
             .emojiFont: 30, .emojiSearchFont: 35,
@@ -50,10 +50,10 @@ import Testing
                         .lowercaseFont: 26.5, .utilityFont: 16, .symbolSize: 20, .secondaryFont: 13, .stackedFont: 16]
         ])
         #expect(builtIn.icons == [
-            .options: "grid", .back: "chevron-left", .talk: "mic", .recentDictations: "clock", .shortcuts: "bolt",
+            .options: "add", .back: "chevron-left", .talk: "mic", .recentDictations: "clock", .shortcuts: "bolt",
             .clipboard: "clipboard", .cancel: "dismiss", .done: "checkmark", .retry: "refresh", .open: "open"
         ])
-        #expect(builtIn.optionsRow == [.recentDictations, .shortcuts, .clipboard])
+        #expect(builtIn.optionsRow == [.recentDictations, .shortcuts])
     }
 
     /// The limits a published look is held to never refuse the built-in one, and keep what a
@@ -72,20 +72,20 @@ import Testing
             for size in [KeyboardLook.KeySize.rowHeight, .rowHeightOlder, .numberRowHeight] { #expect(size.range(family).lowerBound >= 44) }
         }
         // A round button and a Suggestion always fit the bar's row.
-        #expect(KeyboardLook.Size.roundButtonSize.range.upperBound <= KeyboardLook.Size.barHeight.range.lowerBound)
+        #expect(KeyboardLook.Size.barButtonSize.range.upperBound <= KeyboardLook.Size.barHeight.range.lowerBound)
         #expect(KeyboardLook.Size.controlHeight.range.upperBound <= KeyboardLook.Size.barHeight.range.lowerBound)
-        #expect(KeyboardLook.Size.optionsIconSize.range.upperBound <= KeyboardLook.Size.roundButtonSize.range.lowerBound)
+        #expect(KeyboardLook.Size.optionsIconSize.range.upperBound <= KeyboardLook.Size.barButtonSize.range.lowerBound)
     }
 
     @Test func aNewerLookChangesOnlyWhatItNames() {
-        let changed = look(#""sizes":{"bar_height":56},"keys":{"pad":{"key_gap":8}},"icons":{"options":"more-horizontal"},"# +
-            #""colors":{"suggestion":{"dark":[200,200,200]}},"options_row":["clipboard","recent_dictations","shortcuts"]"#)
+        let changed = look(#""sizes":{"bar_height":56},"keys":{"pad":{"key_gap":8}},"icons":{"recent_dictations":"history"},"# +
+            #""colors":{"suggestion":{"dark":[200,200,200]}},"options_row":["shortcuts","recent_dictations"]"#)
         #expect(changed.updated == "2099-01-01")
         #expect(changed.size(.barHeight) == 56)
         #expect(changed.key(.pad, .keyGap) == 8)
-        #expect(changed.icon(.options) == "more-horizontal")
+        #expect(changed.icon(.recentDictations) == "history")
         #expect(changed.color(.suggestion).dark == Self.gray(200 / 255))
-        #expect(changed.optionsRow == [.clipboard, .recentDictations, .shortcuts])
+        #expect(changed.optionsRow == [.shortcuts, .recentDictations])
 
         var expected = builtIn.sizes
         expected[.barHeight] = 56
@@ -121,7 +121,7 @@ import Testing
     @Test func aSizeOutsideItsRangeIsIgnoredByItself() {
         let changed = look(#""sizes":{"bar_height":20,"icon_size":26,"pill_height":1e999,"message_font":-3,"pill_gap":0},"# +
             #""keys":{"phone":{"row_height":30,"key_gap":5},"pad":{"row_height":50}}"#)
-        #expect(changed.size(.barHeight) == 52)
+        #expect(changed.size(.barHeight) == 44)
         #expect(changed.size(.iconSize) == 26)
         #expect(changed.size(.pillHeight) == 34)
         #expect(changed.size(.messageFont) == 15)
@@ -144,7 +144,7 @@ import Testing
         #expect(changed.key(.pad, .keyGap) == 10)
         #expect(changed.key(.pad, .rowGap) == 8)
         #expect(changed.icon(.talk) == "mic")
-        #expect(changed.icon(.options) == "more-vertical")
+        #expect(changed.icon(.options) == "add")
         #expect(changed.color(.suggestion) == builtIn.color(.suggestion))
         #expect(changed.color(.hint) == .init(light: builtIn.color(.hint).light, dark: Self.gray(200 / 255)))
         #expect(changed.color(.divider) == builtIn.color(.divider))
@@ -296,7 +296,7 @@ import Testing
         }
         // The bar and four rows on an iPad mini held sideways, 744 points tall.
         let row = (KeyboardLook.KeySize.rowHeight.range(.padMini).upperBound * 86 / 64.5).rounded()
-        #expect(8 + most(.barHeight) + 4 * row <= 0.6 * 744)
+        #expect(max(most(.barHeight), 17 + most(.barButtonSize) + 11) + 4 * row <= 0.6 * 744)
     }
 
     @Test func aColourThatIsNotOneIsIgnored() {
@@ -336,12 +336,12 @@ import Testing
     }
 
     @Test func anOrderMustHoldExactlyTheSameButtons() {
-        for order in [#"["clipboard","shortcuts"]"#, #"["clipboard","shortcuts","shortcuts"]"#,
+        for order in [#"["recent_dictations","recent_dictations"]"#, #"["clipboard","shortcuts"]"#, #"["clipboard","shortcuts","shortcuts"]"#,
                       #"["clipboard","shortcuts","recent_dictations","talk"]"#, #"["clipboard","shortcuts","talk"]"#,
                       #"["clipboard","shortcuts","settings"]"#, "[]", #"["clipboard","shortcuts",3]"#] {
             #expect(look(#""options_row":\#(order)"#).optionsRow == builtIn.optionsRow, "\(order)")
         }
-        #expect(look(#""options_row":["shortcuts","clipboard","recent_dictations"]"#).optionsRow == [.shortcuts, .clipboard, .recentDictations])
+        #expect(look(#""options_row":["shortcuts","recent_dictations"]"#).optionsRow == [.shortcuts, .recentDictations])
     }
 
     @Test func contrastFollowsWCAG() {

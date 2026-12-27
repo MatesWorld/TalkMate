@@ -80,8 +80,8 @@ struct KeyboardMetrics {
     var stackedFont: CGFloat = 17
     /// Apple sets the iPhone's symbols page key ("#+=") smaller than "123" and "ABC"; the iPad's is the same size.
     var symbolsKeyScale: CGFloat = 0.75
-    /// The outer edge of a row's first and last keycaps, from the keyboard's sides. The Keyboard
-    /// Bar and the screens over the keys line their controls up with it.
+    /// The outer edge of a row's first and last keycaps, from the keyboard's sides. The emoji
+    /// keyboard and Options Screens line their controls up with it.
     var edgeInset: CGFloat { horizontalInset + keyGap / 2 }
     static let phone: KeyboardMetrics = {
         var metrics = KeyboardMetrics()

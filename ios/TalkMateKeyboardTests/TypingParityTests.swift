@@ -333,9 +333,57 @@ struct KeyboardSpacingTests {
         }
     }
 
-    @Test func keyboardBarDoesNotReserveTheHiddenLine() {
-        #expect(KeyboardBarView.height(isPhone: true) == KeyboardBarView.rowHeight + min(4, KeyboardBarView.topSpace))
-        #expect(KeyboardBarView.height(isPhone: false) == KeyboardBarView.rowHeight + KeyboardBarView.topSpace)
+    @Test(arguments: [320, 393, 1024])
+    func optionsAndTalkKeepFingerSizedTargets(width: CGFloat) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.isPhone = width < 600
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        bar.show([.init(title: "Hello", kind: .normal), .init(title: "there", kind: .normal)])
+        bar.layoutIfNeeded()
+
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        #expect(options.frame == CGRect(x: 17, y: 17, width: 36, height: 36))
+        for x: CGFloat in [14, 56] {
+            for y: CGFloat in [14, 56] {
+                #expect(bar.hitTest(CGPoint(x: x, y: y), with: nil) === options)
+                #expect(bar.hitTest(CGPoint(x: width - x, y: y), with: nil)?.accessibilityLabel == "Talk")
+            }
+        }
+        #expect(!bar.subviews.contains { $0.accessibilityLabel == "Hide keyboard" })
+        var dismissed = false
+        bar.onHide = { dismissed = true }
+        #expect(bar.accessibilityPerformEscape() == bar.isPhone)
+        #expect(dismissed == bar.isPhone)
+        #expect((options.accessibilityCustomActions?.first?.name == "Hide keyboard") == bar.isPhone)
+    }
+
+    @Test(arguments: [320, 393, 834, 1194])
+    func optionsMenuOpensOverKeysAndDismisses(width: CGFloat) throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        var opened: OptionsScreenModel.Page?
+        bar.onPage = { opened = $0 }
+        let pages: [OptionsScreenModel.Page] = [.recents, .shortcuts]
+        for (index, page) in pages.enumerated() {
+            options.sendActions(for: .touchUpInside)
+            keyboard.layoutIfNeeded()
+            #expect(options.accessibilityLabel == "Close options")
+            let point = CGPoint(x: 95, y: 89 + index * 46)
+            let item = try #require(keyboard.hitTest(point, with: nil) as? UIButton)
+            #expect(item.accessibilityLabel == page.title)
+            item.sendActions(for: .touchUpInside)
+            #expect(opened == page)
+            #expect(options.accessibilityLabel == "Options")
+            #expect(keyboard.subviews.count == 1)
+        }
+        options.sendActions(for: .touchUpInside)
+        let backdrop = try #require(keyboard.hitTest(CGPoint(x: width - 20, y: 210), with: nil) as? UIControl)
+        backdrop.sendActions(for: .touchUpInside)
+        #expect(keyboard.subviews.count == 1)
     }
 
     @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {

@@ -11,22 +11,17 @@ The row above the keys. On iPhone, swipe down on this row to hide the keyboard. 
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
-The four-squares button at the leading end of the **Keyboard Bar**. It shows the **Options Row**, and turns into a **Back Button** while the row shows.
+The round + at the leading end of the **Keyboard Bar**. It turns into ✕ while the **Options Menu** is open. Tap ✕ or outside the menu to close it.
 _Avoid_: More, menu button
 
-**Options Row**:
-The **Recent Dictations Button**, **Shortcuts Button** and **Clipboard Button**, shown in place of the **Suggestions** after the **Options Button** is pressed.
-_Avoid_: lists' buttons
+**Options Menu**:
+The dropdown below the **Options Button**. Choose Recents or Shortcuts.
 
-**Recent Dictations Button**:
-The icon-only clock button in the **Options Row**. It opens the Recent Dictations **Options Screen**.
-_Avoid_: History
+**Recents**:
+Copied text and dictations, newest first. The clipboard and microphone icons identify the source. A tap inserts the text. A long press shows its actions.
 
-**Shortcuts Button**:
-The icon-only bolt button in the **Options Row**. It opens the Shortcuts **Options Screen**.
-
-**Clipboard Button**:
-The icon-only clipboard button in the **Options Row**. It opens the Clipboard **Options Screen**.
+**Filter Button**:
+The three lines beside Search in Recents. Choose All, Clipboard or Dictations. Changing the filter keeps the current search.
 
 **Talk Button**:
 The round microphone button at the trailing end of the **Keyboard Bar**. A tap starts a hands-free dictation; holding it dictates until the finger lifts. All dictation runs in the keyboard, on the **Dictation Screen**. When it cannot dictate, the **Keyboard Bar** says why, and a tap shows the reason on the **Dictation Screen**, whose top right button opens TalkMate at the step still missing or tries again.
@@ -36,7 +31,7 @@ _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 Up to three word guesses in the middle of the **Keyboard Bar**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
 
 **Back Button**:
-Any ‹ button: the **Options Button** while the **Options Row** shows, the one on an **Options Screen**, and the one beside Search emoji on the emoji keyboard.
+The ‹ button beside Search emoji on the emoji keyboard.
 _Avoid_: Hide options, Back to keyboard, Letters
 
 ## While dictating
@@ -63,15 +58,13 @@ The switch in Settings › Dictation, off by default. On, Return is pressed afte
 ## Options Screens
 
 **Options Screen**:
-The list that opens over the keys from an **Options Row** button: Recent Dictations, Shortcuts or Clipboard. Below the list sit a **Back Button**, the **Search Field** and, for Shortcuts, the **New Button**.
-_Avoid_: Bar Menu (the desktop's name), panel, list
+Recents or Shortcuts, in place of the keys. The ✕ on the left returns to typing, including during search. The **Search Button** is on the right. Neither browsing nor searching changes the keyboard height.
+
+**Search Button**:
+The magnifier that brings back the keys and shows the **Search Field** and live results above them.
 
 **Search Field**:
-The field on an **Options Screen** that the keys type into to filter its list.
-
-**New Button**:
-The ＋ button on the Shortcuts **Options Screen**. It opens the **Shortcut Screen** to add a **Shortcut**. VoiceOver says "Add shortcut".
-_Avoid_: New shortcut button
+The field that filters results as you type. Swipe across the matches and tap one to insert it. Go inserts the first match. The small ✕ in the field clears the search.
 
 **Shortcut Screen**:
 The screen where the user adds or edits a **Shortcut**, titled "Add shortcut" or "Edit shortcut". Once "When I say or type" has text, the keyboard icon in it opens "When I type". ✕ removes "When I type", and the spoken phrase works for typing again. Its buttons are the Shortcut Screen's **Cancel Button**, **Delete Button** and **Save Button**.
@@ -159,7 +152,7 @@ The list of each provider's cleanup models, of the cleanup instructions and of t
 _Avoid_: catalogue, remote config
 
 **Keyboard look**:
-The keyboard's colours, sizes, button icons and the order of the **Options Row**. The one built into the app is `keyboard-look.json`. A newer one in the **Signed list** changes them without an App Store release, each value only within the limits written in `KeyboardLook`: one outside them keeps the built-in value. It cannot add, remove or hide a button, or change words or what anything does. The keyboard reads it once as it starts, so a new one shows the next time iOS starts the keyboard. Never named to the user.
+The keyboard's colours, sizes, button icons and the order of the **Options Menu**. The one built into the app is `keyboard-look.json`. A newer one in the **Signed list** changes them without an App Store release, each value only within the limits written in `KeyboardLook`: one outside them keeps the built-in value. It cannot add, remove or hide a button, or change words or what anything does. The keyboard reads it once as it starts, so a new one shows the next time iOS starts the keyboard. Never named to the user.
 _Avoid_: theme, skin
 
 ## Update Prompt
@@ -182,5 +175,5 @@ A finished dictation goes in at the cursor, wherever it is then. If the keyboard
 A dictation's audio, kept on the iPhone as the desktop keeps it: for as long as Settings › Dictation › **Keep recordings** says: 1, 3, 7 or 30 days, 3 unless changed. History keeps a dictation 30 days, so the desktop's Forever is not offered. Deleting a dictation deletes its recording. Cancel throws it away. One no speech model could hear waits for its text: Retry on the **Dictation Screen** tries it again at once, and otherwise it is transcribed into History when the keyboard next appears. Closing the message, leaving the field or hiding the keyboard only takes Retry away.
 
 **Re-transcribe**:
-Runs a saved recording again from its menu in History on Home or in Recent Dictations on the keyboard. Both appear only while the recording is available. It uses the current speech model, AI Text Cleanup setting and **Connected Computer**. The new text replaces the old text in History and keeps its date. Nothing is inserted.
+Runs a saved recording again from its menu in History on Home or in Recents on the keyboard. Both appear only while the recording is available. It uses the current speech model, AI Text Cleanup setting and **Connected Computer**. The new text replaces the old text in History and keeps its date. Nothing is inserted.
 _Avoid_: Retry (the **Dictation Screen**'s button for a dictation that failed), redo

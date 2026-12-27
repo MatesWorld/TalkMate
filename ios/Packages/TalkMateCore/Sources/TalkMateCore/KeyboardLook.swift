@@ -1,7 +1,7 @@
 import Foundation
 
 /// How the keyboard looks: its colours, its sizes, the icons on its buttons and the order of the
-/// Options Row. The look TalkMate is built with is `Resources/keyboard-look.json`. The signed list
+/// Options menu. The look TalkMate is built with is `Resources/keyboard-look.json`. The signed list
 /// (`SignedList`) can carry a newer one in `keyboard_look`, which changes the look without an App
 /// Store release.
 ///
@@ -67,13 +67,13 @@ public struct KeyboardLook: Equatable, Sendable {
 
     /// The sizes that are the same on every device, in points.
     public enum Size: String, CaseIterable, Sendable {
-        /// The Keyboard Bar's row, the Hide Keyboard Button above it, and the Suggestions in it.
+        /// The bar and Suggestions. Older keyboards still read hide_button_height from the signed list.
         case barHeight = "bar_height", hideButtonHeight = "hide_button_height", controlHeight = "control_height"
-        /// The Talk Button and every other round button.
-        case roundButtonSize = "round_button_size"
-        /// The icons on round buttons, the Talk Button's microphone and the Options Button's squares.
+        /// The Keyboard Bar and Dictation Screen share a size. The emoji and Options Screens keep their own.
+        case barButtonSize = "bar_button_size", roundButtonSize = "round_button_size"
+        /// The icons on round buttons, the Talk Button's microphone and the Options Button's plus.
         case iconSize = "icon_size", talkIconSize = "talk_icon_size", optionsIconSize = "options_icon_size"
-        /// A Suggestion's and an Options Row button's corners.
+        /// A Suggestion's corners.
         case slotCornerRadius = "slot_corner_radius"
         case suggestionFont = "suggestion_font", suggestionEmojiFont = "suggestion_emoji_font"
         /// A message in the bar, such as why Talk cannot dictate.
@@ -100,9 +100,10 @@ public struct KeyboardLook: Equatable, Sendable {
         /// points), whatever else a look sets (`KeyboardLookTests`).
         public var range: ClosedRange<Double> {
             switch self {
-            case .barHeight: 50...60
+            case .barHeight: 44...60
+            case .barButtonSize: 36...44
             case .hideButtonHeight: 18...24
-            case .controlHeight: 34...48
+            case .controlHeight: 34...44
             case .roundButtonSize: 36...48
             case .iconSize: 18...28
             case .talkIconSize: 16...28
@@ -174,7 +175,7 @@ public struct KeyboardLook: Equatable, Sendable {
         }
     }
 
-    /// The buttons whose icon a look names. The Options Row's three are also what `optionsRow` orders.
+    /// The buttons whose icon a look names. The Options menu's two are also what `optionsRow` orders.
     public enum Button: String, CaseIterable, Sendable {
         case options, back, talk
         case recentDictations = "recent_dictations", shortcuts, clipboard
@@ -185,7 +186,7 @@ public struct KeyboardLook: Equatable, Sendable {
         /// so a look can never make a button read as another. No icon is on two lists.
         public var icons: [String] {
             switch self {
-            case .options: ["grid", "more-horizontal", "more-vertical"]
+            case .options: ["add"]
             case .back: ["chevron-left"]
             case .talk: ["mic"]
             case .recentDictations: ["clock", "history"]
@@ -206,7 +207,7 @@ public struct KeyboardLook: Equatable, Sendable {
     public private(set) var keys: [Family: [KeySize: Double]]
     /// The name of the bundled icon each button shows.
     public private(set) var icons: [Button: String]
-    /// The Options Row's buttons, from the leading end.
+    /// The Options menu's buttons, from top to bottom.
     public private(set) var optionsRow: [Button]
 
     public func color(_ name: ColorName) -> Shade { colors[name] ?? Shade(light: Self.black, dark: Self.white) }
@@ -251,9 +252,9 @@ public struct KeyboardLook: Equatable, Sendable {
             guard let icon = file.icons?.value?[button.rawValue]?.value else { return nil }
             icons[button] = icon
         }
-        // The Options Row has exactly these three buttons, each once.
+        // Recents includes clipboard entries. Keep the existing wire name for its clock icon.
         optionsRow = (file.optionsRow?.value ?? []).compactMap(Button.init(rawValue:))
-        guard optionsRow.count == 3, Set(optionsRow) == [.recentDictations, .shortcuts, .clipboard] else { return nil }
+        guard optionsRow.count == 2, Set(optionsRow) == [.recentDictations, .shortcuts] else { return nil }
     }
 
     /// The day the signed list's `keyboard_look` was made, when it is a look this app can read.

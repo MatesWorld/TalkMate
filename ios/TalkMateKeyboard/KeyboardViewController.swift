@@ -265,19 +265,18 @@ final class KeyboardViewController: UIInputViewController {
         local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
         local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
         local.documentContext = { [weak self] in self?.context() ?? DocumentContext(before: nil, after: nil) }
-        let barHeight = bar.heightAnchor.constraint(equalToConstant: bar.height)
+        let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
-        barHeightConstraint = barHeight
         stack.addArrangedSubview(bar)
         stack.addArrangedSubview(keys)
-        keys.popupHeadroom = bar.height
+        keys.popupHeadroom = KeyboardBarView.height
         // The first height iOS reads, so it must already be the phone's; layout corrects it for others.
         let phoneKeys = keys.phoneRows.height
         typingHeight = keys.heightAnchor.constraint(equalToConstant: phoneKeys)
         typingHeight?.priority = .init(999)
         typingHeight?.isActive = true
         configureSurfaces()
-        keyboardHeight = view.heightAnchor.constraint(equalToConstant: phoneKeys + bar.height)
+        keyboardHeight = view.heightAnchor.constraint(equalToConstant: phoneKeys + KeyboardBarView.height)
         keyboardHeight?.priority = .init(999)
         keyboardHeight?.isActive = true
         keys.onSwipeBegan = { [weak self] in self?.beginSwipe() }
@@ -331,8 +330,6 @@ final class KeyboardViewController: UIInputViewController {
         // The keys are built in viewWillAppear, once the text field's details are known.
         updateDictation()
     }
-
-    private var barHeightConstraint: NSLayoutConstraint?
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -478,6 +475,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        bar.closeOptions()
         isVisible = false
         mayPrepareDictation = false
         launchWork.forEach { $0.cancel() }
@@ -582,6 +580,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A press on a ready Talk starts dictating at once, so holding it loses none of the first words.
     private func talkDown() {
+        bar.closeOptions()
         talkPressedAt = Date()
         talkStartedOnPress = false
         guard dictationState.mode == .ready, dictationState.talkActs, !dictationActive else { return }
@@ -971,8 +970,6 @@ final class KeyboardViewController: UIInputViewController {
             created.topAnchor.constraint(equalTo: stack.topAnchor),
             created.bottomAnchor.constraint(equalTo: stack.bottomAnchor)
         ])
-        created.rowCenter = bar.rowCenter
-        created.edgeInset = keys.metrics.edgeInset
         created.globe.isHidden = !needsInputModeSwitchKey
         screen = created
         return created
@@ -1112,7 +1109,6 @@ final class KeyboardViewController: UIInputViewController {
             keys.phoneRows = KeyboardAppearance.phoneRows(longSide: longSide, landscape: compactLandscape)
         }
         let height = family.keysHeight(landscape: landscape, phoneRows: keys.phoneRows)
-        typingHeight?.constant = height
         // In browse mode the emoji keyboard replaces the bar and keys; in search mode it sits above QWERTY.
         let browseRows = compactLandscape ? 3 : 5
         emojiPicker?.isCompactLandscape = compactLandscape
@@ -1120,24 +1116,27 @@ final class KeyboardViewController: UIInputViewController {
         emojiPicker?.needsGlobe = needsInputModeSwitchKey
         emojiPicker?.showsHideKeyboard = pad
         let emoji: CGFloat = if emojiMode == .browse {
-            pad ? max(EmojiKeyboardView.browseHeight(rows: browseRows, compactLandscape: false), bar.height + height)
+            pad ? max(EmojiKeyboardView.browseHeight(rows: browseRows, compactLandscape: false), KeyboardBarView.height + height)
                 : EmojiKeyboardView.browseHeight(rows: browseRows, compactLandscape: compactLandscape)
         } else {
             EmojiKeyboardView.searchHeight(compactLandscape: compactLandscape)
         }
         emojiHeight?.constant = emoji
-        // An open Options Screen sits over the keys in the bar's place, with its search row; the keyboard grows
-        // to fit it. A sideways iPhone, short on room, shows two rows of it.
-        let optionsScreen = (compactLandscape ? 100 : OptionsScreenView.listHeight) + OptionsScreenView.navHeight + KeyboardBarView.topSpace
-        optionsScreenHeight?.constant = optionsScreen
+        let typing = KeyboardBarView.height + height
+        let editing = optionsScreenModel.shortcutScreen != nil
+        let search = optionsScreenModel.searching
+        let editorHeight = (compactLandscape ? 100 : OptionsScreenView.listHeight) + OptionsScreenView.navHeight + KeyboardBarView.topSpace
+        // Browsing replaces the keys. Search shares their space, keeping the host app still.
+        optionsScreenHeight?.constant = editing ? editorHeight : search ? OptionsScreenView.searchHeight : typing
+        typingHeight?.constant = search ? typing - OptionsScreenView.searchHeight : height
         let total: CGFloat = if optionsScreenOpen {
-            optionsScreen + height
+            editing ? editorHeight + height : typing
         } else if emojiMode == .browse {
             emoji
         } else if emojiMode == .search {
             emoji + height
         } else {
-            bar.height + height
+            KeyboardBarView.height + height
         }
         keyboardHeight?.constant = total
     }
@@ -1154,18 +1153,13 @@ final class KeyboardViewController: UIInputViewController {
         keys.metrics = family.metrics(landscape: landscape)
         applyEdgeInset()
         bar.isPhone = family == .phone
-        barHeightConstraint?.constant = bar.height
-        self.screen?.rowCenter = bar.rowCenter
-        keys.popupHeadroom = bar.height
         rebuildKeys()
     }
 
-    /// The bar and the screens over the keys line their controls up with the keys' outer edges.
+    /// The emoji keyboard and Options Screens align with the outer keys.
     private func applyEdgeInset() {
         let edge = keys.metrics.edgeInset
-        bar.edgeInset = edge
         emojiPicker?.edgeInset = edge
-        screen?.edgeInset = edge
         optionsScreenModel.edgeInset = edge
     }
 
@@ -1229,6 +1223,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func handleKey(_ action: TypingKeyboardView.Action) {
+        bar.closeOptions()
         // A deferred key loses its tap, so its word is corrected without taps.
         let tap = pendingTap
         pendingTap = nil
@@ -2334,6 +2329,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Swipe
 
     private func beginSwipe() {
+        bar.closeOptions()
         if swipeTask != nil { deferredGesture = true; return }
         deferredGesture = false
         clearSuggestions()
@@ -2657,7 +2653,9 @@ final class KeyboardViewController: UIInputViewController {
         optionsScreenHost?.view.isHidden = !optionsScreenOpen
         bar.isHidden = emojiOpen || optionsScreenOpen
         emojiPicker?.isHidden = optionsScreenOpen || !emojiOpen
-        keys.isHidden = !optionsScreenOpen && emojiMode == .browse
+        keys.isHidden = optionsScreenOpen
+            ? !optionsScreenModel.searching && optionsScreenModel.shortcutScreen == nil
+            : emojiMode == .browse
         emojiPicker?.mode = emojiSearchOpen ? .search : .browse
         keys.cursorDraggingEnabled = !emojiOpen && !optionsScreenOpen
         keys.deleteSwipeEnabled = !emojiOpen && !optionsScreenOpen
@@ -2669,15 +2667,15 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Panel and style
 
     private func configureSurfaces() {
-        optionsScreenModel.onInsert = { [weak self] text in
+        optionsScreenModel.onInsert = { [weak self] insertion in
             guard let self, self.isVisible else { return }
             self.hideUndo()
             self.hideAllowPasteNotice()
             // Clipboard text goes in exactly as copied; dictations and shortcuts fit the text around them.
-            let exact = self.optionsScreenModel.page == .clipboard
+            let text = insertion.text
             self.dictionary.interruptTyping()
             self.wordTaps = []
-            self.textDocumentProxy.insertText(exact ? text : InsertionFormatter.format(text, context: self.context()))
+            self.textDocumentProxy.insertText(insertion.verbatim ? text : InsertionFormatter.format(text, context: self.context()))
             self.closeOptionsScreen()
         }
         optionsScreenModel.onRetranscribe = { [weak self] entry in
@@ -2691,6 +2689,14 @@ final class KeyboardViewController: UIInputViewController {
         optionsScreenModel.onSaveToNotes = { [weak self] text in self?.saveToNotes(text) }
         optionsScreenModel.onDeleteHistory = { [weak self] id in self?.deleteHistory(id) }
         optionsScreenModel.onClose = { [weak self] in self?.closeOptionsScreen() }
+        optionsScreenModel.onLayoutChange = { [weak self] in
+            guard let self else { return }
+            keyboardPage = .letters
+            capsLock = false
+            updateSurfaces()
+            updateShift()
+            rebuildKeys()
+        }
         optionsScreenModel.onKeysChange = { [weak self] in self?.updateShift(); self?.rebuildKeys() }
         optionsScreenModel.onSave = { [weak self] shortcutScreen in self?.saveShortcut(shortcutScreen) }
         optionsScreenModel.onDeleteShortcut = { [weak self] shortcut in self?.deleteShortcut(shortcut) }
@@ -2708,7 +2714,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboardPage = .letters; capsLock = false
         updateSurfaces(); updateShift(); rebuildKeys()
         guard let store, optionsScreenModel.available else { return }
-        if page == .clipboard { captureClipboard() }
+        if page == .recents { captureClipboard() }
         let pendingClipboard = clipboardWrite
         let generation = UUID()
         optionsScreenGeneration = generation
@@ -2716,7 +2722,7 @@ final class KeyboardViewController: UIInputViewController {
             await pendingClipboard?.value
             let clipboard = (try? await store.clipboard()) ?? []
             let history = (try? await store.history(limit: 50, now: Date())) ?? []
-            let recorded: Set<UUID> = page == .history ? await Task.detached {
+            let recorded: Set<UUID> = page == .recents ? await Task.detached {
                 guard let recordings = DictationRecordings.shared else { return Set<UUID>() }
                 return Set(history.map(\.id).filter(recordings.contains))
             }.value : []
@@ -2743,9 +2749,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func closeOptionsScreen() {
+        keys.cancelTouches()
         optionsScreenModel.close()
         let route = KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType)
         keyboardPage = route.initialPage == .numbers ? .numbers : .letters
+        capsLock = false
         updateSurfaces(); updateShift(); rebuildKeys(); refreshClipboardOffer(); refreshSuggestions()
     }
 
@@ -2778,9 +2786,9 @@ final class KeyboardViewController: UIInputViewController {
             do {
                 try await store.deleteHistory(id, recordings: .shared)
             } catch {
-                guard let self, self.optionsScreenModel.page == .history,
+                guard let self, self.optionsScreenModel.page == .recents,
                       self.optionsScreenGeneration == generation else { return }
-                self.openOptionsScreen(.history)
+                self.openOptionsScreen(.recents)
                 self.optionsScreenModel.notify("Couldn't delete the dictation. Try again.")
             }
         }
@@ -3101,6 +3109,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func beginDeleting() {
+        bar.closeOptions()
         guard !keys.isDraggingCursor else { return }
         backspaceRepeat?.cancel()
         isDeleting = true

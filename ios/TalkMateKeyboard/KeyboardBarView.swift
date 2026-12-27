@@ -2,11 +2,7 @@ import UIKit
 import TalkMateCore
 
 /// The Keyboard Bar: the row above the keys, in place of Apple's suggestion bar. It holds the Options
-/// Button, the Suggestions, and the Talk Button. A tap on the Options Button shows the Options Row
-/// (the Recent Dictations, Shortcuts and Clipboard Buttons) in place of the Suggestions, and the
-/// Options Button turns into the Back Button, which brings the Suggestions back. A finger can also hold
-/// the Options Button and slide to an Options Row button, lifting to open its Options Screen. Opening
-/// an Options Screen or starting a dictation brings the Suggestions back.
+/// Button, the Suggestions, and the Talk Button. The Options menu floats over the keys.
 /// On iPhone a downward swipe on the bar hides the keyboard. On iPad the keys have their own Hide
 /// keyboard key, as Apple's do.
 /// While a dictation is active, the Dictation Screen covers the bar and the keys (`DictationScreenView`).
@@ -46,52 +42,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         didSet { if isPhone != oldValue { updateDismissal() } }
     }
     private let swipe = UISwipeGestureRecognizer()
-    /// How far the row's controls sit from the bar's sides: the outer edges of the keycaps below,
-    /// which differ by device.
-    var edgeInset = KeyboardMetrics.phone.edgeInset {
-        didSet {
-            guard edgeInset != oldValue else { return }
-            leadingEdge?.constant = edgeInset
-            trailingEdge?.constant = -edgeInset
-            talkWidth?.constant = Self.talkSize + edgeInset
-        }
-    }
-    private var leadingEdge: NSLayoutConstraint?
-    private var trailingEdge: NSLayoutConstraint?
-    private var talkWidth: NSLayoutConstraint?
-    /// Where the row is centered, from the bar's top; the Dictation Screen lines its buttons up with it.
-    var rowCenter: CGFloat { height - Self.rowHeight / 2 }
 
-    /// A dictation started: an earlier message does not carry past it, and the Options Row closes.
+    /// A dictation started: an earlier message does not carry past it.
     func dictationStarted() {
+        closeOptions()
         messageTask?.cancel()
         flashText = nil
         actionNotice = nil
         showsUndo = false
-        optionsRowShown = false
         updateVisibility()
     }
 
-    /// The Options Button, which is the Back Button while the Options Row shows.
     private let optionsButton = BarButton()
-    /// The Options Row, in place of the Suggestions while shown.
-    private let optionsRow = UIStackView()
-    private var optionsRowButtons: [BarButton] = []
-    private var optionDividers: [UIView] = []
-    /// The Options Row shows in place of the Suggestions.
-    private var optionsRowShown = false {
-        didSet {
-            guard optionsRowShown != oldValue else { return }
-            optionsButton.setIcon(optionsRowShown ? KeyboardAppearance.icon(.back).image(size: Self.iconSize) : KeyboardAppearance.icon(.options).image(size: Self.optionsIconSize))
-            optionsButton.accessibilityLabel = optionsRowShown ? "Back" : "Options"
-            updateVisibility()
-            updateColors()
-        }
-    }
-    /// The press on the Options Button that is under way showed the Options Row, so lifting keeps it.
-    private var pressOpened = false
-    /// The Options Button.
-    private let leading = UIStackView()
+    private var optionsMenu: OptionsMenu?
     private let slots = UIStackView()
     private var buttons: [UIButton] = []
     private var dividers: [UIView] = []
@@ -169,30 +132,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         updateDismissal()
         optionsButton.setIcon(KeyboardAppearance.icon(.options).image(size: Self.optionsIconSize))
         optionsButton.accessibilityLabel = "Options"
-        // The Options Row shows as the finger lands; sliding to one of its buttons and lifting opens its Options Screen.
-        optionsButton.addAction(UIAction { [weak self] _ in self?.optionsDown() }, for: .touchDown)
-        optionsButton.addTarget(self, action: #selector(optionsMoved(_:event:)), for: [.touchDragInside, .touchDragOutside])
-        optionsButton.addTarget(self, action: #selector(optionsUp(_:event:)), for: [.touchUpInside, .touchUpOutside])
-        optionsButton.addAction(UIAction { [weak self] _ in self?.highlightOption(at: nil) }, for: .touchCancel)
-        // VoiceOver may activate it without a touch landing, so it toggles the Options Row directly.
-        optionsButton.onAccessibilityActivate = { [weak self] in
-            guard let self else { return }
-            if optionsRowShown {
-                optionsRowShown = false
-                UIAccessibility.post(notification: .layoutChanged, argument: optionsButton)
-            } else {
-                optionsDown()
-            }
-        }
-        for page in Self.optionsOrder {
-            let button = BarButton()
-            button.setIcon(page.icon.image(filled: true, size: Self.iconSize))
-            button.accessibilityLabel = page.title
-            button.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
-            button.addAction(UIAction { [weak self] _ in self?.open(page) }, for: .touchUpInside)
-            optionsRowButtons.append(button)
-        }
-        optionDividers = Self.arrangeSlots(optionsRowButtons, in: optionsRow)
+        optionsButton.addAction(UIAction { [weak self] _ in self?.toggleOptions() }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkDown?() }, for: .touchDown)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkUp?(true) }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkUp?(false) }, for: [.touchUpOutside, .touchCancel])
@@ -202,9 +142,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             guard let self, self.talkButton.acts else { return }
             self.onPress?()
         }, for: .touchDown)
-        leading.axis = .horizontal
-        leading.alignment = .center
-        leading.addArrangedSubview(optionsButton)
         for index in 0..<3 {
             let button = UIButton(type: .custom)
             button.titleLabel?.font = Self.suggestionFont
@@ -214,7 +151,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             button.addAction(UIAction { [weak self] _ in self?.onSuggestion?(index) }, for: .touchUpInside)
             buttons.append(button)
         }
-        dividers = Self.arrangeSlots(buttons, in: slots, equalWidths: false)
+        dividers = Self.arrangeSlots(buttons, in: slots)
         equalSlotWidths = buttons.dropFirst().map { $0.widthAnchor.constraint(equalTo: buttons[0].widthAnchor) }
         NSLayoutConstraint.activate(equalSlotWidths)
         // Keep the quoted phrase compact and leave the rest of the band for the expansion.
@@ -337,43 +274,37 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow, trailing, talkButton] {
+        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, clipboardRow, trailing, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        let edge = edgeInset, height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
-        let leadingEdge = leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge)
-        let trailingEdge = trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edge)
-        let talkWidth = talkButton.widthAnchor.constraint(equalToConstant: Self.talkSize + edge)
-        (self.leadingEdge, self.trailingEdge, self.talkWidth) = (leadingEdge, trailingEdge, talkWidth)
-        let rowCenters = [leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow].map {
-            $0.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -Self.rowHeight / 2)
+        let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
+        let centered = [slots, message, actionNoticeRow, undoButton, clipboardRow].map {
+            $0.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter)
         }
-        NSLayoutConstraint.activate(rowCenters + [leadingEdge, trailingEdge, talkWidth] + [
-            trailing.heightAnchor.constraint(equalToConstant: Self.rowHeight),
-            talkButton.heightAnchor.constraint(equalToConstant: Self.rowHeight),
-            middleBand.leadingAnchor.constraint(equalTo: leading.trailingAnchor),
-            middleBand.trailingAnchor.constraint(equalTo: talkButton.leadingAnchor),
+        NSLayoutConstraint.activate(centered + [
+            middleBand.leadingAnchor.constraint(equalTo: optionsButton.trailingAnchor),
+            middleBand.trailingAnchor.constraint(equalTo: trailing.leadingAnchor),
             middleBand.topAnchor.constraint(equalTo: topAnchor),
             middleBand.bottomAnchor.constraint(equalTo: bottomAnchor),
-            // Below required, so the stack can collapse whichever of these is hidden.
-            // Circles the size of Talk, so the row's buttons share one shape.
-            optionsButton.widthAnchor.constraint(equalToConstant: Self.talkSize).withPriority(.init(999)),
-            optionsButton.heightAnchor.constraint(equalToConstant: Self.talkSize),
-            trailing.bottomAnchor.constraint(equalTo: bottomAnchor),
-            trailing.widthAnchor.constraint(equalToConstant: Self.talkSize),
-            // Talk fills its row's height and reaches the screen's edge, so a tap just below or
-            // beside the button still lands on it.
+            optionsButton.topAnchor.constraint(equalTo: topAnchor, constant: Self.buttonInset),
+            trailing.topAnchor.constraint(equalTo: optionsButton.topAnchor),
+            optionsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.buttonInset),
+            optionsButton.widthAnchor.constraint(equalToConstant: Self.buttonSize),
+            optionsButton.heightAnchor.constraint(equalToConstant: Self.buttonSize),
+            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset),
+            trailing.widthAnchor.constraint(equalToConstant: Self.buttonSize),
+            trailing.heightAnchor.constraint(equalToConstant: Self.buttonSize),
+            // Keep Talk easy to hit right up to the edge, without enlarging its drawing.
+            talkButton.leadingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4),
             talkButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            talkButton.topAnchor.constraint(equalTo: topAnchor),
             talkButton.bottomAnchor.constraint(equalTo: bottomAnchor),
-            slots.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 2),
+            slots.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 4),
             slots.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -4),
             slots.heightAnchor.constraint(equalToConstant: height),
-            optionsRow.leadingAnchor.constraint(equalTo: slots.leadingAnchor),
-            optionsRow.trailingAnchor.constraint(equalTo: slots.trailingAnchor),
-            optionsRow.heightAnchor.constraint(equalTo: slots.heightAnchor),
             message.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 4),
-            message.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -8),
+            message.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -4),
             message.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
             actionNoticeRow.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 6),
             actionNoticeRow.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -6),
@@ -399,8 +330,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// The Suggestions and Options Row share the same button widths, corners and hairlines.
-    private static func arrangeSlots(_ buttons: [UIButton], in row: UIStackView, equalWidths: Bool = true) -> [UIView] {
+    private static func arrangeSlots(_ buttons: [UIButton], in row: UIStackView) -> [UIView] {
         row.axis = .horizontal
         row.alignment = .center
         var dividers: [UIView] = []
@@ -417,7 +347,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             button.layer.cornerCurve = .continuous
             row.addArrangedSubview(button)
             button.heightAnchor.constraint(equalTo: row.heightAnchor).isActive = true
-            if equalWidths && index > 0 { button.widthAnchor.constraint(equalTo: buttons[0].widthAnchor).isActive = true }
         }
         return dividers
     }
@@ -427,19 +356,16 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
 
     // The sizes, colors, icons and order below are the Keyboard look's (`KeyboardAppearance`).
 
-    /// The 42-point circle has five points on each side in its row. On iOS 27
-    /// leave four more above it for the rounded top of the iPhone keyboard.
-    nonisolated static func height(isPhone: Bool) -> CGFloat {
-        rowHeight + (isPhone ? min(4, topSpace) : topSpace)
-    }
-    var height: CGFloat { Self.height(isPhone: isPhone) }
-    /// The row. Built in, 52 points: a little taller than Apple's 44-point suggestion bar, for
-    /// TalkMate's large round buttons.
+    /// Options and Talk align with Cancel and Done during dictation.
+    nonisolated static let buttonInset: CGFloat = 17
+    nonisolated static let buttonSize = KeyboardAppearance.size(.barButtonSize)
+    nonisolated static let rowCenter = buttonInset + buttonSize / 2
     nonisolated static let rowHeight = KeyboardAppearance.size(.barHeight)
-    /// The Suggestions and the Options Row.
+    /// The first row of iPhone keycaps starts at the bottom of the bar.
+    nonisolated static let height = max(rowHeight, buttonInset + buttonSize + 11)
     nonisolated static let controlHeight = KeyboardAppearance.size(.controlHeight)
-    /// The Talk Button, Options Button, emoji Back Button and the Dictation Screen's round buttons.
-    nonisolated static let talkSize = KeyboardAppearance.size(.roundButtonSize)
+    /// Round controls on the emoji keyboard and Options Screens.
+    nonisolated static let roundButtonSize = KeyboardAppearance.size(.roundButtonSize)
     /// TalkMate's ink-and-cream accent in pure UIKit so cold keyboard launch never loads SwiftUI.
     static func accentColor(dark: Bool) -> UIColor {
         KeyboardAppearance.color(.accent, dark: dark)
@@ -448,8 +374,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         accentColor(dark: !dark)
     }
     /// The fill of the round buttons other than Talk, such as an Options Screen's Cancel and the
-    /// Dictation Screen's Cancel: the keys' own color, and their pressed color. The Keyboard Bar's
-    /// own buttons are bare, and take only the pressed color.
+    /// Dictation Screen's Cancel: the keys' own color, and their pressed color.
     static func quietFill(dark: Bool) -> (rest: UIColor, pressed: UIColor) {
         let palette = KeyPalette(traits: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         return (palette.key, palette.pressed)
@@ -458,24 +383,12 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     nonisolated static let iconSize = KeyboardAppearance.size(.iconSize)
     /// The Talk Button's microphone, a little smaller to sit well in its circle.
     nonisolated static let talkIconSize = KeyboardAppearance.size(.talkIconSize)
-    /// The Options Button's icon, bare: drawn larger, so the built-in four squares weigh as much as
-    /// the Talk Button's circle at the other end. They fill about half the circle's width.
     nonisolated static let optionsIconSize = KeyboardAppearance.size(.optionsIconSize)
-    /// Top clearance for iPad, Options Screens and the emoji keyboard.
+    /// Extra padding on the emoji keyboard and Options Screens.
     nonisolated static var topSpace: CGFloat {
         if #available(iOS 27, *) { 8 } else { 0 }
     }
 
-    /// The Options Row's pages, from the leading end: the Keyboard look's order, which always
-    /// holds exactly these three.
-    private static let optionsOrder: [OptionsScreenModel.Page] = KeyboardAppearance.look.optionsRow.compactMap { button in
-        switch button {
-        case .recentDictations: return .history
-        case .shortcuts: return .shortcuts
-        case .clipboard: return .clipboard
-        default: return nil
-        }
-    }
     private static let suggestionFont = UIFont.systemFont(ofSize: KeyboardAppearance.size(.suggestionFont))
     private static let emojiSuggestionFont = UIFont.systemFont(ofSize: KeyboardAppearance.size(.suggestionEmojiFont))
 
@@ -538,9 +451,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
 
     /// A short message in place of the suggestions, such as "Still transcribing. Try again in a moment.".
     func flash(_ text: String, seconds: Double = 2.5) {
+        closeOptions()
         messageTask?.cancel()
         flashText = text
-        optionsRowShown = false
         UIAccessibility.post(notification: .announcement, argument: text)
         updateVisibility()
         messageTask = Task { [weak self] in
@@ -551,73 +464,55 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         }
     }
 
-    /// A touch between the controls goes to the one in line with it across the row's center.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        var hit = super.hitTest(point, with: event)
-        if hit === self {
-            hit = super.hitTest(CGPoint(x: max(point.x, leading.frame.minX), y: rowCenter), with: event)
+    private func updateOptionsButton() {
+        let open = optionsMenu != nil
+        optionsButton.accessibilityLabel = open ? "Close options" : "Options"
+        let changes = {
+            self.optionsButton.transform = open
+                ? CGAffineTransform(rotationAngle: .pi * 0.75).scaledBy(x: 0.9, y: 0.9)
+                : .identity
+            self.updateOptionsColors()
         }
-        // A gap between the Options Row's buttons goes to the nearest one.
-        guard hit === optionsRow, let index = nearestOption(to: point) else { return hit }
-        return optionsRowButtons[index]
+        if UIAccessibility.isReduceMotionEnabled { changes() }
+        else {
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.68, initialSpringVelocity: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: changes)
+        }
     }
 
-    /// Tapping or lifting a slide on a divider selects the closer button.
-    private func nearestOption(to point: CGPoint) -> Int? {
-        let x = optionsRow.convert(point, from: self).x
-        return optionsRowButtons.indices.min { abs(optionsRowButtons[$0].center.x - x) < abs(optionsRowButtons[$1].center.x - x) }
+    func closeOptions() {
+        guard let optionsMenu else { return }
+        optionsMenu.removeFromSuperview()
+        self.optionsMenu = nil
+        updateOptionsButton()
     }
 
-    /// A finger landed on the Options Button: the Options Row shows if it was hidden.
-    private func optionsDown() {
-        pressOpened = !optionsRowShown
-        guard pressOpened else { return }
-        // The Options Row takes the message's place.
-        messageTask?.cancel()
-        flashText = nil
-        actionNotice = nil
-        optionsRowShown = true
-        UIAccessibility.post(notification: .layoutChanged, argument: optionsRowButtons.first)
-    }
-
-    /// The finger slid while holding the Options Button: the Options Row button under it shows its pressed look.
-    @objc private func optionsMoved(_ sender: UIControl, event: UIEvent) {
-        // Options keeps its pressed look well past its edges; only the button under the finger shows it.
-        if highlightOption(at: event.touches(for: sender)?.first?.location(in: self)) { optionsButton.isHighlighted = false }
-    }
-
-    /// The finger lifted from the Options Button: over an Options Row button, it opens that Options Screen.
-    /// Otherwise a press that found the Options Row showing hides it.
-    @objc private func optionsUp(_ sender: UIControl, event: UIEvent) {
-        let point = event.touches(for: sender)?.first?.location(in: self)
-        highlightOption(at: nil)
-        if let index = optionIndex(at: point) {
-            open(Self.optionsOrder[index])
-        } else if !pressOpened {
-            optionsRowShown = false
+    private func toggleOptions() {
+        guard optionsMenu == nil, let keyboard = superview else { closeOptions(); return }
+        let menu = OptionsMenu(frame: keyboard.bounds)
+        optionsMenu = menu
+        menu.onDismiss = { [weak self] in
+            guard let self else { return }
+            closeOptions()
             UIAccessibility.post(notification: .layoutChanged, argument: optionsButton)
         }
+        menu.onSelect = { [weak self] page in
+            self?.closeOptions()
+            self?.onPage?(page)
+        }
+        menu.onPress = onPress
+        keyboard.addSubview(menu)
+        menu.present(below: self)
+        updateOptionsButton()
     }
 
-    /// The shown Options Row button under `point`, in the bar's coordinates.
-    private func optionIndex(at point: CGPoint?) -> Int? {
-        guard let point, !optionsRow.isHidden else { return nil }
-        if optionsRow.frame.contains(point) { return nearestOption(to: point) }
-        return optionsRowButtons.firstIndex { $0.point(inside: $0.convert(point, from: self), with: nil) }
-    }
-
-    /// Gives the Options Row button under `point` its pressed look, and returns whether there was one.
-    @discardableResult
-    private func highlightOption(at point: CGPoint?) -> Bool {
-        let index = optionIndex(at: point)
-        for (i, button) in optionsRowButtons.enumerated() { button.isHighlighted = i == index }
-        return index != nil
-    }
-
-    /// Opens an Options Screen. The Suggestions are back when it closes.
-    private func open(_ page: OptionsScreenModel.Page) {
-        optionsRowShown = false
-        onPage?(page)
+    /// Keep the margin beside Options tappable. A gap above or below a suggestion
+    /// goes to the control in line with it.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self else { return hit }
+        if point.x < optionsButton.frame.maxX + 4 { return optionsButton }
+        return super.hitTest(CGPoint(x: point.x, y: Self.rowCenter), with: event)
     }
 
     private func updateDismissal() {
@@ -664,11 +559,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private enum Middle {
-        case options, flash, actionNotice, notice, undo, clipboard, slots, empty
+        case flash, actionNotice, notice, undo, clipboard, slots, empty
     }
 
     private var activeMiddle: Middle {
-        if optionsRowShown { return .options }
         if flashText != nil { return .flash }
         if actionNotice != nil { return .actionNotice }
         if notice != nil { return .notice }
@@ -685,7 +579,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         case .notice: notice
         default: nil
         }
-        optionsRow.isHidden = active != .options
         message.isHidden = active != .flash && active != .notice
         actionNoticeRow.isHidden = active != .actionNotice
         undoButton.isHidden = active != .undo
@@ -696,7 +589,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private func updateColors() {
         let dark = traitCollection.userInterfaceStyle == .dark
         let line = KeyboardAppearance.color(.divider, dark: dark)
-        for divider in dividers + optionDividers { divider.backgroundColor = line }
+        for divider in dividers { divider.backgroundColor = line }
         // Built in, Apple's gray suggestion text: (74, 74, 76) in light, (163, 163, 164) in dark.
         let suggestion = KeyboardAppearance.color(.suggestion, dark: dark)
         let pillFill = KeyboardAppearance.color(.pill, dark: dark)
@@ -718,11 +611,77 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         noticeBtnConfig.baseForegroundColor = Self.onAccentColor(dark: dark)
         noticeBtnConfig.background.backgroundColor = Self.accentColor(dark: dark)
         actionNoticeButton.configuration = noticeBtnConfig
-        // The bar's buttons other than Talk are bare icons, so the Talk Button keeps the eye. Their
-        // shape, in the keys' pressed color, shows only under a finger.
-        let quiet = Self.quietFill(dark: dark)
-        for button in optionsRowButtons + [optionsButton] { button.setFills(rest: .clear, pressed: quiet.pressed) }
+        updateOptionsColors()
         message.textColor = .label
+    }
+
+    private func updateOptionsColors() {
+        let dark = traitCollection.userInterfaceStyle == .dark
+        let accent = Self.accentColor(dark: dark)
+        optionsButton.tintColor = optionsMenu == nil ? Self.onAccentColor(dark: dark) : .label
+        optionsButton.setFills(rest: optionsMenu == nil ? accent : .systemGray5,
+                               pressed: accent.withAlphaComponent(0.7))
+    }
+}
+
+/// The backdrop consumes the dismissing tap so a key underneath cannot type.
+private final class OptionsMenu: UIControl {
+    var onDismiss: (() -> Void)?
+    var onSelect: ((OptionsScreenModel.Page) -> Void)?
+    var onPress: (() -> Void)?
+
+    func present(below bar: KeyboardBarView) {
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backgroundColor = UIColor.black.withAlphaComponent(0.001)
+        isAccessibilityElement = false
+        accessibilityViewIsModal = true
+        addAction(UIAction { [weak self] _ in self?.onDismiss?() }, for: .touchUpInside)
+
+        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+        panel.layer.cornerRadius = 23
+        panel.layer.cornerCurve = .continuous
+        panel.clipsToBounds = true
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(panel)
+        let rows = UIStackView()
+        rows.axis = .vertical
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView.addSubview(rows)
+        for itemID in KeyboardAppearance.look.optionsRow {
+            let page: OptionsScreenModel.Page = itemID == .shortcuts ? .shortcuts : .recents
+            var config = UIButton.Configuration.plain()
+            config.image = page.icon.image(filled: true, size: 22)
+            config.title = page.title
+            config.baseForegroundColor = .label
+            config.imagePadding = 12
+            config.contentInsets = .init(top: 0, leading: 18, bottom: 0, trailing: 18)
+            let item = UIButton(configuration: config)
+            item.contentHorizontalAlignment = .leading
+            item.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
+            item.addAction(UIAction { [weak self] _ in self?.onSelect?(page) }, for: .touchUpInside)
+            item.heightAnchor.constraint(equalToConstant: 46).isActive = true
+            rows.addArrangedSubview(item)
+        }
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 14),
+            panel.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),
+            panel.widthAnchor.constraint(equalToConstant: 204),
+            rows.topAnchor.constraint(equalTo: panel.contentView.topAnchor, constant: 6),
+            rows.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: -6),
+            rows.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor)
+        ])
+        layoutIfNeeded()
+        UIAccessibility.post(notification: .layoutChanged, argument: rows.arrangedSubviews.first)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        panel.transform = CGAffineTransform(translationX: -14, y: -12).scaledBy(x: 0.8, y: 0.8)
+        UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0,
+                       options: .allowUserInteraction) { panel.transform = .identity }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        onDismiss?()
+        return true
     }
 }
 
@@ -735,8 +694,6 @@ private extension NSLayoutConstraint {
 
 /// An icon button that takes its pressed color the moment a finger lands, as a key does.
 final class BarButton: UIButton {
-    /// Replaces VoiceOver's simulated tap, for a button that acts as a finger lands.
-    var onAccessibilityActivate: (() -> Void)?
     private let icon = UIImageView()
     private var rest = UIColor.clear
     private var pressed = UIColor.clear
@@ -746,7 +703,6 @@ final class BarButton: UIButton {
         isAccessibilityElement = true
         accessibilityTraits = .button
         tintColor = .label
-        layer.cornerRadius = KeyboardBarView.talkSize / 2
         addSubview(icon)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -765,12 +721,6 @@ final class BarButton: UIButton {
 
     override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? pressed : rest } }
 
-    override func accessibilityActivate() -> Bool {
-        guard let onAccessibilityActivate else { return super.accessibilityActivate() }
-        onAccessibilityActivate()
-        return true
-    }
-
     /// Keep a finger-sized target even when the button is smaller.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: min(0, (bounds.width - 44) / 2), dy: min(0, (bounds.height - 44) / 2)).contains(point)
@@ -778,6 +728,7 @@ final class BarButton: UIButton {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
         icon.center = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 }
@@ -814,11 +765,10 @@ private final class TalkButtonDrawingView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let size = KeyboardBarView.talkSize
-        circle.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
-        circle.layer.cornerRadius = size / 2
+        circle.frame = bounds
+        circle.layer.cornerRadius = bounds.height / 2
         pressedShade.frame = circle.bounds
-        pressedShade.layer.cornerRadius = size / 2
+        pressedShade.layer.cornerRadius = bounds.height / 2
         icon.center = CGPoint(x: circle.bounds.midX, y: circle.bounds.midY)
     }
 
@@ -1055,17 +1005,6 @@ final class DictationScreenView: UIView {
     var onPress: (() -> Void)?
     /// The globe, which the keyboard wires to iOS's keyboard list.
     let globe = UIButton(type: .system)
-    /// The bar's `edgeInset`, so the top buttons sit where the bar's do.
-    var edgeInset = KeyboardMetrics.phone.edgeInset {
-        didSet {
-            for constraint in leadingEdges { constraint.constant = edgeInset }
-            trailingEdge?.constant = -edgeInset
-        }
-    }
-    private var leadingEdges: [NSLayoutConstraint] = []
-    private var trailingEdge: NSLayoutConstraint?
-    /// Where the bar's row is centered, from the top, so the top buttons line up with it.
-    var rowCenter: CGFloat = 0 { didSet { for constraint in rowConstraints { constraint.constant = rowCenter } } }
 
     var content: Content? {
         didSet {
@@ -1086,7 +1025,6 @@ final class DictationScreenView: UIView {
     private let waveform = WaveformView()
     private let titleLabel = UILabel()
     private let detailLabel = UILabel()
-    private var rowConstraints: [NSLayoutConstraint] = []
 
     init() {
         super.init(frame: .zero)
@@ -1134,12 +1072,14 @@ final class DictationScreenView: UIView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        let size = KeyboardBarView.talkSize
-        rowConstraints = [cancelButton, actionButton, sendButton].map { $0.centerYAnchor.constraint(equalTo: topAnchor, constant: rowCenter) }
-        leadingEdges = [cancelButton, globe].map { $0.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edgeInset) }
-        let trailingEdge = actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edgeInset)
-        self.trailingEdge = trailingEdge
-        NSLayoutConstraint.activate(rowConstraints + leadingEdges + [trailingEdge] + [
+        let size = KeyboardBarView.buttonSize, inset = KeyboardBarView.buttonInset
+        let aligned = [cancelButton, actionButton, sendButton].map {
+            $0.topAnchor.constraint(equalTo: topAnchor, constant: inset)
+        }
+        NSLayoutConstraint.activate(aligned + [
+            cancelButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+            globe.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
             cancelButton.widthAnchor.constraint(equalToConstant: size),
             cancelButton.heightAnchor.constraint(equalToConstant: size),
             actionButton.widthAnchor.constraint(equalToConstant: size),

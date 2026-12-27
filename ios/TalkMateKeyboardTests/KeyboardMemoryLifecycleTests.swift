@@ -77,6 +77,42 @@ struct EmojiKeyboardTests {
 }
 
 @MainActor
+struct RecentsTests {
+    @Test func searchKeepsTheQueryWhenSwitchingSources() throws {
+        let model = OptionsScreenModel()
+        model.open(.recents)
+        let id = UUID()
+        let spoken = HistoryEntry(id: id, createdAt: Date(timeIntervalSince1970: 100), rawText: "draft",
+                                  finalText: "Friday draft", outcome: .cleaned)
+        let copy = ClipboardEntry(text: "  Friday link  ", id: id, copiedAt: 150_000)
+        model.load(history: [spoken], recorded: [], clipboard: [copy, .init(text: "Older", copiedAt: 50_000)], shortcuts: [])
+        #expect(model.items.compactMap { model.insertion(for: $0)?.text } == ["  Friday link  ", "Friday draft", "Older"])
+        #expect(Set(model.items.map(\.id)).count == 3)
+        model.beginSearch()
+        model.type("friday")
+        #expect(model.items.count == 2)
+        var inserted: [OptionsScreenModel.Insertion] = []
+        model.onInsert = { inserted.append($0) }
+        model.pressReturn()
+        model.selectFilter(.dictations)
+        #expect(model.searching && model.query == "friday" && model.items.count == 1)
+        let entry = try #require(model.items.first)
+        model.tap(entry)
+        model.selectFilter(.clipboard)
+        #expect(model.items.count == 1)
+        model.pressReturn()
+        #expect(inserted == [.init(text: copy.text, verbatim: true), .init(text: spoken.finalText, verbatim: false),
+                             .init(text: copy.text, verbatim: true)])
+        model.type(" draft")
+        #expect(!model.returnEnabled)
+        model.selectFilter(.all)
+        #expect(model.firstText == spoken.finalText)
+        model.close()
+        #expect(!model.searching && model.page == nil && model.query.isEmpty)
+    }
+}
+
+@MainActor
 struct ShortcutScreenTests {
     @Test func typedVersionOpensFromAPhraseAndReturnMovesThroughIt() {
         let model = OptionsScreenModel()

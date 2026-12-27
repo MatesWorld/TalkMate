@@ -27,7 +27,7 @@ struct KeyboardRetranscriptionTests {
     @Test func updatesTheSameRowOnceWithoutInsertingOrResettingSearch() async throws {
         try await withRecording { recordings, store in
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [original], recorded: [], clipboard: [], shortcuts: [])
             model.type("words")
             model.rawShown.insert(original.id)
@@ -66,7 +66,7 @@ struct KeyboardRetranscriptionTests {
             try await store.saveHistory(entry)
             try recordings.begin(entry.id)
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [entry], recorded: recordings.ids(), clipboard: [], shortcuts: [])
             #expect(model.shownHistory == [entry])
             #expect(!model.returnEnabled)
@@ -98,7 +98,7 @@ struct KeyboardRetranscriptionTests {
     @Test func noSpeechOrMissingAudioKeepsTheOriginal() async throws {
         try await withRecording { recordings, store in
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [original], recorded: recordings.ids(), clipboard: [], shortcuts: [])
             model.onRetranscribe = { entry in
                 try await KeyboardDictation.replaceTranscript(entry, recordings: recordings, store: store) { _ in nil }
@@ -121,7 +121,7 @@ struct KeyboardRetranscriptionTests {
     @Test func dismissingRecentsDiscardsALateResult() async throws {
         try await withRecording { recordings, store in
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [original], recorded: recordings.ids(), clipboard: [], shortcuts: [])
             model.onRetranscribe = { [weak model] entry in
                 try await KeyboardDictation.replaceTranscript(entry, recordings: recordings, store: store) { _ in
@@ -181,7 +181,7 @@ struct KeyboardRetranscriptionTests {
     @Test func deletionDuringTranscriptionStaysDeleted() async throws {
         try await withRecording { recordings, store in
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [original], recorded: recordings.ids(), clipboard: [], shortcuts: [])
             model.onRetranscribe = { entry in
                 try await KeyboardDictation.replaceTranscript(entry, recordings: recordings, store: store) { _ in
@@ -199,7 +199,7 @@ struct KeyboardRetranscriptionTests {
 
     @Test func toggleAIEditsSwitchesShownTextAndUpdatesKeys() {
         let model = OptionsScreenModel()
-        model.open(.history)
+        model.open(.recents)
         model.load(history: [original], recorded: [], clipboard: [], shortcuts: [])
         var keyChanges = 0
         model.onKeysChange = { keyChanges += 1 }
@@ -220,7 +220,7 @@ struct KeyboardRetranscriptionTests {
     @Test func undoKeepsTheStoredTranscriptAndRecordingUntilDeletionCommits() async throws {
         try await withRecording { recordings, store in
             let model = OptionsScreenModel()
-            model.open(.history)
+            model.open(.recents)
             model.load(history: [original], recorded: recordings.ids(), clipboard: [], shortcuts: [])
             var deletion: Task<Void, Error>?
             model.onDeleteHistory = { id in

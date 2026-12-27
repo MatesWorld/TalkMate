@@ -163,11 +163,10 @@ private struct KeyboardPanel: UIViewRepresentable {
 
     /// The Keyboard Bar, or an open Options Screen with its search row, over the keys.
     static var topHeight: CGFloat {
-        let list = ["history", "clipboard", "shortcuts", "search", "form", "locked"]
         let arguments = ProcessInfo.processInfo.arguments
         let surface = arguments.firstIndex(of: "-previewSurface").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-        return list.contains(surface ?? "") ? OptionsScreenView.listHeight + OptionsScreenView.navHeight + KeyboardBarView.topSpace
-            : KeyboardBarView.height(isPhone: layout.family == .phone)
+        return surface == "form" ? OptionsScreenView.listHeight + OptionsScreenView.navHeight + KeyboardBarView.topSpace
+            : KeyboardBarView.height
     }
 
     static var keysHeight: CGFloat {
@@ -209,7 +208,6 @@ private struct KeyboardPanel: UIViewRepresentable {
         // Dictation Screen in that state over the bar and keys.
         let screen = Self.dictationScreen(surfaceName)
         if let screen {
-            screen.rowCenter = bar.rowCenter
             screen.globe.isHidden = !configuration.needsGlobe
             // A made-up voice, at about the rate the keyboard polls.
             Task { @MainActor [weak screen] in
@@ -223,7 +221,7 @@ private struct KeyboardPanel: UIViewRepresentable {
         keys.metrics = Self.layout.family.metrics(landscape: Self.layout.landscape)
         keys.phoneRows = Self.layout.phoneRows
         keys.configure(configuration)
-        keys.popupHeadroom = bar.height
+        keys.popupHeadroom = KeyboardBarView.height
         // `-previewPopup e` or `-previewAlternates e` draws that key's popup without a touch.
         if let key = value("-previewPopup") ?? value("-previewAlternates") {
             DispatchQueue.main.async { keys.debugShowPopup(for: key, alternates: arguments.contains("-previewAlternates")) }
@@ -253,16 +251,20 @@ private struct KeyboardPanel: UIViewRepresentable {
             surface.safeAreaRegions = []
             context.coordinator.hosts.append(surface)
             stack.addArrangedSubview(surface.view)
-            surface.view.heightAnchor.constraint(equalToConstant: OptionsScreenView.listHeight + OptionsScreenView.navHeight + KeyboardBarView.topSpace).isActive = true
-            var search = configuration
-            search.variant = .emojiSearch
-            search.returnTitle = surface.rootView.model.shortcutScreen == nil ? "go" : "next"
-            keys.configure(search)
-            stack.addArrangedSubview(keys)
+            let model = surface.rootView.model
+            let top = model.searching ? OptionsScreenView.searchHeight : Self.topHeight
+            if model.searching || model.shortcutScreen != nil {
+                surface.view.heightAnchor.constraint(equalToConstant: top).isActive = true
+                var search = configuration
+                search.variant = .emojiSearch
+                search.returnTitle = model.searching ? "go" : "next"
+                keys.configure(search)
+                stack.addArrangedSubview(keys)
+            }
         } else {
             stack.addArrangedSubview(bar)
             stack.addArrangedSubview(keys)
-            bar.heightAnchor.constraint(equalToConstant: bar.height).isActive = true
+            bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height).isActive = true
         }
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: container.topAnchor),
@@ -308,7 +310,8 @@ private struct KeyboardPanel: UIViewRepresentable {
         switch name {
         case "history", "clipboard", "shortcuts", "search", "form", "locked":
             let model = OptionsScreenModel()
-            model.page = name == "shortcuts" || name == "form" ? .shortcuts : name == "clipboard" ? .clipboard : .history
+            model.open(name == "shortcuts" || name == "form" ? .shortcuts : .recents)
+            if name == "clipboard" { model.selectFilter(.clipboard) }
             model.available = name != "locked"
             model.loaded = true
             model.history = [
@@ -327,7 +330,7 @@ private struct KeyboardPanel: UIViewRepresentable {
                                VoiceShortcut(phrase: "sign off", replacement: "Thanks,\nAnshy")]
             model.clipboard = [ClipboardEntry(text: "https://gettalkmate.com/download"),
                                ClipboardEntry(text: "Flight QF 401, seat 14C")]
-            if name == "search" { model.query = "meeting" }
+            if name == "search" { model.beginSearch(); model.query = "meeting" }
             if name == "form" { model.openShortcutScreen(editing: model.shortcuts[1]) }
             return UIHostingController(rootView: OptionsScreenView(model: model))
         default: return nil

@@ -82,7 +82,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     /// Measured iOS 27 dimensions (402pt iPhone portrait width).
     static let searchInset: CGFloat = 9
     /// The Back Button's row: as tall as the round buttons, as on an Options Screen.
-    static let searchFieldHeight = KeyboardBarView.talkSize
+    static let searchFieldHeight = KeyboardBarView.roundButtonSize
     static let browseCellSize = CGSize(width: 46, height: 38.4)
     /// The Keyboard look's emoji sizes: built in, 30 points in the grid and 35 in search results.
     static let browseEmojiFontSize = KeyboardAppearance.size(.emojiFont)
@@ -356,7 +356,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
 
         let top = Self.topInset(compactLandscape: isCompactLandscape)
         // The Back Button and the field, 6 points apart, as on an Options Screen.
-        backButton.frame = CGRect(x: edgeInset, y: top, width: KeyboardBarView.talkSize, height: Self.searchFieldHeight)
+        backButton.frame = CGRect(x: edgeInset, y: top, width: KeyboardBarView.roundButtonSize, height: Self.searchFieldHeight)
         let fieldX = backButton.frame.maxX + 6
         field.frame = CGRect(x: fieldX, y: top, width: max(0, width - fieldX - edgeInset), height: Self.searchFieldHeight)
 

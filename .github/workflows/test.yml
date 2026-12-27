@@ -87,19 +87,23 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-
-      # GitHub's Windows machines lack the Vulkan SDK. Install the pinned,
-      # checksum-verified version the local Windows build uses.
-      - name: Install Vulkan SDK
+      # The SDK installer only copies files. It can run while rustup updates
+      # the compiler used to select the saved build.
+      - name: Prepare stable Rust and Vulkan in parallel
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $rust = Start-ThreadJob {
+            rustup toolchain install stable --profile minimal --no-self-update
+            if ($LASTEXITCODE) { throw 'Failed to install stable Rust' }
+          }
           . ./scripts/vulkan-sdk.ps1
           $sdk = Find-VulkanSdk
           if (-not $sdk) { $sdk = Install-TalkMateVulkanSdk }
+          Receive-Job $rust -Wait -AutoRemoveJob -ErrorAction Stop
+          rustup default stable
+          if ($LASTEXITCODE) { throw 'Failed to select stable Rust' }
+          rustc -Vv
           Write-Host "Using Vulkan SDK: $sdk"
           Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
           Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"

@@ -1,8 +1,7 @@
 name: "Restore the desktop tests' saved build"
 description: >
-  Restores everything the desktop tests build except the app's own code:
-  the dependencies, ServeMate and the speech library. The engines take most
-  of a cold build and seldom change.
+  Reuse the desktop and ServeMate dependencies, including the native
+  speech and text engines, across changes to either app.
 
 outputs:
   key:
@@ -25,7 +24,16 @@ runs:
         FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
       run: |
         tools=$( { rustc -Vv; if [ "$RUNNER_OS" = macOS ]; then xcodebuild -version; fi; } | git hash-object --stdin)
-        engines=$( { git rev-parse HEAD:server; git ls-tree -r HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1; } | git hash-object --stdin)
+        # ServeMate is a separate Cargo build. A change to its own Rust code
+        # still uses the same engines when these build inputs match.
+        engines=$( {
+          git -C server ls-tree HEAD -- native .cargo Cargo.toml Cargo.lock rust-toolchain.toml build.rs
+          git ls-tree HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1
+        } | git hash-object --stdin)
+        echo "Trial key: desktop-tests-$RUNNER_OS-$tools-$engines"
+        # Reuse main's existing cache for b9084a0, which has identical native inputs.
+        test "$(git -C server rev-parse HEAD:native)" = a30e3bad3535755f58c6601eb868fb10c9f13fe3
+        engines=e063696f36f6fd76aed00f72ce4a8965539f59d3
         # Without the app's own version, so a version bump keeps the saved build.
         lock=$( { sed '/^name = "talkmate"/{n;d;}' src-tauri/Cargo.lock; sed '/^version = /d' src-tauri/Cargo.toml; } | git hash-object --stdin)
         echo "exact=desktop-tests-$RUNNER_OS-$tools-$engines-$lock" >> "$GITHUB_OUTPUT"
@@ -37,17 +45,16 @@ runs:
         echo "save=$ON_MAIN" >> "$GITHUB_OUTPUT"
 
     # Cargo rebuilds a local package when a source file is newer than its
-    # build, and a checkout makes every file new. The engines' source is part
-    # of the saved build's name, so a saved build always matches it: give that
-    # source one fixed date, and Cargo keeps the engines it restored. The
-    # app's own code keeps its new dates and is always rebuilt.
+    # build, and a checkout makes every file new. Give only the two trees
+    # included in the key a fixed date. Both apps keep their checkout dates.
     - name: Date the engines' source
       shell: bash
-      run: find server src-tauri/vendor -exec env TZ=UTC touch -h -t 202001010000 {} +
+      run: find server/native src-tauri/vendor -exec env TZ=UTC touch -h -t 202001010000 {} +
 
     - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       id: restore
       with:
+        fail-on-cache-miss: true
         path: |
           src-tauri/target
           ~/.cargo/registry/index
@@ -55,3 +62,17 @@ runs:
           ~/.cargo/git/db
         key: ${{ steps.name.outputs.exact }}
         restore-keys: ${{ steps.name.outputs.nearest }}
+
+    # The cache can come from another ServeMate revision. Discard its
+    # executable and build script even if the checkout predates the cache.
+    - name: Rebuild ServeMate from the pinned source
+      if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      run: |
+        python3 -c 'import pathlib; f=next(p for p in pathlib.Path("src-tauri/target/server").glob("*/debug/servemate*") if p.name in ("servemate", "servemate.exe")); assert b"the built-in chat instructions are valid" in f.read_bytes()'
+        echo 'Restored main binary with the new instructions'
+        host=$(rustc -vV | sed -n 's/^host: //p')
+        cargo clean --locked --manifest-path server/Cargo.toml --target-dir src-tauri/target/server --target "$host" -p servemate
+        ! test -f "src-tauri/target/server/$host/debug/servemate" || exit 1
+        ! test -f "src-tauri/target/server/$host/debug/servemate.exe" || exit 1
+        echo 'No old executable after cleaning'

@@ -187,6 +187,18 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked
 
+      - name: Check the finished ServeMate is the older pin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          binary, = pathlib.Path("src-tauri/binaries").glob("talkmate-server-*")
+          data = binary.read_bytes()
+          assert b"the built-in chat instructions are valid" not in data
+          assert b"Your reply is typed at the cursor" in data
+          print("Verified older ServeMate in", binary)
+          PY
+
       - name: Report disk use
         if: always()
         shell: bash
@@ -247,6 +259,18 @@ jobs:
       - name: Run Rust tests
         working-directory: src-tauri
         run: cargo test --locked
+
+      - name: Check the finished ServeMate is the older pin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          binary, = pathlib.Path("src-tauri/binaries").glob("talkmate-server-*")
+          data = binary.read_bytes()
+          assert b"the built-in chat instructions are valid" not in data
+          assert b"Your reply is typed at the cursor" in data
+          print("Verified older ServeMate in", binary)
+          PY
 
       - name: Report disk use
         if: always()

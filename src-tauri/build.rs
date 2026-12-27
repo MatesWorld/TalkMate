@@ -131,6 +131,20 @@ fn build_server() {
         )
         // `cargo clippy` on the app must not lint the server as well.
         .env_remove("RUSTC_WORKSPACE_WRAPPER");
+    // ServeMate runs against the app's copy of transcribe.cpp. Link it
+    // against that same build, instead of compiling the C++ library twice.
+    // The sys crate reads transcribe-link.json under the prefix's lib or lib64.
+    println!("cargo:rerun-if-env-changed=DEP_TRANSCRIBE_CPP_LIB_DIR");
+    if std::env::var_os("TRANSCRIBE_DIR").is_none() {
+        let lib = PathBuf::from(
+            std::env::var_os("DEP_TRANSCRIBE_CPP_LIB_DIR")
+                .expect("transcribe-cpp did not report its library directory"),
+        );
+        cargo.env(
+            "TRANSCRIBE_DIR",
+            lib.parent().expect("transcribe.cpp install prefix"),
+        );
+    }
     if target_os == "linux" {
         // The deb and rpm install the speech library's files in
         // /usr/lib/TalkMate (see stage_transcribe_libs): the server's rpath

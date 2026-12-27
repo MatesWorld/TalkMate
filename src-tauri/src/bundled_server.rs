@@ -624,6 +624,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_server_and_app_expect_the_same_speech_library_abi() {
+        let app = include_str!("../vendor/transcribe-cpp-sys/include/transcribe.abihash");
+        let server =
+            include_str!("../../server/native/transcribe-cpp-sys/include/transcribe.abihash");
+        assert!(!app.trim().is_empty());
+        assert_eq!(app.trim(), server.trim());
+    }
+
+    #[test]
     fn a_server_that_keeps_dying_is_restarted_less_and_less_often() {
         let delays: Vec<u64> = (1..=7)
             .map(|failures| restart_delay(failures).as_secs())

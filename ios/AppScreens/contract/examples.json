@@ -1077,7 +1077,7 @@
                 },
                 {
                   "id": "autocorrect",
-                  "title": "Autocorrect",
+                  "title": "Auto-Correction",
                   "on": true
                 },
                 {
@@ -2165,7 +2165,7 @@
               },
               {
                 "id": "autocorrect",
-                "title": "Autocorrect",
+                "title": "Auto-Correction",
                 "on": true
               },
               {

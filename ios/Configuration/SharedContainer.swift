@@ -15,7 +15,7 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .autoCapitalization: "Auto-capitalization"
-        case .autocorrect: "Autocorrect"
+        case .autocorrect: "Auto-Correction"
         case .lingoboard: "AI Auto-Correction"
         case .spatialAutocorrect: "Spatial autocorrect"
         case .learnHowIType: "Learn how I type"

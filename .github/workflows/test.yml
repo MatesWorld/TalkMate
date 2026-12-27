@@ -70,7 +70,9 @@ jobs:
         run: df -h .
 
   # The desktop suite builds the native app and ServeMate. Every pull request
-  # runs it on Windows, where a machine is always free.
+  # runs it on Windows, where a machine is always free. On both platforms,
+  # omit debug symbols only for TalkMate itself. Keep assertions and the
+  # dependency profile used by the shared build.
   rust-tests-windows:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     timeout-minutes: 90
@@ -171,13 +173,13 @@ jobs:
         if: steps.saved.outputs.save == 'true'
         shell: pwsh
         working-directory: src-tauri
-        run: cargo test --locked --no-run
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0 --no-run
 
       # Run the binaries before removing them from the saved build.
       - name: Run Rust tests
         shell: pwsh
         working-directory: src-tauri
-        run: cargo test --locked
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0
 
       - name: Leave the app out of the saved build
         id: trim
@@ -235,12 +237,12 @@ jobs:
         id: build
         if: steps.saved.outputs.save == 'true'
         working-directory: src-tauri
-        run: cargo test --locked --no-run
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0 --no-run
 
       # Run the binaries before removing them from the saved build.
       - name: Run Rust tests
         working-directory: src-tauri
-        run: cargo test --locked
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0
 
       - name: Leave the app out of the saved build
         id: trim

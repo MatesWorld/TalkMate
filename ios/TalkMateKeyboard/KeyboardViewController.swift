@@ -44,6 +44,7 @@ final class KeyboardViewController: UIInputViewController {
     private var typingHeight: NSLayoutConstraint?
     /// The settings switched on in TalkMate, read each time the keyboard appears.
     private var settings = Set(KeyboardSetting.allCases.filter(\.appleDefault))
+    var readSettings = { Set(KeyboardSetting.allCases.filter(\.isOn)) }
     /// `hasFullAccess` is an IPC to the privacy daemon, so read it once per appearance rather than per poll.
     /// iOS restarts the keyboard when the user changes Full Access.
     private var fullAccess = false
@@ -53,6 +54,10 @@ final class KeyboardViewController: UIInputViewController {
     /// Tests replace it with one that saves nothing.
     var dictionary = TypingDictionary()
     private let neuralLM = KeyboardNeuralLM.shared
+    private let lingoboard = Lingoboard(directory: Bundle(for: KeyboardViewController.self).url(forResource: "Lingoboard", withExtension: nil))
+    private var lingoboardTask: Task<Void, Never>?
+    private var requestedWord: Lingoboard.Request?
+    private var lingoboardWarnedAt: Date?
     private var wholeLineTypingEnabled = false
     private var neuralPrefetchDebounce: Task<Void, Never>?
     private let dictationState = DictationButtonState()
@@ -169,13 +174,13 @@ final class KeyboardViewController: UIInputViewController {
     /// The bar's current choices for one word. Slot zero may be the typed word itself.
     private struct SuggestedReplacement {
         /// `swiped` puts another of a swipe's readings in its word's place.
-        enum Choice { case keep, replace(String, learn: Bool), insertNextWord(String), swiped(String), undoRetroactive, reapplyRetroactive, emoji(String) }
+        enum Choice { case keep, replace(String, learn: Bool), insertNextWord(String), swiped(String), undoCorrection, undoRetroactive, reapplyRetroactive, emoji(String) }
         let anchor: TypingAnchor
         let word: TypingWord?
         let slots: [(suggestion: KeyboardBarView.Suggestion, choice: Choice)]
         var shortcut: TypedShortcuts.Match? = nil
     }
-    /// Delete right after an autocorrection or typed-word emoji restores the typed word.
+    /// After Delete removes a correction's separator, the bar offers the original word.
     private struct AutocorrectionRevert {
         let anchor: TypingAnchor
         let original: String
@@ -186,6 +191,7 @@ final class KeyboardViewController: UIInputViewController {
         var shortcut = false
         /// Two words were joined into one. Undoing it says nothing about either word.
         var joins = false
+        var offered = false
 
         var canUndo: Bool {
             guard let before = anchor.before, !before.isEmpty, anchor.selection?.isEmpty != false else { return false }
@@ -340,7 +346,8 @@ final class KeyboardViewController: UIInputViewController {
         #endif
         local.keyboardAppeared()
         fullAccess = hasFullAccess
-        settings = Set(KeyboardSetting.allCases.filter(\.isOn))
+        settings = readSettings()
+        if !settings.contains(.lingoboard) || !settings.contains(.autocorrect) { suspendLingoboard() }
         if !settings.contains(.capsLock) { capsLock = false }
         keys.hapticsEnabled = fullAccess && settings.contains(.haptics)
         keys.hapticStrength = KeyHapticStrength.current
@@ -479,6 +486,7 @@ final class KeyboardViewController: UIInputViewController {
         neuralPrefetchDebounce = nil
         neuralLM.setBoundaryObserver(nil)
         neuralLM.clearPrefetch()
+        suspendLingoboard()
         touchLearningTask?.cancel()
         touchLearningTask = nil
         storeOpening?.cancel()
@@ -638,6 +646,7 @@ final class KeyboardViewController: UIInputViewController {
             guard retriesRecording else { cancelDictation(); return }
             lastReason = nil
             neuralLM.yieldForDictation()
+            suspendLingoboard()
             localInsertion = true
             local.retry()
             updateDictation()
@@ -849,6 +858,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard let store, localText == nil else { return }
         neuralLM.yieldForDictation()
+        suspendLingoboard()
         sendsDictation = false
         localInsertion = true
         dictationAppearance = appearances
@@ -913,6 +923,7 @@ final class KeyboardViewController: UIInputViewController {
         if !wasActive, dictationActive {
             activeSince = Date()
             neuralLM.yieldForDictation()
+            suspendLingoboard()
             hideUndo()
             hideAllowPasteNotice()
             bar.clipboardOffer = nil
@@ -1051,6 +1062,8 @@ final class KeyboardViewController: UIInputViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         neuralLM.handleMemoryWarning()
+        lingoboardWarnedAt = Date()
+        suspendLingoboard()
         if optionsScreenModel.retranscribing != nil {
             optionsScreenModel.cancelRetranscription()
             optionsScreenModel.notify("Transcription interrupted. Try again.")
@@ -1305,7 +1318,8 @@ final class KeyboardViewController: UIInputViewController {
             if text.first?.isLetter != true, !".,!?;:".contains(text) {
                 let before = textDocumentProxy.documentContextBeforeInput
                 touchLearning?.finish(token: TypingWord.currentToken(in: before), before: before)
-                if fieldLearns { dictionary.didFinish(TypingWord.currentToken(in: before)) }
+                // Retyping "its" as "it's" is one edit. Don't record a partial word at the quote.
+                if fieldLearns, text != "'", text != "’" { dictionary.didFinish(TypingWord.currentToken(in: before)) }
             }
             if case .literal = action { type(text) } else { typeSmart(text) }
             KeyTap.update(&wordTaps, inserting: text, tap: letterTap)
@@ -1516,16 +1530,21 @@ final class KeyboardViewController: UIInputViewController {
         if undoRetroactiveRepair() {
             return
         }
-        if let revert, !secureField, revert.anchor == typingAnchor(), revert.canUndo {
-            self.revert = nil
+        if let revert, !revert.offered, !secureField, revert.anchor == typingAnchor(), revert.canUndo {
             retroactiveState.clearTransient()
             finishedWord = nil
             wordTaps = []
-            if revert.learns { touchLearning?.learner.undone(original: revert.original) }
-            for _ in revert.inserted { textDocumentProxy.deleteBackward() }
-            textDocumentProxy.insertText(revert.original)
-            if revert.shortcut { keptShortcutAt = typingAnchor() }
-            if revert.learns { dictionary.recordKept(revert.original, undone: fieldLearns && !revert.joins ? revert.correction : nil) }
+            if revert.learns && !revert.joins && !revert.shortcut {
+                textDocumentProxy.deleteBackward()
+                lastSpace = .distantPast
+                let corrected = String(revert.inserted.dropLast())
+                let anchor = typingAnchor()
+                self.revert = anchor.before?.hasSuffix(corrected) == true
+                    ? .init(anchor: anchor, original: revert.original, correction: revert.correction, inserted: corrected, offered: true)
+                    : nil
+            } else {
+                restoreOriginal(revert)
+            }
         } else {
             revert = nil
             retroactiveState.clearTransient()
@@ -1549,6 +1568,14 @@ final class KeyboardViewController: UIInputViewController {
         refreshClipboardOffer()
         syncNeuralTypingLM()
         refreshSuggestions()
+    }
+    private func restoreOriginal(_ edit: AutocorrectionRevert) {
+        revert = nil
+        if edit.learns { touchLearning?.learner.undone(original: edit.original) }
+        for _ in edit.inserted { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(edit.original)
+        if edit.shortcut { keptShortcutAt = typingAnchor() }
+        if edit.learns { dictionary.recordKept(edit.original, undone: fieldLearns && !edit.joins ? edit.correction : nil) }
     }
     /// Applies an autocorrection (and retroactive `t-1` repair) ahead of `separator`.
     /// Returns false when neither applies. Computed now, so fast typing never outruns it.
@@ -1575,23 +1602,19 @@ final class KeyboardViewController: UIInputViewController {
         let abbreviated = separator == "." && TypingWord.currentToken(in: anchor.before).map {
             $0 == "i" || AutocorrectRules.abbreviations.contains($0.lowercased())
         } == true
-        if separator != "\n", !abbreviated, let reading,
-           let second = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection, singleLetter: true),
-           joinWords(ending: second.word, separator: separator, reading: reading, proxy: proxy) { return true }
-        guard let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection),
-              word.trailingSpace.isEmpty else {
-            // Even a one-letter next word ("I") can confirm the previous spelling.
+        guard let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection, singleLetter: true),
+              word.trailingSpace.isEmpty, !abbreviated else {
             dictionary.confirmPreviousWord(in: proxy)
             touch?.finish(token: TypingWord.currentToken(in: anchor.before), before: anchor.before)
             return false
         }
-        if abbreviated {
-            dictionary.confirmPreviousWord(in: proxy)
-            touch?.finish(token: word.word, before: anchor.before)
-            return false
-        }
-        let suggested = dictionary.suggestions(for: word.word, completing: true, before: anchor.before, reading: reading,
-                                               beforePeriod: separator == ".").autocorrection
+        if separator != "\n", let reading,
+           joinWords(ending: word.word, separator: separator, reading: reading, proxy: proxy) { return true }
+        // A single letter can settle the previous word ("Its a"), even when it needs no fix itself.
+        let correctable = word.word.count > 1 || word.word == "i"
+        let suggested = correctable ? dictionary.suggestions(
+            for: word.word, completing: true, before: anchor.before, reading: reading, beforePeriod: separator == "."
+        ).autocorrection : nil
 
         // Retroactive `t-1` repair runs on space and clause-closing punctuation once `w_t` commits
         // without a simultaneous forward autocorrection (preserving single-tap undo of `w_t`).
@@ -1995,7 +2018,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Off while dictating.
     private func refreshSuggestions() {
         invalidateSuggestions()
-        if showShortcut() { return }
+        if showCorrectionUndo() || showShortcut() { return }
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, supportsSuggestions else { bar.show([]); return }
         suggestionTask = Task { [weak self] in
             // Wait until no finger is on the keys, so a check never delays a keystroke in progress.
@@ -2005,8 +2028,15 @@ final class KeyboardViewController: UIInputViewController {
             self.updateSuggestions()
         }
     }
+    private func showCorrectionUndo() -> Bool {
+        guard let edit = revert, edit.offered, edit.canUndo, isVisible, !emojiOpen, !optionsScreenOpen,
+              !dictationActive, supportsSuggestions, edit.anchor == typingAnchor() else { return false }
+        showSuggestions(.init(anchor: edit.anchor, word: nil,
+                              slots: [(.init(title: edit.original, kind: .revert), .undoCorrection)]))
+        return true
+    }
     private func updateSuggestions() {
-        if showShortcut() { return }
+        if showCorrectionUndo() || showShortcut() { return }
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, supportsSuggestions else { bar.show([]); return }
         if showRetroactiveBar() { return }
         guard settings.contains(.predictiveText) else { bar.show([]); return }
@@ -2101,10 +2131,47 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func warmUpNeuralLMIfAllowed() {
+        if usesLingoboard { Task { [lingoboard] in await lingoboard.warmUp() } }
         reconcileNeuralLM()
     }
 
+    private func suspendLingoboard() {
+        lingoboardTask?.cancel()
+        lingoboardTask = nil
+        requestedWord = nil
+        dictionary.lingoboardPrediction = nil
+        Task { [lingoboard] in await lingoboard.unload() }
+    }
+
+    private var usesLingoboard: Bool {
+        isVisible && settings.contains(.autocorrect) && settings.contains(.lingoboard)
+            && !emojiOpen && !optionsScreenOpen && !dictationActive && fieldKind == .text && fieldLearns
+            && !TypingLMBudget.isInCooldown(warnedAt: lingoboardWarnedAt)
+    }
+
+    private func prepareLingoboard() {
+        let before = usesLingoboard ? textDocumentProxy.documentContextBeforeInput : nil
+        let request = before.flatMap { Lingoboard.Request(before: $0) }
+        guard requestedWord != request else { return }
+        lingoboardTask?.cancel()
+        requestedWord = request
+        dictionary.lingoboardPrediction = nil
+        guard let request else { return }
+        lingoboardTask = Task { [weak self, lingoboard] in
+            guard !Task.isCancelled, let result = await lingoboard.predict(request),
+                  !Task.isCancelled, let self, self.usesLingoboard, self.requestedWord == request,
+                  let before = self.textDocumentProxy.documentContextBeforeInput,
+                  Lingoboard.Request(before: before) == request else { return }
+            self.dictionary.lingoboardPrediction = result
+            // A cold model can finish after the bar has already shown the fallback correction.
+            guard self.suggestionTask == nil, self.settings.contains(.predictiveText),
+                  self.swipeTask == nil, self.swipedWord == nil, !self.keysHeld else { return }
+            self.updateSuggestions()
+        }
+    }
+
     private func syncNeuralTypingLM(debounced: Bool = false) {
+        prepareLingoboard()
         neuralPrefetchDebounce?.cancel()
         neuralPrefetchDebounce = nil
         let reads = wholeLineTypingEnabled && settings.contains(.autocorrect) && fieldLearns
@@ -2156,6 +2223,18 @@ final class KeyboardViewController: UIInputViewController {
         if case .swiped(let reading) = value.slots[index].choice, swipeField {
             clearSuggestions(); revert = nil; wordTaps = []
             replaceSwipedWord(with: reading)
+            return
+        }
+        if case .undoCorrection = value.slots[index].choice {
+            guard let edit = revert, edit.offered, edit.canUndo, edit.anchor == value.anchor, supportsSuggestions else {
+                clearSuggestions()
+                return
+            }
+            clearSuggestions()
+            restoreOriginal(edit)
+            updateShift(); rebuildKeys(); refreshClipboardOffer()
+            syncNeuralTypingLM()
+            refreshSuggestions()
             return
         }
         if case .undoRetroactive = value.slots[index].choice {
@@ -2224,7 +2303,7 @@ final class KeyboardViewController: UIInputViewController {
             var chosen = word.word, overCorrection = false
             switch value.slots[index].choice {
             case .replace(let candidate, _): chosen = candidate
-            case .insertNextWord, .swiped, .undoRetroactive, .reapplyRetroactive, .emoji: break // Handled above.
+            case .insertNextWord, .swiped, .undoCorrection, .undoRetroactive, .reapplyRetroactive, .emoji: break // Handled above.
             case .keep: overCorrection = value.slots.contains { $0.suggestion.kind == .correction }
             }
             touch.picked(token: word.word, replacement: chosen, overCorrection: overCorrection,
@@ -2233,7 +2312,7 @@ final class KeyboardViewController: UIInputViewController {
         // A chosen word ends with a space, as in Apple's bar.
         let space = word.trailingSpace.isEmpty && textDocumentProxy.documentContextAfterInput?.first?.isWhitespace != true ? " " : word.trailingSpace
         switch value.slots[index].choice {
-        case .insertNextWord, .swiped, .undoRetroactive, .reapplyRetroactive, .emoji: break
+        case .insertNextWord, .swiped, .undoCorrection, .undoRetroactive, .reapplyRetroactive, .emoji: break
         case .keep:
             textDocumentProxy.insertText(space)
             let shown = value.slots.first { $0.suggestion.kind == .correction }?.suggestion.title
@@ -2602,6 +2681,7 @@ final class KeyboardViewController: UIInputViewController {
             guard self?.isVisible == true, self?.fullAccess == true, let store = self?.store,
                   let host = self?.view, let local = self?.local else { throw CancellationError() }
             self?.neuralLM.yieldForDictation()
+            self?.suspendLingoboard()
             return try await local.retranscribe(entry, host: host, store: store)
         }
         optionsScreenModel.onCopy = { [weak self] text in self?.copy(text) }

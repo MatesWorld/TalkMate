@@ -60,6 +60,9 @@ whether it is copied (unchanged) or adapted (rewritten for TalkMate).
 - `ios/Packages/TalkMateCore/Sources/TalkMateCore/RepeatedTypingWords.swift`, Hex `ios/HEXShared/FullKeyboard/Autocorrect/AutocorrectEngine+OwnWords.swift` and `ios/HEXShared/FullKeyboard/Autocorrect/LearnedWordsStore.swift`, commit not recorded (files present at `cf8a0e942ea6f0b1166094db5d47cf6817770601`), adapted
 - `ios/Packages/TalkMateCore/Sources/TalkMateCore/TypingJournal.swift`, Hex `ios/HEXShared/FullKeyboard/TypingJournal.swift` and `ios/HEXShared/FullKeyboard/TypingJournalLearning.swift`, commit not recorded (files present at `cf8a0e942ea6f0b1166094db5d47cf6817770601`), adapted
 
+- `ios/TalkMateKeyboardTests/AutocorrectBenchmarkTests.swift`, Hex `ios/HEXMobileTests/AutocorrectBenchmarkTests.swift` (English cases, noise and measurements), `4357bd87f764adb1f2d84f4ef075b0393c876da1`, adapted
+- `ios/Packages/TalkMateCore/Sources/TalkMateCore/TypingJournal.swift` and `RetroactiveWordRepair.swift`, Hex `ios/HEXShared/FullKeyboard/TypingJournalLearning.swift` and `Autocorrect/AutocorrectEngine+Context.swift` (apostrophe choices and preceding context), `4357bd87f764adb1f2d84f4ef075b0393c876da1`, adapted
+
 ## Hex's transcribe.cpp fork
 
 From https://github.com/anomalyco/transcribe.cpp at commit

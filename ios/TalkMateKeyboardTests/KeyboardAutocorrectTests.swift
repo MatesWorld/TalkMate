@@ -4,6 +4,42 @@ import UIKit
 
 @MainActor
 struct KeyboardAutocorrectTests {
+    @Test func lingoboardUsesTheBundledModelAndRespectsTheSwitch() async throws {
+        #expect(KeyboardSetting.lingoboard.appleDefault)
+        let keyboard = try TypedKeyboard("muchas ", lingoboard: true)
+        keyboard.type("gracais")
+        let dictionary = keyboard.controller.dictionary
+        let deadline = ContinuousClock.now + .seconds(15)
+        while dictionary.lingoboardPrediction == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(dictionary.lingoboardPrediction?.candidate == "gracias")
+        keyboard.type(" ")
+        #expect(keyboard.field.text == "muchas gracias ")
+        keyboard.delete()
+        keyboard.bar.onSuggestion?(0)
+        #expect(keyboard.field.text == "muchas gracais")
+        keyboard.controller.viewWillDisappear(false)
+        keyboard.controller.readSettings = { [.autocorrect, .spatialAutocorrect] }
+        keyboard.controller.viewWillAppear(false)
+        #expect(dictionary.lingoboardPrediction == nil)
+        keyboard.type(" teh ")
+        #expect(keyboard.field.text.hasSuffix(" the "))
+    }
+
+    @Test func lingoboardIgnoresPrivateTokensAndUnrelatedResults() throws {
+        for text in ["user@example.com", "file.txt", "https://example.com", "API", "getData", "a1b", "`code wster"] {
+            #expect(Lingoboard.Request(before: text) == nil)
+        }
+        let dictionary = TypingDictionary(journalURL: nil)
+        let request = try #require(Lingoboard.Request(before: "i need some wster"))
+        let baseline = dictionary.suggestions(for: "wster", completing: true, before: "other wster").autocorrection
+        dictionary.lingoboardPrediction = .init(request: request, candidate: "water", keep: false)
+        #expect(dictionary.suggestions(for: "wster", completing: true, before: "other wster").autocorrection == baseline)
+        dictionary.recordKept("wster")
+        #expect(dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection == nil)
+    }
+
     @Test func repeatedWordsAreProtectedOnlyAfterThreeEligibleSessions() throws {
         let dictionary = TypingDictionary(journalURL: nil)
         let word = "bilkulji"
@@ -102,6 +138,20 @@ struct KeyboardAutocorrectTests {
         dictionary.willErase(in: field)
         dictionary.didFinish("hai")
         #expect(dictionary.retroactiveProtection().suppressedInSession.isEmpty)
+    }
+
+    @Test func retypingACompoundAfterErasingBothWordsKeepsIt() {
+        let dictionary = TypingDictionary(journalURL: nil)
+        var proxy = RetroactiveWordRepair.ProxySnapshot(
+            document: UUID(), rawBefore: "open fastpath", after: nil, selectedText: nil, now: 1
+        )
+        dictionary.recordAutocorrected(typed: "fastpath", final: "fast path", separator: " ", in: proxy)
+        for tail in ["fast path", "fast pat", "fast pa", "fast p", "fast ", "fast", "fas", "fa", "f"] {
+            proxy.rawBefore = "open " + tail
+            dictionary.willErase(in: proxy)
+        }
+        dictionary.didFinish("fastpath")
+        #expect(dictionary.retroactiveProtection().suppressedInSession.contains("fastpath"))
     }
 
     @Test func restoringInASlidingContextWindowCountsAsARejection() {

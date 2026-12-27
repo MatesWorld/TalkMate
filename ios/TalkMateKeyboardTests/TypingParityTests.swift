@@ -44,16 +44,22 @@ final class TypedKeyboard {
     let field = Field()
     let controller = KeyboardViewController()
     let keys: TypingKeyboardView
+    let bar: KeyboardBarView
 
-    init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil) throws {
+    init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil,
+         lingoboard: Bool = false) throws {
         _ = Self.installed
         Self.fields[ObjectIdentifier(controller)] = field
         field.text = text
         field.textContentType = contentType
         controller.dictionary = dictionary ?? TypingDictionary(journalURL: nil)
+        controller.readSettings = {
+            Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
+        }
         let view = try #require(controller.view)
         let stack = try #require(view.subviews.compactMap { $0 as? UIStackView }.first)
         keys = try #require(stack.arrangedSubviews.compactMap { $0 as? TypingKeyboardView }.first)
+        bar = try #require(stack.arrangedSubviews.compactMap { $0 as? KeyboardBarView }.first)
         view.frame = CGRect(x: 0, y: 0, width: 402, height: 270)
         controller.viewWillAppear(false)
         view.layoutIfNeeded()
@@ -170,6 +176,9 @@ struct TypingParityTests {
     }
 
     @Test func theNextWordDecidesItsAndItIs() throws {
+        #expect(try typed("Its a nice day ", after: "") == "It's a nice day ")
+        #expect(try typed("Its a.", after: "") == "It's a.")
+        #expect(try typed("Plan A ", after: "") == "Plan A ")
         #expect(try typed("Its like ", after: "") == "It's like ")
         #expect(try typed("Its color ", after: "") == "Its color ")
         let keyboard = try TypedKeyboard()
@@ -193,14 +202,40 @@ struct TypingParityTests {
         #expect(try typed(text) == text)
     }
 
-    @Test func aRejectedCorrectionStaysRejected() throws {
+    @Test func deleteKeepsTheCorrectionUntilTheUserChoosesUndo() throws {
         let keyboard = try TypedKeyboard("we saw ")
         keyboard.type("teh ")
         #expect(keyboard.field.text == "we saw the ")
         keyboard.delete()
+        #expect(keyboard.field.text == "we saw the")
+        keyboard.bar.onSuggestion?(0)
         #expect(keyboard.field.text == "we saw teh")
         keyboard.type(" and teh ")
         #expect(keyboard.field.text == "we saw teh and teh ")
+    }
+
+    @Test func deletingTheSeparatorIsNotARejection() throws {
+        let keyboard = try TypedKeyboard("we saw ")
+        keyboard.type("teh ")
+        keyboard.delete()
+        keyboard.type(" and teh,")
+        keyboard.delete()
+        #expect(keyboard.field.text == "we saw the and the")
+        keyboard.delete()
+        #expect(keyboard.field.text == "we saw the and th")
+    }
+
+    @Test func aCorrectionCanBeExtendedAndUndoCannotChangeAnotherWord() throws {
+        let keyboard = try TypedKeyboard("she ")
+        keyboard.type("recieve ")
+        keyboard.delete()
+        keyboard.type("s")
+        #expect(keyboard.field.text == "she receives")
+        keyboard.type(" teh ")
+        keyboard.delete()
+        keyboard.field.text = "another the"
+        keyboard.bar.onSuggestion?(0)
+        #expect(keyboard.field.text == "another the")
     }
 
     @Test func usernamesAreNeverCorrected() throws {

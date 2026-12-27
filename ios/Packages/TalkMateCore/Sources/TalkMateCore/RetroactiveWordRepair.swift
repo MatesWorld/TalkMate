@@ -127,19 +127,22 @@ public enum RetroactiveWordRepair {
         public var lexiconTerms: [String]
         public var shorthand: Set<String>
         public var addsCapitals: Bool
+        public var apostrophePreference: [String: Double]
 
         public init(
             suppressedInSession: Set<String> = [],
             rejected: Set<String> = [],
             lexiconTerms: [String] = [],
             shorthand: Set<String> = TypingDecoder.shorthand,
-            addsCapitals: Bool = true
+            addsCapitals: Bool = true,
+            apostrophePreference: [String: Double] = [:]
         ) {
             self.suppressedInSession = suppressedInSession
             self.rejected = rejected
             self.lexiconTerms = lexiconTerms
             self.shorthand = shorthand
             self.addsCapitals = addsCapitals
+            self.apostrophePreference = apostrophePreference
         }
 
         public func mayOffer(_ candidate: String, after previous: String?) -> Bool {
@@ -320,6 +323,34 @@ public enum RetroactiveWordRepair {
         }
         return out
     }()
+
+    /// Only ambiguous spellings with identical letters, never "dont" or "your".
+    private static let contractions: [String: String] = Dictionary(uniqueKeysWithValues: contextGroups.compactMap { group in
+        guard group.count == 2, group[1].lowercased().filter({ $0 != "'" }) == group[0] else { return nil }
+        return (group[0], group[1])
+    })
+
+    static func apostrophePair(_ first: String, _ second: String) -> String? {
+        if let form = contractions[first], form.lowercased() == SmartPunctuation.plain(second) { return first }
+        if let form = contractions[second], form.lowercased() == SmartPunctuation.plain(first) { return second }
+        return nil
+    }
+
+    public static func suggestedContraction(for word: String) -> String? {
+        contractions[word.lowercased()].map { TypingWord.matchingCase($0, to: word) }
+    }
+
+    /// Only complete "I" contractions early when the text strongly favours the pronoun.
+    /// Possessives and questions ("its color", "Were you") need the following word.
+    public static func pronounContraction(_ word: String, after previous: String?, model: TypingModel) -> String? {
+        guard word == "id" || word == "ill", let previous,
+              !leftContractionBlockers.contains(previous), model.hasPair("i", after: previous),
+              !model.hasPair(word, after: previous), let form = contractions[word],
+              let expansions = contractionWords[form.lowercased()] else { return nil }
+        let literal = model.calibratedPairCost(of: word, after: previous)
+        let pronoun = model.calibratedPairCost(of: "i", after: previous)
+        return expansions.contains { literal - pronoun - model.calibratedPairCost(of: $0[1], after: "i") >= 4 } ? form : nil
+    }
 
     private static let contextRetroactiveMargin = 3.0
     private static let contextLetterRetroactiveMargin = 3.0
@@ -668,7 +699,10 @@ public enum RetroactiveWordRepair {
                 candidate: other, literalLower: lower, isLiteral: false, sameLetters: sameLetters,
                 previous: previous, next: nextLower, startsSentence: startsSentence, model: model
             ) else { continue }
-            let gain = own - cand
+            // Wait for evidence on both sides. History may break a close call but cannot
+            // override the grammar checks above or remove an apostrophe the user typed.
+            let preference = sameLetters ? policy.apostrophePreference[lower] ?? 0 : 0
+            let gain = own - cand + preference
             let undoingContraction = sameLetters && contractionWords[lower] != nil && contractionWords[other.lowercased()] == nil
             let margin = undoingContraction ? 1.5 : (sameLetters ? contextRetroactiveMargin : contextLetterRetroactiveMargin)
             if gain >= margin, gain > (bestChoice?.gain ?? -.infinity) {

@@ -20,6 +20,34 @@ import Testing
     #expect(other.learning.typos.isEmpty)
 }
 
+@Test func apostropheChoicesAdjustContextWithoutForcingEitherSpelling() throws {
+    let model = try #require(TypingModel.english)
+    var journal = TypingJournal()
+    func revision(_ previous: String?, _ next: String) -> String? {
+        RetroactiveWordRepair.contextRevision(of: "its", previous: previous, next: next,
+            startsSentence: previous == nil, model: model,
+            policy: .init(apostrophePreference: journal.learning.apostrophePreference))
+    }
+    journal.record(.autocorrected, typed: "its", final: "it's")
+    #expect(journal.learning.apostrophePreference.isEmpty)
+    #expect(revision("that", "fine") == nil)
+    journal.record(.picked, typed: "Its", final: "It’s")
+    journal.record(.retyped, typed: "its", final: "it's")
+    #expect(revision("that", "fine") == "it's")
+    #expect(journal.learning.typos["its"] == nil)
+    for _ in 0..<20 { journal.record(.picked, typed: "its", final: "it's") }
+    #expect(revision(nil, "color") == nil)
+    #expect(revision("wagged", "tail") == nil)
+    #expect(revision("on", "way") == nil)
+    for _ in 0..<40 { journal.record(.undone, typed: "it’s", final: "its") }
+    #expect(!journal.learning.rejected.contains("its"))
+    #expect(revision("that", "fine") == nil)
+    #expect(revision(nil, "a") == "it's")
+    #expect(RetroactiveWordRepair.pronounContraction("id", after: "think", model: model) == "I'd")
+    #expect(RetroactiveWordRepair.pronounContraction("id", after: "my", model: model) == nil)
+    #expect(RetroactiveWordRepair.pronounContraction("ill", after: "am", model: model) == nil)
+}
+
 @Test func aWordKeptTwiceIsNeverCorrectedAgain() {
     var journal = TypingJournal()
     journal.record(.undone, typed: "bring", final: "brb")

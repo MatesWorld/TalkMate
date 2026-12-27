@@ -76,6 +76,10 @@ runs:
         path: ios/.build-support/llama.cpp/build-apple
         key: ${{ steps.keys.outputs.llama }}
 
+    - name: Prepare offline keyboard model
+      shell: bash
+      run: bash ios/Scripts/prepare-lingoboard.sh
+
     # Only the generated Swift and XCFramework are needed by the app.
     - name: Restore the shared rules for Swift
       id: bridge

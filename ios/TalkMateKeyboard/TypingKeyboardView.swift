@@ -1,4 +1,5 @@
 import UIKit
+import CoreText
 import TalkMateCore
 
 enum KeyboardPage { case letters, numbers, symbols }
@@ -52,13 +53,12 @@ struct KeyModel {
 /// values written here are the iPhone's, and stand only until then.
 struct KeyboardMetrics {
     /// Outer margin beyond each edge key's half gap.
-    var horizontalInset: CGFloat = 3.17
-    /// 43-point caps on 54-point rows.
-    var capHeightRatio: CGFloat = 43 / 54
+    var horizontalInset: CGFloat = 3.5
     var keyGap: CGFloat = 6
     var cornerRadius: CGFloat = 8.5
-    var shiftCapRatio: CGFloat = 44 / 38.67
-    var smallBottomRatio: CGFloat = 1.25
+    /// Only the regular typing pages use the system key appearance.
+    var mainKeys = false
+    var phoneLandscape = false
     var returnRatio: CGFloat = 2.5
     /// Return beside the web search layout's period key, measured in Safari's address bar.
     var webSearchReturnRatio: CGFloat = 1.75
@@ -71,8 +71,8 @@ struct KeyboardMetrics {
     var rowUnits: CGFloat = 10
     /// iPad: the space between rows; caps fill the rest of their row.
     var rowGap: CGFloat?
-    /// One row of letters, and the 13-inch iPad's shorter number row. An upright iPhone's keys
-    /// are four rows tall.
+    var padBottomInset: CGFloat = 0
+    /// iPad rows. PhoneKeyboardRows handles the iPhone's four rows.
     var rowHeight: CGFloat = 54
     var numberRowHeight: CGFloat?
     /// iPad: the character drawn above a letter, and the pair on a stacked key.
@@ -83,11 +83,8 @@ struct KeyboardMetrics {
     /// The outer edge of a row's first and last keycaps, from the keyboard's sides. The Keyboard
     /// Bar and the screens over the keys line their controls up with it.
     var edgeInset: CGFloat { horizontalInset + keyGap / 2 }
-    /// Raycast's slightly larger letters and wider 123 and emoji keys, measured on an iPhone.
-    /// iOS 26's rows are taller: 46-point caps on 58-point rows, measured on an iPhone 13.
     static let phone: KeyboardMetrics = {
         var metrics = KeyboardMetrics()
-        metrics.smallBottomRatio = 1.293
         metrics.take(.phone)
         return metrics
     }()
@@ -97,7 +94,6 @@ struct KeyboardMetrics {
     mutating func take(_ family: KeyboardLook.Family) {
         func size(_ size: KeyboardLook.KeySize) -> CGFloat? { KeyboardAppearance.look.key(family, size).map { CGFloat($0) } }
         rowHeight = size(.rowHeight) ?? rowHeight
-        if #unavailable(iOS 27) { rowHeight = size(.rowHeightOlder) ?? rowHeight }
         numberRowHeight = size(.numberRowHeight) ?? numberRowHeight
         keyGap = size(.keyGap) ?? keyGap
         rowGap = size(.rowGap) ?? rowGap
@@ -121,6 +117,11 @@ enum KeyboardAppearance {
         guard let remote = SignedListStore.savedKeyboardLook() else { return builtIn }
         return builtIn.taking(remote: remote) { IconName(rawValue: $0) != nil }
     }()
+
+    static func phoneRows(longSide: CGFloat?, landscape: Bool) -> PhoneKeyboardRows {
+        let older: Bool = if #available(iOS 27, *) { false } else { true }
+        return PhoneKeyboardRows(longSide: longSide, landscape: landscape, iOS26: older, look: look)
+    }
 
     static func size(_ size: KeyboardLook.Size) -> CGFloat { CGFloat(look.size(size)) }
 
@@ -211,6 +212,9 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// Whether a tapped letter pops up above the finger. Long-press alternates show either way.
     var previewEnabled = true
     var metrics = KeyboardMetrics.phone { didSet { setNeedsLayout() } }
+    var phoneRows = KeyboardAppearance.phoneRows(longSide: nil, landscape: false) {
+        didSet { if phoneRows != oldValue { setNeedsLayout() } }
+    }
     /// Space above this view that popups may draw into: the suggestion bar.
     var popupHeadroom: CGFloat = 0
     private(set) var isDraggingCursor = false
@@ -241,8 +245,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// The panel behind the keys, measured from Apple's iOS 27 keyboard.
     static let background = UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 35 / 255, green: 35 / 255, blue: 36 / 255, alpha: 1)
-            : UIColor(red: 225 / 255, green: 226 / 255, blue: 231 / 255, alpha: 1)
+            ? UIColor(red: 23 / 255, green: 24 / 255, blue: 26 / 255, alpha: 1)
+            : UIColor(red: 223 / 255, green: 225 / 255, blue: 230 / 255, alpha: 1)
     }
 
     override init(frame: CGRect) {
@@ -317,10 +321,28 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         guard !rows.isEmpty, bounds.width > 0 else { return }
         layoutKeys()
         let numberPadLandscape = isNumberPad && bounds.width > 500
+        var capMetrics = metrics
+        capMetrics.mainKeys = configuration?.variant != .emojiSearch && !isNumberPad
+        if family != .phone && capMetrics.mainKeys {
+            capMetrics.cornerRadius = 7.9
+            capMetrics.stackedFont = 18
+            capMetrics.symbolSize = 19
+        }
+        if family == .phone && !isNumberPad {
+            capMetrics.phoneLandscape = phoneRows.landscape
+            if capMetrics.mainKeys {
+                capMetrics.cornerRadius = 7.9
+                capMetrics.symbolSize = phoneRows.landscape ? 18 : 19
+            } else {
+                capMetrics.letterFont *= phoneRows.fontScale
+                capMetrics.lowercaseFont *= phoneRows.fontScale
+                capMetrics.utilityFont *= phoneRows.fontScale
+            }
+        }
         var index = 0
         for row in rows {
             for model in row {
-                caps[index].update(model: model, metrics: metrics, numberPadLandscape: numberPadLandscape)
+                caps[index].update(model: model, metrics: capMetrics, numberPadLandscape: numberPadLandscape)
                 if holdingEmoji { caps[index].isHidden = true }
                 if caps[index].isGlobe { globe?.frame = model.frame }
                 index += 1
@@ -353,75 +375,62 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         return letter
     }
 
-    private var pitch: CGFloat { (bounds.width - metrics.horizontalInset * 2) / metrics.rowUnits }
+    private var inset: CGFloat {
+        guard family == .phone, configuration?.variant != .emojiSearch else { return metrics.horizontalInset }
+        if !phoneRows.landscape && bounds.width < 370 { return 0 }
+        return max(0, phoneRows.sideInset - metrics.keyGap / 2)
+    }
+    private var pitch: CGFloat { (bounds.width - inset * 2) / metrics.rowUnits }
     private var rowHeight: CGFloat { bounds.height / CGFloat(max(1, rows.count)) }
     private var family: KeyboardFamily { configuration?.family ?? .phone }
 
     /// Each row's height: equal, except for the 13-inch iPad's shorter number row.
     private var rowHeights: [CGFloat] {
+        let extra = metrics.padBottomInset - (metrics.rowGap ?? 0) / 2
+        let available = max(0, bounds.height - extra)
         guard let number = metrics.numberRowHeight, rows.count == 5 else {
-            return Array(repeating: rowHeight, count: rows.count)
+            return Array(repeating: available / CGFloat(rows.count), count: rows.count)
         }
-        let row = bounds.height / (4 + number / metrics.rowHeight)
+        let row = available / (4 + number / metrics.rowHeight)
         return [row * number / metrics.rowHeight] + Array(repeating: row, count: 4)
     }
 
-    /// The row under `y`, clamped to the keyboard.
+    /// Use the actual touch areas, including the outer rows and any space below them.
     private func row(at y: CGFloat) -> Int {
-        var bottom: CGFloat = 0
-        for (index, height) in rowHeights.enumerated() {
-            bottom += height
-            if y < bottom { return index }
-        }
-        return max(0, rows.count - 1)
+        rows.firstIndex { y < ($0.first?.frame.maxY ?? 0) } ?? max(0, rows.count - 1)
     }
 
-    private func capFrame(_ frame: CGRect, x: CGFloat? = nil, width capWidth: CGFloat? = nil) -> CGRect {
-        let capHeight = (rowHeight * metrics.capHeightRatio).rounded()
-        let w = capWidth ?? frame.width - metrics.keyGap
-        return CGRect(x: x ?? frame.minX + metrics.keyGap / 2, y: frame.midY - capHeight / 2, width: w, height: capHeight)
+    private func placePhoneKey(_ row: Int, _ index: Int, x: CGFloat, width: CGFloat,
+                               capX: CGFloat? = nil, capWidth: CGFloat? = nil) {
+        let band = phoneRows.row(row, in: bounds.height)
+        let left = index == 0 ? 0 : x
+        let right = index == rows[row].count - 1 ? bounds.width : x + width
+        rows[row][index].frame = CGRect(x: left, y: band.top, width: right - left, height: band.bottom - band.top)
+        rows[row][index].cap = CGRect(x: capX ?? x + metrics.keyGap / 2, y: band.capY,
+                                     width: capWidth ?? width - metrics.keyGap, height: band.capHeight)
     }
 
-    /// Assigns hit frames that tile each row and keycaps inset by the key gap.
     private func layoutKeys() {
         if family != .phone { return layoutPadKeys() }
         if isNumberPad { return layoutNumberPadKeys() }
-        let width = bounds.width, pitch = pitch, rowHeight = rowHeight, gap = metrics.keyGap, inset = metrics.horizontalInset
-        let edgeCap = pitch * metrics.shiftCapRatio
-        func place(_ row: Int, frames: [CGRect]) {
-            for (index, frame) in frames.enumerated() {
-                rows[row][index].frame = frame
-                rows[row][index].cap = capFrame(frame)
-            }
-        }
-        // Rows one and two: uniform pitch; the second letter row is centered.
+        let width = bounds.width, pitch = pitch
         for row in 0..<2 {
-            let count = CGFloat(rows[row].count)
-            let start = (width - pitch * count) / 2
-            place(row, frames: rows[row].indices.map {
-                CGRect(x: start + CGFloat($0) * pitch, y: CGFloat(row) * rowHeight, width: pitch, height: rowHeight)
-            })
-            // The outer keys of a short row absorb the margins so edges stay touchable.
-            if start > 0 {
-                rows[row][0].frame = rows[row][0].frame.union(CGRect(x: 0, y: CGFloat(row) * rowHeight, width: 1, height: rowHeight))
-                let last = rows[row].count - 1
-                rows[row][last].frame = rows[row][last].frame.union(CGRect(x: width - 1, y: CGFloat(row) * rowHeight, width: 1, height: rowHeight))
+            let start = (width - pitch * CGFloat(rows[row].count)) / 2
+            for index in rows[row].indices {
+                placePhoneKey(row, index, x: start + CGFloat(index) * pitch, width: pitch)
             }
         }
-        // Row three: Shift and Delete sit at the edges; the characters are centered between them.
+        // Shift and Delete sit at the edges, with the characters centered between them.
         let third = rows[2].count - 2
-        let characterPitch = rows[2].first?.kind == .shift ? pitch : pitch * 7 / CGFloat(third)
+        let characterPitch = rows[2][0].kind == .shift ? pitch : pitch * 7 / CGFloat(third)
         let start = (width - characterPitch * CGFloat(third)) / 2
-        let y = rowHeight * 2
         for index in 1...third {
-            let frame = CGRect(x: start + CGFloat(index - 1) * characterPitch, y: y, width: characterPitch, height: rowHeight)
-            rows[2][index].frame = frame
-            rows[2][index].cap = capFrame(frame)
+            placePhoneKey(2, index, x: start + CGFloat(index - 1) * characterPitch, width: characterPitch)
         }
-        rows[2][0].frame = CGRect(x: 0, y: y, width: start, height: rowHeight)
-        rows[2][0].cap = capFrame(rows[2][0].frame, x: inset + gap / 2, width: edgeCap)
-        rows[2][third + 1].frame = CGRect(x: width - start, y: y, width: start, height: rowHeight)
-        rows[2][third + 1].cap = capFrame(rows[2][third + 1].frame, x: width - inset - gap / 2 - edgeCap, width: edgeCap)
+        let edge = inset + metrics.keyGap / 2
+        let edgeCap = phoneRows.landscape ? 1.33 * (pitch - metrics.keyGap) : 1.227 * pitch - 3
+        placePhoneKey(2, 0, x: 0, width: start, capX: edge, capWidth: edgeCap)
+        placePhoneKey(2, third + 1, x: width - start, width: start, capX: width - edge - edgeCap, capWidth: edgeCap)
         layoutBottomRow(3)
     }
 
@@ -491,22 +500,23 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             let fixed = rows[row].compactMap(\.units).reduce(0, +) * pitch
             let flexible = rows[row].filter { $0.units == nil }.count
             let remaining = max(0, width - inset * 2 - fixed) / CGFloat(max(1, flexible))
-            let capHeight = height - (metrics.rowGap ?? 0)
+            let capHeight = max(0, height - (metrics.rowGap ?? 0))
+            let touchHeight = row == rows.count - 1 ? max(0, bounds.height - y) : height
             var x = inset
             for index in rows[row].indices {
                 let w = rows[row][index].units.map { $0 * pitch } ?? remaining
-                let frame = CGRect(x: x, y: y, width: w, height: height)
+                let frame = CGRect(x: x, y: y, width: w, height: touchHeight)
                 rows[row][index].frame = frame
-                rows[row][index].cap = CGRect(x: frame.minX + gap / 2, y: frame.midY - capHeight / 2,
+                rows[row][index].cap = CGRect(x: frame.minX + gap / 2, y: y + (height - capHeight) / 2,
                                               width: frame.width - gap, height: capHeight)
                 x += w
             }
             // Keys at the row's ends absorb the outer margins, so the screen edge stays touchable.
             if let first = rows[row].indices.first, rows[row][first].style != .hidden {
-                rows[row][first].frame = rows[row][first].frame.union(CGRect(x: 0, y: y, width: 1, height: height))
+                rows[row][first].frame = rows[row][first].frame.union(CGRect(x: 0, y: y, width: 1, height: touchHeight))
             }
             if let last = rows[row].indices.last, rows[row][last].style != .hidden {
-                rows[row][last].frame = rows[row][last].frame.union(CGRect(x: width - 1, y: y, width: 1, height: height))
+                rows[row][last].frame = rows[row][last].frame.union(CGRect(x: width - 1, y: y, width: 1, height: touchHeight))
             }
             y += height
         }
@@ -514,13 +524,17 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Bottom row: small utility keys, a flexible space or character keys, and Return.
     private func layoutBottomRow(_ row: Int) {
-        let width = bounds.width, pitch = pitch, rowHeight = rowHeight, inset = metrics.horizontalInset
+        let width = bounds.width, pitch = pitch, inset = inset
         let bottom = rows[row]
-        let small = pitch * metrics.smallBottomRatio
-        let returnWidth = pitch * (configuration?.variant == .webSearch ? metrics.webSearchReturnRatio : metrics.returnRatio)
+        // In portrait the first two keys span the same 2.5 columns as Return.
+        // That lines the space bar up with X through N. Sideways they span two.
+        let returnRatio = phoneRows.landscape ? 2 : metrics.returnRatio
+        let small = pitch * returnRatio / 2
+        let returnWidth = pitch * (configuration?.variant == .webSearch ? metrics.webSearchReturnRatio : returnRatio)
         var widths = bottom.map { model -> CGFloat? in
             switch model.kind {
-            case .page, .emoji, .nextKeyboard: return small
+            case .page, .nextKeyboard: return small
+            case .emoji: return configuration?.needsGlobe == true ? pitch : small
             case .enter: return returnWidth
             case .space: return nil
             case .character(let text): return text.count > 1 ? small * 1.4 : pitch
@@ -537,19 +551,12 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             _ = first
         }
         let remaining = max(0, width - inset * 2 - widths.compactMap { $0 }.reduce(0, +)) / CGFloat(max(1, flexible))
-        let y = rowHeight * CGFloat(row)
         var x = inset
         for (index, width) in widths.enumerated() {
             let w = width ?? remaining
-            let frame = CGRect(x: x, y: y, width: w, height: rowHeight)
-            rows[row][index].frame = frame
-            rows[row][index].cap = capFrame(frame)
+            placePhoneKey(row, index, x: x, width: w)
             x += w
         }
-        // Edge keys absorb the outer margin so the screen edge stays touchable.
-        rows[row][0].frame = rows[row][0].frame.union(CGRect(x: 0, y: y, width: 1, height: rowHeight))
-        let last = rows[row].count - 1
-        rows[row][last].frame = rows[row][last].frame.union(CGRect(x: width - 1, y: y, width: 1, height: rowHeight))
     }
 
     // MARK: Layout content
@@ -589,8 +596,9 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         let pageKey = configuration.page == .letters
             ? KeyModel(kind: .page(.numbers), label: "123", style: .utility)
             : KeyModel(kind: .page(.letters), label: "ABC", style: .utility)
-        var bottom = [pageKey, KeyModel(kind: .emoji, label: "Emoji", symbol: "face.smiling", style: .utility)]
+        var bottom = [pageKey]
         if configuration.needsGlobe { bottom.append(globe) }
+        bottom.append(KeyModel(kind: .emoji, label: "Emoji", symbol: "face.smiling", style: .utility))
         let space = KeyModel(kind: .space, label: "space")
         func key(_ text: String) -> KeyModel { KeyModel(kind: .character(text), label: text, alternates: alternates(for: text)) }
         switch configuration.variant {
@@ -631,15 +639,16 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     static func returnKey(_ configuration: Configuration) -> KeyModel {
         let symbol: String?
         switch configuration.returnTitle {
-        case "return": symbol = "return.left"
-        case "next": symbol = "chevron.right"
+        case "return": symbol = "return"
+        case "next", "continue": symbol = "chevron.right"
         case "search": symbol = "magnifyingglass"
         case "send": symbol = "arrow.up"
         case "done": symbol = "checkmark"
-        case "go", "join", "route", "continue": symbol = "arrow.right"
+        case "go", "join", "route": symbol = "arrow.right"
+        case "SOS": symbol = "phone"
         default: symbol = nil
         }
-        let primary = !["return", "next"].contains(configuration.returnTitle)
+        let primary = !["return", "next", "continue"].contains(configuration.returnTitle)
         let style: KeyModel.Style = if !configuration.returnEnabled {
             .disabled
         } else if configuration.variant == .emojiSearch, configuration.returnTitle == "done" {
@@ -1159,7 +1168,7 @@ private final class KeyCapView: UIView {
     var isGlobe = false
     var highlighted = false {
         didSet {
-            if model.capless, model.kind == .delete { updateDeleteSymbol() }
+            if model.kind == .delete { updateDeleteSymbol() }
             updateColors()
         }
     }
@@ -1211,12 +1220,11 @@ private final class KeyCapView: UIView {
         face.frame = CGRect(origin: CGPoint(x: model.cap.minX - model.frame.minX, y: model.cap.minY - model.frame.minY),
                             size: model.cap.size)
         face.layer.cornerRadius = metrics.cornerRadius
-        if model.capless, model.kind == .delete {
+        if model.kind == .delete {
             updateDeleteSymbol()
         } else {
-            // The emoji key's symbol fills itself in dark appearance.
             icon.image = model.symbol.flatMap {
-                UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: metrics.symbolSize, weight: .regular))
+                UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: metrics.symbolSize, weight: model.style == .primary ? .medium : .regular))
             }
         }
         layoutLabels()
@@ -1232,7 +1240,7 @@ private final class KeyCapView: UIView {
 
     private func updateDeleteSymbol() {
         let name = highlighted ? "delete.left.fill" : "delete.left"
-        icon.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))
+        icon.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: model.capless ? 20 : metrics.symbolSize, weight: .regular))
     }
 
     private func layoutLabels() {
@@ -1302,10 +1310,15 @@ private final class KeyCapView: UIView {
         }
         let isCharacter: Bool = { if case .character(let text) = model.kind { return text.count == 1 } else { return false } }()
         let isLowercase = isCharacter && model.label.lowercased() == model.label && model.label.first?.isLetter == true
-        let size = isLowercase ? metrics.lowercaseFont : (isCharacter ? metrics.letterFont : metrics.utilityFont)
-        label.font = .systemFont(ofSize: model.label == "#+=" ? size * metrics.symbolsKeyScale : size)
-        // Apple's labels sit about a point above the cap's center.
-        label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: isLowercase ? -2 : (isCharacter ? -1 : -0.7))
+        if metrics.mainKeys && metrics.rowUnits == 10 {
+            let style = phoneLabelStyle()
+            label.font = style.font
+            label.frame = bounds.insetBy(dx: 1, dy: 0).offsetBy(dx: 0, dy: style.offset)
+        } else {
+            let size = isLowercase ? metrics.lowercaseFont : (isCharacter ? metrics.letterFont : metrics.utilityFont)
+            label.font = .systemFont(ofSize: model.label == "#+=" ? size * metrics.symbolsKeyScale : size)
+            label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: isLowercase ? -2 : (isCharacter ? -1 : -0.7))
+        }
         label.textAlignment = .center
         icon.frame = bounds
         icon.contentMode = .center
@@ -1336,6 +1349,56 @@ private final class KeyCapView: UIView {
         }
     }
 
+    /// The displayed quotes differ from what the keys insert. Apple's brackets and
+    /// dashes use the forms aligned to capitals, even when Shift is off.
+    private func phoneLabelStyle() -> (font: UIFont, offset: CGFloat) {
+        let sideways = metrics.phoneLandscape
+        func style(_ size: CGFloat, _ weight: CGFloat, _ offset: CGFloat, symbols: Bool = false) -> (UIFont, CGFloat) {
+            let font = UIFont.systemFont(ofSize: size, weight: .init(rawValue: weight))
+            guard symbols else { return (font, offset) }
+            let features: [[UIFontDescriptor.FeatureKey: Int]] = [[.type: kCaseSensitiveLayoutType, .selector: kCaseSensitiveLayoutOnSelector]]
+            return (UIFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: features]), size: size), offset)
+        }
+        if case .page(let target) = model.kind {
+            if target == .symbols { return style(12.25, 0.2, sideways ? -1.33 : -0.33) }
+            if model.label == "123" && (sideways || model.frame.maxY < (superview?.bounds.height ?? 0)) {
+                return style(15.5, -0.05, 0)
+            }
+            return style(17.75, 0.06, -1)
+        }
+        guard case .character(let text) = model.kind, text.count == 1, let char = text.first else {
+            return style(metrics.utilityFont, 0, -0.7)
+        }
+        if char.isLowercase { return sideways ? style(21.5, -0.05, -2.17) : style(24.5, 0, -2.33) }
+        if char.isUppercase { return sideways ? style(18.75, 0.08, -0.17) : style(21, 0.12, -1.33) }
+        if char == "\"" { label.text = "”" }
+        if char == "'" { label.text = "’" }
+        if char == "•" { label.text = "⦁" }
+        if sideways {
+            let values = Self.landscapeSymbols[char] ?? (18.75, 0.08, -0.17)
+            return style(values.0, values.1, values.2, symbols: true)
+        }
+        let values = Self.portraitSymbols[char] ?? (21.5, 0.08, -1.33)
+        return style(values.0, values.1, values.2, symbols: !":#=".contains(char))
+    }
+
+    // Point size, font weight and baseline adjustment measured by Hex on iOS 27.2.
+    private static let portraitSymbols: [Character: (CGFloat, CGFloat, CGFloat)] = [
+        "/": (20.25, 0.08, -1), "\\": (20.25, 0.08, -1), "|": (20.25, 0.08, -1.33),
+        ":": (25.5, 0.08, -1.66), ".": (22.25, 0.23, 1.66), ",": (26.75, -0.05, -0.34),
+        "#": (25.5, -0.05, -1.67), "*": (20, 0.04, -1.33), "=": (20, -0.05, -2.67),
+        "~": (22.25, 0.23, -3), "_": (20.5, 0.08, 2.33), "•": (25.25, 0.12, -3)
+    ]
+    private static let landscapeSymbols: [Character: (CGFloat, CGFloat, CGFloat)] = [
+        "-": (19.5, 0, -0.5), "/": (16.5, 0.2, -0.5), "\\": (16.5, 0.2, -0.5),
+        ":": (21.75, 0.04, 2.17), ";": (16.75, 0.2, 0.17), "@": (19, -0.05, 0.5),
+        "\"": (17.5, 0.12, -1), ".": (19.75, 0.16, 2.5), ",": (19.5, 0.23, 2.16),
+        "'": (16.75, 0.23, -1), "#": (26, -0.2, -0.66), "*": (16.75, 0.08, -0.5),
+        "+": (19.25, -0.12, -0.5), "=": (15.75, 0.16, -0.67), "_": (17.75, 0.12, 3.5),
+        "|": (17, 0.16, -0.17), "~": (19.25, 0.23, -1.67), "^": (15.75, 0.16, -1),
+        "•": (29, 0.23, -0.5)
+    ]
+
     override func accessibilityActivate() -> Bool {
         guard model.style != .disabled else { return false }
         activate?()
@@ -1359,7 +1422,9 @@ private final class KeyCapView: UIView {
         let palette = KeyPalette(traits: traitCollection)
         let background: UIColor
         let foreground: UIColor
-        if model.capless {
+        if metrics.mainKeys {
+            (background, foreground) = TypingKeyColors.colors(for: model, dark: traitCollection.userInterfaceStyle == .dark, pressed: highlighted)
+        } else if model.capless {
             background = highlighted ? palette.pressed : .clear
             foreground = palette.text
         } else {
@@ -1367,12 +1432,9 @@ private final class KeyCapView: UIView {
             case .character, .utility:
                 background = highlighted ? palette.pressed : palette.key
                 foreground = palette.text
-            case .primary:
-                background = highlighted ? palette.pressed : palette.primary
-                foreground = highlighted ? palette.text : palette.onPrimary
-            case .bluePrimary:
-                background = highlighted ? palette.pressed : .systemBlue
-                foreground = highlighted ? palette.text : .white
+            case .primary, .bluePrimary:
+                background = highlighted ? palette.pressed : (model.style == .bluePrimary ? .systemBlue : palette.primary)
+                foreground = highlighted ? palette.text : (model.style == .bluePrimary ? .white : palette.onPrimary)
             case .disabled, .hidden:
                 background = palette.key
                 foreground = palette.text.withAlphaComponent(0.3)
@@ -1387,9 +1449,38 @@ private final class KeyCapView: UIView {
     }
 }
 
-/// Keycap colors, from the Keyboard look. The built-in ones are the shades measured on an iPhone
-/// (Raycast's in dark appearance, Apple's in light), with the design's cream and ink (`DESIGN.md`)
-/// for the key, its text, and an action key. Letter and utility keys share one color and have no shadow.
+/// The main keyboard uses the system glass under its caps. Keep the separate
+/// TalkMate palette for the emoji, numeric pad, options and dictation surfaces.
+enum TypingKeyColors {
+    static let action = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+    static let actionPressed = UIColor(red: 0, green: 98 / 255, blue: 204 / 255, alpha: 1)
+
+    static func colors(for key: KeyModel, dark: Bool, pressed: Bool) -> (fill: UIColor, ink: UIColor) {
+        let ink: UIColor = dark ? .white : .black
+        let fill: UIColor = dark ? UIColor(white: 1, alpha: 0.16) : .white
+        switch key.style {
+        case .primary, .bluePrimary:
+            return (pressed ? actionPressed : action, .white)
+        case .disabled, .hidden:
+            guard key.kind == .enter else { return (fill, ink.withAlphaComponent(0.3)) }
+            let disabled = dark ? UIColor(white: 1, alpha: 0.39) : UIColor(red: 191 / 255, green: 192 / 255, blue: 197 / 255, alpha: 1)
+            let plain = ["return", "next", "continue"].contains(key.label)
+            return (plain ? fill : disabled, ink.withAlphaComponent(0.1))
+        case .character, .utility:
+            guard pressed else { return (fill, ink) }
+            switch key.kind {
+            case .space:
+                return (dark ? UIColor(white: 1, alpha: 0.1) : UIColor(red: 242 / 255, green: 242 / 255, blue: 247 / 255, alpha: 1), ink)
+            case .character, .page:
+                return (dark ? UIColor(white: 1, alpha: 0.32) : UIColor(white: 222 / 255, alpha: 1), ink)
+            default:
+                return (dark ? UIColor(white: 1, alpha: 0.44) : UIColor(red: 197 / 255, green: 197 / 255, blue: 201 / 255, alpha: 1), ink)
+            }
+        }
+    }
+}
+
+/// The Keyboard look for TalkMate's other surfaces and their controls.
 struct KeyPalette {
     let key: UIColor
     let pressed: UIColor

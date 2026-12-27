@@ -191,6 +191,46 @@ import Testing
         }
     }
 
+    @Test func aPublishedRowHeightKeepsTheBottomEdgeInPlace() {
+        let changed = look(#""keys":{"phone":{"row_height":50,"row_height_ios26":56}}"#)
+        for older in [false, true] {
+            let rows = PhoneKeyboardRows(longSide: 852, landscape: false, iOS26: older, look: changed)
+            let space = rows.row(3, in: rows.height)
+            #expect(space.capHeight == (older ? 41 : 38))
+            #expect(rows.height - space.capY - space.capHeight == (older ? 3 : 0))
+        }
+    }
+
+    @Test func phoneRowsMatchTheAvailableSpaceAboveTheGlobe() {
+        func check(_ screen: CGFloat?, older: Bool, sideways: Bool, height: CGFloat, cap: CGFloat, gap: CGFloat, bottom: CGFloat) {
+            let rows = PhoneKeyboardRows(longSide: screen, landscape: sideways, iOS26: older, look: builtIn)
+            #expect(abs(rows.height - height) < 0.001)
+            for available in [height, height * 0.9] {
+                let scale = available / height
+                var edge: CGFloat = 0
+                for index in 0..<4 {
+                    let row = rows.row(index, in: available)
+                    #expect(abs(row.top - edge) < 0.001)
+                    #expect(abs(row.capY - CGFloat(index) * (cap + gap) * scale) < 0.001)
+                    #expect(abs(row.capHeight - cap * scale) < 0.001)
+                    let below = index == 3 ? bottom : gap / 2
+                    #expect(abs(row.bottom - row.capY - row.capHeight - below * scale) < 0.001)
+                    edge = row.bottom
+                }
+                #expect(abs(edge - available) < 0.001)
+            }
+        }
+        check(nil, older: false, sideways: false, height: 201, cap: 42, gap: 11, bottom: 0)
+        check(852, older: false, sideways: false, height: 201, cap: 42, gap: 11, bottom: 0)
+        check(844, older: true, sideways: false, height: 208, cap: 43, gap: 11, bottom: 3)
+        check(932, older: false, sideways: false, height: 220, cap: 45, gap: 11, bottom: 7)
+        check(932, older: true, sideways: false, height: 218, cap: 45, gap: 11, bottom: 5)
+        check(667, older: true, sideways: false, height: 208, cap: 42, gap: 12, bottom: 4)
+        check(667, older: false, sideways: true, height: 156, cap: 32, gap: 8, bottom: 4)
+        check(874, older: false, sideways: true, height: 154, cap: 32, gap: 8, bottom: 2)
+        check(874, older: true, sideways: true, height: 412.0 / 3, cap: 82.0 / 3, gap: 8, bottom: 4)
+    }
+
     /// The keys' layout (`TypingKeyboardView`, `PadKeyboardLayout`): the smallest keycap a look
     /// can make still holds the largest characters it can ask for, a line being about 1.2 times
     /// its font's size.
@@ -201,20 +241,26 @@ import Testing
             let sizes = builtIn.keys[family] ?? [:]
             func least(_ size: KeySize) -> Double { size.range(family).lowerBound }
             func most(_ size: KeySize) -> Double { sizes[size] == nil ? 0 : size.range(family).upperBound }
-            for sideways in [false, true] {
-                // The smallest keycap of a row `height` tall.
-                func cap(_ height: Double) -> Double {
-                    if family == .phone {
-                        // 43-point caps on 54-point rows. A sideways iPhone's four rows share 160 points.
-                        return ((sideways ? 160 / 4 : height) * 43 / 54).rounded()
+            let letter = max(most(.letterFont), most(.lowercaseFont))
+            if family == .phone {
+                let smallest = look(#""keys":{"phone":{"row_height":48,"row_height_ios26":48}}"#)
+                for side: CGFloat in [667, 852, 932] {
+                    for older in [false, true] {
+                        for sideways in [false, true] {
+                            let rows = PhoneKeyboardRows(longSide: side, landscape: sideways, iOS26: older, look: smallest)
+                            #expect(line * letter * Double(rows.fontScale) <= Double(rows.capHeight))
+                        }
                     }
+                }
+                continue
+            }
+            for sideways in [false, true] {
+                func cap(_ height: Double) -> Double {
                     // An iPad's caps fill their row but for the gap. Sideways, rows and gaps grow.
                     let gap = most(.rowGap)
                     return sideways ? (height * 86 / 64.5).rounded() - (gap * 11 / 9).rounded() : height - gap
                 }
                 var rows = [cap(least(.rowHeight))]
-                if sizes[.rowHeightOlder] != nil { rows.append(cap(least(.rowHeightOlder))) }
-                let letter = max(most(.letterFont), most(.lowercaseFont))
                 for cap in rows {
                     let note = "\(family) sideways \(sideways) cap \(cap)"
                     #expect(line * letter <= cap, "letter, \(note)")
@@ -243,8 +289,11 @@ import Testing
         // An Options Screen over the keys on the shortest iPhone TalkMate runs on, 667 points tall.
         // iOS 27 adds 8 points above; older rows have their own height.
         let screen = most(.optionsListHeight) + most(.optionsNavHeight)
-        #expect(screen + 8 + 4 * KeyboardLook.KeySize.rowHeight.range(.phone).upperBound <= 0.8 * 667)
-        #expect(screen + 4 * KeyboardLook.KeySize.rowHeightOlder.range(.phone).upperBound <= 0.8 * 667)
+        let tallest = look(#""keys":{"phone":{"row_height":56,"row_height_ios26":58}}"#)
+        for older in [false, true] {
+            let rows = PhoneKeyboardRows(longSide: 667, landscape: false, iOS26: older, look: tallest)
+            #expect(screen + (older ? 0 : 8) + Double(rows.height) <= 0.8 * 667)
+        }
         // The bar and four rows on an iPad mini held sideways, 744 points tall.
         let row = (KeyboardLook.KeySize.rowHeight.range(.padMini).upperBound * 86 / 64.5).rounded()
         #expect(8 + most(.barHeight) + 4 * row <= 0.6 * 744)

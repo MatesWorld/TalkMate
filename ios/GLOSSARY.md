@@ -7,12 +7,8 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys.
+The row above the keys. On iPhone, swipe down on this row to hide the keyboard. On iPad, use the Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
-
-**Hide Keyboard Button**:
-The short plain bar above the **Keyboard Bar** on iPhone. A tap on it, or a swipe down on the bar, hides the keyboard.
-_Avoid_: handle
 
 **Options Button**:
 The four-squares button at the leading end of the **Keyboard Bar**. It shows the **Options Row**, and turns into a **Back Button** while the row shows.

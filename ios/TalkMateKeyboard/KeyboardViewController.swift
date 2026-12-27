@@ -272,7 +272,7 @@ final class KeyboardViewController: UIInputViewController {
         stack.addArrangedSubview(keys)
         keys.popupHeadroom = bar.height
         // The first height iOS reads, so it must already be the phone's; layout corrects it for others.
-        let phoneKeys = KeyboardFamily.phone.keysHeight(landscape: false)
+        let phoneKeys = keys.phoneRows.height
         typingHeight = keys.heightAnchor.constraint(equalToConstant: phoneKeys)
         typingHeight?.priority = .init(999)
         typingHeight?.isActive = true
@@ -1106,8 +1106,12 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLayoutSubviews()
         updateFamily()
         let pad = family != .phone
-        let compactLandscape = !pad && view.bounds.width > 600
-        let height: CGFloat = compactLandscape ? 160 : family.keysHeight(landscape: landscape)
+        let compactLandscape = !pad && view.bounds.width > 500
+        if !pad {
+            let longSide = (view.window?.windowScene?.screen.bounds.size).map { max($0.width, $0.height) }
+            keys.phoneRows = KeyboardAppearance.phoneRows(longSide: longSide, landscape: compactLandscape)
+        }
+        let height = family.keysHeight(landscape: landscape, phoneRows: keys.phoneRows)
         typingHeight?.constant = height
         // In browse mode the emoji keyboard replaces the bar and keys; in search mode it sits above QWERTY.
         let browseRows = compactLandscape ? 3 : 5
@@ -1149,8 +1153,7 @@ final class KeyboardViewController: UIInputViewController {
         landscape = sideways
         keys.metrics = family.metrics(landscape: landscape)
         applyEdgeInset()
-        // iPad keyboards end with their own Hide keyboard key, so only the iPhone's bar has the Hide Keyboard Button.
-        bar.showsHideKeyboardButton = family == .phone
+        bar.isPhone = family == .phone
         barHeightConstraint?.constant = bar.height
         self.screen?.rowCenter = bar.rowCenter
         keys.popupHeadroom = bar.height

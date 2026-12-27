@@ -153,10 +153,12 @@ private struct KeyboardPanel: UIViewRepresentable {
     }
 
     /// The keyboard family for this screen at launch, picked as the keyboard picks it.
-    static let layout: (family: KeyboardFamily, landscape: Bool) = {
+    static let layout: (family: KeyboardFamily, landscape: Bool, phoneRows: PhoneKeyboardRows) = {
         let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.size ?? .zero
         let family = KeyboardFamily.current(idiom: UIDevice.current.userInterfaceIdiom, shortSide: min(screen.width, screen.height))
-        return (family, screen.width > screen.height)
+        let landscape = screen.width > screen.height
+        let longSide = max(screen.width, screen.height)
+        return (family, landscape, KeyboardAppearance.phoneRows(longSide: longSide > 0 ? longSide : nil, landscape: landscape))
     }()
 
     /// The Keyboard Bar, or an open Options Screen with its search row, over the keys.
@@ -165,12 +167,11 @@ private struct KeyboardPanel: UIViewRepresentable {
         let arguments = ProcessInfo.processInfo.arguments
         let surface = arguments.firstIndex(of: "-previewSurface").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         return list.contains(surface ?? "") ? OptionsScreenView.listHeight + OptionsScreenView.navHeight + KeyboardBarView.topSpace
-            : KeyboardBarView.height(hideKeyboardButton: layout.family == .phone)
+            : KeyboardBarView.height(isPhone: layout.family == .phone)
     }
 
     static var keysHeight: CGFloat {
-        // A sideways iPhone's keys are shorter, as in the keyboard.
-        layout.family == .phone && layout.landscape ? 160 : layout.family.keysHeight(landscape: layout.landscape)
+        layout.family.keysHeight(landscape: layout.landscape, phoneRows: layout.phoneRows)
     }
     func makeUIView(context: Context) -> UIView {
         let arguments = ProcessInfo.processInfo.arguments
@@ -198,7 +199,7 @@ private struct KeyboardPanel: UIViewRepresentable {
         let state = DictationButtonState()
         state.mode = .ready
         let bar = KeyboardBarView(state: state)
-        bar.showsHideKeyboardButton = Self.layout.family == .phone
+        bar.isPhone = Self.layout.family == .phone
         bar.show([.init(title: "I", kind: .normal), .init(title: "The", kind: .normal)])
         // `-previewBar message` shows the longest message in place of the suggestions; `idle` leaves
         // the middle empty.
@@ -220,6 +221,7 @@ private struct KeyboardPanel: UIViewRepresentable {
         }
         let keys = TypingKeyboardView()
         keys.metrics = Self.layout.family.metrics(landscape: Self.layout.landscape)
+        keys.phoneRows = Self.layout.phoneRows
         keys.configure(configuration)
         keys.popupHeadroom = bar.height
         // `-previewPopup e` or `-previewAlternates e` draws that key's popup without a touch.

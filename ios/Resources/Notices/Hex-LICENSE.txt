@@ -10,6 +10,10 @@ https://github.com/anomalyco/hex/blob/de371f6562756c39a92fc48a0e58cc24cead28ea/i
 Dynamic hit targets for the letter keys also follow Hex's keyboard implementation.
 https://github.com/anomalyco/hex/blob/1989fe32b090d925cbaf7b24d005a9d8b388313c/ios/HEXShared/FullKeyboard/Engine/FullKeyboardEngine+Keys.swift
 
+iPhone and iPad key spacing, colours, labels and action keys follow Hex's measurements of Apple's keyboard.
+https://github.com/anomalyco/hex/blob/0e62371a735aeb4715058f918c1f94ab658f70f1/ios/HEXShared/FullKeyboard/KeyboardLayout.swift
+https://github.com/anomalyco/hex/tree/0e62371a735aeb4715058f918c1f94ab658f70f1/ios/HEXShared/FullKeyboard
+
 MIT License
 
 Copyright (c) 2026 Christopher Langton

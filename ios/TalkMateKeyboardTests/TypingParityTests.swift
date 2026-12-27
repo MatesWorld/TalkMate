@@ -282,3 +282,95 @@ struct TypingParityTests {
         #expect(dictionary.suggestions(for: "set", completing: true, before: "set").autocorrection == nil)
     }
 }
+
+@MainActor
+struct KeyboardSpacingTests {
+    @Test func actionKeysUseBlueOnlyWhenEnabled() {
+        let blue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+        for dark in [false, true] {
+            for title in ["search", "go", "send", "done", "join", "route", "SOS", "next", "continue", "return"] {
+                let action = !["next", "continue", "return"].contains(title)
+                let key = TypingKeyboardView.returnKey(.init(returnTitle: title))
+                let normal = TypingKeyColors.colors(for: key, dark: dark, pressed: false)
+                #expect((normal.fill == blue) == action)
+                if action { #expect(normal.ink == UIColor.white) }
+                let pressed = TypingKeyColors.colors(for: key, dark: dark, pressed: true)
+                #expect(pressed.fill != normal.fill)
+                let off = TypingKeyboardView.returnKey(.init(returnTitle: title, returnEnabled: false))
+                let disabled = TypingKeyColors.colors(for: off, dark: dark, pressed: false)
+                #expect(disabled.fill != blue)
+                #expect(disabled.ink.cgColor.alpha < 0.2)
+            }
+        }
+    }
+
+    @Test func mainPagesFitAcrossPhoneAndPadSizes() throws {
+        let keys = TypingKeyboardView()
+        for (width, height) in [(375, 667), (393, 852), (440, 956), (744, 1133), (834, 1210), (1032, 1376)] {
+            let pad = width >= 744
+            let family = KeyboardFamily.current(idiom: pad ? .pad : .phone, shortSide: CGFloat(width))
+            for sideways in [false, true] {
+                keys.metrics = family.metrics(landscape: sideways)
+                keys.phoneRows = PhoneKeyboardRows(longSide: CGFloat(height), landscape: sideways, iOS26: false, look: .builtIn)
+                let h = family.keysHeight(landscape: sideways, phoneRows: keys.phoneRows)
+                keys.bounds.size = CGSize(width: CGFloat(sideways ? height : width), height: h)
+                for page in [KeyboardPage.letters, .numbers, .symbols] {
+                    keys.configure(.init(family: family, page: page, returnTitle: "search", needsGlobe: pad))
+                    keys.layoutIfNeeded()
+                    let controls = try #require(keys.accessibilityElements as? [UIView])
+                    let action = try #require(controls.first { $0.accessibilityLabel == "Search" })
+                    #expect(action.subviews.first?.backgroundColor == TypingKeyColors.action)
+                    let boundary = keys.bounds.insetBy(dx: -0.01, dy: -0.01)
+                    #expect(controls.allSatisfy { !$0.frame.isEmpty && boundary.contains($0.frame) })
+                    if page == .letters {
+                        let layout = try #require(keys.letterLayout)
+                        #expect(layout.keys.count == 26)
+                        let space = try #require(layout.space)
+                        #expect(space.width > 0 && space.maxY <= h + 0.01)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func keyboardBarDoesNotReserveTheHiddenLine() {
+        #expect(KeyboardBarView.height(isPhone: true) == KeyboardBarView.rowHeight + min(4, KeyboardBarView.topSpace))
+        #expect(KeyboardBarView.height(isPhone: false) == KeyboardBarView.rowHeight + KeyboardBarView.topSpace)
+    }
+
+    @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {
+        let keyboard = try TypedKeyboard()
+        let keys = keyboard.keys
+        keys.letterTarget = nil
+        keys.configure(.init())
+        var typed = ""
+        keys.onAction = { action in
+            switch action {
+            case .text(let character): typed += character
+            case .space: typed += " "
+            default: break
+            }
+        }
+        for sideways in [false, true, false] {
+            keys.phoneRows = PhoneKeyboardRows(longSide: 852, landscape: sideways, iOS26: false, look: .builtIn)
+            keys.bounds.size = CGSize(width: sideways ? 852 : 393, height: keys.phoneRows.height)
+            keys.layoutIfNeeded()
+            let space = try #require(keyboard.layout.space)
+            let c = try #require(keyboard.layout.keys.first { $0.letter == "c" })
+            #expect(space.maxY == keys.bounds.height - (sideways ? 2 : 0))
+            #expect(c.cap.height == space.height)
+            if !sideways {
+                let x = try #require(keyboard.layout.keys.first { $0.letter == "x" })
+                let n = try #require(keyboard.layout.keys.first { $0.letter == "n" })
+                #expect(abs(space.minX - x.cap.minX) < 0.001)
+                #expect(abs(space.maxX - n.cap.maxX) < 0.001)
+            }
+            let boundary = (c.cap.maxY + space.minY) / 2
+            typed = ""
+            for y in [boundary - 0.5, boundary + 0.5, keys.bounds.height - 0.5] {
+                keyboard.tap(CGPoint(x: c.cap.midX, y: y))
+            }
+            #expect(typed == "c  ")
+        }
+    }
+}

@@ -7,9 +7,8 @@ import TalkMateCore
 /// Options Button turns into the Back Button, which brings the Suggestions back. A finger can also hold
 /// the Options Button and slide to an Options Row button, lifting to open its Options Screen. Opening
 /// an Options Screen or starting a dictation brings the Suggestions back.
-/// On iPhone the Hide Keyboard Button above the row shows that a swipe down on the bar, or a tap on
-/// it, hides the keyboard. On iPad the keys have their own Hide keyboard key, as Apple's do, so there
-/// is no Hide Keyboard Button.
+/// On iPhone a downward swipe on the bar hides the keyboard. On iPad the keys have their own Hide
+/// keyboard key, as Apple's do.
 /// While a dictation is active, the Dictation Screen covers the bar and the keys (`DictationScreenView`).
 /// When Talk cannot dictate, a message in the row says why. An open Options Screen hides the bar;
 /// see `OptionsScreenView`.
@@ -42,15 +41,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onTalkUp: ((_ inside: Bool) -> Void)?
     /// A finger landed on one of the bar's buttons: the keys' click and haptic.
     var onPress: (() -> Void)?
-    /// The iPhone's Hide Keyboard Button above the row. Its height is `height(hideKeyboardButton:)`.
-    var showsHideKeyboardButton = true {
-        didSet {
-            guard showsHideKeyboardButton != oldValue else { return }
-            for constraint in rowTopConstraints { constraint.constant = rowTop }
-            for constraint in rowCenterConstraints { constraint.constant = rowTop + Self.rowHeight / 2 }
-            hideKeyboardButton.isHidden = !showsHideKeyboardButton
-        }
+    /// The iPad has its own Hide keyboard key.
+    var isPhone = true {
+        didSet { if isPhone != oldValue { updateDismissal() } }
     }
+    private let swipe = UISwipeGestureRecognizer()
     /// How far the row's controls sit from the bar's sides: the outer edges of the keycaps below,
     /// which differ by device.
     var edgeInset = KeyboardMetrics.phone.edgeInset {
@@ -65,11 +60,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private var trailingEdge: NSLayoutConstraint?
     private var talkWidth: NSLayoutConstraint?
     /// Where the row is centered, from the bar's top; the Dictation Screen lines its buttons up with it.
-    var rowCenter: CGFloat { rowTop + Self.rowHeight / 2 }
-    /// Where the row starts: below the Hide Keyboard Button on iPhone.
-    private var rowTop: CGFloat { Self.topSpace + (showsHideKeyboardButton ? Self.hideKeyboardButtonHeight : 0) }
-    private var rowTopConstraints: [NSLayoutConstraint] = []
-    private var rowCenterConstraints: [NSLayoutConstraint] = []
+    var rowCenter: CGFloat { height - Self.rowHeight / 2 }
 
     /// A dictation started: an earlier message does not carry past it, and the Options Row closes.
     func dictationStarted() {
@@ -81,7 +72,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         updateVisibility()
     }
 
-    private let hideKeyboardButton = HideKeyboardButton()
     /// The Options Button, which is the Back Button while the Options Row shows.
     private let optionsButton = BarButton()
     /// The Options Row, in place of the Suggestions while shown.
@@ -170,14 +160,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         // The drawing takes no touches and VoiceOver reads the button over it.
         trailing.isUserInteractionEnabled = false
         trailing.accessibilityElementsHidden = true
-        hideKeyboardButton.onActivate = { [weak self] in self?.hide() }
-        // A swipe down anywhere on the bar hides the keyboard, as the Hide Keyboard Button shows.
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+        swipe.addTarget(self, action: #selector(swiped))
         swipe.direction = .down
         swipe.delegate = self
         // Taps on the suggestions and Cancel land at once, not after the swipe gives up.
         swipe.delaysTouchesEnded = false
         addGestureRecognizer(swipe)
+        updateDismissal()
         optionsButton.setIcon(KeyboardAppearance.icon(.options).image(size: Self.optionsIconSize))
         optionsButton.accessibilityLabel = "Options"
         // The Options Row shows as the finger lands; sliding to one of its buttons and lifting opens its Options Screen.
@@ -348,32 +337,25 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [hideKeyboardButton, leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow, trailing, talkButton] {
+        for view in [leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow, trailing, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let edge = edgeInset, height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
-        let rowTop = self.rowTop, center = rowTop + Self.rowHeight / 2
         let leadingEdge = leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge)
         let trailingEdge = trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edge)
         let talkWidth = talkButton.widthAnchor.constraint(equalToConstant: Self.talkSize + edge)
         (self.leadingEdge, self.trailingEdge, self.talkWidth) = (leadingEdge, trailingEdge, talkWidth)
-        rowTopConstraints = [
-            trailing.topAnchor.constraint(equalTo: topAnchor, constant: rowTop),
-            talkButton.topAnchor.constraint(equalTo: topAnchor, constant: rowTop)
-        ]
-        rowCenterConstraints = [leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow].map {
-            $0.centerYAnchor.constraint(equalTo: topAnchor, constant: center)
+        let rowCenters = [leading, slots, optionsRow, message, actionNoticeRow, undoButton, clipboardRow].map {
+            $0.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -Self.rowHeight / 2)
         }
-        NSLayoutConstraint.activate(rowTopConstraints + rowCenterConstraints + [leadingEdge, trailingEdge, talkWidth] + [
+        NSLayoutConstraint.activate(rowCenters + [leadingEdge, trailingEdge, talkWidth] + [
+            trailing.heightAnchor.constraint(equalToConstant: Self.rowHeight),
+            talkButton.heightAnchor.constraint(equalToConstant: Self.rowHeight),
             middleBand.leadingAnchor.constraint(equalTo: leading.trailingAnchor),
             middleBand.trailingAnchor.constraint(equalTo: talkButton.leadingAnchor),
             middleBand.topAnchor.constraint(equalTo: topAnchor),
             middleBand.bottomAnchor.constraint(equalTo: bottomAnchor),
-            hideKeyboardButton.centerXAnchor.constraint(equalTo: centerXAnchor),
-            hideKeyboardButton.topAnchor.constraint(equalTo: topAnchor, constant: Self.topSpace),
-            hideKeyboardButton.heightAnchor.constraint(equalToConstant: Self.hideKeyboardButtonHeight),
-            hideKeyboardButton.widthAnchor.constraint(equalToConstant: 120),
             // Below required, so the stack can collapse whichever of these is hidden.
             // Circles the size of Talk, so the row's buttons share one shape.
             optionsButton.widthAnchor.constraint(equalToConstant: Self.talkSize).withPriority(.init(999)),
@@ -445,14 +427,15 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
 
     // The sizes, colors, icons and order below are the Keyboard look's (`KeyboardAppearance`).
 
-    /// The row, with the Hide Keyboard Button above it on iPhone.
-    nonisolated static func height(hideKeyboardButton: Bool) -> CGFloat { topSpace + (hideKeyboardButton ? hideKeyboardButtonHeight : 0) + rowHeight }
-    var height: CGFloat { Self.height(hideKeyboardButton: showsHideKeyboardButton) }
+    /// The 42-point circle has five points on each side in its row. On iOS 27
+    /// leave four more above it for the rounded top of the iPhone keyboard.
+    nonisolated static func height(isPhone: Bool) -> CGFloat {
+        rowHeight + (isPhone ? min(4, topSpace) : topSpace)
+    }
+    var height: CGFloat { Self.height(isPhone: isPhone) }
     /// The row. Built in, 52 points: a little taller than Apple's 44-point suggestion bar, for
     /// TalkMate's large round buttons.
     nonisolated static let rowHeight = KeyboardAppearance.size(.barHeight)
-    /// The iPhone's Hide Keyboard Button, above the row.
-    nonisolated static let hideKeyboardButtonHeight = KeyboardAppearance.size(.hideButtonHeight)
     /// The Suggestions and the Options Row.
     nonisolated static let controlHeight = KeyboardAppearance.size(.controlHeight)
     /// The Talk Button, Options Button, emoji Back Button and the Dictation Screen's round buttons.
@@ -478,8 +461,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     /// The Options Button's icon, bare: drawn larger, so the built-in four squares weigh as much as
     /// the Talk Button's circle at the other end. They fill about half the circle's width.
     nonisolated static let optionsIconSize = KeyboardAppearance.size(.optionsIconSize)
-    /// iOS 27 sometimes draws an empty strip above third-party keyboards and sometimes not, so
-    /// there the bar's content sits near its top with just enough space above for when it is missing.
+    /// Top clearance for iPad, Options Screens and the emoji keyboard.
     nonisolated static var topSpace: CGFloat {
         if #available(iOS 27, *) { 8 } else { 0 }
     }
@@ -573,7 +555,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         var hit = super.hitTest(point, with: event)
         if hit === self {
-            hit = super.hitTest(CGPoint(x: max(point.x, leading.frame.minX), y: rowTop + Self.rowHeight / 2), with: event)
+            hit = super.hitTest(CGPoint(x: max(point.x, leading.frame.minX), y: rowCenter), with: event)
         }
         // A gap between the Options Row's buttons goes to the nearest one.
         guard hit === optionsRow, let index = nearestOption(to: point) else { return hit }
@@ -585,8 +567,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         let x = optionsRow.convert(point, from: self).x
         return optionsRowButtons.indices.min { abs(optionsRowButtons[$0].center.x - x) < abs(optionsRowButtons[$1].center.x - x) }
     }
-
-    @objc private func swiped() { hide() }
 
     /// A finger landed on the Options Button: the Options Row shows if it was hidden.
     private func optionsDown() {
@@ -640,15 +620,22 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         onPage?(page)
     }
 
-    /// The Dictation Screen covers the bar during a dictation, so this never hides the keyboard under one.
-    private func hide() {
-        guard showsHideKeyboardButton else { return }
-        onHide?()
+    private func updateDismissal() {
+        swipe.isEnabled = isPhone
+        // The bar is a container. Put the alternate dismissal action on its first focusable button.
+        optionsButton.accessibilityCustomActions = isPhone ? [
+            UIAccessibilityCustomAction(name: "Hide keyboard") { [weak self] _ in
+                self?.accessibilityPerformEscape() ?? false
+            }
+        ] : nil
     }
 
-    /// The swipe only runs where it can hide, so elsewhere it never swallows a tap.
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        gestureRecognizer is UISwipeGestureRecognizer ? showsHideKeyboardButton : super.gestureRecognizerShouldBegin(gestureRecognizer)
+    @objc private func swiped() { onHide?() }
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard isPhone, let onHide else { return false }
+        onHide()
+        return true
     }
 
     /// The swipe leaves Talk, Options, and the keyboard-list Code button alone.
@@ -792,51 +779,6 @@ final class BarButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         icon.center = CGPoint(x: bounds.midX, y: bounds.midY)
-    }
-}
-
-/// The iPhone's Hide Keyboard Button: a short plain bar, as on a sheet, showing the bar can be swiped down.
-/// A tap on it also hides the keyboard, and VoiceOver reads it as a Hide keyboard button. Its tap
-/// area reaches up through the space above it, so a finger finds it easily.
-private final class HideKeyboardButton: UIView {
-    var onActivate: (() -> Void)?
-    private let bar = CALayer()
-
-    init() {
-        super.init(frame: .zero)
-        isAccessibilityElement = true
-        accessibilityLabel = "Hide keyboard"
-        accessibilityTraits = .button
-        bar.cornerRadius = 1.5
-        layer.addSublayer(bar)
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: HideKeyboardButton, _: UITraitCollection) in
-            view.updateColor()
-        }
-        updateColor()
-    }
-
-    private func updateColor() { bar.backgroundColor = UIColor.label.resolvedColor(with: traitCollection).withAlphaComponent(0.3).cgColor }
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        bounds.inset(by: UIEdgeInsets(top: -KeyboardBarView.topSpace, left: 0, bottom: 0, right: 0)).contains(point)
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    @objc private func tapped() { onActivate?() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // Placed at once: a layer would otherwise glide to its place.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        bar.frame = CGRect(x: bounds.midX - 18, y: bounds.midY - 1.5, width: 36, height: 3)
-        CATransaction.commit()
-    }
-
-    override func accessibilityActivate() -> Bool {
-        onActivate?()
-        return true
     }
 }
 

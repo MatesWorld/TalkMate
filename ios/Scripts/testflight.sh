@@ -12,6 +12,7 @@ if [ "$(git branch --show-current)" != "main" ] || [ -n "$(git status --porcelai
 fi
 git pull --ff-only
 Scripts/prepare-llama.sh
+bash Scripts/prepare-lingoboard.sh
 Scripts/build-bridge.sh
 # This is TalkMate's own release: its screens follow our update service once the signing
 # certificate exists. Any other build of this repository runs the screens it shipped with.

@@ -165,6 +165,8 @@ public struct TypingLearning: Equatable, Sendable {
     public var typos: [String: String] = [:]
     /// Lowercased words kept over a correction twice or confirmed in three separate sessions.
     public var rejected: Set<String> = []
+    /// Evidence from explicit edits only. A preference never makes "its" a typo by itself.
+    public private(set) var apostrophePreference: [String: Double] = [:]
 
     public init(typos: [String: String] = [:], rejected: Set<String> = []) {
         self.typos = typos
@@ -173,15 +175,20 @@ public struct TypingLearning: Equatable, Sendable {
 
     public static func derive(from corrections: [TypingJournal.Correction]) -> TypingLearning {
         var rejections: [String: Int] = [:]
-        for correction in corrections where correction.kind == .undone || correction.kind == .keptTyped {
-            rejections[correction.final.lowercased(), default: 0] += 1
-        }
-        let rejected = Set(rejections.filter { $0.value >= minimumCount }.keys)
-
+        var choices: [String: (with: Int, without: Int)] = [:]
         // typo → lowercased word → (spelling, count)
         var fixes: [String: [String: (spelling: String, count: Int)]] = [:]
-        for correction in corrections where correction.kind == .retyped || correction.kind == .picked {
+        for correction in corrections where correction.kind != .autocorrected {
             let typo = correction.typed.lowercased(), word = correction.final.lowercased()
+            if let pair = RetroactiveWordRepair.apostrophePair(typo, word) {
+                if word == pair { choices[pair, default: (0, 0)].without += 1 }
+                else { choices[pair, default: (0, 0)].with += 1 }
+                continue
+            }
+            if correction.kind == .undone || correction.kind == .keptTyped {
+                rejections[word, default: 0] += 1
+                continue
+            }
             // A completion is not a fix.
             guard typo.count >= 2, isWord(typo), isWord(word), typo != word, !word.hasPrefix(typo) else { continue }
             var entry = fixes[typo, default: [:]][word] ?? (spelling: correction.final, count: 0)
@@ -190,13 +197,19 @@ public struct TypingLearning: Equatable, Sendable {
             if correction.final == word { entry.spelling = word }
             fixes[typo, default: [:]][word] = entry
         }
+        let rejected = Set(rejections.filter { $0.value >= minimumCount }.keys)
         var typos: [String: String] = [:]
         for (typo, words) in fixes where words.count == 1 && !rejected.contains(typo) {
             // Never fixed two ways, and never the other way round.
             guard let only = words.first, only.value.count >= minimumCount, fixes[only.key]?[typo] == nil else { continue }
             typos[typo] = only.value.spelling
         }
-        return TypingLearning(typos: typos, rejected: rejected)
+        var learned = TypingLearning(typos: typos, rejected: rejected)
+        learned.apostrophePreference = choices.mapValues {
+            // Add one vote each way, then cap the influence below the normal context margin.
+            min(2, max(-2, log(Double($0.with + 1) / Double($0.without + 1))))
+        }
+        return learned
     }
 
     private static func isWord(_ text: String) -> Bool {

@@ -88,8 +88,8 @@ final class KeyboardHandler {
     private static func state() -> Wire.Keyboard {
         let autocorrect = KeyboardSetting.autocorrect.isOn
         let groups = Wire.KeyboardGroupID.allCases.compactMap { group -> Wire.KeyboardGroup? in
-            // Spatial autocorrect refines Autocorrect, so it shows only while Autocorrect is on.
-            let shown = settings.filter { $0.group == group && (autocorrect || $0 != .spatialAutocorrect) }
+            // Both refinements depend on Autocorrect.
+            let shown = settings.filter { $0.group == group && (autocorrect || ($0 != .spatialAutocorrect && $0 != .lingoboard)) }
             guard !shown.isEmpty else { return nil }
             return Wire.KeyboardGroup(id: group, settings: shown.map { Wire.KeyboardSwitch(id: $0.id, title: $0.title, on: $0.isOn) })
         }
@@ -124,7 +124,7 @@ final class KeyboardHandler {
 private extension KeyboardSetting {
     var group: Wire.KeyboardGroupID {
         switch self {
-        case .autoCapitalization, .autocorrect, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions,
+        case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions,
              .smartPunctuation, .periodShortcut: .typing
         case .slideToType, .characterPreview: .gestures
         case .sounds, .haptics: .feedback

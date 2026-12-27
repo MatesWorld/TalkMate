@@ -55,6 +55,7 @@ final class TypingDictionary {
     private var decisionCache: (word: String, taps: [KeyTap], previous: String?, layout: LetterLayout, neuralKey: String?, decision: TypingDecoder.Decision?)?
     /// Settings › Keyboard › Spatial autocorrect, read when the keyboard appears.
     var spatialEnabled = true { didSet { pendingWord = nil; decisionCache = nil } }
+    var lingoboardPrediction: Lingoboard.Prediction?
     /// Whole-line neural typing model (Settings › Keyboard › Labs), when enabled and eligible.
     var neuralLM: (any TypingLMScoring)? { didSet { decisionCache = nil } }
     /// Whether the current field allows reading context for the neural typing model.
@@ -100,6 +101,11 @@ final class TypingDictionary {
             // The cursor may be in the replacement, or in the next word while backing up to it.
             let preceding = before.dropLast(TypingWord.currentToken(in: before)?.count ?? 0)
             if matchesPrefix(preceding) { return true }
+            // Backspacing through a split correction ("fast path") crosses an internal space.
+            for space in correction.indices where correction[space] == " " {
+                let part = correction[...space]
+                if preceding.hasSuffix(part), matchesPrefix(preceding.dropLast(part.count)) { return true }
+            }
             let inserted = correction + separator
             return preceding.hasSuffix(inserted) && matchesPrefix(preceding.dropLast(inserted.count))
         }
@@ -203,7 +209,12 @@ final class TypingDictionary {
         }
         if let fix = autocorrection, fix == word || !mayOffer(fix, after: previous) { autocorrection = nil }
         let readings = decision?.readings.map { cased($0.text, typed: word) } ?? []
-        let corrections = unique((autocorrection.map { [$0] } ?? []) + learned + readings + guesses)
+        var preferred = autocorrection.map { [$0] } ?? []
+        if completing, !known, preferred.isEmpty, word != word.uppercased(),
+           let contraction = RetroactiveWordRepair.suggestedContraction(for: word) {
+            preferred.append(withoutAddedCapitals(contraction, typed: word))
+        }
+        let corrections = unique(preferred + learned + readings + guesses)
         guard completing else { return .init(candidates: Array(corrections.prefix(3)), autocorrection: nil, learns: true) }
         // Completions fill what corrections leave, as Apple's bar.
         let neuralCompletions: [String] = {
@@ -265,7 +276,27 @@ final class TypingDictionary {
             return withoutAddedCapitals(TypingWord.matchingCase(fix, to: plain), typed: plain)
         }
         guard !allCaps else { return nil }
+        if !beforePeriod, learning.apostrophePreference[lower, default: 0] >= 0,
+           let form = RetroactiveWordRepair.pronounContraction(plain, after: previous, model: model) {
+            return withoutAddedCapitals(form, typed: plain)
+        }
         if let possessive = rules.namePossessive(plain) { return beforePeriod ? nil : possessive }
+
+        // Lingoboard sees letters, not fingers or missing spaces. Keep a split and defer to
+        // a spatial correction when a tap landed towards another key.
+        if misspelled, let prediction = lingoboardPrediction, prediction.request.word == lower,
+           prediction.request == Lingoboard.Request(before: before),
+           decision?.replacement?.contains(" ") != true,
+           plain.first?.isLowercase == true || startsSentence,
+           decision?.replacement == nil || reading.map({
+               TypingDecoder.arePrecise($0.taps.map(\.point), on: lower, keys: TypingDecoder.Keys(layout: $0.layout), maxPitch: 0.25)
+           }) == true {
+            if let candidate = prediction.candidate, mayOffer(candidate, after: previous),
+               !readsAsName(lower), !beforePeriod || plain.first?.isLowercase == true {
+                return withoutAddedCapitals(cased(candidate, typed: plain), typed: plain)
+            }
+            if prediction.keep { return capitalised(plain) }
+        }
 
         guard let decision, let reading else {
             // Without taps, the dictionary's close spelling still applies.
@@ -431,7 +462,8 @@ final class TypingDictionary {
             rejected: learning.rejected,
             lexiconTerms: ownTerms,
             shorthand: TypingDecoder.shorthand,
-            addsCapitals: addsCapitals
+            addsCapitals: addsCapitals,
+            apostrophePreference: learning.apostrophePreference
         )
     }
 
@@ -675,6 +707,11 @@ final class TypingDictionary {
     func willErase(in proxy: RetroactiveWordRepair.ProxySnapshot) {
         guard learnEnabled else { return }
         checkPendingEdits(in: proxy)
+        if let site = correctionSite, let before = proxy.rawBefore, before.hasSuffix(site.correction),
+           site.matchesPrefix(before.dropLast(site.correction.count)) {
+            journal.willErase(site.correction)
+            return
+        }
         let word = TypingWord.currentToken(in: proxy.rawBefore)
         if let correctionSite, let word, word == correctionSite.correction, let before = proxy.rawBefore,
            !correctionSite.matchesPrefix(before.dropLast(word.count)) { return }

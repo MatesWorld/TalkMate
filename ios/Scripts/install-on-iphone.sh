@@ -33,6 +33,7 @@ id="${phone%% *}"
 echo "Building TalkMate for ${phone#* }. The first time takes a while."
 
 Scripts/prepare-llama.sh
+bash Scripts/prepare-lingoboard.sh
 Scripts/build-bridge.sh
 # Never with the test settings of prove-screens.sh, nor with a check's older JavaScript.
 env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE -u SCREENS_REUSE_NATIVE \

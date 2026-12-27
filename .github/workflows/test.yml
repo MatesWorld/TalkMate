@@ -70,7 +70,9 @@ jobs:
         run: df -h .
 
   # The desktop suite builds the native app and ServeMate. Every pull request
-  # runs it on Windows, where a machine is always free.
+  # runs it on Windows, where a machine is always free. On both platforms,
+  # omit debug symbols only for TalkMate itself. Keep assertions and the
+  # dependency profile used by the shared build.
   rust-tests-windows:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     timeout-minutes: 90
@@ -87,19 +89,25 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-
-      # GitHub's Windows machines lack the Vulkan SDK. Install the pinned,
-      # checksum-verified version the local Windows build uses.
-      - name: Install Vulkan SDK
+      # The SDK installer only copies files. It can run while rustup updates
+      # the compiler used to select the saved build.
+      - name: Prepare stable Rust and Vulkan in parallel
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $rust = Start-ThreadJob {
+            # rustup writes progress to stderr. Forward it as text so Receive-Job
+            # only raises an error when the command actually fails.
+            rustup toolchain install stable --profile minimal --no-self-update 2>&1 | ForEach-Object { "$_" }
+            if ($LASTEXITCODE) { throw 'Failed to install stable Rust' }
+          }
           . ./scripts/vulkan-sdk.ps1
           $sdk = Find-VulkanSdk
           if (-not $sdk) { $sdk = Install-TalkMateVulkanSdk }
+          Receive-Job $rust -Wait -AutoRemoveJob -ErrorAction Stop
+          rustup default stable
+          if ($LASTEXITCODE) { throw 'Failed to select stable Rust' }
+          rustc -Vv
           Write-Host "Using Vulkan SDK: $sdk"
           Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
           Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
@@ -158,22 +166,29 @@ jobs:
         with:
           arch: x64
 
-      # Main saves the build before the tests run, so that a failing test does
-      # not cost the next run a build from scratch.
+      # On main, distinguish a failed build from a failing test. We can still
+      # save dependencies in the latter case.
       - name: Build the tests
+        id: build
         if: steps.saved.outputs.save == 'true'
         shell: pwsh
         working-directory: src-tauri
-        run: cargo test --locked --no-run
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0 --no-run
 
-      # The app's own code is rebuilt on every run, so its build is left out.
+      # Run the binaries before removing them from the saved build.
+      - name: Run Rust tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0
+
       - name: Leave the app out of the saved build
-        if: steps.saved.outputs.save == 'true'
+        id: trim
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
 
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: steps.saved.outputs.save == 'true'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         with:
           path: |
             src-tauri/target
@@ -181,11 +196,6 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: ${{ steps.saved.outputs.key }}
-
-      - name: Run Rust tests
-        shell: pwsh
-        working-directory: src-tauri
-        run: cargo test --locked
 
       - name: Report disk use
         if: always()
@@ -221,21 +231,27 @@ jobs:
       - uses: ./.github/actions/desktop-saved-build
         id: saved
 
-      # Main saves the build before the tests run, so that a failing test does
-      # not cost the next run a build from scratch.
+      # On main, distinguish a failed build from a failing test. We can still
+      # save dependencies in the latter case.
       - name: Build the tests
+        id: build
         if: steps.saved.outputs.save == 'true'
         working-directory: src-tauri
-        run: cargo test --locked --no-run
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0 --no-run
 
-      # The app's own code is rebuilt on every run, so its build is left out.
+      # Run the binaries before removing them from the saved build.
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked --config profile.test.package.talkmate.debug=0
+
       - name: Leave the app out of the saved build
-        if: steps.saved.outputs.save == 'true'
+        id: trim
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
 
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: steps.saved.outputs.save == 'true'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         with:
           path: |
             src-tauri/target
@@ -243,10 +259,6 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: ${{ steps.saved.outputs.key }}
-
-      - name: Run Rust tests
-        working-directory: src-tauri
-        run: cargo test --locked
 
       - name: Report disk use
         if: always()

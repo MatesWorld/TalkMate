@@ -69,8 +69,8 @@ runs:
       if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       run: |
-        python3 -c 'import pathlib; f=next(p for p in pathlib.Path("src-tauri/target/server").glob("*/debug/servemate*") if p.name in ("servemate", "servemate.exe")); assert b"the built-in chat instructions are valid" in f.read_bytes()'
-        echo 'Restored main binary with the new instructions'
+        python3 -c 'import pathlib; f=next(p for p in pathlib.Path("src-tauri/target/server").glob("*/debug/servemate*") if p.name in ("servemate", "servemate.exe")); assert b"worker lives until drop" in f.read_bytes()'
+        echo 'Restored main binary with new worker logic'
         host=$(rustc -vV | sed -n 's/^host: //p')
         cargo clean --locked --manifest-path server/Cargo.toml --target-dir src-tauri/target/server --target "$host" -p servemate
         ! test -f "src-tauri/target/server/$host/debug/servemate" || exit 1

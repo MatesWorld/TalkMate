@@ -194,7 +194,7 @@ jobs:
           import pathlib
           binary, = pathlib.Path("src-tauri/binaries").glob("talkmate-server-*")
           data = binary.read_bytes()
-          assert b"the built-in chat instructions are valid" not in data
+          assert b"worker lives until drop" not in data
           assert b"Your reply is typed at the cursor" in data
           print("Verified older ServeMate in", binary)
           PY
@@ -267,7 +267,7 @@ jobs:
           import pathlib
           binary, = pathlib.Path("src-tauri/binaries").glob("talkmate-server-*")
           data = binary.read_bytes()
-          assert b"the built-in chat instructions are valid" not in data
+          assert b"worker lives until drop" not in data
           assert b"Your reply is typed at the cursor" in data
           print("Verified older ServeMate in", binary)
           PY

@@ -14,6 +14,10 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      # Contributor guidance only. The Markdown licenses under Resources ship.
+      - "!ios/AGENTS.md"
+      - "!ios/CLAUDE.md"
+      - "!ios/GLOSSARY.md"
       # The shared rules the bridge builds for Swift.
       - "core/**"
       - ".cargo/**"
@@ -26,6 +30,9 @@ on:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - "ios/**"
+      - "!ios/AGENTS.md"
+      - "!ios/CLAUDE.md"
+      - "!ios/GLOSSARY.md"
       # The shared rules the bridge builds for Swift.
       - "core/**"
       - ".cargo/**"

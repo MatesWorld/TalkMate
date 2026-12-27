@@ -13,18 +13,21 @@ if [ "${1:-}" != --prepared ]; then
 fi
 (cd AppScreens && bun run typecheck && bun test)
 
-check_packages_and_device() {
-    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
-    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"
-    # The bridge's Swift types against the examples the JavaScript side is checked with.
-    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContract --scratch-path "$build_root/contract-tests"
+# Give SwiftPM the full build budget before starting the simulator. Compiling
+# TalkMateCore on one worker beside a running simulator can take over 20 minutes.
+swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
+swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"
+# The bridge's Swift types against the examples the JavaScript side is checked with.
+swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContract --scratch-path "$build_root/contract-tests"
+
+check_device() {
     xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -target TalkMate -configuration Debug -sdk iphoneos \
         SYMROOT="$build_root/TargetBuild" OBJROOT="$build_root/Intermediates" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
     Scripts/check-keyboard-clean.sh "$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
 }
 
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    check_packages_and_device
+    check_device
 fi
 
 # The test scheme builds the simulator app and keyboard as well as the tests.
@@ -38,12 +41,11 @@ simulator_tests=(xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 "${simulator_tests[@]}" build-for-testing
 
-# Once the simulator build is finished, it only needs to run. Use one of the
-# hosted Mac's three cores for the independent packages and iPhone build.
-# Their output directories are separate. Neither should repeat on a retry.
+# Only the iPhone build runs beside the simulator. It uses separate build
+# folders and should run just once even if the simulator needs a retry.
 device_checks=""
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    jobs=1 check_packages_and_device &
+    jobs=1 check_device &
     device_checks=$!
 fi
 

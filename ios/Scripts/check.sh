@@ -12,13 +12,21 @@ if [ "${1:-}" != --prepared ]; then
     Scripts/build-screens.sh
 fi
 (cd AppScreens && bun run typecheck && bun test)
-swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
-swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"
-# The bridge's Swift types against the examples the JavaScript side is checked with.
-swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContract --scratch-path "$build_root/contract-tests"
-xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -target TalkMate -configuration Debug -sdk iphoneos \
-    SYMROOT="$build_root/TargetBuild" OBJROOT="$build_root/Intermediates" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
-Scripts/check-keyboard-clean.sh "$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
+
+check_packages_and_device() {
+    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
+    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"
+    # The bridge's Swift types against the examples the JavaScript side is checked with.
+    swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContract --scratch-path "$build_root/contract-tests"
+    xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -target TalkMate -configuration Debug -sdk iphoneos \
+        SYMROOT="$build_root/TargetBuild" OBJROOT="$build_root/Intermediates" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
+    Scripts/check-keyboard-clean.sh "$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
+}
+
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+    check_packages_and_device
+fi
+
 # The test scheme builds the simulator app and keyboard as well as the tests.
 # Use our own simulator so the checks never touch a developer's open device.
 choice="$(xcrun simctl list -j | node Scripts/pick-simulator.mjs "$(xcrun --sdk iphonesimulator --show-sdk-version)")"
@@ -29,6 +37,16 @@ simulator_tests=(xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -
     -destination "id=$device" -derivedDataPath "$build_root/SimulatorBuild" -parallel-testing-enabled NO
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 "${simulator_tests[@]}" build-for-testing
+
+# Once the simulator build is finished, it only needs to run. Use one of the
+# hosted Mac's three cores for the independent packages and iPhone build.
+# Their output directories are separate. Neither should repeat on a retry.
+device_checks=""
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    jobs=1 check_packages_and_device &
+    device_checks=$!
+fi
+
 # Xcode sometimes never reaches the test runner in the simulator, and waits most of an hour
 # before it says so. The tests take a few minutes: a run that takes fifteen is stopped, and
 # tried once more on a restarted simulator.
@@ -42,9 +60,13 @@ for attempt in 1 2; do
     if kill -0 "$limit" 2>/dev/null; then
         pkill -P "$limit" 2>/dev/null || true
         kill "$limit" 2>/dev/null || true
-        exit "$result"
+        break
     fi
     echo "The simulator tests did not finish in fifteen minutes (attempt $attempt)." >&2
     xcrun simctl shutdown "$device" || true
+    result=1
 done
-exit 1
+if [ -n "$device_checks" ]; then
+    wait "$device_checks"
+fi
+exit "$result"

@@ -16,6 +16,7 @@ export default defineConfig({
   // Keep test names in the job log even if the job ends before the HTML report.
   reporter: process.env.CI
     ? [
+        ["./tests/round-robin.ts"],
         ["list", { printFailuresInline: true }],
         ["html", { open: "never" }],
       ]

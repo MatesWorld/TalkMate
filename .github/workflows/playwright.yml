@@ -25,7 +25,7 @@ concurrency:
 jobs:
   chromium:
     runs-on: ubuntu-24.04
-    # Chromium accounts for about three quarters of the total test time.
+    # Spread long scenarios across machines. WebKit also pays for the image pull.
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +71,6 @@ jobs:
       fail-fast: false
       matrix:
         project: [webkit]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     timeout-minutes: 25
     steps: *browser-tests

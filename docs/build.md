@@ -98,7 +98,7 @@ bun x playwright install chromium webkit
 bun run test:playwright --workers=2
 ```
 
-The desktop Rust tests compile the full app and ServeMate. We run them on a Mac.
+The desktop Rust tests compile the full app and ServeMate. GitHub runs them on Windows for every pull request and on a Mac after a merge. On Windows the test programs need the app manifest before they start; the `rust-tests-windows` job in `.github/workflows/test.yml` shows how.
 
 ```sh
 cargo test --manifest-path src-tauri/Cargo.toml

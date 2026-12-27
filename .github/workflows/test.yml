@@ -1,14 +1,25 @@
 name: "test"
 on:
   workflow_dispatch:
-  # Only main can seed a cache that every pull request can read.
+  # Each night: a new compiler, or a week without a merge, would otherwise
+  # leave pull requests without a saved build to start from.
+  schedule:
+    - cron: "17 3 * * *"
+  # After a merge: the Mac's turn at the desktop suite, and the builds that
+  # pull requests start from. Only main can save one they can all read.
   push:
     branches: [main]
     paths:
+      - "core/**"
+      - "src-tauri/**"
+      # The pinned ServeMate, which the app's build compiles.
       - "server"
+      - ".gitmodules"
+      # Cargo settings, and the locale files src-tauri/build.rs reads.
       - ".cargo/**"
-      - "src-tauri/Cargo.lock"
+      - "src/i18n/locales/**"
       - ".github/workflows/test.yml"
+      - ".github/actions/desktop-saved-build/**"
   pull_request:
     paths:
       - "core/**"
@@ -20,17 +31,19 @@ on:
       - ".cargo/**"
       - "src/i18n/locales/**"
       - ".github/workflows/test.yml"
+      - ".github/actions/desktop-saved-build/**"
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A run on main may be saving a build, which takes half an hour from
+  # scratch. The next merge waits for it.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
-  # The shared rules have no platform dependencies. Leave the Mac for the
-  # desktop suite, which builds the native app and ServeMate.
+  # The shared rules have no platform dependencies.
   core-tests:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.repository.private)
     timeout-minutes: 10
@@ -56,10 +69,137 @@ jobs:
         if: always()
         run: df -h .
 
-  rust-tests:
+  # The desktop suite builds the native app and ServeMate. Every pull request
+  # runs it on Windows, where a machine is always free.
+  rust-tests-windows:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    timeout-minutes: 90
+    runs-on: windows-2025
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Configure Git long paths
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      # GitHub's Windows machines lack the Vulkan SDK. Install the pinned,
+      # checksum-verified version the local Windows build uses.
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/vulkan-sdk.ps1
+          $sdk = Find-VulkanSdk
+          if (-not $sdk) { $sdk = Install-TalkMateVulkanSdk }
+          Write-Host "Using Vulkan SDK: $sdk"
+          Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
+          Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
+
+      # ServeMate's native build paths exceed Windows' path limit under the
+      # default target directory.
+      - name: Configure Windows native build paths and generator
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          subst T: $target
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to map T: to the Cargo target directory' }
+          Add-Content -Path $env:GITHUB_ENV -Value 'CARGO_TARGET_DIR=T:\'
+          Add-Content -Path $env:GITHUB_ENV -Value 'CMAKE_GENERATOR=Ninja'
+          ninja --version
+
+          # Bindgen needs libclang even when MSVC compiles the native libraries.
+          $llvmBin = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $llvmBin 'libclang.dll') -PathType Leaf)) {
+            throw "libclang.dll not found in $llvmBin"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=$llvmBin"
+
+      # Tauri gives only the app itself the manifest that selects version 6 of
+      # the Windows common controls. A test program without it cannot start, so
+      # Cargo starts each one through a script that adds it first.
+      - name: Let the test programs start
+        shell: pwsh
+        run: |
+          $manifest = Join-Path $env:RUNNER_TEMP 'tests.manifest'
+          Set-Content -LiteralPath $manifest -Value @'
+          <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+            <dependency>
+              <dependentAssembly>
+                <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+              </dependentAssembly>
+            </dependency>
+          </assembly>
+          '@
+          $start = Join-Path $env:RUNNER_TEMP 'start-test.ps1'
+          Set-Content -LiteralPath $start -Value @'
+          $program, $rest = $args
+          mt.exe -nologo -manifest "$PSScriptRoot\tests.manifest" "-outputresource:$program;#1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $program @rest
+          exit $LASTEXITCODE
+          '@
+          Add-Content -Path $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER=pwsh -NoProfile -File $start"
+
+      - uses: ./.github/actions/desktop-saved-build
+        id: saved
+
+      # Ninja requires the compiler and Windows SDK environment before CMake runs.
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      # Main saves the build before the tests run, so that a failing test does
+      # not cost the next run a build from scratch.
+      - name: Build the tests
+        if: steps.saved.outputs.save == 'true'
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked --no-run
+
+      # The app's own code is rebuilt on every run, so its build is left out.
+      - name: Leave the app out of the saved build
+        if: steps.saved.outputs.save == 'true'
+        shell: bash
+        run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
+
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.saved.outputs.save == 'true'
+        with:
+          path: |
+            src-tauri/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.saved.outputs.key }}
+
+      - name: Run Rust tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Report disk use
+        if: always()
+        shell: bash
+        run: df -h .
+
+  # The Mac's turn comes after a merge. GitHub has few Macs to give, and a
+  # pull request that waits for one can wait most of an hour.
+  rust-tests:
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
     timeout-minutes: 60
     runs-on: macos-26
+    env:
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,34 +218,37 @@ jobs:
             xcrun --no-cache -sdk macosx metal --version
           fi
 
-      - name: Identify Xcode for the native dependencies
-        id: native
-        run: |
-          version=$(xcodebuild -version)
-          echo "xcode=${version##* }" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/desktop-saved-build
+        id: saved
 
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        id: cache
+      # Main saves the build before the tests run, so that a failing test does
+      # not cost the next run a build from scratch.
+      - name: Build the tests
+        if: steps.saved.outputs.save == 'true'
+        working-directory: src-tauri
+        run: cargo test --locked --no-run
+
+      # The app's own code is rebuilt on every run, so its build is left out.
+      - name: Leave the app out of the saved build
+        if: steps.saved.outputs.save == 'true'
+        shell: bash
+        run: rm -rf src-tauri/target/debug/build/talkmate src-tauri/target/debug/build/talkmate-core
+
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.saved.outputs.save == 'true'
         with:
-          key: ${{ steps.native.outputs.xcode }}-${{ hashFiles('.cargo/**', 'server/.cargo/**') }}
-          # Limit large saves to main so private PR copies don't crowd it out.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            src-tauri -> target
-            server -> ../servemate-target
+          path: |
+            src-tauri/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.saved.outputs.key }}
 
       - name: Run Rust tests
-        if: github.event_name != 'push' || steps.cache.outputs.cache-hit != 'true'
         working-directory: src-tauri
-        # build.rs nests ServeMate under the desktop target. Keep its output
-        # separate during cache cleanup so Rust Cache uses ServeMate's own
-        # dependency list when deciding which compiled crates to keep.
-        run: |
-          mkdir -p target ../servemate-target
-          mv ../servemate-target target/server
-          cargo test --locked
-          mv target/server ../servemate-target
+        run: cargo test --locked
 
       - name: Report disk use
         if: always()
+        shell: bash
         run: df -h .

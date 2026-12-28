@@ -419,12 +419,15 @@ at their native size.
   and Filter. Keep the accent for Done and an active filter. Talk and
   Options sit 17 points from the top and sides. Controls inside fields
   and emoji categories keep their compact icons.
-  The + turns into the same ✕ on a key-coloured circle when the Options
-  Menu or Dictation Screen opens. Rotate only the icon. The circle stays
-  in place at full size. Skip the rotation with Reduce Motion enabled.
+  Talk uses Apple's waveform symbol. The + turns into the same ✕ on a
+  key-coloured circle when the Options Menu or Dictation Screen opens.
+  Rotate only the icon. The circle stays in place at full size. Skip the
+  rotation with Reduce Motion enabled.
   Recents and Shortcuts replace the keys. Both have ✕ at the left to
   return to typing and Search at the right. In Recents the filter sits
-  beside Search. Show the source icon and time in the list only.
+  beside Search. Options and Filter open matching dropdowns below their
+  buttons. A checkmark identifies the selected filter. Show the source
+  icon and time in the list only.
   Search shares the keyboard's height with the keys and a horizontal
   strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

@@ -24,10 +24,10 @@ Copied text and dictations in one list, newest first. A clipboard or microphone 
 The keyboard list of saved shortcuts. Tap a phrase to insert its replacement. Swipe left to edit, or hold for more actions. Add new shortcuts in the TalkMate app.
 
 **Filter Button**:
-The round button with three lines immediately left of the **Search Button** in **Recents**. It stays beside the **Search Field** while you type. Choosing Clipboard or Dictations highlights the button and keeps the query. Choose All to see both sources again.
+The round button with three lines immediately left of the **Search Button** in **Recents**. It stays beside the **Search Field** while you type. Tap it to open a dropdown below the button. A checkmark shows the current filter. Choosing Clipboard or Dictations keeps the query. Choose All to see both sources again.
 
 **Talk Button**:
-The microphone at the trailing end of the **Keyboard Bar**. Tap for hands-free dictation or hold to dictate until you lift your finger. The **Dictation Screen** takes over while you dictate. If Talk cannot start, tap it to see why and how to continue.
+The round button with a six-bar waveform at the trailing end of the **Keyboard Bar**. Tap for hands-free dictation or hold to dictate until you lift your finger. The **Dictation Screen** takes over while you dictate. If Talk cannot start, tap it to see why and how to continue.
 _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 
 **Suggestions**:

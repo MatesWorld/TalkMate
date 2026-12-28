@@ -93,6 +93,7 @@ final class KeyboardViewController: UIInputViewController {
     private let optionsScreenModel = OptionsScreenModel()
     /// Built the first time a page opens, so the keys show sooner and SwiftUI stays unloaded at launch.
     private var optionsScreenHost: UIViewController?
+    private weak var filterMenu: KeyboardDropdown?
     private var optionsScreenHeight: NSLayoutConstraint?
     private var optionsScreenOpen: Bool { optionsScreenModel.page != nil }
     private var optionsScreenGeneration = UUID()
@@ -475,6 +476,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        filterMenu?.removeFromSuperview()
         bar.closeOptions()
         isVisible = false
         mayPrepareDictation = false
@@ -2652,6 +2654,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Shows the active surface: Options Screen over keys, emoji browse (full keyboard), emoji search
     /// over keys, or the Keyboard Bar over keys.
     private func updateSurfaces() {
+        filterMenu?.removeFromSuperview()
         optionsScreenHost?.view.isHidden = !optionsScreenOpen
         bar.isHidden = emojiOpen || optionsScreenOpen
         emojiPicker?.isHidden = optionsScreenOpen || !emojiOpen
@@ -2691,6 +2694,7 @@ final class KeyboardViewController: UIInputViewController {
         optionsScreenModel.onSaveToNotes = { [weak self] text in self?.saveToNotes(text) }
         optionsScreenModel.onDeleteHistory = { [weak self] id in self?.deleteHistory(id) }
         optionsScreenModel.onClose = { [weak self] in self?.closeOptionsScreen() }
+        optionsScreenModel.onShowFilter = { [weak self] frame in self?.showFilter(below: frame) }
         optionsScreenModel.onLayoutChange = { [weak self] in
             guard let self else { return }
             keyboardPage = .letters
@@ -2703,6 +2707,25 @@ final class KeyboardViewController: UIInputViewController {
         optionsScreenModel.onSave = { [weak self] shortcutScreen in self?.saveShortcut(shortcutScreen) }
         optionsScreenModel.onDeleteShortcut = { [weak self] shortcut in self?.deleteShortcut(shortcut) }
         optionsScreenModel.onDeleteClipboard = { [weak self] item in self?.deleteClipboardEntry(item) }
+    }
+
+    /// Search only owns the strip above the keys. Present on the stack so the menu
+    /// can cover the keys and dismiss without typing into the search field.
+    private func showFilter(below frame: CGRect) {
+        guard let host = optionsScreenHost, optionsScreenModel.page == .recents else { return }
+        filterMenu?.removeFromSuperview()
+        keys.feedback()
+        let menu = KeyboardDropdown()
+        menu.onPress = { [weak self] in self?.keys.feedback() }
+        menu.onDismiss = { [weak menu] in menu?.removeFromSuperview() }
+        for filter in OptionsScreenModel.Filter.allCases {
+            menu.addItem(filter.rawValue, icon: filter.icon, selected: filter == optionsScreenModel.filter) { [weak self, weak menu] in
+                menu?.removeFromSuperview()
+                self?.optionsScreenModel.selectFilter(filter)
+            }
+        }
+        filterMenu = menu
+        menu.present(in: stack, below: host.view.convert(frame, to: stack))
     }
 
     /// Dictation history and Shortcuts come from TalkMate's shared storage, and the clipboard

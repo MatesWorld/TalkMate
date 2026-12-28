@@ -202,6 +202,7 @@ final class OptionsScreenModel: ObservableObject {
     var onDeleteShortcut: (VoiceShortcut) -> Void = { _ in }
     var onDeleteClipboard: (ClipboardEntry) -> Void = { _ in }
     var onClose: () -> Void = {}
+    var onShowFilter: (CGRect) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
     /// What the keys type into changed, so Return's label and Shift may change too.
     var onKeysChange: () -> Void = {}
@@ -540,6 +541,7 @@ extension OptionsScreenModel.Page {
 struct OptionsScreenView: View {
     @ObservedObject var model: OptionsScreenModel
     @Environment(\.colorScheme) private var scheme
+    @Namespace private var screenSpace
 
     /// Only the existing shortcut editor needs extra room above the full-size keys.
     static let listHeight = KeyboardAppearance.size(.optionsListHeight)
@@ -572,6 +574,7 @@ struct OptionsScreenView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.top, KeyboardBarView.topSpace)
         .overlay(alignment: .bottom) { noticeView }
+        .coordinateSpace(name: screenSpace)
         .clipped()
         .accessibilityAction(.escape) { model.onClose() }
     }
@@ -591,7 +594,7 @@ struct OptionsScreenView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
             }
-            if page == .recents && model.available { filterMenu }
+            if page == .recents && model.available { filterButton }
             if !model.searching && model.available {
                 Button { model.beginSearch() } label: {
                     toolbarIcon("magnifyingglass")
@@ -605,22 +608,21 @@ struct OptionsScreenView: View {
         .padding(.horizontal, KeyboardBarView.rowCenter - 22)
     }
 
-    private var filterMenu: some View {
+    private var filterButton: some View {
         let active = model.filter != .all
-        return Menu {
-            Picker("Filter recents", selection: Binding(get: { model.filter }, set: { model.selectFilter($0) })) {
-                ForEach(OptionsScreenModel.Filter.allCases, id: \.self) { filter in
-                    Label(filter.rawValue, icon: filter.icon, size: 20).tag(filter)
-                }
+        return GeometryReader { geometry in
+            let frame = geometry.frame(in: .named(screenSpace))
+            let inset = (frame.width - KeyboardBarView.buttonSize) / 2
+            Button {
+                model.onShowFilter(frame.insetBy(dx: inset, dy: inset))
+            } label: {
+                toolbarIcon("line.3.horizontal.decrease", active: active)
             }
-        } label: {
-            toolbarIcon("line.3.horizontal.decrease", active: active)
-                .background(Circle().fill(active ? filledColor : highlightColor))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            .buttonStyle(active ? accentButtonStyle : quietButtonStyle)
+            .accessibilityLabel("Filter recents")
+            .accessibilityValue(model.filter.rawValue)
         }
-        .accessibilityLabel("Filter recents")
-        .accessibilityValue(model.filter.rawValue)
+        .frame(width: 44, height: 44)
     }
 
     @ViewBuilder private var listView: some View {
@@ -966,6 +968,10 @@ struct OptionsScreenView: View {
         RoundButtonStyle(fill: highlightColor, pressed: pressedColor)
     }
 
+    private var accentButtonStyle: RoundButtonStyle {
+        RoundButtonStyle(fill: filledColor, pressed: filledColor.opacity(0.7))
+    }
+
     /// Saves the Shortcut Screen's shortcut.
     private func saveButton(_ title: String) -> some View {
         Button { model.save() } label: {
@@ -974,7 +980,7 @@ struct OptionsScreenView: View {
                 .padding(.horizontal, 22)
                 .frame(height: KeyboardBarView.buttonSize)
         }
-        .buttonStyle(RoundButtonStyle(fill: filledColor, pressed: filledColor.opacity(0.7)))
+        .buttonStyle(accentButtonStyle)
     }
 
     private func roundButton(_ icon: IconName, label: String, tint: Color? = nil,

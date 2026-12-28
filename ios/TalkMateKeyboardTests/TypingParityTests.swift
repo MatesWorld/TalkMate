@@ -386,6 +386,36 @@ struct KeyboardSpacingTests {
         #expect(keyboard.subviews.count == 1)
     }
 
+    @Test(arguments: [false, true])
+    func filterMenuOpensUnderItsButtonAndPreservesSearch(searching: Bool) throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let model = OptionsScreenModel()
+        model.open(.recents)
+        if searching {
+            model.beginSearch()
+            model.type("Friday")
+        }
+        let anchor = CGRect(x: searching ? 340 : 296, y: 16, width: 36, height: 36)
+        let menu = KeyboardDropdown()
+        for filter in OptionsScreenModel.Filter.allCases {
+            menu.addItem(filter.rawValue, icon: filter.icon, selected: model.filter == filter) {
+                model.selectFilter(filter)
+            }
+        }
+        menu.present(in: keyboard, below: anchor)
+        keyboard.layoutIfNeeded()
+        for (index, filter) in OptionsScreenModel.Filter.allCases.enumerated() {
+            let point = CGPoint(x: anchor.midX, y: anchor.maxY + 36 + CGFloat(index) * 46)
+            let row = try #require(keyboard.hitTest(point, with: nil) as? UIButton)
+            #expect(row.accessibilityLabel == filter.rawValue)
+            #expect(row.accessibilityTraits.contains(.selected) == (filter == .all))
+            #expect(row.convert(row.bounds, to: keyboard).minY > anchor.maxY)
+            if filter == .clipboard { row.sendActions(for: .touchUpInside) }
+        }
+        #expect(model.filter == .clipboard)
+        #expect(model.query == (searching ? "Friday" : ""))
+    }
+
     @Test(arguments: [UIUserInterfaceStyle.light, .dark])
     func roundActionsKeepTheirSizeAndColours(appearance: UIUserInterfaceStyle) throws {
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 265)

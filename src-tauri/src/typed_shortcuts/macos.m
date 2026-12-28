@@ -63,7 +63,7 @@ static BOOL selection(id element, CFRange *range) {
            range->location >= 0 && range->length >= 0;
 }
 
-static BOOL safeField(id element) {
+static BOOL safeField(id element, BOOL draft) {
     id role = attribute(element, kAXRoleAttribute);
     if (![@[@"AXTextField", @"AXTextArea", @"AXComboBox"] containsObject:role]) return NO;
     id subrole, protected, secure, editable, marked, enabled;
@@ -82,24 +82,29 @@ static BOOL safeField(id element) {
         (enabled && ![enabled isEqual:@YES]) ||
         !optionalAttribute(element, CFSTR("AXTextInputMarkedTextMarkerRange"), &marked) || marked)
         return NO;
+    if (draft && ([role isEqual:@"AXComboBox"] || [subrole isEqual:@"AXSearchField"] ||
+                  [subrole isEqual:@"AXURLField"])) return NO;
     return !IsSecureEventInputEnabled();
 }
 
-static id focused(pid_t pid) {
+static id focusedForInput(pid_t pid, BOOL draft) {
+    const float timeout = draft ? 0.2 : 0.025;
     if (pid <= 0 || pid == getpid() || IsSecureEventInputEnabled() ||
         NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return nil;
     id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
     // Limit only our own AX objects. A system-wide timeout affects dictation too.
-    if (!app || AXUIElementSetMessagingTimeout(ax(app), 0.025) != kAXErrorSuccess ||
+    if (!app || AXUIElementSetMessagingTimeout(ax(app), timeout) != kAXErrorSuccess ||
         ![attribute(app, kAXFrontmostAttribute) isEqual:@YES]) return nil;
     id field = attribute(app, kAXFocusedUIElementAttribute);
     pid_t owner = 0;
     if (!field || CFGetTypeID((__bridge CFTypeRef)field) != AXUIElementGetTypeID() ||
         AXUIElementGetPid(ax(field), &owner) != kAXErrorSuccess || owner != pid ||
-        AXUIElementSetMessagingTimeout(ax(field), 0.025) != kAXErrorSuccess ||
-        !safeField(field)) return nil;
+        AXUIElementSetMessagingTimeout(ax(field), timeout) != kAXErrorSuccess ||
+        !safeField(field, draft)) return nil;
     return field;
 }
+
+static id focused(pid_t pid) { return focusedForInput(pid, NO); }
 
 static id rangeValue(CFRange range) {
     return CFBridgingRelease(AXValueCreate(kAXValueCFRangeType, &range));
@@ -576,4 +581,15 @@ void tm_shortcuts_refresh(void) {
 void tm_shortcuts_start(void) {
     reader = dispatch_queue_create("com.talkmate.typed-shortcuts", DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL);
     tm_shortcuts_refresh();
+}
+
+// Dictation and typed Shortcuts use the same secure-input and composition
+// checks. The caller owns the returned reference.
+AXUIElementRef tm_copy_draft_field(pid_t pid) {
+    @autoreleasepool {
+        id field = focusedForInput(pid, YES);
+        if (!field || !writable(field, kAXSelectedTextRangeAttribute) ||
+            !writable(field, kAXSelectedTextAttribute)) return NULL;
+        return (AXUIElementRef)CFBridgingRetain(field);
+    }
 }

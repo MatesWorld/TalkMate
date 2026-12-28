@@ -4,6 +4,7 @@ use std::time::Duration;
 use super::{CorrectionObservationValue, FocusedInsertionSnapshot, ReadOnlySelection};
 
 pub struct FocusedInsertionService {
+    pub(crate) drafts: super::draft::Drafts,
     #[cfg(target_os = "windows")]
     windows_worker: super::windows::WindowsAutomationWorker,
 }
@@ -11,9 +12,59 @@ pub struct FocusedInsertionService {
 impl FocusedInsertionService {
     pub fn new() -> Result<Self> {
         Ok(Self {
+            drafts: Default::default(),
             #[cfg(target_os = "windows")]
             windows_worker: super::windows::WindowsAutomationWorker::new()?,
         })
+    }
+
+    pub(crate) fn begin_draft(
+        self: &std::sync::Arc<Self>,
+        generation: u64,
+        snapshot: &FocusedInsertionSnapshot,
+    ) -> Option<std::sync::mpsc::Sender<String>> {
+        if snapshot.secure
+            || snapshot.unverified
+            || snapshot.context.is_none()
+            || snapshot.selection.is_none()
+        {
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        let editor = super::macos::draft_editor(snapshot);
+        #[cfg(target_os = "windows")]
+        let editor = self.windows_worker.draft_editor(snapshot);
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let editor: Option<Box<dyn super::draft::Editor>> = None;
+        if !self.drafts.begin(generation, snapshot, editor?) {
+            return None;
+        }
+        let (send, receive) = std::sync::mpsc::channel::<String>();
+        let service = std::sync::Arc::downgrade(self);
+        // Keep native reads off the audio and websocket threads. Watch even
+        // during silence and cleanup, so moving away and back loses ownership.
+        std::thread::Builder::new()
+            .name("dictation-draft".into())
+            .spawn(move || {
+                let interval = Duration::from_millis(200);
+                while let Some(service) = service.upgrade() {
+                    if !service.drafts.watch(generation) {
+                        break;
+                    }
+                    match receive.recv_timeout(interval) {
+                        Ok(first) => {
+                            let latest = receive.try_iter().last().unwrap_or(first);
+                            service.drafts.preview(generation, &latest, false);
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            std::thread::sleep(interval)
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+            })
+            .ok()?;
+        Some(send)
     }
 
     /// One-time launch prewarm, called once Accessibility permission is

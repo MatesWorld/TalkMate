@@ -60,7 +60,14 @@ final class KeyboardDictation {
     /// The level of the audio just heard, from 0 to 1, for the waveform.
     var onLevel: ((Float) -> Void)?
     var onEnd: ((Ending) -> Void)?
-    /// The text around the cursor, read when the recording stops.
+    var onPreview: ((_ text: String, _ beforeCleanup: Bool) -> Void)?
+    var canPreview: (() -> Bool)?
+
+    private func partial(_ text: String, id: UUID) {
+        guard recording?.id == id, phase == .recording else { return }
+        onPreview?(text, false)
+    }
+    /// The text around the original insertion point, excluding any preview.
     var documentContext: (() -> DocumentContext)?
 
     private lazy var speech = SpeechRecognizer(parallelChunkConcurrency: 1) { [weak self] directory in
@@ -647,7 +654,9 @@ final class KeyboardDictation {
             }
             self.recording?.apiSpeech = api.speech
             if let provider = api.speech, api.live {
-                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode)
+                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode) { [weak self] text in
+                    self?.partial(text, id: id)
+                }
                 self.feedLive()
                 KeyboardDictationLog.write("speech: live on the \(provider.name) API")
             }
@@ -813,9 +822,14 @@ final class KeyboardDictation {
         let hear: SpeechRecognizer.WindowHearer = { [gpu] in try await gpu.transcribe($0) }
         let page = pageLoaded ? hear : nil
         self.recording?.aheadOffset = total
-        self.recording?.ahead = Task { [speech] in
+        let preview: SpeechRecognizer.Preview? = if canPreview?() == true {
+            { [weak self] text in self?.partial(text, id: id) }
+        } else { nil }
+        self.recording?.ahead = Task { [weak self, speech] in
             await previous?.value
-            await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page)
+            guard self?.recording?.id == id else { return }
+            let live = self?.phase == .recording ? preview : nil
+            await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page, preview: live)
         }
     }
 
@@ -838,6 +852,7 @@ final class KeyboardDictation {
     /// Stop: switches the microphone off, then transcribes, cleans and delivers what was heard.
     func stop() {
         guard phase == .recording, let recording else { return }
+        Task { [speech, id = recording.id] in await speech.stopPreview(id: id) }
         releaseMicrophone()
         transcribe(recording)
     }
@@ -1228,7 +1243,7 @@ final class KeyboardDictation {
         steps.mark("speech")
         if self.placement.speechInPage { releaseNativeSpeechBesidePage(recording.speechDirectory) }
         if engineUsed != .connectedComputer && engineUsed != .localModel && engineUsed != .localModelFallback && engineUsed != .gpuPage {
-            Task { [speech] in await speech.discardAhead() }
+            Task { [speech, id = recording.id] in await speech.discardAhead(id: id) }
         }
         try Task.checkCancellation()
         let raw = await Task.detached { [settings] in TranscriptRules.apply(transcript, settings: settings) }.value
@@ -1258,6 +1273,9 @@ final class KeyboardDictation {
         // History's original text keeps Shortcuts expanded, so Undo AI edits reverts only cleanup.
         let place = CleanupPlace(cleanupOn: settings.cleanup, engine: engineUsed, api: api, computer: computerStatus)
         let original = DeliveredText.apply(raw, cleaned: place == .included, settings: settings, context: context)
+        if recording.purpose == .live, self.recording?.id == recording.id, place != .none, place != .included {
+            onPreview?(original, true)
+        }
         var outcome: CleanupOutcome = place == .included ? .cleaned : .raw
         if !replacing, !recording.inHistory {
             // Save new speech before cleanup. A retry keeps its original entry until it finishes.
@@ -1463,10 +1481,11 @@ final class KeyboardDictation {
                 await Self.discardIfNew(recording.id, isRetry: recording.inHistory, store: recording.store, recordings: recordings)
             }
         }
-        let ahead = recording?.ahead
-        Task { [speech] in
-            await ahead?.value
-            await speech.discardAhead()
+        if let recording {
+            Task { [speech, id = recording.id, ahead = recording.ahead] in
+                await ahead?.value
+                await speech.discardAhead(id: id)
+            }
         }
         end(.cancelled)
     }

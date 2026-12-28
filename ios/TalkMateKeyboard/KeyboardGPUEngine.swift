@@ -333,6 +333,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         let encoded = await Task.detached(priority: .userInitiated) {
             samples.withUnsafeBytes { Data($0).base64EncodedString() }
         }.value
+        try Task.checkCancellation()
         return try await onScreen("transcribe") { try await self.transcribe(encoded: encoded, seconds: Double(samples.count) / 16_000) }
     }
 
@@ -363,7 +364,9 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         do {
             let started = ContinuousClock.now
             // A 35 s window takes about 1 s.
-            let reply = try await call("transcribe", ["samples": encoded], timeout: .seconds(15))
+            var args = ["samples": encoded]
+            args["previewID"] = SpeechRecognizer.previewID
+            let reply = try await call("transcribe", args, timeout: .seconds(15))
             guard let text = reply["text"] as? String else { throw GPUEngineError.failed }
             deathsInARow = 0
             if seconds >= 5 {
@@ -491,6 +494,8 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private func call(_ method: String, _ args: [String: Any], timeout: Duration) async throws -> [String: Any] {
         await lock()
         defer { unlock() }
+        try Task.checkCancellation()
+        let previewID = args["previewID"] as? String
         guard let webView, opened else { throw GPUEngineError.notLoaded }
         guard visible else { throw GPUEngineError.interrupted }
         let gen = generation
@@ -521,9 +526,15 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
                     }
                 }
             } onCancel: {
-                // A cancelled dictation lets the next call go at once; the page's own queue runs
-                // it after this one, whose answer is dropped.
-                Task { @MainActor in reply.finish(.failure(CancellationError())) }
+                // Go around the serial call queue so the preview can yield
+                // the GPU before the final request takes its place.
+                Task { @MainActor [weak self] in
+                    if let previewID, self?.generation == gen {
+                        self?.webView?.callAsyncJavaScript("window.tm.cancelPreview(id)", arguments: ["id": previewID],
+                                                           in: nil, in: .page, completionHandler: nil)
+                    }
+                    reply.finish(.failure(CancellationError()))
+                }
             }
         } catch is CallTimedOut {
             log("gpu page: \(method) took too long")
@@ -541,6 +552,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             if gen == generation { close(interrupted ? .notLoaded : .dead) }
             throw interrupted ? GPUEngineError.interrupted : GPUEngineError.dead
         }
+        try Task.checkCancellation()
         guard gen == generation else { throw GPUEngineError.notLoaded }
         guard let result = answer.value as? [String: Any] else { throw GPUEngineError.failed }
         if result["ok"] as? Bool == true { return result }

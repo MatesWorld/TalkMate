@@ -578,6 +578,8 @@ public struct LiveTranscript: Sendable {
     /// What Gemini has counted for the session so far, which its price needs.
     public private(set) var usage: SpeechTokens?
     private var partial = ""
+    /// Includes uncommitted deltas for display only. Stop still consumes only text.
+    public var preview: String { text + partial }
 
     private let mode: GeminiTranscription
 

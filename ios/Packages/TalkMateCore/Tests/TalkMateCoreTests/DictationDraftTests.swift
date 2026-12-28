@@ -31,10 +31,13 @@ struct DictationDraftTests {
         #expect(draft.preview("Try Open Whisper", milliseconds: 0, in: field("old")) == nil)
         let live = try #require(draft.preview("Try Open Whisper", milliseconds: 300, in: field("old")))
         #expect(live == "Try Open")
+        #expect(draft.firstConfirmedAt == nil)
         let raw = try #require(draft.preview("Try Open Whisper", milliseconds: nil, in: field(live)))
+        let first = try #require(draft.firstConfirmedAt)
         #expect(draft.preview("late reply", milliseconds: 800, in: field(raw)) == nil)
         #expect(draft.finish(in: field(raw)))
         #expect(!draft.finish(in: field(raw)))
+        #expect(draft.firstConfirmedAt == first)
         let final = DictationDraft.Field(document: document, before: "👨‍👨‍👦 café Try OpenWhispr", selection: nil, after: " tomorrow")
         #expect(draft.confirms("Try OpenWhispr", in: final))
         #expect(!draft.confirms("Try OpenWhispr", in: field(raw)))
@@ -84,6 +87,7 @@ struct DictationDraftTests {
             _ = try #require(draft.preview("raw", milliseconds: nil, in: field("old")))
             draft.retirePendingMark(in: current)
             let inserted = draft.finish(in: current)
+            #expect(draft.firstConfirmedAt == nil)
             #expect(inserted == (current == field("old")))
             if inserted { #expect(!draft.marked) }
         }

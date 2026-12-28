@@ -142,6 +142,7 @@ impl Range {
 struct Session {
     generation: u64,
     started: Instant,
+    first_shown: Option<Instant>,
     words: Draft,
     stopped: bool,
     range: Option<Range>,
@@ -163,6 +164,7 @@ impl Drafts {
         *self.0.lock().unwrap() = Some(Session {
             generation,
             started: Instant::now(),
+            first_shown: None,
             words: Draft::default(),
             stopped: false,
             range: Some(range),
@@ -228,6 +230,7 @@ impl Drafts {
         if !range.change(&next, false, || true) {
             session.range = None;
         } else if first {
+            session.first_shown = Some(Instant::now());
             log::info!(
                 "First in-field draft confirmed at {:?}",
                 session.started.elapsed()
@@ -242,7 +245,7 @@ impl Drafts {
         generation: u64,
         text: &str,
         current: impl Fn() -> bool,
-        after: impl FnOnce(&str, &dyn Fn() -> bool) -> Result<(), String>,
+        after: impl FnOnce(&str, &dyn Fn() -> bool, Instant) -> Result<(), String>,
     ) -> Option<Result<String, String>> {
         let mut session = self
             .0
@@ -252,9 +255,9 @@ impl Drafts {
         let Some(range) = &mut session.range else {
             return Some(Err("Draft changed".into()));
         };
-        if range.shown.is_none() {
+        let Some(first) = session.first_shown else {
             return (!range.intact()).then(|| Err("Insertion point changed".into()));
-        }
+        };
         let next = TextInsertionFormatter::prepare(text.trim(), Some(&range.context));
         let Some(native) = range
             .editor
@@ -271,18 +274,31 @@ impl Drafts {
             "Final in-field insertion confirmed at {:?}",
             session.started.elapsed()
         );
-        if let Err(error) = after(&next, &|| range.intact()) {
+        if let Err(error) = after(&next, &|| range.intact(), first) {
             log::warn!("After final insertion: {error}");
         }
         Some(Ok(next))
     }
 
     pub fn cancel(&self, generation: u64) -> bool {
-        self.0
+        self.restore(generation).is_ok()
+    }
+
+    /// A screenshot paste restores the original selection first, but its
+    /// first visible draft still belongs to this dictation.
+    pub fn restore(&self, generation: u64) -> Result<Option<Instant>, ()> {
+        let Some(mut session) = self
+            .0
             .lock()
             .unwrap()
             .take_if(|s| s.generation == generation)
-            .is_none_or(|mut s| s.range.as_mut().is_some_and(Range::restore))
+        else {
+            return Ok(None);
+        };
+        if !session.range.as_mut().is_some_and(Range::restore) {
+            return Err(());
+        }
+        Ok(session.first_shown)
     }
 }
 
@@ -375,6 +391,7 @@ mod tests {
         drafts.preview(8, "Try Open Whisper today", false);
         drafts.0.lock().unwrap().as_mut().unwrap().started -= std::time::Duration::from_millis(300);
         drafts.preview(8, "Try Open Whisper today", false);
+        let stop = Instant::now();
         drafts.stop(8);
         drafts.preview(8, "stale partial", false);
         assert_eq!(host.lock().unwrap().writes, ["Try Open Whisper"]);
@@ -383,7 +400,8 @@ mod tests {
             8,
             "Try OpenWhispr today",
             || true,
-            |text, confirmed| {
+            |text, confirmed, first| {
+                assert!(first <= stop);
                 assert!(confirmed());
                 assert_eq!(text, "Try OpenWhispr today");
                 Ok(())
@@ -391,7 +409,7 @@ mod tests {
         );
         assert!(result.unwrap().is_ok());
         assert!(drafts
-            .finish(8, "another", || true, |_, _| panic!())
+            .finish(8, "another", || true, |_, _, _| panic!())
             .is_none());
         let host = host.lock().unwrap();
         assert_eq!(host.writes, ["Try Open Whisper", " today", "OpenWhispr"]);
@@ -412,7 +430,7 @@ mod tests {
         drafts.stop(8);
         drafts.preview(8, "draft", true);
         assert!(drafts
-            .finish(8, " ", || true, |_, _| panic!())
+            .finish(8, " ", || true, |_, _, _| panic!())
             .unwrap()
             .is_err());
         assert_eq!(host.read(), Some(start));
@@ -425,9 +443,11 @@ mod tests {
         drafts.stop(8);
         drafts.preview(8, "💡", true);
         drafts.cancel(7);
-        assert!(drafts.finish(7, "late", || true, |_, _| panic!()).is_none());
+        assert!(drafts
+            .finish(7, "late", || true, |_, _, _| panic!())
+            .is_none());
         assert_ne!(host.read().unwrap(), start);
-        assert!(drafts.cancel(8));
+        assert!(drafts.restore(8).unwrap().is_some());
         assert_eq!(host.read().unwrap(), start);
         drafts.preview(8, "late", true);
         assert_eq!(host.read().unwrap(), start);
@@ -455,7 +475,7 @@ mod tests {
             }
             let before = host.read();
             assert!(drafts
-                .finish(8, "clean", || true, |_, _| panic!())
+                .finish(8, "clean", || true, |_, _, _| panic!())
                 .unwrap()
                 .is_err());
             assert_eq!(host.read(), before);
@@ -472,7 +492,7 @@ mod tests {
             8,
             "clean",
             || true,
-            |_, confirmed| {
+            |_, confirmed, _| {
                 assert!(confirmed());
                 host.lock().unwrap().buffer.value.push(33);
                 assert!(!confirmed());
@@ -493,7 +513,7 @@ mod tests {
                 8,
                 "raw",
                 || true,
-                |_, _| {
+                |_, _, _| {
                     assert!(!ignored);
                     Ok(())
                 },

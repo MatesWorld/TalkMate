@@ -68,6 +68,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private var opening: Task<Void, Error>?
     private var readyWaiter: CheckedContinuation<Void, Error>?
     private var cleanupPrefix: String?
+    private var readAheadPending = false
     private var speechLoad: (id: UUID, task: Task<Void, Error>)?
     private var cleanupLoad: (id: UUID, file: String, prefix: String, task: Task<Void, Error>)?
     /// Loads asked for while the keyboard was hidden, run when it appears.
@@ -396,6 +397,29 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         }
     }
 
+    /// Best effort only. Never queue a speculative pass behind other work,
+    /// reload a model or save a transcript as the page's deferred load.
+    func readAhead(file: String, prompt: String) async {
+        guard !busy, visible, opened, cleanup == .loaded, cleanupFile == file else { return }
+        readAheadPending = true
+        let gen = generation
+        do {
+            _ = try await call("readAhead", ["prefix": prompt], timeout: .seconds(4))
+        } catch {
+            // The page may have discarded its cache on an interrupted pass.
+            // Re-prime the fixed instructions before the next real turn.
+            guard generation == gen else { return }
+            cleanupPrefix = nil
+            discardReadAhead()
+        }
+    }
+
+    func discardReadAhead() {
+        guard readAheadPending else { return }
+        readAheadPending = false
+        webView?.evaluateJavaScript("void (window.tm && tm.discardReadAhead())")
+    }
+
     /// One turn of the loaded cleanup model, as `WebGPULLM.clean` runs it.
     /// A turn the keyboard hiding interrupted runs again once it is back on screen (`onScreen`).
     func complete(prompt: String, draftSource: String, replyLimit: Int) async throws -> CleanupTurnOutput {
@@ -538,6 +562,9 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             }
         } catch is CallTimedOut {
             log("gpu page: \(method) took too long")
+            // A slow speculative pass alone is no evidence the page died.
+            // The real turn still has its own timeout and recovery.
+            if method == "readAhead" { throw GPUEngineError.interrupted }
             let interrupted = hideRelated()
             if gen == generation { close(interrupted ? .notLoaded : .dead) }
             throw interrupted ? GPUEngineError.interrupted : GPUEngineError.dead
@@ -559,7 +586,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         let kind = result["kind"] as? String ?? "failed"
         log("gpu page: \(method) answered \(kind)")
         #if DEBUG
-        log("gpu page: \(result["message"] as? String ?? "")")
+        if method != "readAhead" { log("gpu page: \(result["message"] as? String ?? "")") }
         #endif
         switch kind {
         case "unsupported" where method == "probe":

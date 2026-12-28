@@ -45,6 +45,7 @@ public final class DictationDraft {
     public private(set) var active = true
     private var stopped = false
     public private(set) var marked = false
+    public private(set) var firstConfirmedAt: ContinuousClock.Instant?
 
     public init(_ field: Field) {
         original = field
@@ -55,6 +56,7 @@ public final class DictationDraft {
     public func verify(_ field: Field?) -> Bool {
         guard active else { return false }
         if field == expected {
+            if marked, firstConfirmedAt == nil { firstConfirmedAt = .now }
             previous = nil
             return true
         }

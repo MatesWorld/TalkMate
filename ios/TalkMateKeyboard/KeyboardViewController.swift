@@ -839,6 +839,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let target, target == finalOnlyField else { return keepInHistory() }
             KeyboardPreferences.insertedDictation = pending.id
             textDocumentProxy.insertText(pending.text)
+            if !pending.text.isEmpty { local.fieldVisible(.final, id: pending.id) }
             KeyboardPreferences.recordCompletedDictation()
             updateDictation()
             UIAccessibility.post(notification: .announcement, argument: "Inserted")
@@ -846,22 +847,28 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard let draft, draft.verify(draftField),
               let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory() }
-        confirmInsertion(formatted, draft: draft, send: send, deadline: .now + .milliseconds(300))
+        if let first = draft.firstConfirmedAt {
+            local.fieldVisible(.draft, id: pending.id, at: first)
+        }
+        confirmInsertion(formatted, id: pending.id, draft: draft, send: send, deadline: .now + .milliseconds(300))
     }
 
-    private func confirmInsertion(_ text: String, draft: DictationDraft, send: Bool, deadline: ContinuousClock.Instant) {
+    private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, deadline: ContinuousClock.Instant) {
         let field = draftField
         if draft.awaitingCommit(in: field), ContinuousClock.now < deadline {
             settling = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(20))
                 guard !Task.isCancelled, let self, self.isVisible else { return }
-                self.confirmInsertion(text, draft: draft, send: send, deadline: deadline)
+                self.confirmInsertion(text, id: id, draft: draft, send: send, deadline: deadline)
             }
             return
         }
         settling = nil
         let confirmed = draft.confirms(text, in: field)
-        if confirmed { KeyboardDictationLog.write("final insertion confirmed at \(elapsedMilliseconds) ms") }
+        if confirmed {
+            local.fieldVisible(.final, id: id)
+            KeyboardDictationLog.write("final insertion confirmed at \(elapsedMilliseconds) ms")
+        }
         if draft.marked, !confirmed { return keepInHistory() }
         if confirmed { trackInsertion(text, draft: draft) }
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

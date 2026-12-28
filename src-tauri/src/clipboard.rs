@@ -803,7 +803,7 @@ pub fn paste(
     paste_with_settings(text, app_handle, send, target, settings)
 }
 
-fn paste_with_settings(
+pub(crate) fn paste_with_settings(
     text: String,
     app_handle: AppHandle,
     send: bool,

@@ -305,6 +305,51 @@ pub trait ModelRunner {
     ) -> Result<TurnEnd, RunnerError>;
 }
 
+/// A live recording's stable words, marked before applying transcript rules.
+#[derive(uniffi::Object, Default)]
+pub struct LiveCleanupPrefix(Mutex<cleanup::read_ahead::LivePrefix>);
+
+#[uniffi::export]
+impl LiveCleanupPrefix {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    pub fn update(&self, snapshot: String) -> Option<String> {
+        self.0
+            .lock()
+            .ok()?
+            .update(&snapshot)
+            .map(|heard| cleanup::read_ahead::marked(&heard))
+    }
+}
+
+#[uniffi::export]
+pub fn cleanup_read_ahead(
+    marked: String,
+    settings: CleanupSettings,
+    window: Option<CleanupWindow>,
+) -> Option<String> {
+    let context = window.map(|window| CursorCleanupContext {
+        preceding_text: window.preceding,
+        following_text: window.following,
+    });
+    cleanup::read_ahead::prompt_start(&marked, &settings.options(), context.as_ref())
+}
+
+impl CleanupSettings {
+    fn options(&self) -> cleanup::CleanupSettings<'_> {
+        cleanup::CleanupSettings {
+            model: self.model.into(),
+            template: self.prompt_start.as_deref().zip(self.prompt_end.as_deref()),
+            style: self.style.into(),
+            format: self.format.into(),
+            vocabulary: &self.vocabulary,
+        }
+    }
+}
+
 /// AI Text Cleanup around the model: cleans `text`, continuing the document
 /// from the cursor when `window` is given. `runner` generates each model turn.
 #[uniffi::export]
@@ -318,16 +363,7 @@ pub fn clean_text(
         preceding_text: window.preceding,
         following_text: window.following,
     });
-    let settings = cleanup::CleanupSettings {
-        model: settings.model.into(),
-        template: settings
-            .prompt_start
-            .as_deref()
-            .zip(settings.prompt_end.as_deref()),
-        style: settings.style.into(),
-        format: settings.format.into(),
-        vocabulary: &settings.vocabulary,
-    };
+    let settings = settings.options();
     let result =
         cleanup::clean::<RunnerError>(text.trim(), &settings, context.as_ref(), &mut |turn| {
             let watch = turn

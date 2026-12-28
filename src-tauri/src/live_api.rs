@@ -2,7 +2,7 @@
 //! the tail after the recorder hands off its buffer. Never resend a turn on
 //! network failure; only an explicit retry starts another paid request.
 use crate::audio_toolkit::LiveRecording;
-use crate::live_transcription::{LiveTranscript, TranscriptSink, TranscriptWatch};
+use crate::live_transcription::{LiveTranscript, SettledSink, TranscriptSink, TranscriptWatch};
 use crate::server_status::CloudSettings;
 use crate::settings::CloudSpeech;
 use crate::talkmate_server::{pcm16, ServerLink};
@@ -39,21 +39,27 @@ pub fn check_length(route: CloudSpeech, count: usize) -> Result<()> {
     Ok(())
 }
 
+#[derive(Default)]
+pub(crate) struct LiveUpdates {
+    pub sink: Option<TranscriptSink>,
+    pub watch: Option<TranscriptWatch>,
+    pub read_ahead: Option<SettledSink>,
+}
+
 impl LiveApi {
     pub fn start(
         server: Arc<ServerLink>,
         route: CloudSpeech,
         options: CloudSettings,
         recording: Arc<LiveRecording>,
-        sink: Option<TranscriptSink>,
-        watch: Option<TranscriptWatch>,
+        updates: LiveUpdates,
         cancelled: impl Fn() -> bool + Send + 'static,
     ) -> Arc<Self> {
         let (samples, tail) = oneshot::channel();
         let (reply, result) = oneshot::channel();
         tauri::async_runtime::spawn(async move {
             let turn = stream(
-                &server, route, &options, recording, tail, sink, watch, cancelled,
+                &server, route, &options, recording, tail, updates, cancelled,
             );
             let _ = reply.send(turn.await);
         });
@@ -74,20 +80,19 @@ impl LiveApi {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn stream(
     server: &ServerLink,
     route: CloudSpeech,
     options: &CloudSettings,
     recording: Arc<LiveRecording>,
     mut tail: oneshot::Receiver<Arc<Vec<f32>>>,
-    sink: Option<TranscriptSink>,
-    mut watch: Option<TranscriptWatch>,
+    mut updates: LiveUpdates,
     cancelled: impl Fn() -> bool,
 ) -> Result<String> {
     let request = server.live_socket(route, options)?;
     let (mut socket, _) =
         tokio::time::timeout(Duration::from_secs(12), connect_async(request)).await??;
+    let mut prefix = talkmate_core::cleanup::read_ahead::LivePrefix::default();
     let mut sent = 0;
     let mut ended = false;
     let mut clock = tokio::time::interval(Duration::from_millis(80));
@@ -142,10 +147,15 @@ async fn stream(
                 if ended {
                     continue;
                 }
-                if let Some(sink) = &sink {
+                if let Some(read) = &mut updates.read_ahead {
+                    if let Some(heard) = prefix.update(text) {
+                        read(&heard);
+                    }
+                }
+                if let Some(sink) = &updates.sink {
                     sink(&LiveTranscript { settled: String::new(), tentative: text.into() });
                 }
-                if let Some(w) = &mut watch {
+                if let Some(w) = &mut updates.watch {
                     if (w.listens)() {
                         (w.read)(text);
                     }
@@ -186,9 +196,10 @@ mod tests {
                 pcm16(&[0.1, 0.2])
             );
             socket
-                .send(Message::text(r#"{"text":"pre","done":false}"#))
+                .send(Message::text(r#"{"text":"Please book a table for the company meeting Tuesday","done":false}"#))
                 .await
                 .unwrap();
+            socket.send(Message::text(r#"{"text":"Please book a table for the company meeting Tuesday at five","done":false}"#)).await.unwrap();
             assert_eq!(
                 socket.next().await.unwrap().unwrap().into_data().as_ref(),
                 pcm16(&[0.3])
@@ -198,7 +209,7 @@ mod tests {
                 "end"
             );
             socket
-                .send(Message::text(r#"{"text":"Final.","done":true}"#))
+                .send(Message::text(r#"{"text":"Please book a table for the company meeting Tuesday, no, Wednesday at five, but not six.","done":true}"#))
                 .await
                 .unwrap();
         });
@@ -210,22 +221,27 @@ mod tests {
             CloudSpeech::OpenaiApi,
             CloudSettings::default(),
             recording,
-            Some(Box::new(move |t| {
-                let _ = tx.send(t.tentative.clone());
-            })),
-            None,
+            LiveUpdates {
+                read_ahead: Some(Box::new(move |heard| {
+                    let _ = tx.send(heard.to_owned());
+                })),
+                ..Default::default()
+            },
             || false,
         );
         let update = tokio::time::timeout(Duration::from_secs(5), rx.recv())
             .await
             .unwrap();
-        assert_eq!(update.as_deref(), Some("pre"));
+        assert_eq!(
+            update.as_deref(),
+            Some("Please book a table for the company meeting Tuesday")
+        );
         let result = stream
             .finish(&Arc::new(vec![0.1, 0.2, 0.3]))
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(result, "Final.");
+        assert_eq!(result, "Please book a table for the company meeting Tuesday, no, Wednesday at five, but not six.");
         assert_eq!(usage_rx.try_iter().count(), 1);
         fake.await.unwrap();
     }

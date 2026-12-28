@@ -210,7 +210,11 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     var hapticStrength: KeyHapticStrength = .light
     var soundsEnabled = true
     /// Whether a tapped letter pops up above the finger. Long-press alternates show either way.
-    var previewEnabled = true
+    var previewEnabled = true {
+        didSet { if !previewEnabled { dismissPreview() } }
+    }
+    private var preview: KeyPopupView?
+    private var previewDismissal: Task<Void, Never>?
     var metrics = KeyboardMetrics.phone { didSet { setNeedsLayout() } }
     var phoneRows = KeyboardAppearance.phoneRows(longSide: nil, landscape: false) {
         didSet { if phoneRows != oldValue { setNeedsLayout() } }
@@ -219,6 +223,12 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     var popupHeadroom: CGFloat = 0
     private(set) var isDraggingCursor = false
     var isTouching: Bool { !tracks.isEmpty }
+    private var lastInput: ContinuousClock.Instant?
+
+    /// Include the gaps between taps, even after a hold, swipe or cancelled gesture.
+    func idle(for interval: Duration, now: ContinuousClock.Instant = .now) -> Bool {
+        !isTouching && (lastInput.map { now - $0 >= interval } ?? true)
+    }
     /// True while a finger rests on Shift, so letters typed meanwhile stay uppercase.
     var isShiftHeld: Bool { tracks.values.contains { $0.origin == .shift && $0.key.kind == .shift && !$0.consumed } }
 
@@ -738,6 +748,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         // The keys are hidden while the emoji key is held.
         guard !tracks.values.contains(where: \.emojiHold) else { return }
         for touch in touches {
+            dismissPreview()
             let point = touch.location(in: self)
             // Rollover: a new touch commits keys still held by other fingers, preserving typing order.
             // It runs before the new key is looked up, because a commit can change Shift or the page.
@@ -750,8 +761,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             for track in tracks.values where !track.consumed && !track.swiping && !track.trackpad && track.alternates.isEmpty {
                 switch track.key.kind {
                 case .character, .space, .tab:
-                    commit(track)
                     track.consumed = true
+                    commit(track)
                     finishVisuals(track)
                     restorePage(after: track)
                 default: break
@@ -879,10 +890,11 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        lastInput = .now
         for touch in touches {
             guard let track = tracks.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
-            defer { finishVisuals(track) }
             guard !track.consumed else { continue }
+            defer { finishVisuals(track) }
             let point = touch.location(in: self)
             if track.trackpad {
                 endTrackpad()
@@ -921,6 +933,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        lastInput = .now
         for touch in touches {
             guard let track = tracks.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
             cancel(track)
@@ -929,6 +942,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Cancels in-flight gestures when the controller must discard them, such as on keyboard dismissal.
     func cancelTouches() {
+        dismissPreview()
         // Emptied first: Shift counts as held while its track remains.
         let cancelled = tracks.values
         tracks.removeAll()
@@ -937,15 +951,14 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Ends a gesture without acting on it. `track` is already out of `tracks`.
     private func cancel(_ track: TouchTrack) {
+        guard !track.consumed else { return }
         if track.trackpad { endTrackpad() }
-        if track.emojiHold, !track.consumed { endEmojiHold(at: nil) }
-        if !track.consumed {
-            if track.origin == .delete {
-                if track.deleteSwiping { onDeleteSwipeEnded?() } else { onDeleteEnded?() }
-            }
-            if track.key.kind == .shift { onAction?(.shiftReleased) }
-            restorePage(after: track)
+        if track.emojiHold { endEmojiHold(at: nil) }
+        if track.origin == .delete {
+            if track.deleteSwiping { onDeleteSwipeEnded?() } else { onDeleteEnded?() }
         }
+        if track.key.kind == .shift { onAction?(.shiftReleased) }
+        restorePage(after: track)
         trail.path = nil
         finishVisuals(track)
     }
@@ -964,6 +977,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         let current = key(at: CGPoint(x: track.key.frame.midX, y: track.key.frame.midY))
         if case .character(let held) = track.key.kind, case .character(let shown)? = current?.kind,
            held.lowercased() == shown.lowercased() {
+            keepLetterPreview(track, letter: shown)
             reportTap(track, letter: shown)
             onAction?(.text(shown))
             return
@@ -972,6 +986,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         guard live.style != .disabled else { return }
         switch track.key.kind {
         case .character(let text):
+            keepLetterPreview(track, letter: text)
             reportTap(track, letter: text)
             onAction?(.text(text))
         case .space:
@@ -997,6 +1012,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func activate(_ kind: KeyKind) {
+        lastInput = .now
         switch kind {
         case .character(let text): onAction?(.text(text))
         case .space: onAction?(.space)
@@ -1084,11 +1100,42 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func showPopup(for track: TouchTrack) {
+        if previewDismissal != nil { dismissPreview() }
         track.popup?.removeFromSuperview(); track.popup = nil
         guard !isNumberPad, previewEnabled, traitCollection.userInterfaceIdiom == .phone, case .character = track.key.kind else { return }
-        let popup = KeyPopupView(key: track.key, alternates: [], in: bounds, headroom: popupHeadroom, metrics: metrics, traits: traitCollection)
+        // A held Shift can slide onto a letter while a second finger is typing.
+        // Only reuse a balloon that no other touch is displaying.
+        let popup: KeyPopupView
+        if let preview, preview.superview == nil {
+            popup = preview
+        } else {
+            popup = KeyPopupView(frame: .zero)
+            preview = popup
+        }
+        popup.configure(key: track.key, alternates: [], in: bounds, headroom: popupHeadroom, metrics: metrics, traits: traitCollection)
         insertSubview(popup, aboveSubview: popupLayerAnchor)
         track.popup = popup
+    }
+
+    /// The letter is committed now. Only its balloon survives, until the next touch or 70 ms.
+    private func keepLetterPreview(_ track: TouchTrack, letter: String) {
+        guard !track.consumed, letter.count == 1, letter.first?.isLetter == true,
+              let popup = track.popup, popup === preview, popup.superview != nil else { return }
+        track.popup = nil
+        popup.showLetter(letter)
+        let deadline = ContinuousClock.now + .milliseconds(70)
+        previewDismissal?.cancel()
+        previewDismissal = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.dismissPreview()
+        }
+    }
+
+    private func dismissPreview() {
+        previewDismissal?.cancel()
+        previewDismissal = nil
+        preview?.removeFromSuperview()
     }
 
     private func finishVisuals(_ track: TouchTrack) {
@@ -1520,14 +1567,38 @@ struct KeyPalette {
 private final class KeyPopupView: UIView {
     private let shape = CAShapeLayer()
     /// The keys' colors: a popup follows the keyboard's appearance, which can differ from the system's.
-    private let palette: KeyPalette
+    private var palette = KeyPalette(dark: false)
     private var labels: [UILabel] = []
     private let highlight = UIView()
     private(set) var selected = 0
     private var optionWidth: CGFloat = 0
     private var optionsOrigin: CGFloat = 0
 
-    init(key: KeyModel, alternates: [String], in bounds: CGRect, headroom: CGFloat, metrics: KeyboardMetrics, traits: UITraitCollection) {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        shape.shadowColor = UIColor.black.cgColor
+        shape.shadowOpacity = 0.25
+        shape.shadowRadius = 4
+        shape.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(shape)
+        highlight.backgroundColor = .systemBlue
+        highlight.layer.cornerRadius = 6
+        highlight.layer.cornerCurve = .continuous
+        addSubview(highlight)
+    }
+
+    convenience init(key: KeyModel, alternates: [String], in bounds: CGRect, headroom: CGFloat, metrics: KeyboardMetrics, traits: UITraitCollection) {
+        self.init(frame: .zero)
+        configure(key: key, alternates: alternates, in: bounds, headroom: headroom, metrics: metrics, traits: traits)
+    }
+
+    func showLetter(_ letter: String) { labels.first?.text = letter }
+
+    func configure(key: KeyModel, alternates: [String], in bounds: CGRect, headroom: CGFloat, metrics: KeyboardMetrics, traits: UITraitCollection) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         palette = KeyPalette(traits: traits)
         let cap = key.cap
         let options = alternates.isEmpty ? [key.label] : alternates
@@ -1547,8 +1618,7 @@ private final class KeyPopupView: UIView {
         let top = cap.minY - balloonHeight - 6
         let frame = CGRect(x: min(balloonX, cap.minX), y: top,
                            width: max(balloonX + balloonWidth, cap.maxX) - min(balloonX, cap.minX), height: cap.maxY - top)
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
+        self.frame = frame
         self.optionWidth = optionWidth
         let balloon = CGRect(x: balloonX - frame.minX, y: 0, width: balloonWidth, height: balloonHeight)
         let stem = CGRect(x: cap.minX - frame.minX, y: cap.minY - frame.minY, width: cap.width, height: cap.height)
@@ -1557,30 +1627,24 @@ private final class KeyPopupView: UIView {
         // An explicit shadow path avoids an offscreen render for every popup.
         shape.shadowPath = shape.path
         shape.fillColor = palette.popup.cgColor
-        shape.shadowColor = UIColor.black.cgColor
-        shape.shadowOpacity = 0.25
-        shape.shadowRadius = 4
-        shape.shadowOffset = CGSize(width: 0, height: 1)
-        layer.addSublayer(shape)
-        highlight.backgroundColor = .systemBlue
-        highlight.layer.cornerRadius = 6
-        highlight.layer.cornerCurve = .continuous
         highlight.isHidden = alternates.isEmpty
-        addSubview(highlight)
         optionsOrigin = balloon.minX + (alternates.isEmpty ? 0 : 4)
         // Alternatives read away from the key, so the base character sits nearest the finger.
         let ordered = !alternates.isEmpty && cap.midX >= bounds.midX ? Array(options.reversed()) : options
         for (index, text) in ordered.enumerated() {
-            let label = UILabel()
+            if index == labels.count {
+                let label = UILabel()
+                label.textAlignment = .center
+                label.adjustsFontSizeToFitWidth = true
+                label.minimumScaleFactor = 0.5
+                addSubview(label)
+                labels.append(label)
+            }
+            let label = labels[index]
             label.text = text
-            label.textAlignment = .center
             label.font = .systemFont(ofSize: alternates.isEmpty ? metrics.letterFont + 15.5 : metrics.letterFont + 2, weight: .regular)
             label.textColor = palette.text
-            label.adjustsFontSizeToFitWidth = true
-            label.minimumScaleFactor = 0.5
             label.frame = CGRect(x: optionsOrigin + CGFloat(index) * optionWidth, y: 4, width: optionWidth, height: balloonHeight - 8)
-            addSubview(label)
-            labels.append(label)
         }
         reversed = ordered.first != options.first && options.count > 1
         if !alternates.isEmpty { setSelected(reversed ? labels.count - 1 : 0) }

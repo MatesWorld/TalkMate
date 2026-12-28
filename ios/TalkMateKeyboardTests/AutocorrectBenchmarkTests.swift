@@ -9,6 +9,64 @@ import UIKit
 /// typing-lm-v1 directory accessible to the test host to replay with Smart context too.
 @MainActor
 struct AutocorrectBenchmarkTests {
+    private final class CountingChecker: UITextChecker {
+        var guesses = 0
+        var completions = 0
+
+        override func guesses(forWordRange range: NSRange, in text: String, language: String) -> [String]? {
+            guesses += 1
+            return super.guesses(forWordRange: range, in: text, language: language)
+        }
+
+        override func completions(forPartialWordRange range: NSRange, in text: String, language: String) -> [String]? {
+            completions += 1
+            return super.completions(forPartialWordRange: range, in: text, language: language)
+        }
+    }
+
+    /// Times the main-thread lookup alone, with the taps that produced each prefix.
+    @Test func spellingDuringTyping() throws {
+        let checker = CountingChecker()
+        let dictionary = TypingDictionary(journalURL: nil, checker: checker)
+        let keyboard = try TypedKeyboard("we saw ", dictionary: dictionary)
+        dictionary.warmUp()
+        for text in ["something", "acommodation", String(repeating: "a", count: 16)] {
+            checker.guesses = 0
+            checker.completions = 0
+            var taps: [KeyTap] = []
+            var elapsed: [Double] = []
+            for letter in text {
+                let point = keyboard.centre(letter)
+                taps.append(try #require(KeyTap(letter: String(letter), point: point, down: point, slid: false)))
+                let word = String(text.prefix(taps.count))
+                guard word.count >= 2 else { continue }
+                let reading = TapReading(taps: taps, layout: keyboard.layout)
+                let start = CACurrentMediaTime()
+                let result = dictionary.suggestions(for: word, completing: true, before: "we saw " + word, reading: reading)
+                elapsed.append((CACurrentMediaTime() - start) * 1000)
+                #expect(result.candidates.count <= 2)
+            }
+            #expect(checker.guesses <= text.count - 1)
+            #expect(checker.completions <= text.count - 1)
+            print("TalkMate spelling \(text) guesses=\(checker.guesses) completions=\(checker.completions) last five ms: \(elapsed.suffix(5))")
+        }
+    }
+
+    @Test func spaceSkipsBarWorkAndTheSameSpellingIsCheckedOnce() {
+        let checker = CountingChecker()
+        let dictionary = TypingDictionary(journalURL: nil, checker: checker)
+        let correction = dictionary.suggestions(for: "teh", completing: true, includeCandidates: false)
+        #expect(correction.autocorrection == "the")
+        #expect(checker.guesses == 0 && checker.completions == 0)
+        let word = "acommodation"
+        let first = dictionary.suggestions(for: word, completing: true)
+        let again = dictionary.suggestions(for: word, completing: true)
+        #expect(first.candidates == again.candidates)
+        #expect(checker.guesses == 1 && checker.completions <= 1)
+        dictionary.recordKept(word)
+        #expect(dictionary.suggestions(for: word, completing: true).autocorrection == nil)
+    }
+
     private struct RNG {
         private var state: UInt64
         init(seed: UInt64) { self.state = seed }

@@ -28,6 +28,7 @@ actor SpeechRecognizer {
     /// Transcribes one window as it is, outside this actor's own models, such as on the keyboard's
     /// GPU page.
     typealias WindowHearer = @Sendable ([Float]) async throws -> String
+    typealias Preview = @MainActor @Sendable (String) -> Void
 
     /// Where `model` is installed under `Models`.
     static func directory(in root: URL, for model: SpeechModel) -> URL { root.appendingPathComponent(model.folder) }
@@ -40,6 +41,8 @@ actor SpeechRecognizer {
     /// Incremented whenever loads are cancelled or unloaded, catching warnings during `beforeLoad`.
     private var loadGeneration: UInt64 = 0
     private var ahead: Ahead?
+    // Stop can reach the actor before the first queued audio chunk.
+    private var stoppedPreviewID: UUID?
     /// Whether this device's model heard any of the recording being transcribed.
     private var heardOnDevice = false
     /// Maximum concurrent chunks inside FluidAudio's Parakeet pipeline (1 in keyboard extension).
@@ -72,25 +75,42 @@ actor SpeechRecognizer {
         /// Samples received in all, including those already transcribed.
         var received = 0
         var task: Task<Void, Never>?
+        var lastNativePreview = 0
+        var previewing = false
+        var stopped = false
         var failed = false
         var transcribed: Int { received - pending.count }
+    }
+
+    /// Identifies just the speculative page call, including across actor hops.
+    @TaskLocal static var previewID: String?
+
+    /// Finished spans are reused by the final pass. Only the unfinished
+    /// preview can be cancelled, even if Stop arrives during a span.
+    func stopPreview(id: UUID) {
+        stoppedPreviewID = id
+        guard ahead?.id == id else { return }
+        ahead?.stopped = true
+        if ahead?.previewing == true { ahead?.task?.cancel() }
     }
 
     /// Adds the audio of recording `id` that starts at sample `offset`, and transcribes in the
     /// background any window it finishes. A new `id` starts a new recording. Audio that does not
     /// follow on from what came before stops transcribing ahead, and Stop transcribes it all.
     /// `page` hears the windows instead of this device's model; it must stay the same throughout.
-    func transcribeAhead(_ samples: [Float], from offset: Int, id: UUID, directory: URL, page: WindowHearer? = nil) {
+    func transcribeAhead(_ samples: [Float], from offset: Int, id: UUID, directory: URL, page: WindowHearer? = nil, preview: Preview? = nil) {
+        guard id != stoppedPreviewID else { return }
         if ahead?.id != id {
             guard offset == 0 else { return }
             ahead = Ahead(id: id, page: page)
             heardOnDevice = false
         }
+        guard ahead?.stopped == false else { return }
         guard ahead?.received == offset, (ahead?.page != nil) == (page != nil) else { ahead?.failed = true; return }
         ahead?.pending += samples
         ahead?.received += samples.count
         guard ahead?.task == nil else { return }
-        ahead?.task = Task { await finishWindows(id: id, directory: directory) }
+        ahead?.task = Task { await finishWindows(id: id, directory: directory, preview: preview) }
     }
 
     /// Window bounds for the local speech model in `directory`. Cohere Transcribe 2 natively
@@ -100,10 +120,11 @@ actor SpeechRecognizer {
     }
 
     /// Never loads the model: after a release under memory pressure, Stop transcribes it all instead.
-    private func finishWindows(id: UUID, directory: URL) async {
+    private func finishWindows(id: UUID, directory: URL, preview: Preview?) async {
         // The page hears with this device's model's windows.
         let onComputer = ahead?.page == nil ? await ComputerLink.shared.reached()?.status.speechModel != nil : false
         let bounds = onComputer ? SpeechWindow.parakeet : Self.windowBounds(for: directory)
+        var completedWindow = false
         while let current = ahead, current.id == id, !current.failed, let cut = SpeechWindow.cut(current.pending[...], bounds: bounds) {
             do {
                 let span = if let page = current.page {
@@ -114,12 +135,44 @@ actor SpeechRecognizer {
                 guard ahead?.id == id else { return }
                 ahead?.spans.append(span)
                 ahead?.pending.removeFirst(cut)
+                completedWindow = true
             } catch {
                 // Stop transcribes the whole recording instead.
                 if ahead?.id == id { ahead?.failed = true }
             }
         }
-        if ahead?.id == id { ahead?.task = nil }
+        // Re-read only the unfinished window on an already loaded device model.
+        // No speculative network calls and no changes to the cached final spans.
+        if let preview, let current = ahead, current.id == id, !current.failed, !current.stopped {
+            ahead?.previewing = true
+            let needsTail = !onComputer && !current.pending.isEmpty
+            var tail: String?
+            // Core ML can only yield between predictions. Space out expensive
+            // re-reads as the unfinished window grows, without delaying the
+            // first two passes needed to show stable words.
+            let nativeReady = current.pending.count <= 5 * SpeechWindow.sampleRate
+                || current.received - current.lastNativePreview >= 3 * SpeechWindow.sampleRate
+            if needsTail, current.page != nil || nativeReady {
+                let audio = Self.padded(current.pending)
+                if let page = current.page {
+                    tail = try? await Self.$previewID.withValue(UUID().uuidString) {
+                        try await page(audio)
+                    }
+                } else if let speechManager, loadedDirectory == directory {
+                    ahead?.lastNativePreview = current.received
+                    tail = try? await speechManager.transcribe(audio, tokenTimes: false).text
+                }
+            }
+            if ahead?.id == id, !Task.isCancelled,
+               let text = DictationDraft.reading(windows: current.spans, completedWindow: completedWindow,
+                                                 needsTail: needsTail, tail: tail) {
+                await preview(text)
+            }
+        }
+        if ahead?.id == id {
+            ahead?.previewing = false
+            ahead?.task = nil
+        }
     }
 
     /// Transcribes a whole recording. For recording `id`, windows already transcribed ahead are
@@ -138,6 +191,7 @@ actor SpeechRecognizer {
         var spans: [SpeechSeams.Span] = []
         var start = 0
         if let id, let current = ahead, current.id == id {
+            stopPreview(id: id)
             await current.task?.value
             if let done = ahead, done.id == id, !done.failed, done.transcribed <= samples.count {
                 spans = done.spans
@@ -297,6 +351,7 @@ actor SpeechRecognizer {
         var spans: [SpeechSeams.Span] = []
         var start = 0
         if let id, let current = ahead, current.id == id {
+            stopPreview(id: id)
             await current.task?.value
             // Only windows the same model heard ahead are reused.
             if let done = ahead, done.id == id, !done.failed, (done.page != nil) == viaPage,
@@ -398,7 +453,11 @@ actor SpeechRecognizer {
     }
 
     /// Drops a recording that will not be transcribed, such as a cancelled one.
-    func discardAhead() { ahead = nil }
+    func discardAhead(id: UUID) {
+        guard ahead?.id == id else { return }
+        ahead?.task?.cancel()
+        ahead = nil
+    }
 
     func unload() async {
         loadGeneration &+= 1

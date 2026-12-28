@@ -39,7 +39,11 @@ pub(crate) fn stop_current_operation_now(app: &AppHandle) {
     let audio_manager = app.state::<Arc<AudioRecordingManager>>();
     #[cfg(any(target_os = "macos", windows))]
     crate::draw::cancel(app);
+    let generation = audio_manager.cancel_generation();
     audio_manager.cancel_recording();
+    app.state::<Arc<crate::insertion::FocusedInsertionService>>()
+        .drafts
+        .cancel(generation);
     let cancelled_generation = audio_manager.cancel_generation();
     app.state::<Arc<crate::dictation_session::DictationSessionStore>>()
         .clear();

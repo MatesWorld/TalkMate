@@ -273,8 +273,7 @@ actor LiveSpeech {
     private var resampler = LiveResampler()
     let mode: GeminiTranscription
     private var transcript: LiveTranscript
-    private let readAhead: (@Sendable (String) -> Void)?
-    private let prefix = LiveCleanup()
+    private let preview: @MainActor @Sendable (String) -> Void
     private var ended = false
     private var finished: Result<String, Error>?
     private var waiting: CheckedContinuation<String, Error>?
@@ -285,20 +284,20 @@ actor LiveSpeech {
 
     /// Opens a session with `provider`'s key, or nil without one.
     static func start(_ provider: APIProvider, mode: GeminiTranscription,
-                      readAhead: (@Sendable (String) -> Void)? = nil) -> LiveSpeech? {
+                      preview: @escaping @MainActor @Sendable (String) -> Void = { _ in }) -> LiveSpeech? {
         guard let key = APIKeys.key(provider), let url = LiveTranscription.url(provider) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 12)
         let (field, value) = LiveTranscription.keyHeader(provider, key: key)
         request.setValue(value, forHTTPHeaderField: field)
-        let live = LiveSpeech(provider: provider, mode: mode, task: PersonalAPI.session.webSocketTask(with: request), readAhead: readAhead)
+        let live = LiveSpeech(provider: provider, mode: mode, preview: preview, task: PersonalAPI.session.webSocketTask(with: request))
         Task { await live.open() }
         return live
     }
 
-    private init(provider: APIProvider, mode: GeminiTranscription, task: URLSessionWebSocketTask,
-                 readAhead: (@Sendable (String) -> Void)?) {
-        self.readAhead = readAhead
+    private init(provider: APIProvider, mode: GeminiTranscription,
+                 preview: @escaping @MainActor @Sendable (String) -> Void, task: URLSessionWebSocketTask) {
         self.mode = mode
+        self.preview = preview
         self.transcript = LiveTranscript(mode: mode)
         self.provider = provider
         self.task = task
@@ -330,11 +329,9 @@ actor LiveSpeech {
                     queued = []
                     if ended { send(LiveTranscription.end(provider)) }
                 }
-                guard let done = try transcript.update(event, provider: provider, ended: ended) else { continue }
-                if done {
-                    finish(.success(transcript.text))
-                } else if !ended, let readAhead, let marked = prefix.marked(transcript.snapshot) {
-                    readAhead(marked)
+                if let done = try transcript.update(event, provider: provider, ended: ended) {
+                    if done { finish(.success(transcript.text)) }
+                    else if !ended { await preview(transcript.preview) }
                 }
             }
         } catch {

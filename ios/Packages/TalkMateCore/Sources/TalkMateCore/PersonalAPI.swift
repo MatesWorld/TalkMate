@@ -602,9 +602,8 @@ public struct LiveTranscript: Sendable {
     /// What Gemini has counted for the session so far, which its price needs.
     public private(set) var usage: SpeechTokens?
     private var partial = ""
-
-    /// Cumulative snapshot for local prompt preparation only. Never a final result.
-    public var snapshot: String { text + partial }
+    /// Includes uncommitted deltas for preview and local prompt preparation. Stop still consumes only text.
+    public var preview: String { text + partial }
 
     private let mode: GeminiTranscription
 

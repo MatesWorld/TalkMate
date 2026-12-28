@@ -1,7 +1,7 @@
 import Foundation
 
 /// One recording, one monotonic Stop. Only the field owner reports a display,
-/// after insertion. History, captions and the model's reply are not displays.
+/// after insertion. A negative first_ms means the draft was visible before Stop.
 @MainActor
 public final class DictationTiming {
     public enum Speech { case local, live, upload, computer, localFallback }

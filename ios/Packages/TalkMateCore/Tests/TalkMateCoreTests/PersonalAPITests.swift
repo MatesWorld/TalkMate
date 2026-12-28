@@ -460,9 +460,9 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     let delta = "conversation.item.input_audio_transcription.delta"
     let heard = "Please book a table for the team on Tuesday"
     _ = try transcript.update(["type": delta, "delta": heard], provider: .openai, ended: false)
-    #expect(live.marked(transcript.snapshot) == nil)
+    #expect(live.marked(transcript.preview) == nil)
     _ = try transcript.update(["type": delta, "delta": " at five"], provider: .openai, ended: false)
-    let marked = try #require(live.marked(transcript.snapshot))
+    let marked = try #require(live.marked(transcript.preview))
     var settings = DictationSettings()
     settings.cleanupModel = .miniDictate
     let early = try #require(LiveCleanup.prompt(marked, settings: settings, context: nil))
@@ -501,6 +501,10 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     let log = try #require(timing.fieldVisible(.final, at: stop + .milliseconds(370)))
     #expect(log.contains("transcript_ms=85 cleanup_start_ms=100 cleanup_end_ms=350 first=draft first_ms=90 final_ms=370"))
     #expect(timing.fieldVisible(.final, at: stop + .seconds(1)) == nil)
+    let live = DictationTiming(stop: stop)
+    #expect(live.fieldVisible(.draft, at: stop - .milliseconds(200)) == nil)
+    let early = try #require(live.fieldVisible(.final, at: stop + .milliseconds(340)))
+    #expect(early.contains("first=draft first_ms=-200 final_ms=340"))
     let combined = DictationTiming(stop: stop)
     combined.ready(.upload, seconds: 75, at: stop + .seconds(2))
     combined.finished(.included, at: stop + .seconds(2))

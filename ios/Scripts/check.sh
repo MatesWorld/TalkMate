@@ -12,13 +12,18 @@ if [ "${1:-}" != --prepared ]; then
     Scripts/build-screens.sh
 fi
 (cd AppScreens && bun run typecheck && bun test)
+
+# Finish compiling before the simulator runs. On the hosted Mac even a
+# single compiler worker alongside the simulator can stall both tasks.
 swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateCore --scratch-path "$build_root/core-tests"
 swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateStorage --scratch-path "$build_root/storage-tests"
 # The bridge's Swift types against the examples the JavaScript side is checked with.
 swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContract --scratch-path "$build_root/contract-tests"
+
 xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -target TalkMate -configuration Debug -sdk iphoneos \
     SYMROOT="$build_root/TargetBuild" OBJROOT="$build_root/Intermediates" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
 Scripts/check-keyboard-clean.sh "$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
+
 # The test scheme builds the simulator app and keyboard as well as the tests.
 # Use our own simulator so the checks never touch a developer's open device.
 choice="$(xcrun simctl list -j | node Scripts/pick-simulator.mjs "$(xcrun --sdk iphonesimulator --show-sdk-version)")"
@@ -29,6 +34,7 @@ simulator_tests=(xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -
     -destination "id=$device" -derivedDataPath "$build_root/SimulatorBuild" -parallel-testing-enabled NO
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 "${simulator_tests[@]}" build-for-testing
+
 # Xcode sometimes never reaches the test runner in the simulator, and waits most of an hour
 # before it says so. The tests take a few minutes: a run that takes fifteen is stopped, and
 # tried once more on a restarted simulator.

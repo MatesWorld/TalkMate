@@ -73,11 +73,16 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check types
-        run: bun run typecheck
-
-      - name: Run the screens' tests
-        run: bun test
+      # The real Expo export takes longer than all the other tests combined.
+      # Its store and signing files are private to its own test process.
+      - name: Check types and run the screens' tests
+        run: |
+          export_test='publish-screens[.]sh:'
+          bun test -t "^$export_test" &
+          export_pid=$!
+          bun run typecheck
+          bun test --parallel=2 -t "^(?!$export_test)"
+          wait "$export_pid"
 
   # Builds the app and keyboard for iPhone and the simulator and runs the
   # package, app and keyboard tests. Each run holds one of the five Macs GitHub
@@ -98,12 +103,48 @@ jobs:
         with:
           persist-credentials: false
 
+      # Updating a PR with main can change only desktop files. Remember a
+      # passing Mac check for this PR, runner image and UTC day. Git tree IDs
+      # include names, modes and deletions as well as file contents.
+      - name: Identify the iOS inputs
+        id: inputs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          files=$(git ls-tree HEAD -- ios core .cargo src-tauri/tauri.conf.json \
+            .github/workflows/ios.yml .github/actions/prepare-ios .gitattributes .gitignore | git hash-object --stdin)
+          echo "key=ios-passed-$GITHUB_REF_NAME-${ImageVersion:-$GITHUB_RUN_ID}-$(date -u +%F)-$files" >> "$GITHUB_OUTPUT"
+
+      # Look up the exact result without downloading anything. Re-running a
+      # job or reapplying the ios label always requests a fresh check.
+      - name: Check for a previous pass on this PR
+        id: previous
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.run_attempt == 1
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .github/workflows/ios.yml
+          key: ${{ steps.inputs.outputs.key }}
+          lookup-only: true
+
+      - name: Report reused result
+        if: steps.previous.outputs.cache-hit == 'true'
+        run: echo "The iOS inputs already passed on this PR today. Re-run this job to test again." >> "$GITHUB_STEP_SUMMARY"
+
       - uses: ./.github/actions/prepare-ios
+        if: steps.previous.outputs.cache-hit != 'true'
         with:
           reuse: ${{ !inputs.clean }}
 
       - name: Build and test
+        if: steps.previous.outputs.cache-hit != 'true'
         run: ios/Scripts/check.sh --prepared
+
+      - name: Remember the passing check
+        if: github.event_name == 'pull_request' && steps.previous.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .github/workflows/ios.yml
+          key: ${{ steps.inputs.outputs.key }}
 
       - name: Report disk use
         if: always()

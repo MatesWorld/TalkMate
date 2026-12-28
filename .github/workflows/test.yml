@@ -69,8 +69,8 @@ jobs:
         if: always()
         run: df -h .
 
-  # The desktop suite builds the native app and ServeMate. Every pull request
-  # runs it on Windows, where a machine is always free. On both platforms,
+  # The desktop suite builds the native app and ServeMate. Pull requests
+  # check it on Windows, where a machine is always free. On both platforms,
   # omit debug symbols only for TalkMate itself. Keep assertions and the
   # dependency profile used by the shared build.
   rust-tests-windows:
@@ -112,9 +112,40 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
           Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
 
+      # Updating a PR with main often brings in unrelated iPhone or CI changes.
+      # Include the merged desktop sources, build scripts, workflow and bundled
+      # resources. Git tree IDs include names, modes and the ServeMate pin.
+      - name: Identify the Windows test inputs
+        id: inputs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          files=$(git ls-tree HEAD -- core src-tauri server src scripts LICENSE ios/Resources \
+            .cargo .gitattributes .gitignore .gitmodules .github/actions/desktop-saved-build \
+            .github/workflows/test.yml Cargo.lock Cargo.toml rust-toolchain rust-toolchain.toml \
+            package.json bun.lock | git hash-object --stdin)
+          compiler=$(rustc -Vv | git hash-object --stdin)
+          echo "key=windows-passed-$GITHUB_REF_NAME-${ImageVersion:-$GITHUB_RUN_ID}-$(date -u +%F)-$compiler-$files" >> "$GITHUB_OUTPUT"
+
+      # Never download test output. Only an exact pass on this PR today
+      # counts, and an explicit re-run always runs the tests again.
+      - name: Check for a previous Windows pass
+        id: previous
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.run_attempt == 1
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .github/workflows/test.yml
+          key: ${{ steps.inputs.outputs.key }}
+          lookup-only: true
+
+      - name: Report reused result
+        if: steps.previous.outputs.cache-hit == 'true'
+        run: echo "These Windows inputs already passed on this PR today. Re-run this job to test again." >> "$env:GITHUB_STEP_SUMMARY"
+
       # ServeMate's native build paths exceed Windows' path limit under the
       # default target directory.
       - name: Configure Windows native build paths and generator
+        if: &run-windows-tests steps.previous.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target'
@@ -136,6 +167,7 @@ jobs:
       # the Windows common controls. A test program without it cannot start, so
       # Cargo starts each one through a script that adds it first.
       - name: Let the test programs start
+        if: *run-windows-tests
         shell: pwsh
         run: |
           $manifest = Join-Path $env:RUNNER_TEMP 'tests.manifest'
@@ -159,10 +191,12 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER=pwsh -NoProfile -File $start"
 
       - uses: ./.github/actions/desktop-saved-build
+        if: *run-windows-tests
         id: saved
 
       # Ninja requires the compiler and Windows SDK environment before CMake runs.
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        if: *run-windows-tests
         with:
           arch: x64
 
@@ -177,9 +211,17 @@ jobs:
 
       # Run the binaries before removing them from the saved build.
       - name: Run Rust tests
+        if: *run-windows-tests
         shell: pwsh
         working-directory: src-tauri
         run: cargo test --locked --config profile.test.package.talkmate.debug=0
+
+      - name: Remember the passing Windows tests
+        if: github.event_name == 'pull_request' && steps.previous.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .github/workflows/test.yml
+          key: ${{ steps.inputs.outputs.key }}
 
       - name: Leave the app out of the saved build
         id: trim

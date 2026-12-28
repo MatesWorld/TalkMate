@@ -18,6 +18,17 @@
 #
 # To scan locally: osv-scanner scan source --config .github/osv-scanner.toml -r .
 
+# llama.cpp: ios/Scripts/prepare-llama.sh
+[[IgnoredVulns]]
+id = "CVE-2026-155920"
+ignoreUntil = 2027-03-25
+reason = "Only affects the ggml RPC server. The iOS framework leaves GGML_RPC off and excludes the server."
+
+[[IgnoredVulns]]
+id = "CVE-2026-158483"
+ignoreUntil = 2027-03-25
+reason = "Only affects the ggml RPC server. The iOS framework leaves GGML_RPC off and excludes the server."
+
 # minimatch: bun.lock and ios/AppScreens/bun.lock. Reviewed in #93.
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"

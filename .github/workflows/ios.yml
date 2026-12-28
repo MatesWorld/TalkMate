@@ -73,11 +73,16 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check types
-        run: bun run typecheck
-
-      - name: Run the screens' tests
-        run: bun test
+      # The real Expo export takes longer than all the other tests combined.
+      # Its store and signing files are private to its own test process.
+      - name: Check types and run the screens' tests
+        run: |
+          export_test='publish-screens[.]sh:'
+          bun test -t "^$export_test" &
+          export_pid=$!
+          bun run typecheck
+          bun test --parallel=2 -t "^(?!$export_test)"
+          wait "$export_pid"
 
   # Builds the app and keyboard for iPhone and the simulator and runs the
   # package, app and keyboard tests. Each run holds one of the five Macs GitHub

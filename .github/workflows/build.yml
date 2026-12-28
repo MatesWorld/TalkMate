@@ -126,6 +126,33 @@ jobs:
             server -> ../servemate-target
           key: ${{ inputs.platform }}-${{ inputs.target }}-${{ hashFiles('.cargo/**', 'server/.cargo/**', 'scripts/vulkan-sdk.ps1') }}
 
+      # Rust Cache drops local packages, including transcribe.cpp. Keep just
+      # its installed libraries, headers and link manifest for unsigned builds.
+      - name: Identify the native speech build
+        if: ${{ !inputs.no-cache && !inputs.release }}
+        id: speech
+        shell: bash
+        run: |
+          inputs=$(git ls-tree HEAD -- src-tauri/vendor/transcribe-cpp-sys src-tauri/Cargo.toml \
+            src-tauri/Cargo.lock server .cargo scripts/vulkan-sdk.ps1 .github/workflows/build.yml | git hash-object --stdin)
+          compiler=$(rustc -Vv | git hash-object --stdin)
+          echo "key=transcribe-$TARGET-${ImageVersion:-$GITHUB_RUN_ID}-$compiler-$inputs" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the installed speech library
+        if: ${{ !inputs.no-cache && !inputs.release }}
+        id: library
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          key: ${{ steps.speech.outputs.key }}
+          path: ${{ runner.temp }}/transcribe-install
+
+      - name: Link against the restored speech library
+        if: ${{ !inputs.no-cache && !inputs.release && steps.library.outputs.cache-hit == 'true' }}
+        shell: pwsh
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'transcribe-install'
+          Add-Content -Path $env:GITHUB_ENV -Value "TRANSCRIBE_DIR=$prefix"
+
       # build.rs uses target/server, on the short T: drive on Windows.
       - name: Restore ServeMate dependencies to the build directory
         if: ${{ !inputs.no-cache && !inputs.release }}
@@ -344,7 +371,28 @@ jobs:
             src-tauri/target/${{ inputs.target }}/release/bundle/nsis/*.exe
           retention-days: 3
 
-      # As in test.yml, let Rust Cache clean each workspace against its own
+      # Cargo 1.100 moved the build hash into its own directory. If Cargo
+      # changes the layout again, leave the cache empty and build from source.
+      - name: Keep the speech installation without the CMake build tree
+        if: ${{ !inputs.no-cache && !inputs.release && steps.library.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          build="src-tauri/target/$TARGET/release/build"
+          manifests=("$build"/transcribe-cpp-sys/*/out/lib*/transcribe-link.json "$build"/transcribe-cpp-sys-*/out/lib*/transcribe-link.json)
+          if [ "${#manifests[@]}" -ne 1 ]; then
+            echo "::warning::Could not identify a unique speech library installation."
+            exit 0
+          fi
+          prefix="${manifests[0]%/*/*}"
+          mkdir -p "$RUNNER_TEMP/transcribe-install"
+          for dir in include lib lib64 bin; do
+            if [ -d "$prefix/$dir" ]; then
+              cp -a "$prefix/$dir" "$RUNNER_TEMP/transcribe-install/"
+            fi
+          done
+
+      # Let Rust Cache clean each workspace against its own
       # dependency list. The desktop workspace alone would discard llama.cpp.
       - name: Separate ServeMate dependencies before saving the cache
         if: ${{ !inputs.no-cache && !inputs.release }}

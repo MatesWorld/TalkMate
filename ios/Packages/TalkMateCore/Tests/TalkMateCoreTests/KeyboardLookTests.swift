@@ -32,7 +32,7 @@ import Testing
         #expect(builtIn.colors == colors)
         #expect(builtIn.sizes == [
             .barHeight: 44, .barButtonSize: 36, .hideButtonHeight: 18, .controlHeight: 40, .roundButtonSize: 42,
-            .iconSize: 24, .talkIconSize: 22, .optionsIconSize: 21, .slotCornerRadius: 8,
+            .iconSize: 24, .slotCornerRadius: 8,
             .suggestionFont: 17, .suggestionEmojiFont: 22, .messageFont: 15, .pillHeight: 34, .pillGap: 6,
             .dictationTitleFont: 20, .dictationDetailFont: 15, .dictationButtonGap: 10,
             .emojiFont: 30, .emojiSearchFont: 35,
@@ -74,7 +74,7 @@ import Testing
         // A round button and a Suggestion always fit the bar's row.
         #expect(KeyboardLook.Size.barButtonSize.range.upperBound <= KeyboardLook.Size.barHeight.range.lowerBound)
         #expect(KeyboardLook.Size.controlHeight.range.upperBound <= KeyboardLook.Size.barHeight.range.lowerBound)
-        #expect(KeyboardLook.Size.optionsIconSize.range.upperBound <= KeyboardLook.Size.barButtonSize.range.lowerBound)
+        #expect(KeyboardLook.Size.iconSize.range.upperBound <= KeyboardLook.Size.barButtonSize.range.lowerBound)
     }
 
     @Test func aNewerLookChangesOnlyWhatItNames() {
@@ -329,7 +329,7 @@ import Testing
         // The accent carries the other appearance's accent, so the two must stay apart.
         #expect(look(#""colors":{"accent":{"dark":[60,60,60]}}"#).colors == builtIn.colors)
         #expect(look(#""colors":{"accent":{"light":[0,60,160]}}"#).color(.accent).light == Color(red: 0, green: 60 / 255, blue: 160 / 255))
-        // The Talk Button's circle has to stand out from the panel behind it.
+        // The Done Button's circle has to stand out from the panel behind it.
         #expect(look(#""colors":{"accent":{"light":[150,150,160]}}"#).colors == builtIn.colors)
         // The system's text has to read on a pill.
         #expect(look(#""colors":{"pill":{"light":[0,0,0,0.9]}}"#).colors == builtIn.colors)

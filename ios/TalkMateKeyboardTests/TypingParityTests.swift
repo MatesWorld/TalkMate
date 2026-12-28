@@ -386,6 +386,56 @@ struct KeyboardSpacingTests {
         #expect(keyboard.subviews.count == 1)
     }
 
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func roundActionsKeepTheirSizeAndColours(appearance: UIUserInterfaceStyle) throws {
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 265)
+        let screen = DictationScreenView()
+        screen.overrideUserInterfaceStyle = appearance
+        screen.frame = bounds
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        screen.layoutIfNeeded()
+        let controls = screen.subviews.compactMap { $0 as? BarButton }
+        let done = try #require(controls.first { $0.accessibilityLabel == "Done" })
+        let cancel = try #require(controls.first { $0.accessibilityLabel == "Cancel" })
+        let send = try #require(controls.first { $0.accessibilityLabel == "Send" })
+        screen.animateCancelIn()
+        #expect(!send.isHidden)
+        let keyboard = UIView(frame: bounds)
+        let state = DictationButtonState()
+        state.mode = .ready
+        let bar = KeyboardBarView(state: state)
+        bar.overrideUserInterfaceStyle = appearance
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.subviews.first { $0.accessibilityLabel == "Options" } as? BarButton)
+        let talk = try #require(bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        #expect(talk.frame == done.frame)
+        #expect(options.frame == cancel.frame)
+        for button in [cancel, send, talk, options, screen.globe] {
+            #expect(button.frame.size == done.frame.size)
+            #expect(button.backgroundColor == cancel.backgroundColor)
+            #expect(button.tintColor == cancel.tintColor)
+        }
+        state.pressed = true
+        cancel.isHighlighted = true
+        #expect(talk.backgroundColor == cancel.backgroundColor)
+        state.pressed = false
+        cancel.isHighlighted = false
+        options.sendActions(for: .touchUpInside)
+        #expect(options.accessibilityLabel == "Close options")
+        #expect(options.transform.isIdentity)
+        #expect(options.frame == cancel.frame)
+        #expect(options.backgroundColor == cancel.backgroundColor)
+        #expect(options.tintColor == cancel.tintColor)
+        bar.closeOptions()
+        #expect(options.frame == cancel.frame)
+        #expect(options.backgroundColor == cancel.backgroundColor)
+        #expect(options.tintColor == cancel.tintColor)
+    }
+
     @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {
         let keyboard = try TypedKeyboard()
         let keys = keyboard.keys

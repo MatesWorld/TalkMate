@@ -1003,6 +1003,7 @@ final class KeyboardViewController: UIInputViewController {
                 covered.alpha = 1
                 covered.accessibilityElementsHidden = false
             }
+            bar.dictationScreenClosed()
             UIAccessibility.post(notification: .screenChanged, argument: nil)
             return
         }
@@ -1010,6 +1011,7 @@ final class KeyboardViewController: UIInputViewController {
         screen.content = content
         guard screen.isHidden else { return }
         screen.isHidden = false
+        screen.animateCancelIn()
         for covered in [bar, keys] as [UIView] {
             covered.alpha = 0
             covered.accessibilityElementsHidden = true

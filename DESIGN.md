@@ -413,12 +413,18 @@ at their native size.
   background iOS draws behind every keyboard. On iPhone and iPad, use
   Apple's light and dark keys on the letters, numbers and symbols pages.
   Search, Go, Send and other actions are blue with white icons when enabled.
-  Keep TalkMate's accent on Options, Talk and the Dictation Screen's Done
-  Button. Options and Talk are matching 36-point circles, 17 points from
-  the top and sides. The + rotates into a ✕ as the Options Menu opens
-  below it. Recents and Shortcuts replace the keys. Both have ✕ at the
-  left to return to typing and Search at the right. In Recents the filter
-  sits beside Search. Show the source icon and time in the list only.
+  Standalone keyboard actions use the Cancel Button's key-coloured
+  circle and high-contrast icon. Use the same 36-point circle, 24-point
+  icon box and 44-point tap area for Talk, Options, Send, Close, Search
+  and Filter. Keep the accent for Done and an active filter. Talk and
+  Options sit 17 points from the top and sides. Controls inside fields
+  and emoji categories keep their compact icons.
+  The + turns into the same ✕ on a key-coloured circle when the Options
+  Menu or Dictation Screen opens. Rotate only the icon. The circle stays
+  in place at full size. Skip the rotation with Reduce Motion enabled.
+  Recents and Shortcuts replace the keys. Both have ✕ at the left to
+  return to typing and Search at the right. In Recents the filter sits
+  beside Search. Show the source icon and time in the list only.
   Search shares the keyboard's height with the keys and a horizontal
   strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

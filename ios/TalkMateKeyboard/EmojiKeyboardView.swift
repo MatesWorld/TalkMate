@@ -71,7 +71,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         }
     }
 
-    /// The Keyboard Bar's `edgeInset`, so the Back Button sits where an Options Screen's does.
+    /// Side inset of the emoji search row.
     var edgeInset = KeyboardMetrics.phone.edgeInset {
         didSet {
             guard edgeInset != oldValue else { return }
@@ -81,7 +81,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
 
     /// Measured iOS 27 dimensions (402pt iPhone portrait width).
     static let searchInset: CGFloat = 9
-    /// The Back Button's row: as tall as the round buttons, as on an Options Screen.
+    /// Height of the emoji search field.
     static let searchFieldHeight = KeyboardBarView.roundButtonSize
     static let browseCellSize = CGSize(width: 46, height: 38.4)
     /// The Keyboard look's emoji sizes: built in, 30 points in the grid and 35 in search results.
@@ -119,11 +119,11 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private let emptyLabel = UILabel()
 
     private let bottomBar = UIView()
-    private let abcButton = UIButton(type: .custom)
-    private let globeButton = UIButton(type: .custom)
+    private let abcButton = BarButton()
+    private let globeButton = BarButton()
     private let categoryBar = EmojiCategoryBar()
     private let deleteButton = EmojiDeleteButton()
-    private let hideKeyboardButton = UIButton(type: .custom)
+    private let hideKeyboardButton = BarButton()
     private var globeWired = false
 
     private var recents: [String] = []
@@ -193,8 +193,6 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private func setupBottomBar() {
         abcButton.setTitle("ABC", for: .normal)
         abcButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-        abcButton.layer.cornerRadius = 8
-        abcButton.layer.cornerCurve = .continuous
         abcButton.accessibilityLabel = "Letters"
         abcButton.accessibilityTraits = [.keyboardKey]
         abcButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
@@ -202,7 +200,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         bottomBar.addSubview(abcButton)
 
         let globeConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-        globeButton.setImage(UIImage(systemName: "globe", withConfiguration: globeConfig), for: .normal)
+        globeButton.setIcon(UIImage(systemName: "globe", withConfiguration: globeConfig))
         globeButton.accessibilityLabel = "Next keyboard"
         globeButton.accessibilityHint = "Touch and hold to choose another keyboard"
         globeButton.accessibilityTraits = [.keyboardKey]
@@ -232,7 +230,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         bottomBar.addSubview(deleteButton)
 
         let hideConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-        hideKeyboardButton.setImage(UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: hideConfig), for: .normal)
+        hideKeyboardButton.setIcon(UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: hideConfig))
         hideKeyboardButton.accessibilityLabel = "Hide keyboard"
         hideKeyboardButton.accessibilityTraits = [.keyboardKey]
         hideKeyboardButton.isHidden = true
@@ -355,9 +353,10 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         guard width > 0 else { return }
 
         let top = Self.topInset(compactLandscape: isCompactLandscape)
-        // The Back Button and the field, 6 points apart, as on an Options Screen.
-        backButton.frame = CGRect(x: edgeInset, y: top, width: KeyboardBarView.roundButtonSize, height: Self.searchFieldHeight)
-        let fieldX = backButton.frame.maxX + 6
+        let size = KeyboardBarView.buttonSize
+        backButton.frame = CGRect(x: KeyboardBarView.buttonInset, y: top + (Self.searchFieldHeight - size) / 2,
+                                  width: size, height: size)
+        let fieldX = backButton.frame.maxX + 8
         field.frame = CGRect(x: fieldX, y: top, width: max(0, width - fieldX - edgeInset), height: Self.searchFieldHeight)
 
         if mode == .search {
@@ -402,30 +401,24 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private func layoutBottomBar() {
         let width = bottomBar.bounds.width
         let height = bottomBar.bounds.height
-        let buttonHeight = min(38, height)
-        let y = (height - buttonHeight) / 2
+        let size = min(KeyboardBarView.buttonSize, height)
+        let y = (height - size) / 2
         let inset = Self.searchInset
-
-        let abcWidth: CGFloat = width < 385 && needsGlobe ? 40 : 44
-        abcButton.frame = CGRect(x: inset, y: y, width: abcWidth, height: buttonHeight)
-
-        var leftEdge = abcButton.frame.maxX + 2
+        let gap: CGFloat = 8
+        abcButton.frame = CGRect(x: inset, y: y, width: 44, height: size)
+        var leftEdge = abcButton.frame.maxX + gap / 2
         if needsGlobe {
-            let globeWidth: CGFloat = width < 385 ? 32 : 36
-            globeButton.frame = CGRect(x: leftEdge, y: y, width: globeWidth, height: buttonHeight)
-            leftEdge = globeButton.frame.maxX + 2
+            globeButton.frame = CGRect(x: leftEdge + gap / 2, y: y, width: size, height: size)
+            leftEdge = globeButton.frame.maxX + gap / 2
         }
 
         var rightEdge = width - inset
         if showsHideKeyboard {
-            let hideWidth: CGFloat = 40
-            hideKeyboardButton.frame = CGRect(x: rightEdge - hideWidth, y: y, width: hideWidth, height: buttonHeight)
-            rightEdge = hideKeyboardButton.frame.minX - 4
+            hideKeyboardButton.frame = CGRect(x: rightEdge - size, y: y, width: size, height: size)
+            rightEdge = hideKeyboardButton.frame.minX - gap
         }
-
-        let deleteWidth: CGFloat = width < 385 && needsGlobe ? 38 : 44
-        deleteButton.frame = CGRect(x: rightEdge - deleteWidth, y: y, width: deleteWidth, height: buttonHeight)
-        rightEdge = deleteButton.frame.minX - 4
+        deleteButton.frame = CGRect(x: rightEdge - size, y: y, width: size, height: size)
+        rightEdge = deleteButton.frame.minX - gap / 2
 
         let available = max(0, rightEdge - leftEdge)
         // On wide screens (iPad / landscape), keep the nine section icons grouped comfortably in the center.
@@ -634,13 +627,12 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private func updateColors() {
         let dark = traitCollection.userInterfaceStyle == .dark
         field.updateColors(dark: dark)
-        // A Back Button is a bare icon everywhere; its circle shows only under a finger.
-        backButton.setFills(rest: .clear, pressed: KeyboardBarView.quietFill(dark: dark).pressed)
+        for button in [backButton, abcButton, globeButton, hideKeyboardButton, deleteButton] {
+            button.setQuietColors(dark: dark)
+        }
         emptyLabel.textColor = .secondaryLabel
         abcButton.setTitleColor(.label, for: .normal)
         abcButton.setTitleColor(UIColor.label.withAlphaComponent(0.5), for: .highlighted)
-        globeButton.tintColor = .label
-        hideKeyboardButton.tintColor = .label
         categoryBar.updateColors(dark: dark)
     }
 }
@@ -942,19 +934,13 @@ private final class CategoryIconView: UIImageView {
 // MARK: - Host-text backspace button
 
 @MainActor
-private final class EmojiDeleteButton: UIControl {
+private final class EmojiDeleteButton: BarButton {
     var onTouchDown: (() -> Void)?
     var onTouchEnd: (() -> Void)?
     var onAccessibilityActivate: (() -> Void)?
 
-    private let icon = UIImageView()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        icon.contentMode = .center
-        icon.isUserInteractionEnabled = false
-        addSubview(icon)
-        isAccessibilityElement = true
+    override init() {
+        super.init()
         addAction(UIAction { [weak self] _ in self?.onTouchDown?() }, for: .touchDown)
         addAction(UIAction { [weak self] _ in self?.onTouchEnd?() }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
         updateSymbol()
@@ -971,13 +957,7 @@ private final class EmojiDeleteButton: UIControl {
     private func updateSymbol() {
         let name = isHighlighted ? "delete.left.fill" : "delete.left"
         let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
-        icon.image = UIImage(systemName: name, withConfiguration: config)
-        icon.tintColor = .label
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        icon.frame = bounds
+        setIcon(UIImage(systemName: name, withConfiguration: config))
     }
 
     override func accessibilityActivate() -> Bool {

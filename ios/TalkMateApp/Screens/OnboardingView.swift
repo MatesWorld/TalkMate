@@ -482,10 +482,12 @@ private struct DictateSteps: View {
             Divider().padding(.leading, 56)
             SetupStepRow(number: 3, title: "Tap Talk") {
                 // The Talk Button as the keyboard draws it.
-                Icon(.mic, size: 18, fixed: true)
-                    .foregroundStyle(TalkMateBrand.onAccentDark)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(TalkMateBrand.accentDark))
+                Image(uiImage: KeyboardBarView.talkIcon)
+                    .renderingMode(.template).resizable().scaledToFit()
+                    .frame(width: KeyboardBarView.iconSize, height: KeyboardBarView.iconSize)
+                    .foregroundStyle(.white)
+                    .frame(width: KeyboardBarView.buttonSize, height: KeyboardBarView.buttonSize)
+                    .background(Circle().fill(Color(uiColor: KeyboardAppearance.color(.key, dark: true))))
             }
         }
         .setupCard()

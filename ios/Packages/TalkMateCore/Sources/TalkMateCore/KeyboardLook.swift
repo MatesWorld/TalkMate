@@ -57,8 +57,7 @@ public struct KeyboardLook: Equatable, Sendable {
         case primary, onPrimary = "on_primary"
         /// Prompts and icons in search and text fields.
         case hint
-        /// The Talk Button and the other filled round buttons. What is on them takes the accent of
-        /// the other appearance.
+        /// Done and other primary actions use the opposite appearance's accent for the icon.
         case accent
         /// The Suggestions' text, the hairlines between them, and the fill of a highlighted
         /// Suggestion and of the bar's capsule buttons.
@@ -69,10 +68,10 @@ public struct KeyboardLook: Equatable, Sendable {
     public enum Size: String, CaseIterable, Sendable {
         /// The bar and Suggestions. Older keyboards still read hide_button_height from the signed list.
         case barHeight = "bar_height", hideButtonHeight = "hide_button_height", controlHeight = "control_height"
-        /// The Keyboard Bar and Dictation Screen share a size. The emoji and Options Screens keep their own.
+        /// Round actions share one diameter. Search fields keep their own height.
         case barButtonSize = "bar_button_size", roundButtonSize = "round_button_size"
-        /// The icons on round buttons, the Talk Button's microphone and the Options Button's plus.
-        case iconSize = "icon_size", talkIconSize = "talk_icon_size", optionsIconSize = "options_icon_size"
+        /// The icons on the round buttons, including Talk, Options, Cancel, Send and Done.
+        case iconSize = "icon_size"
         /// A Suggestion's corners.
         case slotCornerRadius = "slot_corner_radius"
         case suggestionFont = "suggestion_font", suggestionEmojiFont = "suggestion_emoji_font"
@@ -106,8 +105,6 @@ public struct KeyboardLook: Equatable, Sendable {
             case .controlHeight: 34...44
             case .roundButtonSize: 36...48
             case .iconSize: 18...28
-            case .talkIconSize: 16...28
-            case .optionsIconSize: 20...34
             case .slotCornerRadius: 0...20
             case .suggestionFont: 14...20
             case .suggestionEmojiFont: 18...26
@@ -331,8 +328,10 @@ public struct KeyboardLook: Equatable, Sendable {
         // A Shortcut Screen's field has the keycap's colour; a Search Field is nearly the panel's.
         (.name(.hint), .name(.key), 4.5),
         (.name(.hint), .panel, 4.5),
+        (.label, .name(.key), 4.5),
+        (.label, .name(.keyPressed), 4.5),
         (.onAccent, .name(.accent), 4.5),
-        // The Talk Button's circle has to stand out from the panel (WCAG's 3 for a shape).
+        // The Done Button's circle has to stand out from the panel.
         (.name(.accent), .panel, 3),
         (.name(.suggestion), .panel, 4.5),
         (.label, .name(.pill), 4.5)

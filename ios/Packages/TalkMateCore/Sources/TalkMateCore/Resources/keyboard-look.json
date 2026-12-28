@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "colors": {
     "key": { "light": [253, 252, 252], "dark": [250, 250, 250, 0.133] },
     "key_pressed": { "light": [188.7, 191.25, 198.9], "dark": [105, 105, 105] },
@@ -21,8 +21,6 @@
     "control_height": 40,
     "round_button_size": 42,
     "icon_size": 24,
-    "talk_icon_size": 22,
-    "options_icon_size": 21,
     "slot_corner_radius": 8,
     "suggestion_font": 17,
     "suggestion_emoji_font": 22,

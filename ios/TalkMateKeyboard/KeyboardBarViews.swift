@@ -582,11 +582,7 @@ struct OptionsScreenView: View {
 
     private func toolbar(_ page: OptionsScreenModel.Page) -> some View {
         HStack(spacing: 0) {
-            Button { model.onClose() } label: {
-                Icon(.dismiss, filled: true, size: 22, fixed: true)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Close")
+            roundButton(KeyboardBarView.closeIcon, label: "Close") { model.onClose() }
             if model.searching {
                 searchField(page).padding(.horizontal, 4)
             } else {
@@ -598,28 +594,30 @@ struct OptionsScreenView: View {
             if page == .recents && model.available { filterMenu }
             if !model.searching && model.available {
                 Button { model.beginSearch() } label: {
-                    Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium))
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                    toolbarIcon("magnifyingglass")
                 }
+                .buttonStyle(quietButtonStyle)
                 .accessibilityLabel("Search")
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        .padding(.horizontal, model.edgeInset + 4)
+        .padding(.horizontal, KeyboardBarView.rowCenter - 22)
     }
 
     private var filterMenu: some View {
-        Menu {
+        let active = model.filter != .all
+        return Menu {
             Picker("Filter recents", selection: Binding(get: { model.filter }, set: { model.selectFilter($0) })) {
                 ForEach(OptionsScreenModel.Filter.allCases, id: \.self) { filter in
                     Label(filter.rawValue, icon: filter.icon, size: 20).tag(filter)
                 }
             }
         } label: {
-            Image(systemName: model.filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                .font(.system(size: 21, weight: .medium))
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+            toolbarIcon("line.3.horizontal.decrease", active: active)
+                .background(Circle().fill(active ? filledColor : highlightColor))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Filter recents")
         .accessibilityValue(model.filter.rawValue)
@@ -918,7 +916,7 @@ struct OptionsScreenView: View {
     @ViewBuilder private var navRow: some View {
         HStack(spacing: 6) {
             if let shortcutScreen = model.shortcutScreen {
-                roundButton(.dismiss, label: "Cancel") { model.closeShortcutScreen() }
+                roundButton(KeyboardBarView.closeIcon, label: "Cancel") { model.closeShortcutScreen() }
                 if let original = shortcutScreen.original {
                     roundButton(.delete, label: "Delete shortcut", tint: errorColor) { model.onDeleteShortcut(original) }
                 }
@@ -957,27 +955,36 @@ struct OptionsScreenView: View {
         }
     }
 
-    /// Saves the Shortcut Screen's shortcut, spelled out in Talk's accent.
+    private func toolbarIcon(_ name: String, active: Bool = false) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(active ? filledLabel : Color(uiColor: .label))
+            .frame(width: KeyboardBarView.buttonSize, height: KeyboardBarView.buttonSize)
+    }
+
+    private var quietButtonStyle: RoundButtonStyle {
+        RoundButtonStyle(fill: highlightColor, pressed: pressedColor)
+    }
+
+    /// Saves the Shortcut Screen's shortcut.
     private func saveButton(_ title: String) -> some View {
         Button { model.save() } label: {
             Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                 .foregroundStyle(filledLabel)
                 .padding(.horizontal, 22)
-                .frame(height: KeyboardBarView.roundButtonSize)
+                .frame(height: KeyboardBarView.buttonSize)
         }
         .buttonStyle(RoundButtonStyle(fill: filledColor, pressed: filledColor.opacity(0.7)))
     }
 
-    private func roundButton(_ icon: IconName, label: String, tint: Color? = nil, filled: Bool = false, bare: Bool = false,
+    private func roundButton(_ icon: IconName, label: String, tint: Color? = nil,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Icon(icon, size: KeyboardBarView.iconSize, fixed: true)
-                .foregroundStyle(filled ? AnyShapeStyle(filledLabel) : tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
-                .frame(width: KeyboardBarView.roundButtonSize, height: KeyboardBarView.roundButtonSize)
+            Icon(icon, filled: true, size: KeyboardBarView.iconSize, fixed: true)
+                .foregroundStyle(tint ?? Color(uiColor: .label))
+                .frame(width: KeyboardBarView.buttonSize, height: KeyboardBarView.buttonSize)
         }
-        // A Back Button is a bare icon everywhere; its circle shows only under a finger.
-        .buttonStyle(RoundButtonStyle(fill: filled ? filledColor : bare ? .clear : highlightColor,
-                                      pressed: filled ? filledColor.opacity(0.7) : pressedColor))
+        .buttonStyle(quietButtonStyle)
         .accessibilityLabel(label)
     }
 
@@ -1006,14 +1013,13 @@ struct OptionsScreenView: View {
     // MARK: Colors
 
     private var palette: KeyPalette { KeyPalette(dark: scheme == .dark) }
-    /// The keycap color: the first row's highlight, the round buttons and the Shortcut Screen's fields, so they
-    /// read as part of the keyboard.
+    /// The round buttons and shortcut fields use the keycap colour.
     private var highlightColor: Color { Color(uiColor: palette.key) }
     /// A held round button: the pressed keycap color.
     private var pressedColor: Color { Color(uiColor: palette.pressed) }
     private var hintColor: Color { Color(uiColor: palette.hint) }
     private var errorColor: Color { scheme == .dark ? TalkMateBrand.errorDark : TalkMateBrand.errorLight }
-    /// Save and ＋ in Talk's accent, and the label on it. Built in: white in dark, near-black in light.
+    /// The active filter and Save use the same accent as Done.
     private var filledColor: Color { Color(uiColor: KeyboardBarView.accentColor(dark: scheme == .dark)) }
     private var filledLabel: Color { Color(uiColor: KeyboardBarView.onAccentColor(dark: scheme == .dark)) }
 }
@@ -1023,16 +1029,13 @@ struct OptionsScreenView: View {
 private struct RoundButtonStyle: ButtonStyle {
     let fill: Color
     let pressed: Color
-    /// How far past the button a touch still lands, so the target is 44 points: 1 around the
-    /// built-in 42-point button.
-    private static let reach = max(0, (44 - KeyboardBarView.roundButtonSize) / 2)
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(Capsule().fill(configuration.isPressed ? pressed : fill))
-            // A finger-sized target around the button, without moving its neighbours.
-            .padding(Self.reach).contentShape(Rectangle()).padding(-Self.reach)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
             .opacity(isEnabled ? 1 : 0.4)
             .transaction { $0.animation = nil }
     }

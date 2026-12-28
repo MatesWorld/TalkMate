@@ -112,17 +112,23 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private let actionNoticeTitle = UILabel()
     private let actionNoticeDetail = UILabel()
     private let actionNoticeButton = UIButton(type: .custom)
-    private let trailing: TalkButtonDrawingView
+    private let talkFace = BarButton()
     private let talkButton: TalkButton
 
     /// Draws the Talk Button purely with UIKit from `state`; the bar lays its own button over it for touches.
     init(state: DictationButtonState) {
-        trailing = TalkButtonDrawingView(state: state)
         talkButton = TalkButton(state: state)
         super.init(frame: .zero)
         // The drawing takes no touches and VoiceOver reads the button over it.
-        trailing.isUserInteractionEnabled = false
-        trailing.accessibilityElementsHidden = true
+        talkFace.isUserInteractionEnabled = false
+        talkFace.isAccessibilityElement = false
+        talkFace.setIcon(Self.talkIcon)
+        state.onChange = { [weak self, weak state] in
+            guard let self, let state else { return }
+            talkFace.isHighlighted = state.pressed
+            talkFace.alpha = state.mode == .ready ? 1 : 0.7
+        }
+        state.onChange?()
         swipe.addTarget(self, action: #selector(swiped))
         swipe.direction = .down
         swipe.delegate = self
@@ -130,7 +136,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         swipe.delaysTouchesEnded = false
         addGestureRecognizer(swipe)
         updateDismissal()
-        optionsButton.setIcon(KeyboardAppearance.icon(.options).image(size: Self.optionsIconSize))
+        optionsButton.setCross(open: false)
         optionsButton.accessibilityLabel = "Options"
         optionsButton.addAction(UIAction { [weak self] _ in self?.toggleOptions() }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkDown?() }, for: .touchDown)
@@ -274,7 +280,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, clipboardRow, trailing, talkButton] {
+        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -284,19 +290,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         }
         NSLayoutConstraint.activate(centered + [
             middleBand.leadingAnchor.constraint(equalTo: optionsButton.trailingAnchor),
-            middleBand.trailingAnchor.constraint(equalTo: trailing.leadingAnchor),
+            middleBand.trailingAnchor.constraint(equalTo: talkFace.leadingAnchor),
             middleBand.topAnchor.constraint(equalTo: topAnchor),
             middleBand.bottomAnchor.constraint(equalTo: bottomAnchor),
             optionsButton.topAnchor.constraint(equalTo: topAnchor, constant: Self.buttonInset),
-            trailing.topAnchor.constraint(equalTo: optionsButton.topAnchor),
+            talkFace.topAnchor.constraint(equalTo: optionsButton.topAnchor),
             optionsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.buttonInset),
             optionsButton.widthAnchor.constraint(equalToConstant: Self.buttonSize),
             optionsButton.heightAnchor.constraint(equalToConstant: Self.buttonSize),
-            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset),
-            trailing.widthAnchor.constraint(equalToConstant: Self.buttonSize),
-            trailing.heightAnchor.constraint(equalToConstant: Self.buttonSize),
+            talkFace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset),
+            talkFace.widthAnchor.constraint(equalToConstant: Self.buttonSize),
+            talkFace.heightAnchor.constraint(equalToConstant: Self.buttonSize),
             // Keep Talk easy to hit right up to the edge, without enlarging its drawing.
-            talkButton.leadingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4),
+            talkButton.leadingAnchor.constraint(equalTo: talkFace.leadingAnchor, constant: -4),
             talkButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             talkButton.topAnchor.constraint(equalTo: topAnchor),
             talkButton.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -364,7 +370,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     /// The first row of iPhone keycaps starts at the bottom of the bar.
     nonisolated static let height = max(rowHeight, buttonInset + buttonSize + 11)
     nonisolated static let controlHeight = KeyboardAppearance.size(.controlHeight)
-    /// Round controls on the emoji keyboard and Options Screens.
+    /// Search fields and the emoji keyboard's Back Button.
     nonisolated static let roundButtonSize = KeyboardAppearance.size(.roundButtonSize)
     /// TalkMate's ink-and-cream accent in pure UIKit so cold keyboard launch never loads SwiftUI.
     static func accentColor(dark: Bool) -> UIColor {
@@ -373,17 +379,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     static func onAccentColor(dark: Bool) -> UIColor {
         accentColor(dark: !dark)
     }
-    /// The fill of the round buttons other than Talk, such as an Options Screen's Cancel and the
-    /// Dictation Screen's Cancel: the keys' own color, and their pressed color.
-    static func quietFill(dark: Bool) -> (rest: UIColor, pressed: UIColor) {
-        let palette = KeyPalette(traits: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
-        return (palette.key, palette.pressed)
-    }
-    /// The icons on the bar's buttons.
+    /// Options, Talk and the Dictation Screen use the same icon size as Done.
     nonisolated static let iconSize = KeyboardAppearance.size(.iconSize)
-    /// The Talk Button's microphone, a little smaller to sit well in its circle.
-    nonisolated static let talkIconSize = KeyboardAppearance.size(.talkIconSize)
-    nonisolated static let optionsIconSize = KeyboardAppearance.size(.optionsIconSize)
+    static var closeIcon: IconName { KeyboardAppearance.icon(.cancel) }
+    static let talkIcon = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+        ?? KeyboardAppearance.icon(.talk).image(filled: true, size: iconSize)
     /// Extra padding on the emoji keyboard and Options Screens.
     nonisolated static var topSpace: CGFloat {
         if #available(iOS 27, *) { 8 } else { 0 }
@@ -467,17 +467,12 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private func updateOptionsButton() {
         let open = optionsMenu != nil
         optionsButton.accessibilityLabel = open ? "Close options" : "Options"
-        let changes = {
-            self.optionsButton.transform = open
-                ? CGAffineTransform(rotationAngle: .pi * 0.75).scaledBy(x: 0.9, y: 0.9)
-                : .identity
-            self.updateOptionsColors()
-        }
-        if UIAccessibility.isReduceMotionEnabled { changes() }
-        else {
-            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.68, initialSpringVelocity: 0,
-                           options: [.allowUserInteraction, .beginFromCurrentState], animations: changes)
-        }
+        optionsButton.setCross(open: open)
+        optionsButton.animateCross(appearing: open)
+    }
+
+    func dictationScreenClosed() {
+        optionsButton.animateCross(appearing: false)
     }
 
     func closeOptions() {
@@ -611,16 +606,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         noticeBtnConfig.baseForegroundColor = Self.onAccentColor(dark: dark)
         noticeBtnConfig.background.backgroundColor = Self.accentColor(dark: dark)
         actionNoticeButton.configuration = noticeBtnConfig
-        updateOptionsColors()
+        optionsButton.setQuietColors(dark: dark)
+        talkFace.setQuietColors(dark: dark)
         message.textColor = .label
-    }
-
-    private func updateOptionsColors() {
-        let dark = traitCollection.userInterfaceStyle == .dark
-        let accent = Self.accentColor(dark: dark)
-        optionsButton.tintColor = optionsMenu == nil ? Self.onAccentColor(dark: dark) : .label
-        optionsButton.setFills(rest: optionsMenu == nil ? accent : .systemGray5,
-                               pressed: accent.withAlphaComponent(0.7))
     }
 }
 
@@ -693,7 +681,7 @@ private extension NSLayoutConstraint {
 }
 
 /// An icon button that takes its pressed color the moment a finger lands, as a key does.
-final class BarButton: UIButton {
+class BarButton: UIButton {
     private let icon = UIImageView()
     private var rest = UIColor.clear
     private var pressed = UIColor.clear
@@ -709,8 +697,37 @@ final class BarButton: UIButton {
 
     func setIcon(_ image: UIImage?) {
         icon.image = image?.withRenderingMode(.alwaysTemplate)
-        icon.sizeToFit()
+        let size = KeyboardBarView.iconSize
+        icon.contentMode = .scaleAspectFit
+        icon.bounds.size = CGSize(width: size, height: size)
         setNeedsLayout()
+    }
+
+    /// The plus is the same drawing as Cancel, turned 45 degrees.
+    func setCross(open: Bool) {
+        let glyph = open ? KeyboardBarView.closeIcon : IconName.dismiss
+        setIcon(glyph.image(filled: true, size: KeyboardBarView.iconSize))
+        icon.transform = open ? .identity : CGAffineTransform(rotationAngle: .pi / 4)
+    }
+
+    /// Rotate the glyph alone. The circle and its touch area stay still.
+    func animateCross(appearing: Bool) {
+        icon.layer.removeAnimation(forKey: "cross")
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let turn = CASpringAnimation(keyPath: "transform.rotation.z")
+        turn.isAdditive = true
+        turn.fromValue = (appearing ? -1.0 : 1.0) * .pi * 0.75
+        turn.toValue = 0
+        turn.stiffness = 400
+        turn.damping = 27
+        turn.duration = turn.settlingDuration
+        icon.layer.add(turn, forKey: "cross")
+    }
+
+    func setQuietColors(dark: Bool) {
+        let palette = KeyPalette(dark: dark)
+        tintColor = .label
+        setFills(rest: palette.key, pressed: palette.pressed)
     }
 
     func setFills(rest: UIColor, pressed: UIColor) {
@@ -730,56 +747,6 @@ final class BarButton: UIButton {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
         icon.center = CGPoint(x: bounds.midX, y: bounds.midY)
-    }
-}
-
-/// Pure UIKit drawing for the Talk Button at the end of the Keyboard Bar: TalkMate's solid accent
-/// circle with the microphone icon and non-animated press shading.
-@MainActor
-private final class TalkButtonDrawingView: UIView {
-    private let state: DictationButtonState
-    private let circle = UIView()
-    private let icon = UIImageView()
-    private let pressedShade = UIView()
-
-    init(state: DictationButtonState) {
-        self.state = state
-        super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        accessibilityElementsHidden = true
-        circle.isUserInteractionEnabled = false
-        pressedShade.isUserInteractionEnabled = false
-        icon.image = KeyboardAppearance.icon(.talk).image(filled: true, size: KeyboardBarView.talkIconSize)
-        icon.sizeToFit()
-        icon.isUserInteractionEnabled = false
-        addSubview(circle)
-        circle.addSubview(icon)
-        circle.addSubview(pressedShade)
-        state.onChange = { [weak self] in self?.update() }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TalkButtonDrawingView, _: UITraitCollection) in
-            view.update()
-        }
-        update()
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        circle.frame = bounds
-        circle.layer.cornerRadius = bounds.height / 2
-        pressedShade.frame = circle.bounds
-        pressedShade.layer.cornerRadius = bounds.height / 2
-        icon.center = CGPoint(x: circle.bounds.midX, y: circle.bounds.midY)
-    }
-
-    private func update() {
-        let dark = traitCollection.userInterfaceStyle == .dark
-        circle.backgroundColor = KeyboardBarView.accentColor(dark: dark)
-        circle.alpha = state.mode == .ready ? 1 : 0.7
-        icon.isHidden = false
-        icon.tintColor = KeyboardBarView.onAccentColor(dark: dark)
-        pressedShade.backgroundColor = dark ? .black : .white
-        pressedShade.alpha = state.pressed ? 0.3 : 0
     }
 }
 
@@ -1004,7 +971,7 @@ final class DictationScreenView: UIView {
     /// A finger landed on one of its buttons: the keys' click and haptic.
     var onPress: (() -> Void)?
     /// The globe, which the keyboard wires to iOS's keyboard list.
-    let globe = UIButton(type: .system)
+    let globe = BarButton()
 
     var content: Content? {
         didSet {
@@ -1028,7 +995,7 @@ final class DictationScreenView: UIView {
 
     init() {
         super.init(frame: .zero)
-        cancelButton.setIcon(KeyboardAppearance.icon(.cancel).image(filled: true, size: KeyboardBarView.iconSize))
+        cancelButton.setCross(open: true)
         cancelButton.accessibilityLabel = "Cancel"
         // Acts as the finger lifts, even slid off: a cancel cannot be undone, and this way it is never half-done.
         cancelButton.addAction(UIAction { [weak self] _ in self?.onCancel?() }, for: [.touchUpInside, .touchUpOutside])
@@ -1061,8 +1028,7 @@ final class DictationScreenView: UIView {
             label.adjustsFontSizeToFitWidth = true
             label.minimumScaleFactor = 0.7
         }
-        globe.setImage(UIImage(systemName: "globe", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20)), for: .normal)
-        globe.tintColor = .label
+        globe.setIcon(UIImage(systemName: "globe", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)))
         globe.accessibilityLabel = "Next keyboard"
         let lines = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
         lines.axis = .vertical
@@ -1073,19 +1039,15 @@ final class DictationScreenView: UIView {
             addSubview(view)
         }
         let size = KeyboardBarView.buttonSize, inset = KeyboardBarView.buttonInset
-        let aligned = [cancelButton, actionButton, sendButton].map {
-            $0.topAnchor.constraint(equalTo: topAnchor, constant: inset)
+        let aligned = [cancelButton, actionButton, sendButton].flatMap { button in
+            [button.topAnchor.constraint(equalTo: topAnchor, constant: inset),
+             button.widthAnchor.constraint(equalToConstant: size),
+             button.heightAnchor.constraint(equalToConstant: size)]
         }
         NSLayoutConstraint.activate(aligned + [
             cancelButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
             actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             globe.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            cancelButton.widthAnchor.constraint(equalToConstant: size),
-            cancelButton.heightAnchor.constraint(equalToConstant: size),
-            actionButton.widthAnchor.constraint(equalToConstant: size),
-            actionButton.heightAnchor.constraint(equalToConstant: size),
-            sendButton.widthAnchor.constraint(equalToConstant: size),
-            sendButton.heightAnchor.constraint(equalToConstant: size),
             sendButton.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -KeyboardAppearance.size(.dictationButtonGap)),
             spinner.centerXAnchor.constraint(equalTo: actionButton.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: actionButton.centerYAnchor),
@@ -1096,8 +1058,8 @@ final class DictationScreenView: UIView {
             lines.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
             lines.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24),
             globe.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -6),
-            globe.widthAnchor.constraint(equalToConstant: 44),
-            globe.heightAnchor.constraint(equalToConstant: 44)
+            globe.widthAnchor.constraint(equalToConstant: size),
+            globe.heightAnchor.constraint(equalToConstant: size)
         ])
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (screen: DictationScreenView, _: UITraitCollection) in
             if let content = screen.content { screen.show(content, announce: false) }
@@ -1105,21 +1067,25 @@ final class DictationScreenView: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    func animateCancelIn() {
+        cancelButton.animateCross(appearing: true)
+    }
+
     /// The microphone level while listening, 0...1, for the waveform.
     func push(level: Float) { waveform.push(level) }
 
     private func show(_ content: Content, announce: Bool) {
         let dark = traitCollection.userInterfaceStyle == .dark
-        let quiet = KeyboardBarView.quietFill(dark: dark)
-        cancelButton.setFills(rest: quiet.rest, pressed: quiet.pressed)
-        sendButton.setFills(rest: quiet.rest, pressed: quiet.pressed)
+        cancelButton.setQuietColors(dark: dark)
+        sendButton.setQuietColors(dark: dark)
+        globe.setQuietColors(dark: dark)
         sendButton.isHidden = !(content.action == .done && content.send)
         waveform.mode = content.waveform
         titleLabel.text = content.title
         titleLabel.textColor = content.dim ? .secondaryLabel : .label
         detailLabel.text = content.detail
         detailLabel.isHidden = content.detail == nil
-        // Done, Talk, Retry and Open take Talk's accent: ink in light and cream in dark.
+        // The primary action stays distinct from the surrounding buttons.
         let accent = KeyboardBarView.accentColor(dark: dark)
         let onAccent = KeyboardBarView.onAccentColor(dark: dark)
         switch content.action {

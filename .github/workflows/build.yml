@@ -209,11 +209,20 @@ jobs:
         with:
           arch: x64
 
+      # Only unsigned builds split the app's final code generation across
+      # the runner's cores. Keep dependencies on their usual cache profile.
       # Git Bash puts /usr/bin/link.exe before the MSVC linker on Windows.
       - name: Build with Tauri (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: bun run tauri build --target $env:TARGET
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if ($env:RELEASE -eq 'true') {
+            bun run tauri build --target $env:TARGET
+          } else {
+            bun run tauri build --target $env:TARGET -- --config profile.release.package.talkmate.codegen-units=4
+          }
 
       # Release jobs produce only an ad hoc signed app on macOS. A separate
       # protected job signs and packages it without running the built code.
@@ -226,7 +235,7 @@ jobs:
           if [[ "$RELEASE" == true ]]; then
             bun run tauri build --target "$TARGET" --bundles app
           else
-            bun run tauri build --target "$TARGET"
+            bun run tauri build --target "$TARGET" -- --config profile.release.package.talkmate.codegen-units=3
           fi
 
       # macOS refuses to start an app when a library in Contents/Frameworks is

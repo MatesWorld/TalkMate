@@ -53,6 +53,10 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     /// Fixed messages only: never text or audio.
     var log: (String) -> Void = { _ in }
 
+    var shouldDeferModelData: () -> Bool {
+        get { files.shouldDeferModelData }
+        set { files.shouldDeferModelData = newValue }
+    }
     private let files: GPUEngineFiles
     private let pagePath: String
     private let messageName: String
@@ -495,6 +499,10 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         // A failure while the keyboard hid, or just after it came back, is not the page's fault:
         // the call is interrupted, and does not count toward `deathLimit`.
         let hideRelated = { self.hides != hidesBefore || !self.visible || !settled }
+        // A long typing session must still leave ample time for the 120 s load timeout.
+        if method == "loadSpeech" || method == "loadCleanup" {
+            files.deferUntil = .now + .seconds(15)
+        }
         let reply = CallReply()
         inFlight = reply
         defer { if inFlight === reply { inFlight = nil } }
@@ -717,6 +725,8 @@ final class GPUEngineFiles: NSObject, WKURLSchemeHandler {
 
     private let resolve: @Sendable (String) -> Location?
     private var tasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
+    var shouldDeferModelData: () -> Bool = { false }
+    var deferUntil = ContinuousClock.now
 
     /// `resolve` maps a request path to its file; the default serves the product page.
     init(resolve: @escaping @Sendable (String) -> Location? = GPUEngineFiles.product) {
@@ -768,6 +778,13 @@ final class GPUEngineFiles: NSObject, WKURLSchemeHandler {
         tasks[id] = task
         Task {
             let result = await Task.detached(priority: .userInitiated) { read.perform() }.value
+            // WebKit takes each model slice on the main thread. Pause an in-progress
+            // preload between slices, checking again promptly if Talk starts.
+            if read.path.hasPrefix("models/") {
+                while self.tasks[id] === task, ContinuousClock.now < self.deferUntil, self.shouldDeferModelData() {
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+            }
             // Only this task: WebKit may reuse a stopped task's address for a new one.
             guard let current = self.tasks[id], current === task else { return }
             self.tasks[id] = nil

@@ -12,6 +12,9 @@ const run = (script) => {
 // It lists what a script has started with pgrep, which a Mac and Linux have and Git Bash on Windows lacks.
 const lacking = Bun.spawnSync(['bash', '-c', 'command -v pgrep']).exitCode !== 0;
 const limit = (seconds) => `./time-limit.sh $$ ${seconds} </dev/null >/dev/null 2>&1 &`;
+// The watchdog allows 10 seconds between TERM and KILL. Bun's 5-second
+// default can interrupt it before the test's own deadline.
+const deadlineSeconds = 20;
 
 test.skipIf(lacking)('a script that hangs is stopped, says so, and finishes in order', () => {
   // A build inside a subshell, as prove-screens.sh runs them. What the script starts on its way
@@ -25,8 +28,8 @@ test.skipIf(lacking)('a script that hangs is stopped, says so, and finishes in o
   `);
   expect(said).toBe('stopped\nfinished in order\n');
   expect(code).toBe(124);
-  expect(seconds).toBeLessThan(20);
-});
+  expect(seconds).toBeLessThan(deadlineSeconds);
+}, deadlineSeconds * 1000);
 
 test.skipIf(lacking)('a script that waits for its devices goes on when they are ended', () => {
   // As shoot-screens.sh does: the devices run beside it, and the page is written whatever happens.
@@ -42,8 +45,8 @@ test.skipIf(lacking)('a script that waits for its devices goes on when they are 
   `);
   expect(said).toBe('stopped\nwrote the page\n');
   expect(code).toBe(0);
-  expect(seconds).toBeLessThan(20);
-});
+  expect(seconds).toBeLessThan(deadlineSeconds);
+}, deadlineSeconds * 1000);
 
 test.skipIf(lacking)('a script that finishes in time is left alone, and ends the limit', () => {
   const { code, said, seconds } = run(`
@@ -58,5 +61,5 @@ test.skipIf(lacking)('a script that finishes in time is left alone, and ends the
   `);
   expect(said).toBe('all checks passed\nthe limit ended with 0\n');
   expect(code).toBe(0);
-  expect(seconds).toBeLessThan(20);
+  expect(seconds).toBeLessThan(deadlineSeconds);
 });

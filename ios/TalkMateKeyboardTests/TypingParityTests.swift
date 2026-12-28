@@ -338,9 +338,137 @@ struct KeyboardSpacingTests {
         }
     }
 
-    @Test func keyboardBarDoesNotReserveTheHiddenLine() {
-        #expect(KeyboardBarView.height(isPhone: true) == KeyboardBarView.rowHeight + min(4, KeyboardBarView.topSpace))
-        #expect(KeyboardBarView.height(isPhone: false) == KeyboardBarView.rowHeight + KeyboardBarView.topSpace)
+    @Test(arguments: [320, 393, 1024])
+    func optionsAndTalkKeepFingerSizedTargets(width: CGFloat) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.isPhone = width < 600
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        bar.show([.init(title: "Hello", kind: .normal), .init(title: "there", kind: .normal)])
+        bar.layoutIfNeeded()
+
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        #expect(options.frame == CGRect(x: 17, y: 17, width: 36, height: 36))
+        for x: CGFloat in [14, 56] {
+            for y: CGFloat in [14, 56] {
+                #expect(bar.hitTest(CGPoint(x: x, y: y), with: nil) === options)
+                #expect(bar.hitTest(CGPoint(x: width - x, y: y), with: nil)?.accessibilityLabel == "Talk")
+            }
+        }
+        #expect(!bar.subviews.contains { $0.accessibilityLabel == "Hide keyboard" })
+        var dismissed = false
+        bar.onHide = { dismissed = true }
+        #expect(bar.accessibilityPerformEscape() == bar.isPhone)
+        #expect(dismissed == bar.isPhone)
+        #expect((options.accessibilityCustomActions?.first?.name == "Hide keyboard") == bar.isPhone)
+    }
+
+    @Test(arguments: [320, 393, 834, 1194])
+    func optionsMenuOpensOverKeysAndDismisses(width: CGFloat) throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        var opened: OptionsScreenModel.Page?
+        bar.onPage = { opened = $0 }
+        let pages: [OptionsScreenModel.Page] = [.recents, .shortcuts]
+        for (index, page) in pages.enumerated() {
+            options.sendActions(for: .touchUpInside)
+            keyboard.layoutIfNeeded()
+            #expect(options.accessibilityLabel == "Close options")
+            let point = CGPoint(x: 95, y: 89 + index * 46)
+            let item = try #require(keyboard.hitTest(point, with: nil) as? UIButton)
+            #expect(item.accessibilityLabel == page.title)
+            item.sendActions(for: .touchUpInside)
+            #expect(opened == page)
+            #expect(options.accessibilityLabel == "Options")
+            #expect(keyboard.subviews.count == 1)
+        }
+        options.sendActions(for: .touchUpInside)
+        let backdrop = try #require(keyboard.hitTest(CGPoint(x: width - 20, y: 210), with: nil) as? UIControl)
+        backdrop.sendActions(for: .touchUpInside)
+        #expect(keyboard.subviews.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func filterMenuOpensUnderItsButtonAndPreservesSearch(searching: Bool) throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let model = OptionsScreenModel()
+        model.open(.recents)
+        if searching {
+            model.beginSearch()
+            model.type("Friday")
+        }
+        let anchor = CGRect(x: searching ? 340 : 296, y: 16, width: 36, height: 36)
+        let menu = KeyboardDropdown()
+        for filter in OptionsScreenModel.Filter.allCases {
+            menu.addItem(filter.rawValue, icon: filter.icon, selected: model.filter == filter) {
+                model.selectFilter(filter)
+            }
+        }
+        menu.present(in: keyboard, below: anchor)
+        keyboard.layoutIfNeeded()
+        for (index, filter) in OptionsScreenModel.Filter.allCases.enumerated() {
+            let point = CGPoint(x: anchor.midX, y: anchor.maxY + 36 + CGFloat(index) * 46)
+            let row = try #require(keyboard.hitTest(point, with: nil) as? UIButton)
+            #expect(row.accessibilityLabel == filter.rawValue)
+            #expect(row.accessibilityTraits.contains(.selected) == (filter == .all))
+            #expect(row.convert(row.bounds, to: keyboard).minY > anchor.maxY)
+            if filter == .clipboard { row.sendActions(for: .touchUpInside) }
+        }
+        #expect(model.filter == .clipboard)
+        #expect(model.query == (searching ? "Friday" : ""))
+    }
+
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func roundActionsKeepTheirSizeAndColours(appearance: UIUserInterfaceStyle) throws {
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 265)
+        let screen = DictationScreenView()
+        screen.overrideUserInterfaceStyle = appearance
+        screen.frame = bounds
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        screen.layoutIfNeeded()
+        let controls = screen.subviews.compactMap { $0 as? BarButton }
+        let done = try #require(controls.first { $0.accessibilityLabel == "Done" })
+        let cancel = try #require(controls.first { $0.accessibilityLabel == "Cancel" })
+        let send = try #require(controls.first { $0.accessibilityLabel == "Send" })
+        screen.animateCancelIn()
+        #expect(!send.isHidden)
+        let keyboard = UIView(frame: bounds)
+        let state = DictationButtonState()
+        state.mode = .ready
+        let bar = KeyboardBarView(state: state)
+        bar.overrideUserInterfaceStyle = appearance
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.subviews.first { $0.accessibilityLabel == "Options" } as? BarButton)
+        let talk = try #require(bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        #expect(talk.frame == done.frame)
+        #expect(options.frame == cancel.frame)
+        for button in [cancel, send, talk, options, screen.globe] {
+            #expect(button.frame.size == done.frame.size)
+            #expect(button.backgroundColor == cancel.backgroundColor)
+            #expect(button.tintColor == cancel.tintColor)
+        }
+        state.pressed = true
+        cancel.isHighlighted = true
+        #expect(talk.backgroundColor == cancel.backgroundColor)
+        state.pressed = false
+        cancel.isHighlighted = false
+        options.sendActions(for: .touchUpInside)
+        #expect(options.accessibilityLabel == "Close options")
+        #expect(options.transform.isIdentity)
+        #expect(options.frame == cancel.frame)
+        #expect(options.backgroundColor == cancel.backgroundColor)
+        #expect(options.tintColor == cancel.tintColor)
+        bar.closeOptions()
+        #expect(options.frame == cancel.frame)
+        #expect(options.backgroundColor == cancel.backgroundColor)
+        #expect(options.tintColor == cancel.tintColor)
     }
 
     @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-23",
+  "updated": "2026-12-29",
   "colors": {
     "key": { "light": [253, 252, 252], "dark": [250, 250, 250, 0.133] },
     "key_pressed": { "light": [188.7, 191.25, 198.9], "dark": [105, 105, 105] },
@@ -15,13 +15,12 @@
     "pill": { "light": [255, 255, 255, 0.85], "dark": [255, 255, 255, 0.16] }
   },
   "sizes": {
-    "bar_height": 52,
+    "bar_height": 44,
+    "bar_button_size": 36,
     "hide_button_height": 18,
     "control_height": 40,
     "round_button_size": 42,
     "icon_size": 24,
-    "talk_icon_size": 22,
-    "options_icon_size": 29,
     "slot_corner_radius": 8,
     "suggestion_font": 17,
     "suggestion_emoji_font": 22,
@@ -92,7 +91,7 @@
     }
   },
   "icons": {
-    "options": "grid",
+    "options": "add",
     "back": "chevron-left",
     "talk": "mic",
     "recent_dictations": "clock",
@@ -103,5 +102,5 @@
     "retry": "refresh",
     "open": "open"
   },
-  "options_row": ["recent_dictations", "shortcuts", "clipboard"]
+  "options_row": ["recent_dictations", "shortcuts"]
 }

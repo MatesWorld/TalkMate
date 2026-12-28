@@ -413,13 +413,21 @@ at their native size.
   background iOS draws behind every keyboard. On iPhone and iPad, use
   Apple's light and dark keys on the letters, numbers and symbols pages.
   Search, Go, Send and other actions are blue with white icons when enabled.
-  Keep TalkMate's accent on the Talk Button and the Dictation Screen's
-  Done Button. The round buttons stay round;
-  those other than Talk take the keys' cream. On the Keyboard Bar, only the
-  Talk Button has a circle: the Options Button and the Options Row's
-  buttons are bare icons. Every Back Button is a bare icon too. The Options Row
-  shows three filled icons without labels in the same slots as the Suggestions.
-  The bar's buttons sit on the outer edges of the keys below. On iPhone,
-  swipe down on the Keyboard Bar to hide the keyboard. Leave a small gap
-  above the Talk Button for the rounded corner.
+  Standalone keyboard actions use the Cancel Button's key-coloured
+  circle and high-contrast icon. Use the same 36-point circle, 24-point
+  icon box and 44-point tap area for Talk, Options, Send, Close, Search
+  and Filter. Keep the accent for Done and an active filter. Talk and
+  Options sit 17 points from the top and sides. Controls inside fields
+  and emoji categories keep their compact icons.
+  Talk uses Apple's waveform symbol. The + turns into the same ✕ on a
+  key-coloured circle when the Options Menu or Dictation Screen opens.
+  Rotate only the icon. The circle stays in place at full size. Skip the
+  rotation with Reduce Motion enabled.
+  Recents and Shortcuts replace the keys. Both have ✕ at the left to
+  return to typing and Search at the right. In Recents the filter sits
+  beside Search. Options and Filter open matching dropdowns below their
+  buttons. A checkmark identifies the selected filter. Show the source
+  icon and time in the list only.
+  Search shares the keyboard's height with the keys and a horizontal
+  strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

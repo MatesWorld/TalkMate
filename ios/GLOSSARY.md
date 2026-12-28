@@ -7,36 +7,34 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys. On iPhone, swipe down on this row to hide the keyboard. On iPad, use the Hide keyboard key.
+The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
-The four-squares button at the leading end of the **Keyboard Bar**. It shows the **Options Row**, and turns into a **Back Button** while the row shows.
+The + at the leading end of the **Keyboard Bar**. It rotates into a ✕ as the **Options Menu** opens. Its circle stays the same size. Tap ✕ or outside the menu to close it.
 _Avoid_: More, menu button
 
-**Options Row**:
-The **Recent Dictations Button**, **Shortcuts Button** and **Clipboard Button**, shown in place of the **Suggestions** after the **Options Button** is pressed.
-_Avoid_: lists' buttons
+**Options Menu**:
+The dropdown below the **Options Button**. It lists **Recents** first, then **Shortcuts**.
 
-**Recent Dictations Button**:
-The icon-only clock button in the **Options Row**. It opens the Recent Dictations **Options Screen**.
-_Avoid_: History
+**Recents**:
+Copied text and dictations in one list, newest first. A clipboard or microphone icon shows the source, and the time shows how long ago it was copied or dictated. Tap to insert the text or hold for more actions. Search results show only the matching text.
 
-**Shortcuts Button**:
-The icon-only bolt button in the **Options Row**. It opens the Shortcuts **Options Screen**.
+**Shortcuts**:
+The keyboard list of saved shortcuts. Tap a phrase to insert its replacement. Swipe left to edit, or hold for more actions. Add new shortcuts in the TalkMate app.
 
-**Clipboard Button**:
-The icon-only clipboard button in the **Options Row**. It opens the Clipboard **Options Screen**.
+**Filter Button**:
+The round button with three lines immediately left of the **Search Button** in **Recents**. It stays beside the **Search Field** while you type. Tap it to open a dropdown below the button. A checkmark shows the current filter. Choosing Clipboard or Dictations keeps the query. Choose All to see both sources again.
 
 **Talk Button**:
-The round microphone button at the trailing end of the **Keyboard Bar**. A tap starts a hands-free dictation; holding it dictates until the finger lifts. All dictation runs in the keyboard, on the **Dictation Screen**. When it cannot dictate, the **Keyboard Bar** says why, and a tap shows the reason on the **Dictation Screen**, whose top right button opens TalkMate at the step still missing or tries again.
+The round button with a six-bar waveform at the trailing end of the **Keyboard Bar**. Tap for hands-free dictation or hold to dictate until you lift your finger. The **Dictation Screen** takes over while you dictate. If Talk cannot start, tap it to see why and how to continue.
 _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 
 **Suggestions**:
 Up to three word guesses in the middle of the **Keyboard Bar**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
 
 **Back Button**:
-Any ‹ button: the **Options Button** while the **Options Row** shows, the one on an **Options Screen**, and the one beside Search emoji on the emoji keyboard.
+The ‹ button beside Search emoji on the emoji keyboard.
 _Avoid_: Hide options, Back to keyboard, Letters
 
 ## While dictating
@@ -46,7 +44,7 @@ What takes the whole keyboard, at its height, while a dictation is active: the *
 _Avoid_: Dictation Capsule (the old waveform in the **Keyboard Bar**), floating overlay, Live Transcript (removed)
 
 **Cancel Button**:
-The ✕ at the top left of the **Dictation Screen**. It throws the dictation away, or closes a message, and brings the keys back.
+The ✕ at the top left of the **Dictation Screen**, where the **Options Button** turns from + to ✕. It throws the dictation away or closes a message and brings the keys back.
 _Avoid_: Cancel dictation
 
 **Done Button**:
@@ -63,25 +61,27 @@ The switch in Settings › Dictation, off by default. On, Return is pressed afte
 ## Options Screens
 
 **Options Screen**:
-The list that opens over the keys from an **Options Row** button: Recent Dictations, Shortcuts or Clipboard. Below the list sit a **Back Button**, the **Search Field** and, for Shortcuts, the **New Button**.
-_Avoid_: Bar Menu (the desktop's name), panel, list
+**Recents** or **Shortcuts**, in place of the keys. The **Close Button** is on the left and the **Search Button** is on the right. Browsing and searching keep the keyboard at its normal height.
+
+**Close Button**:
+The round ✕ on the left of an **Options Screen**. It looks like the **Cancel Button** on the **Dictation Screen** and returns directly to typing, even during search.
+_Avoid_: Back Button, Cancel Button
+
+**Search Button**:
+The round magnifier button that brings back the keys and shows the **Search Field** and live results above them.
 
 **Search Field**:
-The field on an **Options Screen** that the keys type into to filter its list.
-
-**New Button**:
-The ＋ button on the Shortcuts **Options Screen**. It opens the **Shortcut Screen** to add a **Shortcut**. VoiceOver says "Add shortcut".
-_Avoid_: New shortcut button
+The field that filters results as you type. Swipe across the matches and tap one to insert it. Go inserts the first match. The small ✕ inside the field clears the query and leaves search open.
 
 **Shortcut Screen**:
-The screen where the user adds or edits a **Shortcut**, titled "Add shortcut" or "Edit shortcut". Once "When I say or type" has text, the keyboard icon in it opens "When I type". ✕ removes "When I type", and the spoken phrase works for typing again. Its buttons are the Shortcut Screen's **Cancel Button**, **Delete Button** and **Save Button**.
+The "Edit shortcut" screen opened from **Shortcuts** on the keyboard. Once "When I say or type" has text, its keyboard icon opens "When I type". ✕ removes "When I type", and the spoken phrase works for typing again. Its buttons are the Shortcut Screen's **Cancel Button**, **Delete Button** and **Save Button**.
 _Avoid_: form
 
 **Delete Button**:
 The red trash button on the **Shortcut Screen**, beside the Shortcut Screen's **Cancel Button**. It deletes the **Shortcut** being edited.
 
 **Save Button**:
-The button at the trailing end of the **Shortcut Screen**. It reads "Save" for a **Shortcut** being edited and "Add shortcut" for a new one.
+The "Save" button at the trailing end of the **Shortcut Screen**. It saves the changes and returns to **Shortcuts**.
 
 The Shortcut Screen's **Cancel Button** is the ✕ that leaves the **Shortcut Screen** without saving. Always name it with "Shortcut Screen's" so it is not mixed up with the dictation's **Cancel Button**.
 
@@ -159,7 +159,7 @@ The list of each provider's cleanup models, of the cleanup instructions and of t
 _Avoid_: catalogue, remote config
 
 **Keyboard look**:
-The keyboard's colours, sizes, button icons and the order of the **Options Row**. The one built into the app is `keyboard-look.json`. A newer one in the **Signed list** changes them without an App Store release, each value only within the limits written in `KeyboardLook`: one outside them keeps the built-in value. It cannot add, remove or hide a button, or change words or what anything does. The keyboard reads it once as it starts, so a new one shows the next time iOS starts the keyboard. Never named to the user.
+The keyboard's colours, sizes, button icons and the order of the **Options Menu**. The one built into the app is `keyboard-look.json`. A newer one in the **Signed list** changes them without an App Store release, each value only within the limits written in `KeyboardLook`: one outside them keeps the built-in value. It cannot add, remove or hide a button, or change words or what anything does. The keyboard reads it once as it starts, so a new one shows the next time iOS starts the keyboard. Never named to the user.
 _Avoid_: theme, skin
 
 ## Update Prompt
@@ -182,5 +182,5 @@ A finished dictation goes in at the cursor, wherever it is then. If the keyboard
 A dictation's audio, kept on the iPhone as the desktop keeps it: for as long as Settings › Dictation › **Keep recordings** says: 1, 3, 7 or 30 days, 3 unless changed. History keeps a dictation 30 days, so the desktop's Forever is not offered. Deleting a dictation deletes its recording. Cancel throws it away. One no speech model could hear waits for its text: Retry on the **Dictation Screen** tries it again at once, and otherwise it is transcribed into History when the keyboard next appears. Closing the message, leaving the field or hiding the keyboard only takes Retry away.
 
 **Re-transcribe**:
-Runs a saved recording again from its menu in History on Home or in Recent Dictations on the keyboard. Both appear only while the recording is available. It uses the current speech model, AI Text Cleanup setting and **Connected Computer**. The new text replaces the old text in History and keeps its date. Nothing is inserted.
+Runs a saved recording again from its menu in History on Home or in Recents on the keyboard. Both appear only while the recording is available. It uses the current speech model, AI Text Cleanup setting and **Connected Computer**. The new text replaces the old text in History and keeps its date. Nothing is inserted.
 _Avoid_: Retry (the **Dictation Screen**'s button for a dictation that failed), redo

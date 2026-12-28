@@ -39,6 +39,11 @@ final class TypedKeyboard {
         }
         class_addMethod(KeyboardViewController.self, #selector(getter: UIInputViewController.textDocumentProxy),
                         imp_implementationWithBlock(answer), "@@:")
+        // This field has no host app to request a globe key. Asking UIKit
+        // anyway logs a warning on every key refresh during the tap benchmark.
+        let needsGlobe: @convention(block) (UIInputViewController) -> Bool = { _ in false }
+        class_addMethod(KeyboardViewController.self, #selector(getter: UIInputViewController.needsInputModeSwitchKey),
+                        imp_implementationWithBlock(needsGlobe), "B@:")
     }()
 
     let field = Field()

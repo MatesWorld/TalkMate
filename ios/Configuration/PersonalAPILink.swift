@@ -117,6 +117,7 @@ enum PersonalAPI {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
@@ -272,6 +273,8 @@ actor LiveSpeech {
     private var resampler = LiveResampler()
     let mode: GeminiTranscription
     private var transcript: LiveTranscript
+    private let readAhead: (@Sendable (String) -> Void)?
+    private let prefix = LiveCleanup()
     private var ended = false
     private var finished: Result<String, Error>?
     private var waiting: CheckedContinuation<String, Error>?
@@ -281,17 +284,20 @@ actor LiveSpeech {
     private var sending: Task<Void, Never>?
 
     /// Opens a session with `provider`'s key, or nil without one.
-    static func start(_ provider: APIProvider, mode: GeminiTranscription) -> LiveSpeech? {
+    static func start(_ provider: APIProvider, mode: GeminiTranscription,
+                      readAhead: (@Sendable (String) -> Void)? = nil) -> LiveSpeech? {
         guard let key = APIKeys.key(provider), let url = LiveTranscription.url(provider) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 12)
         let (field, value) = LiveTranscription.keyHeader(provider, key: key)
         request.setValue(value, forHTTPHeaderField: field)
-        let live = LiveSpeech(provider: provider, mode: mode, task: PersonalAPI.session.webSocketTask(with: request))
+        let live = LiveSpeech(provider: provider, mode: mode, task: PersonalAPI.session.webSocketTask(with: request), readAhead: readAhead)
         Task { await live.open() }
         return live
     }
 
-    private init(provider: APIProvider, mode: GeminiTranscription, task: URLSessionWebSocketTask) {
+    private init(provider: APIProvider, mode: GeminiTranscription, task: URLSessionWebSocketTask,
+                 readAhead: (@Sendable (String) -> Void)?) {
+        self.readAhead = readAhead
         self.mode = mode
         self.transcript = LiveTranscript(mode: mode)
         self.provider = provider
@@ -324,8 +330,11 @@ actor LiveSpeech {
                     queued = []
                     if ended { send(LiveTranscription.end(provider)) }
                 }
-                if try transcript.update(event, provider: provider, ended: ended) == true {
+                guard let done = try transcript.update(event, provider: provider, ended: ended) else { continue }
+                if done {
                     finish(.success(transcript.text))
+                } else if !ended, let readAhead, let marked = prefix.marked(transcript.snapshot) {
+                    readAhead(marked)
                 }
             }
         } catch {

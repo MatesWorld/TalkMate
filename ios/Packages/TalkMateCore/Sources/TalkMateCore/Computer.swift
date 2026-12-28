@@ -644,7 +644,10 @@ public enum ComputerRequest {
     /// the next prompt will start, which the model reads ahead.
     public static func warm(provider: String, model: String?, prompt: String? = nil,
                             instructions: String? = nil) -> Data {
-        json(["provider": provider, "model": model, "prompt": prompt, "instructions": instructions])
+        if APIProvider(serverID: provider) != nil {
+            return json(["provider": provider, "model": model, "preconnect": true])
+        }
+        return json(["provider": provider, "model": model, "prompt": prompt, "instructions": instructions])
     }
 
     /// A field without a value is left out.

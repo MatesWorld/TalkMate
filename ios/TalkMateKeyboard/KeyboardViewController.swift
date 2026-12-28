@@ -727,7 +727,7 @@ final class KeyboardViewController: UIInputViewController {
         // Before the text arrives, so setup sees the dictation went in, not typing.
         KeyboardPreferences.insertedDictation = pending.id
         KeyboardDictationLog.write("inserted")
-        insertDictation(text)
+        insertDictation(text, id: pending.id)
         let send = sendsDictation || KeyboardPreferences.autoSend
         sendsDictation = false
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -744,7 +744,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Puts a finished dictation in at the cursor, watches it for Learn how I type, and offers
     /// one-tap Undo dictation in the Keyboard Bar for 12 seconds.
-    private func insertDictation(_ text: String) {
+    private func insertDictation(_ text: String, id: UUID) {
         cancelPendingSwipe()
         dictionary.interruptTyping()
         wordTaps = []
@@ -761,6 +761,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         textDocumentProxy.insertText(formatted)
         if !formatted.isEmpty {
+            local.fieldVisible(.final, id: id)
             lastDictation = DictationUndo(
                 text: formatted,
                 before: before,

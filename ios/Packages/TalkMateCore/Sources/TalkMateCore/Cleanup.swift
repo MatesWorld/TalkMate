@@ -51,6 +51,24 @@ public enum CleanupPrompt {
     }
 }
 
+/// One live stream. Only local models with a prefix cache can use this.
+public final class LiveCleanup: Sendable {
+    private let prefix = LiveCleanupPrefix()
+
+    public init() {}
+
+    public func marked(_ snapshot: String) -> String? {
+        prefix.update(snapshot: snapshot)
+    }
+
+    public static func prompt(_ marked: String, settings: DictationSettings, context: CleanupContext?) -> String? {
+        guard settings.cleanup, !settings.cleanupModel.isCustom else { return nil }
+        return cleanupReadAhead(marked: TranscriptRules.apply(marked, settings: settings),
+                                settings: CleanupPipeline.options(settings),
+                                window: context.map { .init(preceding: $0.preceding, following: $0.following) })
+    }
+}
+
 /// How a model turn ended: finished with its text, out of room in the model's context, or stopped
 /// for growing well past the text it cleans (see `CleanupPipeline.replyTokenLimit`).
 public enum CleanupCompletion: Equatable, Sendable {
@@ -69,15 +87,19 @@ public enum CleanupPipeline {
     public typealias Complete = (_ prompt: String, _ draftSource: String, _ replySource: String,
                                  _ finished: (String) -> Bool) throws -> CleanupCompletion
 
+    fileprivate static func options(_ settings: DictationSettings, template: ImportedModel? = nil) -> CleanupSettings {
+        CleanupSettings(model: settings.cleanupModel.bridged, promptStart: template?.prefix, promptEnd: template?.suffix,
+                        style: settings.style.bridged, format: settings.format == .email ? .email : .general,
+                        vocabulary: settings.vocabulary.map(\.term) + settings.shortcuts.map(\.phrase))
+    }
+
     /// Cleans `raw`, continuing the document from the cursor when `context` is given. An error
     /// `complete` throws ends cleanup and is thrown on.
     public static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
                              template: ImportedModel? = nil, complete: Complete) throws -> (String, CleanupOutcome) {
         try withoutActuallyEscaping(complete) { complete in
             let runner = Runner(complete)
-            let options = CleanupSettings(model: settings.cleanupModel.bridged, promptStart: template?.prefix, promptEnd: template?.suffix, style: settings.style.bridged,
-                                          format: settings.format == .email ? .email : .general,
-                                          vocabulary: settings.vocabulary.map(\.term) + settings.shortcuts.map(\.phrase))
+            let options = Self.options(settings, template: template)
             do {
                 let cleaned = try cleanText(text: raw, settings: options,
                                             window: context.map { .init(preceding: $0.preceding, following: $0.following) },

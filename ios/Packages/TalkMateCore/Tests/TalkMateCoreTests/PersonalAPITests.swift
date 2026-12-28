@@ -426,3 +426,84 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     #expect(try body(ComputerRequest.paidSpeech(samples: [], mode: nil))["smart"] as? Bool == false)
     #expect(Set(dictate.allKeys as? [String] ?? []) == ["audio", "smart"])
 }
+
+@Test func cleanupConnectionsOnlyPrepareTheChosenService() throws {
+    let now = ContinuousClock.now
+    var connections = CleanupConnections()
+    #expect(connections.prepare(.init(), enabled: true) == nil)
+    #expect(connections.prepare(.init(cleanup: .claude), enabled: false) == nil)
+    #expect(connections.prepare(.init(speech: .gemini, cleanup: .claude), enabled: true) == nil)
+    for provider in APIProvider.allCases {
+        let choice = PersonalAPIChoice(speech: .openai, live: false, cleanup: provider)
+        let prepared = connections.prepare(choice, enabled: true, now: now)
+        let request = try #require(prepared)
+        let final = APIRequest.cleanup(provider, model: "model", instructions: "rules", input: "private", key: "key")
+        #expect(request.url?.host == final.url.host)
+        #expect(request.url?.scheme == "https" && request.url?.query == nil)
+        #expect(request.httpMethod == "HEAD" && request.httpBody == nil)
+        #expect(request.allHTTPHeaderFields?.isEmpty != false)
+        #expect(!request.httpShouldHandleCookies)
+        #expect(connections.prepare(choice, enabled: true, now: now + .seconds(29)) == nil)
+    }
+    var plan = PersonalAPIChoice()
+    plan.chatGPT = true
+    #expect(connections.prepare(plan, enabled: true, now: now) == nil)
+    #expect(connections.prepare(plan, enabled: true, now: now + .seconds(30))?.url == ChatGPTPlan.modelList)
+    let warm = ComputerRequest.warm(provider: "gemini_api", model: "model")
+    let body = try #require(JSONSerialization.jsonObject(with: warm) as? NSDictionary)
+    #expect(body == ["provider": "gemini_api", "model": "model", "preconnect": true] as NSDictionary)
+}
+
+@Test func liveCleanupUsesOnlyMatchingTokensAndTheFinalTurnKeepsCorrections() throws {
+    var transcript = LiveTranscript()
+    let live = LiveCleanup()
+    let delta = "conversation.item.input_audio_transcription.delta"
+    let heard = "Please book a table for the team on Tuesday"
+    _ = try transcript.update(["type": delta, "delta": heard], provider: .openai, ended: false)
+    #expect(live.marked(transcript.snapshot) == nil)
+    _ = try transcript.update(["type": delta, "delta": " at five"], provider: .openai, ended: false)
+    let marked = try #require(live.marked(transcript.snapshot))
+    var settings = DictationSettings()
+    settings.cleanupModel = .miniDictate
+    let early = try #require(LiveCleanup.prompt(marked, settings: settings, context: nil))
+    #expect(!early.contains("Tuesday"))
+    let final = heard + ", no, Wednesday at five, but not six."
+    _ = try transcript.update(["type": "conversation.item.input_audio_transcription.completed", "transcript": final],
+                              provider: .openai, ended: true)
+    var calls = 0
+    _ = try CleanupPipeline.clean(transcript.text, settings: settings, context: nil) { prompt, _, _, _ in
+        calls += 1
+        #expect(prompt.hasPrefix(early))
+        #expect(prompt.contains("Wednesday at five, but not six"))
+        return .finished("Please book a table for the team on Wednesday at five, but not six.")
+    }
+    #expect(calls == 1)
+    #expect(LiveCleanup.prompt(marked, settings: settings, context: .init(preceding: "Hi, ", following: "")) != early)
+    settings.vocabulary = [.init("table")]
+    #expect(LiveCleanup.prompt(marked, settings: settings, context: nil) != early)
+    settings.vocabulary = []
+    settings.style = .formal
+    #expect(LiveCleanup.prompt(marked, settings: settings, context: nil) != early)
+    settings.cleanup = false
+    #expect(LiveCleanup.prompt(marked, settings: settings, context: nil) == nil)
+}
+
+@MainActor @Test func fieldTimingSharesOneStopAndNeverCountsADraftAsFinal() throws {
+    let stop = ContinuousClock.now
+    let timing = DictationTiming(stop: stop)
+    timing.ready(.live, seconds: 4, at: stop + .milliseconds(85))
+    #expect(timing.fieldVisible(.draft, at: stop + .milliseconds(90)) == nil)
+    #expect(timing.fieldVisible(.draft, at: stop + .milliseconds(95)) == nil)
+    timing.cleaning(at: stop + .milliseconds(100))
+    timing.cleaning(at: stop + .milliseconds(200))
+    timing.finished(.device, at: stop + .milliseconds(350))
+    #expect(timing.finalMS == nil)
+    let log = try #require(timing.fieldVisible(.final, at: stop + .milliseconds(370)))
+    #expect(log.contains("transcript_ms=85 cleanup_start_ms=100 cleanup_end_ms=350 first=draft first_ms=90 final_ms=370"))
+    #expect(timing.fieldVisible(.final, at: stop + .seconds(1)) == nil)
+    let combined = DictationTiming(stop: stop)
+    combined.ready(.upload, seconds: 75, at: stop + .seconds(2))
+    combined.finished(.included, at: stop + .seconds(2))
+    let single = try #require(combined.fieldVisible(.final, at: stop + .milliseconds(2010)))
+    #expect(single.contains("cleanup_start_ms=- cleanup_end_ms=- first=final first_ms=2010 final_ms=2010"))
+}

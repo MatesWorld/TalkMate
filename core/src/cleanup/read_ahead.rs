@@ -23,6 +23,56 @@ const MARK: &str = "qxzvkjq";
 /// line"), and a word at the end of a window can still change.
 const HELD_BACK_WORDS: usize = 2;
 
+/// Live APIs can revise even apparently complete words. Only offer a prefix
+/// shared by two growing snapshots, at word boundaries. The normal prompt
+/// builder still holds back the last two words, and the model checks tokens
+/// against the full final prompt. Never append generated text to a later turn.
+#[derive(Default)]
+pub struct LivePrefix {
+    previous: String,
+    offered: usize,
+}
+
+impl LivePrefix {
+    pub fn update(&mut self, snapshot: &str) -> Option<String> {
+        // Bound both retained text and speculative work on long streams.
+        const STEP: usize = 8;
+        const LIMIT: usize = 128;
+        if self.offered >= LIMIT {
+            return None;
+        }
+        let snapshot = snapshot.get(..snapshot.floor_char_boundary(4096))?;
+        if snapshot == self.previous {
+            return None;
+        }
+        let shared = self
+            .previous
+            .bytes()
+            .zip(snapshot.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        self.previous.clear();
+        self.previous.push_str(snapshot);
+        let common = &snapshot[..snapshot.floor_char_boundary(shared)];
+        let mut words = common.split_whitespace().take(LIMIT);
+        let mut count = 0;
+        let mut end = 0;
+        for word in &mut words {
+            let at = word.as_ptr() as usize - snapshot.as_ptr() as usize + word.len();
+            if !snapshot[at..].starts_with(char::is_whitespace) {
+                break;
+            }
+            count += 1;
+            end = at;
+        }
+        if count < self.offered + STEP {
+            return None;
+        }
+        self.offered = count;
+        Some(snapshot[..end].to_owned())
+    }
+}
+
 /// `heard`, the start of a transcript, followed by the mark where it ends.
 pub fn marked(heard: &str) -> String {
     format!("{} {MARK}", heard.trim_end())
@@ -79,6 +129,42 @@ mod tests {
     use super::*;
     use crate::cleanup::CleanupPrompt;
     use crate::CleanupStyle;
+
+    #[test]
+    fn live_snapshots_must_agree_and_leave_a_revisable_tail() {
+        let mut live = LivePrefix::default();
+        let early = "Please book a table for the team on Tuesday at five";
+        assert_eq!(live.update(early), None);
+        assert_eq!(live.update(early), None);
+        let later = "Please book a table for the team on Wednesday at five, but not six";
+        let heard = live.update(later).unwrap();
+        assert_eq!(heard, "Please book a table for the team on");
+        let settings = settings(CleanupModel::MiniDictate01, &[]);
+        let start = prompt_start(&marked(&heard), &settings, None).unwrap();
+        assert!(start.ends_with("for the"));
+        assert!(final_prompt(later, &settings, None).starts_with(&start));
+        assert!(!final_prompt("Please cancel the table", &settings, None).starts_with(&start));
+        assert!(live.update(&format!("{later} today")).is_none());
+    }
+
+    #[test]
+    fn live_snapshots_bound_work_and_never_split_unicode() {
+        let mut live = LivePrefix::default();
+        live.update("éclair");
+        assert!(live.update("ê").is_none());
+        let many = "é ".repeat(5000);
+        assert!(live.update(&many).is_none());
+        assert_eq!(live.update(&format!(" {many}")), None);
+        live.update(&many);
+        assert_eq!(
+            live.update(&format!("{}end", "é ".repeat(500)))
+                .unwrap()
+                .split_whitespace()
+                .count(),
+            128
+        );
+        assert!(live.update(&many).is_none());
+    }
 
     fn settings(model: CleanupModel, vocabulary: &[String]) -> CleanupSettings<'_> {
         CleanupSettings {

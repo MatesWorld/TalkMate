@@ -28,6 +28,7 @@ let speech = null;
 let cleanup = null; // { llm, file }
 let visible = false;
 let hideEpoch = 0;
+let recordingEpoch = 0;
 
 class Interrupted extends Error {
   constructor(label) {
@@ -159,6 +160,21 @@ window.tm = {
     });
     if (res.ok && loading) cleanup = { llm: loading, file };
     return res;
+  },
+
+  // Extend only the current cache. The next full prompt validates every token.
+  async readAhead({ prefix }) {
+    if (!cleanup) return { ok: true };
+    const { llm } = cleanup;
+    const epoch = recordingEpoch;
+    return guarded("read ahead", async () => {
+      if (epoch === recordingEpoch) await llm.primePrefix(prefix, { temporary: true });
+    }, async () => llm.resetCache());
+  },
+
+  discardReadAhead() {
+    recordingEpoch++;
+    cleanup?.llm.discardReadAhead().catch(() => {});
   },
 
   // Transcribes one window of 16 kHz mono Float32 samples, sent as base64.

@@ -628,6 +628,7 @@ final class KeyboardDropdown: UIControl {
         config.imagePadding = 12
         config.contentInsets = .init(top: 0, leading: 18, bottom: 0, trailing: selected ? 40 : 18)
         let item = UIButton(configuration: config)
+        item.accessibilityLabel = title
         item.contentHorizontalAlignment = .leading
         if selected {
             item.accessibilityTraits.insert(.selected)

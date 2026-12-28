@@ -904,3 +904,18 @@ fn voice_shortcuts(shortcuts: Vec<Shortcut>) -> Vec<VoiceShortcut> {
         })
         .collect()
 }
+
+#[derive(uniffi::Object, Default)]
+pub struct StableWords(Mutex<talkmate_core::draft::Draft>);
+
+#[uniffi::export]
+impl StableWords {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn hear(&self, text: String, milliseconds: u64) -> Option<String> {
+        self.0.lock().unwrap().hear(&text, milliseconds)
+    }
+}

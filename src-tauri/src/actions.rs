@@ -216,14 +216,41 @@ fn show_failure_toast(app: &AppHandle, samples: Arc<Vec<f32>>, session: Dictatio
     set_tray_state(app, TrayIconState::Idle);
 }
 
+/// Recheck whatever the host exposed before a final-only paste. A Retry
+/// retains the target and selection but discards the surrounding text.
+fn unchanged_target(
+    original: Option<&crate::insertion::FocusedInsertionSnapshot>,
+    now: &crate::insertion::FocusedInsertionSnapshot,
+) -> bool {
+    original.is_some_and(|start| {
+        !start.secure
+            && !now.secure
+            && start.target_identifier == now.target_identifier
+            && start
+                .selection
+                .is_none_or(|selection| now.selection == Some(selection))
+            && start
+                .context
+                .as_ref()
+                .is_none_or(|context| now.context.as_ref() == Some(context))
+    })
+}
+
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
 /// transcription pipeline finishes — whether it completes normally or panics.
 struct FinishGuard(AppHandle, u64);
 impl Drop for FinishGuard {
     fn drop(&mut self) {
-        if let Some(c) = self.0.try_state::<TranscriptionCoordinator>() {
-            c.notify_processing_finished(self.1);
-        }
+        let app = self.0.clone();
+        let generation = self.1;
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<Arc<FocusedInsertionService>>()
+                .drafts
+                .cancel(generation);
+            if let Some(c) = app.try_state::<TranscriptionCoordinator>() {
+                c.notify_processing_finished(generation);
+            }
+        });
         // Trim after dropping the audio buffers so glibc can return their
         // pages to the OS before they end up in swap.
         crate::memory::trim_freed_memory();
@@ -260,6 +287,17 @@ async fn deliver_screenshots(
     target: Option<crate::insertion::FocusedTextTargetIdentifier>,
     send: bool,
 ) {
+    if !app
+        .state::<Arc<FocusedInsertionService>>()
+        .drafts
+        .cancel(generation)
+    {
+        present_current_dictation(app, generation, move |app| {
+            show_copy_fallback_with(app, text, "Draft changed", screenshots);
+            set_tray_state(app, TrayIconState::Idle);
+        });
+        return;
+    }
     let current = crate::clipboard::Current::new(generation);
     use crate::clipboard::DrawTarget;
     let target = target.map_or(DrawTarget::NoField, DrawTarget::Field);
@@ -763,6 +801,9 @@ pub(crate) fn promote_to_write(app: &AppHandle, binding_id: &str) -> bool {
     };
     #[cfg(any(target_os = "macos", windows))]
     let drawing = session.draw;
+    app.state::<Arc<FocusedInsertionService>>()
+        .drafts
+        .cancel(rm.cancel_generation());
     session.for_write();
     // Window text helps only when the user has allowed it.
     let settings = get_settings(app);
@@ -1132,6 +1173,21 @@ async fn process_recorded_samples(
     if post_process {
         present_current_dictation(&ah, cancel_generation, show_processing_overlay);
     }
+    if post_process
+        && screenshots.is_empty()
+        && !session.cloud.combined(session.cloud_speech)
+        && ah.state::<Arc<ServerLink>>().configured_cleanup().is_some()
+    {
+        let service = Arc::clone(&ah.state::<Arc<FocusedInsertionService>>());
+        let raw = transcription.clone();
+        let initial = session.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if service.drafts.watch(cancel_generation) {
+                let draft = raw_pipeline_fallback(&raw, initial, CleanupDecision::RawMode);
+                service.drafts.preview(cancel_generation, &draft.text, true);
+            }
+        });
+    }
     let review_target = (session.mode == TextMode::Clean
         && !session.cloud.combined(session.cloud_speech))
     .then(|| ah.state::<Arc<ServerLink>>().cleanup_target())
@@ -1268,16 +1324,41 @@ async fn process_recorded_samples(
         if session.practice.is_some() {
             outcome = "practice";
             play_feedback_sound(&ah_clone, SoundType::Inserted);
-        } else if let Some(snapshot) = snapshot {
-            let insertion_text =
-                TextInsertionFormatter::prepare(final_text.trim(), snapshot.context.as_ref());
-            let observation_text = insertion_text.clone();
-            let paste = utils::paste(
-                insertion_text,
-                ah_clone.clone(),
-                send_after_paste,
-                &snapshot,
+        } else if let Some(mut snapshot) = snapshot {
+            let inline = insertion_service.drafts.finish(
+                cancel_generation,
+                &final_text,
+                || !rm_for_paste.was_cancelled_since(cancel_generation),
+                |text, confirmed| {
+                    if rm_for_paste.was_cancelled_since(cancel_generation) {
+                        return Ok(());
+                    }
+                    crate::clipboard::after_draft(&ah_clone, text, send_after_paste, || {
+                        confirmed() && !rm_for_paste.was_cancelled_since(cancel_generation)
+                    })
+                },
             );
+            let (observation_text, paste) = match inline {
+                Some(Ok(text)) => {
+                    snapshot.context = start_target.as_ref().and_then(|s| s.context.clone());
+                    (text, Ok(None))
+                }
+                Some(Err(reason)) => (String::new(), Err(reason)),
+                None => {
+                    let text = TextInsertionFormatter::prepare(
+                        final_text.trim(),
+                        snapshot.context.as_ref(),
+                    );
+                    let paste = if !unchanged_target(start_target.as_ref(), &snapshot)
+                        || rm_for_paste.was_cancelled_since(cancel_generation)
+                    {
+                        Err("The original insertion point changed".into())
+                    } else {
+                        utils::paste(text.clone(), ah_clone.clone(), send_after_paste, &snapshot)
+                    };
+                    (text, paste)
+                }
+            };
             // Give feedback once, after the read on Windows reliable paste.
             let delivered = move |app: &AppHandle| -> bool {
                 play_feedback_sound(app, SoundType::Inserted);
@@ -1557,8 +1638,12 @@ impl ShortcutAction for TranscribeAction {
         #[cfg(any(target_os = "macos", windows))]
         crate::draw::cancel(app);
         supersede_failed_dictation(app);
-        app.state::<Arc<AudioRecordingManager>>()
-            .invalidate_processing();
+        let audio = app.state::<Arc<AudioRecordingManager>>();
+        let previous = audio.cancel_generation();
+        audio.invalidate_processing();
+        app.state::<Arc<FocusedInsertionService>>()
+            .drafts
+            .cancel(previous);
 
         let settings = get_settings(app);
         let server = Arc::clone(&app.state::<Arc<ServerLink>>());
@@ -1718,7 +1803,24 @@ impl ShortcutAction for TranscribeAction {
                 // when dictation hides its own overlay.
                 let shows_transcript = settings.live_transcription
                     && (write || settings.overlay_style != OverlayStyle::None);
-                let transcript = shows_transcript.then(|| {
+                let draft = session
+                    .insertion_snapshot
+                    .as_ref()
+                    .filter(|_| {
+                        settings.live_transcription
+                            && !write
+                            && session.practice.is_none()
+                            && !matches!(
+                                settings.paste_method,
+                                crate::settings::PasteMethod::None
+                                    | crate::settings::PasteMethod::ExternalScript
+                            )
+                    })
+                    .and_then(|snapshot| {
+                        app.state::<Arc<FocusedInsertionService>>()
+                            .begin_draft(generation, snapshot)
+                    });
+                let transcript = (shows_transcript || draft.is_some()).then(|| {
                     let app = app.clone();
                     let recording = Arc::clone(&rm);
                     let live = readiness.live_recording();
@@ -1737,7 +1839,13 @@ impl ShortcutAction for TranscribeAction {
                             live.mark_transcribed();
                             crate::write::words_heard(&app);
                         }
-                        crate::overlay::emit_live_transcript(&app, transcript)
+                        if let Some(draft) = &draft {
+                            let _ = draft
+                                .send(format!("{}{}", transcript.settled, transcript.tentative));
+                        }
+                        if shows_transcript {
+                            crate::overlay::emit_live_transcript(&app, transcript);
+                        }
                     }) as TranscriptSink
                 });
                 // The Stop Phrase reads the live transcript. A hands-free
@@ -2064,6 +2172,9 @@ impl ShortcutAction for TranscribeAction {
             live.stop();
         }
         let cancel_generation = rm.cancel_generation();
+        app.state::<Arc<FocusedInsertionService>>()
+            .drafts
+            .stop(cancel_generation);
 
         tauri::async_runtime::spawn(async move {
             let guard = FinishGuard(ah.clone(), cancel_generation);
@@ -2380,6 +2491,46 @@ mod tests {
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
+
+    #[test]
+    fn draft_fallback_checks_the_original_field_even_when_retry_dropped_context() {
+        use crate::insertion::{
+            FocusedInsertionSnapshot, FocusedTextSelection, FocusedTextTargetIdentifier,
+        };
+        let start = FocusedInsertionSnapshot {
+            target_identifier: FocusedTextTargetIdentifier {
+                process_identifier: 24,
+                element_identifier: vec![7],
+            },
+            selection: Some(FocusedTextSelection {
+                location: 4,
+                length: 0,
+            }),
+            context: None,
+            secure: false,
+            unverified: true,
+            destination: None,
+        };
+        let mut now = start.clone();
+        now.context = Some(talkmate_core::FocusedTextContext {
+            text_before_cursor: "Hi! ".into(),
+            selected_text: String::new(),
+            text_after_cursor: String::new(),
+        });
+        assert!(super::unchanged_target(Some(&start), &now));
+        assert!(!super::unchanged_target(None, &now));
+        let known = now.clone();
+        now.context.as_mut().unwrap().text_before_cursor = "Bye ".into();
+        assert!(!super::unchanged_target(Some(&known), &now));
+        now.secure = true;
+        assert!(!super::unchanged_target(Some(&start), &now));
+        now.secure = false;
+        now.selection = None;
+        assert!(!super::unchanged_target(Some(&start), &now));
+        now.selection = start.selection;
+        now.target_identifier.element_identifier = vec![8];
+        assert!(!super::unchanged_target(Some(&start), &now));
+    }
 
     fn test_session(mode: super::TextMode) -> super::DictationSession {
         let directory = tempfile::tempdir().unwrap();

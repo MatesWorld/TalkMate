@@ -48,6 +48,7 @@ const READ_ONLY_ANCESTOR_LIMIT: usize = 8;
 
 #[path = "windows_destination.rs"]
 mod destination;
+mod draft;
 #[path = "windows_window_text.rs"]
 pub(super) mod window_text;
 
@@ -100,6 +101,20 @@ impl WindowsAutomationWorker {
                 Ok(None)
             }
         }
+    }
+
+    pub(super) fn draft_editor(
+        &self,
+        snapshot: &FocusedInsertionSnapshot,
+    ) -> Option<Box<dyn super::draft::Editor>> {
+        let target = snapshot.target_identifier.clone();
+        let handle = self
+            .request(|reply| WorkerRequest::DraftHandle { target, reply })
+            .ok()??;
+        Some(Box::new(draft::EditControl {
+            handle,
+            pid: snapshot.target_identifier.process_identifier,
+        }))
     }
 
     pub fn observation_value(
@@ -157,6 +172,10 @@ fn spawn_worker() -> Result<Sender<WorkerRequest>> {
 }
 
 enum WorkerRequest {
+    DraftHandle {
+        target: FocusedTextTargetIdentifier,
+        reply: SyncSender<Result<Option<isize>>>,
+    },
     Capture {
         with_destination: bool,
         reply: SyncSender<Result<CaptureOutcome>>,
@@ -193,6 +212,19 @@ fn run_worker(receiver: Receiver<WorkerRequest>) {
 
     for request in receiver {
         match request {
+            WorkerRequest::DraftHandle { target, reply } => {
+                let result = worker_automation(&automation).and_then(|uia| unsafe {
+                    let field = uia.GetFocusedElement()?;
+                    if target_identifier(&field)? != target
+                        || field.CurrentIsPassword()?.as_bool()
+                        || !field.CurrentHasKeyboardFocus()?.as_bool()
+                    {
+                        return Ok(None);
+                    }
+                    Ok(Some(field.CurrentNativeWindowHandle()?.0 as isize))
+                });
+                let _ = reply.send(result);
+            }
             WorkerRequest::Capture {
                 with_destination,
                 reply,

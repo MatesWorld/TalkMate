@@ -2,6 +2,7 @@ import Foundation
 import TalkMateCore
 import TalkMateStorage
 import Testing
+import UIKit
 
 @MainActor
 struct KeyboardRetranscriptionTests {
@@ -243,5 +244,102 @@ struct KeyboardRetranscriptionTests {
             #expect(try await store.historyEntry(original.id) == nil)
             #expect(!recordings.contains(original.id))
         }
+    }
+}
+
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct SpeechPreviewTests {
+    @Test func onlyProseFieldsCanPreview() {
+        func allows(_ keyboard: UIKeyboardType = .default, _ content: UITextContentType? = nil,
+                    returnKey: UIReturnKeyType = .default, secure: Bool = false) -> Bool {
+            KeyboardViewController.allowsDraft(keyboard: keyboard, returnKey: returnKey, content: content, secure: secure)
+        }
+        #expect(allows())
+        #expect(!allows(secure: true))
+        #expect(!allows(returnKey: .search))
+        for keyboard: UIKeyboardType in [.namePhonePad, .numbersAndPunctuation, .URL, .emailAddress, .webSearch] {
+            #expect(!allows(keyboard))
+        }
+        for type: UITextContentType in [.creditCardSecurityCode, .creditCardExpiration, .creditCardName,
+                                        .cellularEID, .cellularIMEI, .oneTimeCode, .password, .telephoneNumber] {
+            #expect(!allows(.default, type))
+        }
+    }
+
+    @Test func stopBeforeTheFirstQueuedChunkSkipsPreview() async throws {
+        let speech = SpeechRecognizer()
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(SpeechModel.cohereNano.folder)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try KeyboardPCMFile(url: url)
+        let samples = [Float](repeating: 0.25, count: SpeechWindow.sampleRate)
+        try file.append(samples)
+        try file.finalize()
+        await speech.stopPreview(id: id)
+        await speech.transcribeAhead(samples, from: 0, id: id, directory: directory, page: { _ in
+            Issue.record("Late chunk started a decode")
+            return "stale"
+        }, preview: { _ in Issue.record("Late preview") })
+        let result = try await speech.transcribePage(pcmFile: file, directory: directory, id: id) { _ in "finished" }
+        #expect(result.text == "finished")
+    }
+
+    @Test func stopCancelsTheUnfinishedPassAndKeepsAllAudio() async throws {
+        let speech = SpeechRecognizer()
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(SpeechModel.cohereNano.folder)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try KeyboardPCMFile(url: url)
+        let samples = [Float](repeating: 0.25, count: SpeechWindow.sampleRate)
+        try file.append(samples)
+        try file.append(samples)
+        try file.finalize()
+
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let page: SpeechRecognizer.WindowHearer = { audio in
+            if SpeechRecognizer.previewID != nil {
+                signal.yield(())
+                try await Task.sleep(for: .seconds(2))
+                Issue.record("The unfinished pass ran to completion")
+                return "early guess"
+            }
+            #expect(audio.count == samples.count * 2)
+            return "finished words"
+        }
+        await speech.transcribeAhead(samples, from: 0, id: id, directory: directory, page: page,
+                                     preview: { _ in Issue.record("Late preview") })
+        for await _ in started { break }
+        let result = try await speech.transcribePage(pcmFile: file, directory: directory, id: id, page: page)
+        #expect(result.text == "finished words")
+    }
+
+    @Test func stoppingDuringACompletedWindowKeepsItAndSkipsThePreview() async throws {
+        let speech = SpeechRecognizer()
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(SpeechModel.cohereNano.folder)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try KeyboardPCMFile(url: url)
+        let samples = [Float](repeating: 0.25, count: SpeechWindow.cohere.maxSamples + 16_000)
+        try file.append(samples)
+        try file.finalize()
+        let cut = try #require(SpeechWindow.cut(samples[...], bounds: .cohere))
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        await speech.transcribeAhead(samples, from: 0, id: id, directory: directory, page: { _ in
+            await speech.stopPreview(id: id)
+            signal.yield(())
+            try Task.checkCancellation()
+            #expect(SpeechRecognizer.previewID == nil)
+            return "first"
+        }, preview: { _ in Issue.record("A preview started after Stop") })
+        for await _ in started { break }
+        let result = try await speech.transcribePage(pcmFile: file, directory: directory, id: id) { audio in
+            #expect(audio.count == samples.count - cut)
+            return "last"
+        }
+        #expect(result.text == "first last")
     }
 }

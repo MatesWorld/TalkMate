@@ -81,6 +81,21 @@ final class KeyboardViewController: UIInputViewController {
     private var dictationAppearance = 0
     /// The field the last dictation began in, so Retry never puts its recording in another field.
     private var dictationDocument: UUID?
+    private var draft: DictationDraft?
+    private struct FinalOnlyField: Equatable {
+        let document: UUID?
+        let proxy: ObjectIdentifier
+        let hasText: Bool
+        let contentType: UITextContentType?
+        let keyboardType: UIKeyboardType?
+        let returnKeyType: UIReturnKeyType?
+        let secure: Bool
+    }
+    private var finalOnly: FinalOnlyField?
+    private var draftStarted = ProcessInfo.processInfo.systemUptime
+    private var firstDraftConfirmed = false
+    private var markDeadline = ContinuousClock.now
+    private var settling: Task<Void, Never>?
     private var bar: KeyboardBarView!
     /// When dictation last became active. The Done Button takes the Talk Button's place, so it ignores taps for a moment:
     /// a quick second tap on the Talk Button must not stop the dictation it began.
@@ -266,7 +281,9 @@ final class KeyboardViewController: UIInputViewController {
         local.onChange = { [weak self] in self?.updateDictation() }
         local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
         local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
-        local.documentContext = { [weak self] in self?.context() ?? DocumentContext(before: nil, after: nil) }
+        local.documentContext = { [weak self] in self?.draft?.context ?? DocumentContext(before: nil, after: nil) }
+        local.canPreview = { [weak self] in self?.canPreview == true }
+        local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
         let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
         stack.addArrangedSubview(bar)
@@ -489,6 +506,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         filterMenu?.removeFromSuperview()
         bar.closeOptions()
+        cancelDraft()
         isVisible = false
         mayPrepareDictation = false
         launchWork.forEach { $0.cancel() }
@@ -546,6 +564,8 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
+        finalOnly = nil
+        checkDraft()
         // Changes before the keyboard appears, or during a trackpad drag, need no handling here.
         guard isVisible, !keys.isDraggingCursor else { return }
         syncFieldType()
@@ -564,6 +584,8 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func selectionDidChange(_ textInput: (any UITextInput)?) {
         super.selectionDidChange(textInput)
+        finalOnly = nil
+        checkDraft()
         // While the trackpad moves the cursor, the end of the drag updates everything once.
         guard isVisible, !keys.isDraggingCursor else { return }
         dismissRetryIfFieldChanged()
@@ -627,6 +649,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The Dictation Screen's Cancel: back to the keys, throwing away a dictation in progress.
     private func cancelDictation() {
+        cancelDraft()
         screenMessage = nil
         sendsDictation = false
         if let pendingStart { pendingStart.cancel(); self.pendingStart = nil }
@@ -659,7 +682,7 @@ final class KeyboardViewController: UIInputViewController {
             lastReason = nil
             neuralLM.yieldForDictation()
             suspendLingoboard()
-            localInsertion = true
+            beginDraft()
             local.retry()
             updateDictation()
         } else {
@@ -695,9 +718,11 @@ final class KeyboardViewController: UIInputViewController {
                 UIAccessibility.post(notification: .announcement, argument: "Saved in History")
             }
         case .message(let text):
+            cancelDraft()
             flash(text)
             KeyboardPreferences.talkFailedAt = Date()
         case .blocked(let reason):
+            cancelDraft()
             // The Dictation Screen says so until the next tap, while the keyboard is still where the
             // dictation began; the bar says so too once the keys are back, or instead.
             if isVisible, dictationAppearance == appearances {
@@ -708,32 +733,140 @@ final class KeyboardViewController: UIInputViewController {
             else { local.discardKept() }
             KeyboardPreferences.talkFailedAt = Date()
             if reason.setup == nil { lastReason = reason }
-        case .cancelled: break
+        case .cancelled:
+            if draft != nil { cancelDraft() }
         }
         updateDictation()
     }
 
+    // Keep sensitive and structured fields on final-only delivery. Do not
+    // read their text, learn from them, or send an unconfirmed insertion.
+    private var finalOnlyField: FinalOnlyField {
+        let proxy = textDocumentProxy
+        return FinalOnlyField(document: documentID, proxy: ObjectIdentifier(proxy), hasText: proxy.hasText,
+                              contentType: proxy.textContentType ?? nil, keyboardType: proxy.keyboardType,
+                              returnKeyType: proxy.returnKeyType, secure: secureField)
+    }
+
+    // Read the current proxy traits, even before syncFieldType runs. Only
+    // ordinary prose fields qualify. New autofill types stay final-only.
+    static func allowsDraft(keyboard: UIKeyboardType?, returnKey: UIReturnKeyType?,
+                            content: UITextContentType?, secure: Bool) -> Bool {
+        guard !secure, content?.rawValue.isEmpty != false else { return false }
+        switch keyboard {
+        case .default, .asciiCapable, .twitter: break
+        default: return false
+        }
+        switch returnKey {
+        case .search, .google, .yahoo: return false
+        default: return true
+        }
+    }
+
+    private var allowsDraft: Bool {
+        let proxy = textDocumentProxy
+        return Self.allowsDraft(keyboard: proxy.keyboardType, returnKey: proxy.returnKeyType,
+                                content: proxy.textContentType ?? nil, secure: secureField)
+    }
+
+    private var draftField: DictationDraft.Field? {
+        guard isVisible, allowsDraft, let documentID else { return nil }
+        return .init(document: documentID, before: textDocumentProxy.documentContextBeforeInput,
+                     selection: textDocumentProxy.selectedText, after: textDocumentProxy.documentContextAfterInput)
+    }
+
+    private var canPreview: Bool {
+        guard localInsertion, allowsDraft, let draft, draft.active, !draft.pending else { return false }
+        let field = draft.original
+        return draft.marked || !textDocumentProxy.hasText || !field.before.isEmpty || !field.after.isEmpty || !field.selection.isEmpty
+    }
+
+    private func beginDraft() {
+        settling?.cancel()
+        settling = nil
+        localInsertion = true
+        dictationDocument = documentID
+        learn(from: dictationWatch.finish())
+        draft = draftField.map(DictationDraft.init)
+        finalOnly = draft == nil ? finalOnlyField : nil
+        draftStarted = ProcessInfo.processInfo.systemUptime
+        firstDraftConfirmed = false
+    }
+
+    private var elapsedMilliseconds: UInt64 {
+        UInt64((ProcessInfo.processInfo.systemUptime - draftStarted) * 1000)
+    }
+
+    private func checkDraft() {
+        guard let draft, draft.verify(draftField), draft.marked, !firstDraftConfirmed else { return }
+        firstDraftConfirmed = true
+        KeyboardDictationLog.write("first draft confirmed at \(elapsedMilliseconds) ms")
+    }
+
+    private func showDraft(_ text: String, beforeCleanup: Bool) {
+        guard canPreview, !keysHeld, let draft,
+              let next = draft.preview(text, milliseconds: beforeCleanup ? nil : elapsedMilliseconds, in: draftField) else { return }
+        markDeadline = .now + .milliseconds(300)
+        textDocumentProxy.setMarkedText(next, selectedRange: NSRange(location: 0, length: next.utf16.count))
+    }
+
+    private func cancelDraft() {
+        settling?.cancel()
+        settling = nil
+        finalOnly = nil
+        guard let draft else { return }
+        self.draft = nil
+        guard let original = draft.cancel(in: draftField) else { return }
+        textDocumentProxy.setMarkedText(original, selectedRange: NSRange(location: 0, length: original.utf16.count))
+        textDocumentProxy.unmarkText()
+    }
+
     private func deliverLocal() {
         guard let pending = localText, isVisible, !keysHeld else { return }
-        let text = pending.text
-        localText = nil
-        // The host can switch fields while transcription is running or while
-        // a key is held. Leave the result in History when its field is gone.
-        if let dictationDocument, documentID != dictationDocument {
-            updateDictation()
-            UIAccessibility.post(notification: .announcement, argument: "Saved in History")
-            return
+        if let draft, !draft.verify(draftField), draft.pending {
+            // The normal keyboard poll will retry without issuing another mark.
+            guard ContinuousClock.now >= markDeadline else { return }
+            draft.retirePendingMark(in: draftField)
         }
-        // Before the text arrives, so setup sees the dictation went in, not typing.
-        KeyboardPreferences.insertedDictation = pending.id
-        KeyboardDictationLog.write("inserted")
-        insertDictation(text)
+        localText = nil
+        let draft = self.draft
+        self.draft = nil
         let send = sendsDictation || KeyboardPreferences.autoSend
         sendsDictation = false
+        if draft == nil {
+            let target = finalOnly
+            finalOnly = nil
+            guard let target, target == finalOnlyField else { return keepInHistory() }
+            KeyboardPreferences.insertedDictation = pending.id
+            textDocumentProxy.insertText(pending.text)
+            KeyboardPreferences.recordCompletedDictation()
+            updateDictation()
+            UIAccessibility.post(notification: .announcement, argument: "Inserted")
+            return
+        }
+        guard let draft, draft.verify(draftField),
+              let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory() }
+        confirmInsertion(formatted, draft: draft, send: send, deadline: .now + .milliseconds(300))
+    }
+
+    private func confirmInsertion(_ text: String, draft: DictationDraft, send: Bool, deadline: ContinuousClock.Instant) {
+        let field = draftField
+        if draft.awaitingCommit(in: field), ContinuousClock.now < deadline {
+            settling = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled, let self, self.isVisible else { return }
+                self.confirmInsertion(text, draft: draft, send: send, deadline: deadline)
+            }
+            return
+        }
+        settling = nil
+        let confirmed = draft.confirms(text, in: field)
+        if confirmed { KeyboardDictationLog.write("final insertion confirmed at \(elapsedMilliseconds) ms") }
+        if draft.marked, !confirmed { return keepInHistory() }
+        if confirmed { trackInsertion(text, draft: draft) }
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             KeyboardPreferences.recordCompletedDictation()
-            // Sent text is gone from the field, so there is nothing left to undo.
-            if send, returnSends {
+            if send, returnSends, confirmed, !keysHeld, draft.confirms(text, in: draftField, requireWholeText: true) {
                 hideUndo()
                 textDocumentProxy.insertText("\n")
             }
@@ -742,9 +875,15 @@ final class KeyboardViewController: UIInputViewController {
         UIAccessibility.post(notification: .announcement, argument: "Inserted")
     }
 
+    private func keepInHistory() {
+        sendsDictation = false
+        updateDictation()
+        flash("Saved in History")
+    }
+
     /// Puts a finished dictation in at the cursor, watches it for Learn how I type, and offers
     /// one-tap Undo dictation in the Keyboard Bar for 12 seconds.
-    private func insertDictation(_ text: String) {
+    private func insertDictation(_ text: String, id: UUID, draft: DictationDraft) -> String? {
         cancelPendingSwipe()
         dictionary.interruptTyping()
         wordTaps = []
@@ -753,19 +892,31 @@ final class KeyboardViewController: UIInputViewController {
         revert = nil
         retroactiveState.cursorMoved()
         finishedWord = nil
-        let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        let after = textDocumentProxy.documentContextAfterInput ?? ""
-        let formatted = InsertionFormatter.format(text, context: DocumentContext(before: before, after: after))
+        let formatted = InsertionFormatter.format(text, context: draft.context)
+        guard draft.finish(in: draftField) else { return nil }
+        // Setup needs the id immediately before the field changes.
+        KeyboardPreferences.insertedDictation = id
+        if draft.marked {
+            textDocumentProxy.setMarkedText(formatted, selectedRange: NSRange(location: formatted.utf16.count, length: 0))
+            textDocumentProxy.unmarkText()
+        } else {
+            textDocumentProxy.insertText(formatted)
+        }
+        return formatted
+    }
+
+    private func trackInsertion(_ formatted: String, draft: DictationDraft) {
+        let before = draft.original.before
+        let after = draft.original.after
         if dictionary.learnEnabled, fieldLearns {
             learn(from: dictationWatch.willInsert(formatted, before: before, after: after, now: Date().timeIntervalSince1970))
         }
-        textDocumentProxy.insertText(formatted)
         if !formatted.isEmpty {
             lastDictation = DictationUndo(
                 text: formatted,
                 before: before,
                 after: after,
-                documentID: textDocumentProxy.documentIdentifier
+                documentID: draft.original.document
             )
             bar.showsUndo = true
             undoHideTask?.cancel()
@@ -877,9 +1028,8 @@ final class KeyboardViewController: UIInputViewController {
         neuralLM.yieldForDictation()
         suspendLingoboard()
         sendsDictation = false
-        localInsertion = true
+        beginDraft()
         dictationAppearance = appearances
-        dictationDocument = documentID
         local.start(host: view, store: store)
     }
 
@@ -892,6 +1042,7 @@ final class KeyboardViewController: UIInputViewController {
     private func reconcile() async {
         guard isVisible else { return }
         local.restoreActivePage(in: view)
+        checkDraft()
         observeDictation()
         deliverLocal()
         if fieldIsEmpty { refreshClipboardOffer() }
@@ -997,7 +1148,7 @@ final class KeyboardViewController: UIInputViewController {
         let takeover = local.takeover?.message
         let starting = DictationScreenView.Content(action: .spinner, waveform: .idle, title: "Starting…", detail: nil, dim: true)
         var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: local.microphoneName)
-        listening.send = returnSends
+        listening.send = returnSends && draft?.active == true
         let content: DictationScreenView.Content? = switch phase {
         case .starting?: takeover.map { .init(action: .spinner, message: $0) } ?? starting
         case .recording?: listening

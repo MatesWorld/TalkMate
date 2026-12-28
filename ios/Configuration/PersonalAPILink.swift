@@ -272,6 +272,7 @@ actor LiveSpeech {
     private var resampler = LiveResampler()
     let mode: GeminiTranscription
     private var transcript: LiveTranscript
+    private let preview: @MainActor @Sendable (String) -> Void
     private var ended = false
     private var finished: Result<String, Error>?
     private var waiting: CheckedContinuation<String, Error>?
@@ -281,18 +282,21 @@ actor LiveSpeech {
     private var sending: Task<Void, Never>?
 
     /// Opens a session with `provider`'s key, or nil without one.
-    static func start(_ provider: APIProvider, mode: GeminiTranscription) -> LiveSpeech? {
+    static func start(_ provider: APIProvider, mode: GeminiTranscription,
+                      preview: @escaping @MainActor @Sendable (String) -> Void = { _ in }) -> LiveSpeech? {
         guard let key = APIKeys.key(provider), let url = LiveTranscription.url(provider) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 12)
         let (field, value) = LiveTranscription.keyHeader(provider, key: key)
         request.setValue(value, forHTTPHeaderField: field)
-        let live = LiveSpeech(provider: provider, mode: mode, task: PersonalAPI.session.webSocketTask(with: request))
+        let live = LiveSpeech(provider: provider, mode: mode, preview: preview, task: PersonalAPI.session.webSocketTask(with: request))
         Task { await live.open() }
         return live
     }
 
-    private init(provider: APIProvider, mode: GeminiTranscription, task: URLSessionWebSocketTask) {
+    private init(provider: APIProvider, mode: GeminiTranscription,
+                 preview: @escaping @MainActor @Sendable (String) -> Void, task: URLSessionWebSocketTask) {
         self.mode = mode
+        self.preview = preview
         self.transcript = LiveTranscript(mode: mode)
         self.provider = provider
         self.task = task
@@ -324,8 +328,9 @@ actor LiveSpeech {
                     queued = []
                     if ended { send(LiveTranscription.end(provider)) }
                 }
-                if try transcript.update(event, provider: provider, ended: ended) == true {
-                    finish(.success(transcript.text))
+                if let done = try transcript.update(event, provider: provider, ended: ended) {
+                    if done { finish(.success(transcript.text)) }
+                    else if !ended { await preview(transcript.preview) }
                 }
             }
         } catch {

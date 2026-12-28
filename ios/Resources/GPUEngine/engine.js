@@ -25,6 +25,7 @@ const log = (text) => { try { webkit.messageHandlers.gpu.postMessage({ type: "lo
 let device = null;
 let lost = null;
 let speech = null;
+const previews = new Map();
 let cleanup = null; // { llm, file }
 let visible = false;
 let hideEpoch = 0;
@@ -161,14 +162,27 @@ window.tm = {
     return res;
   },
 
+  cancelPreview(id) {
+    previews.get(id)?.abort();
+  },
+
   // Transcribes one window of 16 kHz mono Float32 samples, sent as base64.
-  async transcribe({ samples }) {
+  async transcribe({ samples, previewID }) {
     if (!speech) return answer(new Error("the speech model is not loaded"), "failed");
-    return guarded("transcribe", async () => {
-      const r = await speech.transcribe(base64ToFloats(samples));
-      return { text: r.text, finish: r.finishReason, ms: r.totalMS, melMS: r.melMS, encMS: r.encMS, decMS: r.decMS,
-               calls: r.calls, tokens: r.tokens.length };
-    });
+    const preview = previewID ? new AbortController() : null;
+    if (preview) previews.set(previewID, preview);
+    try {
+      return await guarded("transcribe", async () => {
+        // Submitted GPU commands cannot be recalled. Only previews use
+        // small batches so Stop can interrupt a long decode between them.
+        const options = preview ? { signal: preview.signal, batchSteps: 8 } : {};
+        const r = await speech.transcribe(base64ToFloats(samples), options);
+        return { text: r.text, finish: r.finishReason, ms: r.totalMS, melMS: r.melMS, encMS: r.encMS, decMS: r.decMS,
+                 calls: r.calls, tokens: r.tokens.length };
+      });
+    } finally {
+      if (preview) previews.delete(previewID);
+    }
   },
 
   tokenCount({ text }) {

@@ -821,6 +821,100 @@ fn bool_attribute(element: &AXUIElement, name: &'static str) -> Option<bool> {
         .map(|value| value.value())
 }
 
+struct DraftEditor {
+    target: FocusedTextTargetIdentifier,
+    window: usize,
+    document: Option<String>,
+}
+
+fn draft_field(target: &FocusedTextTargetIdentifier) -> Option<CFRetained<AXUIElement>> {
+    unsafe extern "C" {
+        fn tm_copy_draft_field(pid: i32) -> *mut AXUIElement;
+    }
+    let ptr = unsafe { tm_copy_draft_field(target.process_identifier as i32) };
+    let field = unsafe { CFRetained::from_raw(NonNull::new(ptr)?) };
+    (target_identifier(&field).ok()?.eq(target)).then_some(field)
+}
+
+pub(super) fn draft_editor(
+    snapshot: &FocusedInsertionSnapshot,
+) -> Option<Box<dyn super::draft::Editor>> {
+    let field = draft_field(&snapshot.target_identifier)?;
+    let window = element_attribute(&field, "AXWindow")?;
+    unsafe {
+        window.set_messaging_timeout(0.2);
+    }
+    Some(Box::new(DraftEditor {
+        target: snapshot.target_identifier.clone(),
+        window: CFHash(Some(&window)),
+        document: string_attribute(&window, "AXDocument"),
+    }))
+}
+
+impl DraftEditor {
+    fn field(&self) -> Option<CFRetained<AXUIElement>> {
+        let field = draft_field(&self.target)?;
+        let window = element_attribute(&field, "AXWindow")?;
+        unsafe {
+            window.set_messaging_timeout(0.2);
+        }
+        (CFHash(Some(&window)) == self.window
+            && string_attribute(&window, "AXDocument") == self.document)
+            .then_some(field)
+    }
+
+    fn buffer(field: &AXUIElement) -> Option<super::draft::Buffer> {
+        let value = attribute(field, "AXValue")?.downcast::<CFString>().ok()?;
+        if value.length() > OBSERVATION_LIMIT as isize {
+            return None;
+        }
+        Some(super::draft::Buffer {
+            value: value.to_string().encode_utf16().collect(),
+            selection: selected_range(field)?,
+        })
+    }
+}
+
+impl super::draft::Editor for DraftEditor {
+    fn read(&self) -> Option<super::draft::Buffer> {
+        let field = self.field()?;
+        Self::buffer(&field)
+    }
+
+    fn select(&self, selection: FocusedTextSelection) -> bool {
+        let Some(field) = self.field() else {
+            return false;
+        };
+        let mut range = CFRange {
+            location: selection.location as isize,
+            length: selection.length as isize,
+        };
+        unsafe {
+            let Some(value) = AXValue::new(AXValueType::CFRange, NonNull::from(&mut range).cast())
+            else {
+                return false;
+            };
+            field.set_attribute_value(&CFString::from_static_str("AXSelectedTextRange"), &value)
+                == AXError::Success
+        }
+    }
+
+    fn replace(&self, expected: &super::draft::Buffer, text: &str) -> bool {
+        let Some(field) = self.field() else {
+            return false;
+        };
+        if Self::buffer(&field).as_ref() != Some(expected) {
+            return false;
+        }
+        unsafe {
+            field.set_attribute_value(
+                &CFString::from_static_str("AXSelectedText"),
+                &CFString::from_str(text),
+            ) == AXError::Success
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -136,8 +136,8 @@ final class KeyboardDictation {
     /// hear it (`SpeechNotHeard`). Its recording is the one in `recordings`, still waiting for its
     /// text: letting go of Retry leaves it there, to be transcribed when the keyboard next appears.
     private var kept: Recording?
-    /// Whether the keyboard is on screen: Retry is offered only to a dictation that failed there.
-    private var keyboardShown = false
+    /// iOS may show the next keyboard before dismissing the previous one.
+    private weak var keyboardHost: UIView?
     private var work: Task<Void, Never>?
     private var startTimeout: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
@@ -316,6 +316,7 @@ final class KeyboardDictation {
     /// model when the Connected Computer is not standing in for it. Cleanup (`llama.cpp`) is never
     /// preloaded while merely typing.
     func prepare(host: UIView, store: TransportStore) {
+        guard keyboardHost === host else { return }
         let now = Date()
         // A page kept while the keyboard was hidden comes back with it.
         gpu.appeared(in: host)
@@ -414,8 +415,13 @@ final class KeyboardDictation {
 
     /// The keyboard came on screen: refresh model availability and Connected Computer status.
     /// Does NOT clear any active post-memory-warning cooldown.
-    func keyboardAppeared() {
-        keyboardShown = true
+    func keyboardAppeared(in host: UIView, isTyping: @escaping () -> Bool) {
+        keyboardHost = host
+        restoreActivePage(in: host)
+        gpu.shouldDeferModelData = { [weak self] in
+            guard let self, self.keyboardHost != nil, !self.isActive, self.resuming == nil else { return false }
+            return isTyping()
+        }
         triedSinceAppearing = []
         cachedStorageLow = nil
         // Recordings past Keep recordings go, as TalkMate may not open for days.
@@ -440,10 +446,17 @@ final class KeyboardDictation {
         }
     }
 
+    /// Ongoing work needs its page back even when typing prevents speculative loads.
+    func restoreActivePage(in host: UIView) {
+        guard keyboardHost === host, isActive || resuming != nil else { return }
+        gpu.appeared(in: host)
+    }
+
     /// Detaches the hidden recording `WKWebView` from the disappearing keyboard view hierarchy so
     /// WebKit never retains dismissed view controllers. Retry goes; its recording waits.
-    func keyboardWillHide() {
-        keyboardShown = false
+    func keyboardWillHide(in host: UIView) {
+        guard keyboardHost === host else { return }
+        keyboardHost = nil
         discardKept()
         microphone?.detach()
         gpu.hidden()
@@ -854,7 +867,7 @@ final class KeyboardDictation {
             guard self.recording?.id == recording.id else { return }
             // The bar keeps saying so until the next tap tries again.
             if threw { self.failed = true }
-            if notHeard, self.keyboardShown {
+            if notHeard, self.keyboardHost != nil {
                 self.kept = recording
                 self.kept?.access = nil
                 self.kept?.inHistory = true

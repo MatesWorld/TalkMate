@@ -760,6 +760,7 @@
       "retires": "Retires on {{day}}. Then you move to a newer model.",
       "moreModels": "More models",
       "moreModelsDetails": "Explore all available models.",
+      "pairedCleanup": "Paired API cleanup is unavailable. TalkMate uses a local model if installed.",
       "onThisComputer": "On this computer",
       "fromYourSubscription": "From your subscription",
       "off": "Off",

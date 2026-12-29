@@ -25,6 +25,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           pendingFrames.delete(id);
           cancelFrame(id);
         };
+        let presentation = 0;
         const settingsControl = {
           reads: 0,
           hold: false,
@@ -34,6 +35,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           settingsControl,
           pendingFrameCount: () => pendingFrames.size,
           emitNative: (event: string, payload: unknown) => {
+            if (event === "show-overlay")
+              payload = {
+                visible: true,
+                presentation: ++presentation,
+                state: payload,
+              };
+            if (event === "hide-overlay") payload = ++presentation;
+            if (event === "overlay-parked") payload = [presentation, false];
             for (const [id, listener] of listeners) {
               if (listener.event === event)
                 callbacks.get(listener.handler)?.({ id, event, payload });
@@ -70,7 +79,12 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
                 };
               }
               if (command === "get_overlay_state")
-                return { visible: true, state: "recording", latched: false };
+                return {
+                  visible: true,
+                  presentation,
+                  state: "recording",
+                  latched: false,
+                };
               return null;
             },
           },

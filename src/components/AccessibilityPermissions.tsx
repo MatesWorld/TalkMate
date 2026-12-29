@@ -33,10 +33,10 @@ const AccessibilityPermissions: React.FC = () => {
     if (permissionState === "request") {
       try {
         await requestAccessibilityPermission();
+        setPermissionState("verify");
       } catch (error) {
         console.error("Error requesting permissions:", error);
       }
-      setPermissionState("verify");
     } else if (permissionState === "verify") {
       // State is "verify" - check if permission was granted
       if (await hasAccessibilityPermission()) setPermissionState("granted");

@@ -123,16 +123,14 @@ impl NoteStore {
         self.update_at(id, html, Utc::now())
     }
 
-    /// Makes version `index` (as listed by `versions`) the note's content.
-    pub fn restore(&mut self, id: &str, index: usize) -> anyhow::Result<Note> {
+    /// Sync can shift or evict versions while the menu is open.
+    pub fn restore(&mut self, id: &str, version: NoteVersion) -> anyhow::Result<Note> {
         let now = timestamp(Utc::now());
         let mut note = self.cloned(id)?;
-        let html = note
-            .versions
-            .get(index)
-            .ok_or_else(|| anyhow::anyhow!("That version no longer exists."))?
-            .html
-            .clone();
+        if !note.versions.contains(&version) {
+            anyhow::bail!("That version no longer exists.");
+        }
+        let html = version.html;
         note.html = html.clone();
         note.updated_at = now.clone();
         push_version(&mut note, html, now, NoteVersionKind::Restored);
@@ -341,11 +339,11 @@ mod tests {
         let note = store.create_at("<p>original</p>", at(0)).unwrap();
         store.update_at(&note.id, "<p>changed</p>", at(5)).unwrap();
 
-        let restored = store.restore(&note.id, 0).unwrap();
+        let original = store.versions(&note.id).remove(0);
+        let restored = store.restore(&note.id, original).unwrap();
         assert_eq!(restored.html, "<p>original</p>");
         let versions = store.versions(&note.id);
         assert_eq!(versions.last().unwrap().kind, NoteVersionKind::Restored);
-        assert!(store.restore(&note.id, 99).is_err());
     }
 
     #[test]
@@ -362,6 +360,14 @@ mod tests {
         let versions = store.versions(&note.id);
         assert_eq!(versions.len(), MAX_VERSIONS);
         assert_eq!(versions.last().unwrap().html, "<p>30</p>");
+
+        let mut synced = store.notes().remove(0);
+        synced.html = "<p>synced</p>".into();
+        store.apply_synced(synced.clone()).unwrap();
+        assert!(store.restore(&note.id, versions[0].clone()).is_err());
+        assert_eq!(store.notes(), vec![synced]);
+        let restored = store.restore(&note.id, versions[1].clone()).unwrap();
+        assert_eq!(restored.html, versions[1].html);
     }
 
     #[test]

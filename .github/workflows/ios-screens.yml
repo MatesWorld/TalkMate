@@ -1,0 +1,38 @@
+name: iOS Screen Updates
+
+# The release Mac refreshes the comparison after each TestFlight upload,
+# screen preview, promotion or rollback. This job can only report status.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "!ios/AGENTS.md"
+      - "!ios/CLAUDE.md"
+      - "!ios/GLOSSARY.md"
+      - "core/**"
+      - ".cargo/**"
+      - "src-tauri/tauri.conf.json"
+      - ".github/workflows/ios-screens.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-screen-updates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare with the latest TestFlight build and screen updates
+        env:
+          IOS_SCREEN_RELEASE: ${{ vars.IOS_SCREEN_RELEASE }}
+        run: node ios/AppScreens/scripts/screen-status.mjs

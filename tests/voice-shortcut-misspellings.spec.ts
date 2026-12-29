@@ -3,15 +3,27 @@ import { test, expect, type Page } from "@playwright/test";
 // In-memory Shortcuts behind the Tauri IPC bridge.
 async function mount(page: Page) {
   await page.addInitScript(() => {
+    const handlers = new Map<string, number>();
+    const callbacks: ((event: unknown) => void)[] = [];
     const native = {
+      emit(event: string, payload: unknown) {
+        callbacks[handlers.get(event)!]({ payload });
+      },
       calls: [] as { command: string; args: any }[],
       shortcuts: [] as any[],
     };
     Object.assign(window, {
       native,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
+        transformCallback: (callback: (event: unknown) => void) =>
+          callbacks.push(callback) - 1,
         invoke: async (command: string, args: any) => {
           native.calls.push({ command, args });
+          if (command === "plugin:event|listen") {
+            handlers.set(args.event, args.handler);
+            return args.handler;
+          }
           if (command === "get_app_settings") return { app_language: "en" };
           if (command === "add_voice_shortcut")
             native.shortcuts.push({
@@ -133,6 +145,25 @@ test(
     ]);
   },
 );
+
+test("a shortcut removed from the Bar disappears from open Settings", async ({
+  page,
+}) => {
+  await mount(page);
+  const editor = dialog(page);
+  await newShortcut(page);
+  await editor.getByLabel("When I say or type").fill("my address");
+  await editor.getByLabel("Insert this instead").fill("Sydney");
+  await editor.getByRole("button", { name: "Add shortcut" }).click();
+  const phrase = page.getByText("my address", { exact: true });
+  await expect(phrase).toBeVisible();
+  await page.evaluate(() => {
+    const native = (window as any).native;
+    native.shortcuts = [];
+    native.emit("voice-shortcut-removed", "1");
+  });
+  await expect(phrase).toHaveCount(0);
+});
 
 test("a shortcut shares its phrase by default and rejects clashing typed versions without losing edits", async ({
   page,

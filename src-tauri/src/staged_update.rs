@@ -17,8 +17,9 @@
 //! running. "Restart to update" exits and starts the new exe, which removes
 //! older version folders shortly after it starts.
 //!
-//! With automatic updates on, that happens as soon as the download ends,
-//! so the next start is the new version whether or not the user restarts.
+//! Automatic updates from the regular feed install as soon as the download
+//! ends. Preview downloads wait for restart or quit: the installer changes
+//! what launches next, and the user may leave preview before then.
 //!
 //! Elsewhere the download waits in `HELD`. macOS swaps the app bundle and an
 //! AppImage is replaced by one rename, so neither is ever half installed.
@@ -38,6 +39,7 @@ static RELAUNCH: Mutex<Option<PathBuf>> = Mutex::new(None);
 struct Held {
     update: tauri_plugin_updater::Update,
     bytes: Vec<u8>,
+    preview_code: Option<String>,
 }
 
 static HELD: Mutex<Option<Arc<Held>>> = Mutex::new(None);
@@ -75,8 +77,8 @@ fn held() -> std::sync::MutexGuard<'static, Option<Arc<Held>>> {
     HELD.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn automatic(app: &AppHandle) -> bool {
-    crate::settings::get_settings(app).update_checks_enabled
+fn install_immediately(target: Target, automatic: bool, preview_code: Option<&str>) -> bool {
+    target == Target::Beside && automatic && preview_code.is_none()
 }
 
 /// Why staging failed. Only a download is worth retrying; an installer that
@@ -103,15 +105,14 @@ impl StageError {
 }
 
 /// Downloads and verifies the update behind the updater plugin resource `rid`
-/// and keeps it for `restart_to_update` or the next quit. A Windows
-/// side-by-side install with automatic updates on installs it beside the
-/// running version at once.
+/// using the preview code from the original check to decide when to install.
 #[tauri::command]
 #[specta::specta]
 pub async fn stage_update(
     app: AppHandle,
     webview: tauri::Webview,
     rid: u32,
+    preview_code: Option<String>,
 ) -> Result<(), StageError> {
     let mut update = {
         let resources = webview.resources_table();
@@ -126,11 +127,24 @@ pub async fn stage_update(
         .await
         .map_err(StageError::download)?;
     let version = update.version.clone();
-    let update = Arc::new(Held { update, bytes });
-    if target() == Target::Beside && automatic(&app) {
+    let settings = crate::settings::get_settings(&app);
+    if preview_code != settings.preview_code {
+        return Ok(());
+    }
+    let update = Arc::new(Held {
+        update,
+        bytes,
+        preview_code,
+    });
+    if install_immediately(
+        target(),
+        settings.update_checks_enabled,
+        update.preview_code.as_deref(),
+    ) {
         install_in_background(&app, update)
             .await
             .map_err(StageError::install)?;
+        *held() = None;
         log::info!("Staged TalkMate {version}");
     } else {
         *held() = Some(update);
@@ -159,9 +173,12 @@ pub fn discard_update(version: String) {
 #[tauri::command]
 #[specta::specta]
 pub async fn restart_to_update(app: AppHandle, version: String) -> Result<(), String> {
-    let update = held().take();
+    let update = held().take_if(|held| held.update.version == version);
     match update {
         Some(update) => {
+            if update.preview_code != crate::settings::get_settings(&app).preview_code {
+                return Err("The update channel changed".into());
+            }
             if let Err(e) = install_in_background(&app, update.clone()).await {
                 *held() = Some(update);
                 return Err(e);
@@ -204,7 +221,10 @@ pub fn install_on_quit(app: &AppHandle, before: impl FnOnce()) {
         .as_ref()
         .and_then(|file| std::fs::read_to_string(file).ok())
         .is_some_and(|tried| tried == version);
-    if !installs_on_quit(automatic(app), target(), tried_before) {
+    let settings = crate::settings::get_settings(app);
+    if update.preview_code != settings.preview_code
+        || !installs_on_quit(settings.update_checks_enabled, target(), tried_before)
+    {
         return;
     }
     before();
@@ -363,6 +383,9 @@ pub fn remove_outdated_versions() {
     let Some(own) = running_version_folder() else {
         return;
     };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(30));
         let versions = root.join(VERSIONS_DIR);
@@ -375,12 +398,24 @@ pub fn remove_outdated_versions() {
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect();
         for name in outdated_versions(&own, names.iter().map(String::as_str)) {
-            match std::fs::remove_dir_all(versions.join(name)) {
+            let folder = versions.join(name);
+            if !is_installed_version(&folder, &exe) {
+                continue;
+            }
+            match std::fs::remove_dir_all(folder) {
                 Ok(()) => log::info!("Removed TalkMate {name}"),
                 Err(e) => log::warn!("Could not remove TalkMate {name}: {e}"),
             }
         }
     });
+}
+
+// A version number alone is not proof of ownership in a custom install root.
+// Both binaries also identify installs from before the NSIS ownership marker.
+fn is_installed_version(folder: &Path, exe: &Path) -> bool {
+    exe.file_name()
+        .is_some_and(|name| folder.join(name).is_file())
+        && folder.join("talkmate-server.exe").is_file()
 }
 
 /// Install root of a side-by-side install for an exe at
@@ -394,15 +429,20 @@ fn install_root(exe: &Path) -> Option<&Path> {
     }
 }
 
-/// Of the sibling version folders, the ones older than `own`. Newer folders
-/// are staged updates, and names that are not versions are not ours.
+/// Like NSIS, only remove plain release versions. A suffix such as
+/// `-backup` is valid semver but may name a user's copy.
 fn outdated_versions<'a>(own: &str, siblings: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
-    let Ok(own) = semver::Version::parse(own) else {
+    let release = |name: &str| {
+        semver::Version::parse(name)
+            .ok()
+            .filter(|v| v.pre.is_empty() && v.build.is_empty())
+    };
+    let Some(own) = release(own) else {
         return Vec::new();
     };
     siblings
         .into_iter()
-        .filter(|name| semver::Version::parse(name).is_ok_and(|version| version < own))
+        .filter(|name| release(name).is_some_and(|version| version < own))
         .collect()
 }
 
@@ -492,6 +532,14 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_never_selects_the_next_windows_version_on_download() {
+        assert!(!install_immediately(Target::Beside, true, Some("tester")));
+        assert!(install_immediately(Target::Beside, true, None));
+        assert!(!install_immediately(Target::Beside, false, None));
+        assert!(!install_immediately(Target::Installer, true, None));
+    }
+
+    #[test]
     fn a_quit_installs_only_quietly_and_only_with_automatic_updates() {
         let writable = Target::Replace { writable: true };
         assert!(installs_on_quit(true, writable, false));
@@ -534,6 +582,20 @@ mod tests {
     }
 
     #[test]
+    fn numbered_user_folders_are_not_installed_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("0.1.0");
+        let exe = Path::new("current/talkmate.exe");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("notes"), b"mine").unwrap();
+        assert!(!is_installed_version(&folder, exe));
+        std::fs::write(folder.join("talkmate.exe"), b"app").unwrap();
+        assert!(!is_installed_version(&folder, exe));
+        std::fs::write(folder.join("talkmate-server.exe"), b"server").unwrap();
+        assert!(is_installed_version(&folder, exe));
+    }
+
+    #[test]
     fn only_older_versions_are_outdated() {
         let siblings = [
             "1.0.36",
@@ -541,6 +603,8 @@ mod tests {
             "1.0.38",
             "1.0.9",
             "notes",
+            "1.0.36-backup",
+            "1.0.36+copy",
             "1.1.0-beta.1",
         ];
         assert_eq!(
@@ -549,9 +613,10 @@ mod tests {
         );
         assert_eq!(
             outdated_versions("1.1.0", siblings),
-            vec!["1.0.36", "1.0.37", "1.0.38", "1.0.9", "1.1.0-beta.1"]
+            vec!["1.0.36", "1.0.37", "1.0.38", "1.0.9"]
         );
         // A folder that is not a version never deletes anything.
         assert!(outdated_versions("dev", siblings).is_empty());
+        assert!(outdated_versions("1.0.37-backup", siblings).is_empty());
     }
 }

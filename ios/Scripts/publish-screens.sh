@@ -8,6 +8,7 @@
 #   publish-screens.sh promote [runtime]   offer on production exactly what preview offers
 #   publish-screens.sh rollback [runtime]  send production and preview back to the screens the app shipped with
 #   publish-screens.sh status              what each released app's channels offer
+#   publish-screens.sh sync                refresh the GitHub status without sending screens
 #
 # An update only reaches apps built from the same native code (the runtime version). `publish`
 # refuses when no released app matches this checkout: fix a released app from a release branch
@@ -20,7 +21,7 @@
 # For tests only, TALKMATE_SCREENS_TEST_STORE names a folder to use in place of the bucket,
 # with TALKMATE_SCREENS_TEST_KEY and TALKMATE_SCREENS_CERTIFICATE as a throwaway pair.
 set -euo pipefail
-usage="$(sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//')"
+usage="$(sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//')"
 cd "$(dirname "$0")/../AppScreens"
 export EXPO_NO_TELEMETRY=1
 
@@ -38,6 +39,7 @@ else
         EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
     # The settings of a release, so this checkout's runtime version is a released app's.
     export TALKMATE_SCREENS_UPDATES=official
+    export WRANGLER_CACHE_DIR="$PWD/../.build-support/.wrangler/cache"
     store=(--bucket talkmate-releases)
     key=(--sealed-key "$sealed")
     certificate="keys/certificate.pem"
@@ -117,8 +119,22 @@ rollback)
 status)
     ota status
     ;;
+sync)
+    [ -z "$test_store" ] || { echo "Test stores cannot update GitHub." >&2; exit 1; }
+    node scripts/screen-status.mjs sync
+    ;;
 *)
     echo "$usage" >&2
     exit 1
+    ;;
+esac
+
+# A failed status refresh must never invite a second publish or rollback.
+case "$command" in
+publish|promote|rollback)
+    if [ -z "$test_store" ]; then
+        node scripts/screen-status.mjs sync ||
+            echo "Screens already processed. Retry only the GitHub status with ios/Scripts/publish-screens.sh sync." >&2
+    fi
     ;;
 esac

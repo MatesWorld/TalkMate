@@ -6,7 +6,18 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
       let nextId = 1;
       const callbacks = new Map<number, (event: unknown) => void>();
       const listeners = new Map<number, { event: string; handler: number }>();
+      let presentation = 0;
       const emit = (event: string, payload: unknown) => {
+        if (event === "show-overlay") {
+          payload = {
+            visible: true,
+            presentation: ++presentation,
+            ...(typeof payload === "string"
+              ? { state: payload }
+              : (payload as object)),
+          };
+        }
+        if (event === "hide-overlay") payload = ++presentation;
         for (const [id, listener] of listeners) {
           if (listener.event === event)
             callbacks.get(listener.handler)?.({ id, event, payload });
@@ -73,6 +84,7 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
             if (command === "get_overlay_state")
               return {
                 visible: true,
+                presentation,
                 state: `models_${native.readiness}`,
                 latched: false,
               };
@@ -136,67 +148,51 @@ test("delayed modal content never flashes a recording capsule or stale content",
   await mockNative(page, true);
   await page.goto("/src/overlay/index.html");
   await expect(page.locator(".fallback-card")).toBeVisible();
-  for (const state of ["transcription_failure", "vocabulary_suggestion"]) {
-    const selector = ".overlay-toast";
-    const event =
-      state === "transcription_failure"
-        ? "transcription-failure"
-        : "vocabulary-suggestion";
-    const payload =
-      state === "transcription_failure"
-        ? { recording_saved: true }
-        : {
-            learned: [],
-            misspellings: [],
-            suggestions: [
-              { heardText: "talk mate", term: "TalkMate", kind: "new_term" },
-            ],
-          };
-    await page.evaluate(
-      (state) => (window as any).native.emit("show-overlay", state),
-      state,
-    );
-    await expect(page.locator(".cap")).toHaveCount(0);
-    await expect(page.locator(selector)).toHaveCount(0);
-    await page.evaluate(
-      ({ event, payload }) => (window as any).native.emit(event, payload),
-      { event, payload },
-    );
-    await expect(page.locator(selector)).toBeVisible();
-    if (state === "transcription_failure") {
-      // Recovery always sends show before its payload; don't reuse old text.
-      await page.evaluate(
-        (state) => (window as any).native.emit("show-overlay", state),
-        state,
-      );
-      await expect(page.locator(selector)).toHaveCount(0);
-      await expect(page.locator(".cap")).toHaveCount(0);
-    } else {
-      // The suggestion worker may deliver content before its queued native show.
-      await page.evaluate(() => {
-        (window as any).native.emit("vocabulary-suggestion", {
-          learned: [],
-          misspellings: [],
-          suggestions: [
-            { heardText: "second term", term: "SecondTerm", kind: "new_term" },
-          ],
-        });
-        (window as any).native.emit("show-overlay", "vocabulary_suggestion");
-      });
-      await expect(page.locator(selector)).toContainText("SecondTerm");
-      await page.getByRole("button", { name: "Not now", exact: true }).click();
-      await expect(page.locator(selector)).toHaveCount(0);
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            (window as any).native.calls.includes(
-              "dismiss_overlay_presentation",
-            ),
-          ),
-        )
-        .toBe(true);
-    }
-  }
+  const selector = ".overlay-toast";
+  await page.evaluate(() => {
+    (window as any).native.emit("show-overlay", {
+      visible: true,
+      presentation: 1,
+      recovery: { kind: "transcription_failure", recording_saved: true },
+    });
+  });
+  await expect(page.locator(selector)).toBeVisible();
+  await page.evaluate(() =>
+    (window as any).native.emit("show-overlay", "vocabulary_suggestion"),
+  );
+  await expect(page.locator(".cap")).toHaveCount(0);
+  await expect(page.locator(selector)).toHaveCount(0);
+  await page.evaluate(() =>
+    (window as any).native.emit("vocabulary-suggestion", {
+      learned: [],
+      misspellings: [],
+      suggestions: [
+        { heardText: "talk mate", term: "TalkMate", kind: "new_term" },
+      ],
+    }),
+  );
+  await expect(page.locator(selector)).toBeVisible();
+  // The suggestion worker may deliver content before its queued native show.
+  await page.evaluate(() => {
+    (window as any).native.emit("vocabulary-suggestion", {
+      learned: [],
+      misspellings: [],
+      suggestions: [
+        { heardText: "second term", term: "SecondTerm", kind: "new_term" },
+      ],
+    });
+    (window as any).native.emit("show-overlay", "vocabulary_suggestion");
+  });
+  await expect(page.locator(selector)).toContainText("SecondTerm");
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
+  await expect(page.locator(selector)).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as any).native.calls.includes("dismiss_overlay_presentation"),
+      ),
+    )
+    .toBe(true);
 });
 
 test("Undo applies to the learned words, each misspelling, then each suggestion gets a choice", async ({

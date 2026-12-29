@@ -114,7 +114,7 @@ export function FallbackScreenshots({
   };
 
   return (
-    <div className="fb-shots">
+    <div className="fb-shots" dir="ltr">
       <div
         className="fb-strip"
         onPointerMove={(e) => setLocal({ x: e.clientX, y: e.clientY })}
@@ -175,9 +175,7 @@ export function FallbackScreenshots({
               if (e.detail === 0) scroll(at === "left" ? -1 : 1);
             }}
           >
-            <ChevronRightIcon
-              className={at === "left" ? "rotate-180" : undefined}
-            />
+            <ChevronRightIcon />
           </button>
         )}
       </div>

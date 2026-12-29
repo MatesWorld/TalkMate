@@ -2244,7 +2244,7 @@ export type NoteVersionKind = "created" | "edited" | "restored"
  * Snapshot of what the recording overlay should be showing right now, read by
  * the overlay webview on load and when its window becomes visible.
  */
-export type OverlayHydration = { visible: boolean; state: string; capture_ready: boolean; latched: boolean; parked: boolean; 
+export type OverlayHydration = { visible: boolean; state: string; presentation: number; recovery: RecoveryCard | null; capture_ready: boolean; latched: boolean; parked: boolean;
 /**
  * The overlay rests as the TalkMate Bar.
  */
@@ -2357,6 +2357,7 @@ export type ProviderModel = { efforts?: string[]; fast?: boolean; id: string; na
  * How long saved dictation audio is kept. Transcripts are never expired.
  */
 export type RecordingRetention = "one_day" | "three_days" | "seven_days" | "thirty_days" | "forever"
+export type RecoveryCard = { kind: "copy_fallback"; text: string; screenshots: Screenshot[] } | { kind: "transcription_failure"; recording_saved: boolean }
 /**
  * A screenshot as the app shows it.
  */

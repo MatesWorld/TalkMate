@@ -550,10 +550,12 @@ impl TalkMateAsr {
                         return Ok(text);
                     }
                 }
+                // Choose once, before adding silence. A padded short recording
+                // must never qualify for a second, leading-silence retry.
+                let short = samples.len() <= short_audio::SHORT_RECORDING_SAMPLES;
                 return transcribe_with_silence_retry(samples, &is_cancelled, |audio| {
-                    transcribe_with_lead_in_retry(audio, None, |audio, keep| {
-                        // Cohere requests timings for spans. In Draw a single
-                        // window is a span covering the entire recording.
+                    let decode = |audio: &[f32], keep: Option<KeepSpan>| {
+                        // In Draw, ask Cohere for timings on the whole recording.
                         let keep = keep.or_else(|| {
                             (word_starts.is_some() && plan.model.has_word_times()).then_some(
                                 KeepSpan {
@@ -562,13 +564,17 @@ impl TalkMateAsr {
                                 },
                             )
                         });
-                        let decoded =
-                            self.transcribe_once(plan, audio, keep, vocabulary, &is_cancelled)?;
-                        if let Some(starts) = &mut word_starts {
-                            **starts = decoded.word_starts;
-                        }
-                        Ok(decoded.text)
-                    })
+                        self.transcribe_once(plan, audio, keep, vocabulary, &is_cancelled)
+                    };
+                    let decoded = if short {
+                        decode(audio, None)
+                    } else {
+                        transcribe_with_lead_in_retry(audio, None, decode)
+                    }?;
+                    if let Some(starts) = &mut word_starts {
+                        **starts = decoded.word_starts;
+                    }
+                    Ok(decoded.text)
                 });
             }
         }
@@ -698,7 +704,7 @@ impl TalkMateAsr {
         };
         let mut audio = lead_in.audio;
         audio.extend_from_slice(samples);
-        match self.transcribe_once(plan, &audio, Some(keep), vocabulary, is_cancelled) {
+        match self.transcribe_parakeet(plan, &audio, Some(keep), vocabulary, is_cancelled, true) {
             Ok(decoded) if !decoded.text.trim().is_empty() => Ok(Some(
                 recent_speech::as_standalone(&decoded.text, vocabulary),
             )),
@@ -826,22 +832,11 @@ impl TalkMateAsr {
         vocabulary: &[RecognitionTerm],
         is_cancelled: &(impl Fn() -> bool + Sync),
     ) -> Result<DecodedSegment> {
-        let mut next_word = None;
-        let mut word_starts = Vec::new();
-        let result = transcribe_with_lead_in_retry(&audio, segment.keep, |audio, keep| {
-            let decoded = self.transcribe_once(plan, audio, keep, vocabulary, is_cancelled)?;
-            next_word = decoded.next_word;
-            word_starts = decoded.word_starts;
-            Ok(decoded.text)
-        });
-        match result {
-            Ok(text) => Ok(DecodedSegment {
-                text,
-                next_word,
-                word_starts,
-            }),
+        match transcribe_with_lead_in_retry(&audio, segment.keep, |audio, keep| {
+            self.transcribe_once(plan, audio, keep, vocabulary, is_cancelled)
+        }) {
             Err(error) if error.is::<NoSpeech>() => Ok(DecodedSegment::default()),
-            Err(error) => Err(error),
+            result => result,
         }
     }
 
@@ -859,7 +854,7 @@ impl TalkMateAsr {
         let started = std::time::Instant::now();
         let model = &plan.model;
         let decoded = if model.is_parakeet() {
-            self.transcribe_parakeet(plan, samples, keep, vocabulary, is_cancelled)
+            self.transcribe_parakeet(plan, samples, keep, vocabulary, is_cancelled, false)
         } else {
             debug_assert!(
                 keep.is_none() || model.has_word_times(),
@@ -991,6 +986,7 @@ impl TalkMateAsr {
         keep: Option<KeepSpan>,
         vocabulary: &[RecognitionTerm],
         is_cancelled: &(impl Fn() -> bool + Sync),
+        after_recent_speech: bool,
     ) -> Result<DecodedSegment> {
         let terms: Vec<String> = vocabulary.iter().map(|term| term.text.clone()).collect();
         let options = SpeechOptions {
@@ -1013,7 +1009,12 @@ impl TalkMateAsr {
             keep,
         );
         let base = match keep {
-            Some(keep) => kept_transcript_text(transcript, keep),
+            Some(keep) => match kept_transcript_text(&transcript, keep) {
+                Some(text) => text,
+                // Never return a previous dictation. Decode the new audio alone.
+                None if after_recent_speech => return Ok(DecodedSegment::default()),
+                None => transcript.text,
+            },
             None => transcript.text,
         };
         let text = talkmate_core::vocabulary::apply(&base, vocabulary);
@@ -1039,27 +1040,29 @@ fn timed_samples(milliseconds: impl Iterator<Item = f64>, keep: Option<KeepSpan>
 /// The words of a decoded window that start inside `keep`, rebuilt from their
 /// SentencePiece tokens (a leading space starts a word). Words are placed by
 /// their tokens, which must spell the transcript; one decoded alone can differ
-/// (a byte-fallback piece), and without usable timings the whole window is kept.
-fn kept_transcript_text(transcript: transcribe_cpp::Transcript, keep: KeepSpan) -> String {
+/// (a byte-fallback piece). None means the words cannot be separated.
+fn kept_transcript_text(transcript: &transcribe_cpp::Transcript, keep: KeepSpan) -> Option<String> {
     let tokens: Vec<String> = transcript.tokens.iter().map(|t| t.text.clone()).collect();
     let spelled = |s: &str| s.split_whitespace().collect::<String>();
     if tokens.is_empty() || spelled(&tokens.concat()) != spelled(&transcript.text) {
         if !transcript.text.trim().is_empty() {
-            log::warn!("Speech model returned no usable token timings; keeping the whole window");
+            log::warn!("Speech model returned no usable token timings");
         }
-        return transcript.text;
+        return None;
     }
     let starts: Vec<f32> = transcript
         .tokens
         .iter()
         .map(|t| t.t0_ms as f32 / 1000.0)
         .collect();
-    segments::kept_token_indices(&tokens, &starts, keep)
-        .into_iter()
-        .map(|i| tokens[i].as_str())
-        .collect::<String>()
-        .trim()
-        .to_string()
+    Some(
+        segments::kept_token_indices(&tokens, &starts, keep)
+            .into_iter()
+            .map(|i| tokens[i].as_str())
+            .collect::<String>()
+            .trim()
+            .to_string(),
+    )
 }
 
 /// The words of a Cohere window that start inside `keep`, sliced directly from
@@ -1203,6 +1206,156 @@ mod speech_model_tests {
         );
     }
 
+    fn recognizer_with_replies(
+        replies: impl IntoIterator<Item = transcribe_cpp::Transcript>,
+    ) -> (TalkMateAsr, std::sync::mpsc::Receiver<String>) {
+        use crate::talkmate_server::{
+            tests::{link_to, recording_replies},
+            Connection,
+        };
+        let replies: Vec<_> = replies
+            .into_iter()
+            .map(|reply| serde_json::to_string(&reply).unwrap())
+            .collect();
+        let (port, requests) = recording_replies("200 OK", replies.into_iter());
+        let link = link_to(Some(Connection {
+            address: format!("http://127.0.0.1:{port}"),
+            key: None,
+            pin: None,
+        }));
+        (TalkMateAsr::new(Arc::new(link)), requests)
+    }
+
+    fn request_audio(request: &str) -> Vec<u8> {
+        use base64::Engine;
+        let body: serde_json::Value =
+            serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        base64::engine::general_purpose::STANDARD
+            .decode(body["audio"].as_str().unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn unusable_parakeet_tokens_retry_only_the_current_recording() {
+        use transcribe_cpp::{Token, Transcript};
+        let plan = Plan {
+            model: speech_model("fluid_speech_pro"),
+            server: Planned::Own,
+            languages: vec![DictationLanguage::En],
+        };
+        for tokens in [
+            vec![],
+            vec![Token {
+                text: "other".into(),
+                id: 1,
+                p: 1.,
+                t0_ms: 0,
+                t1_ms: 100,
+                seg_index: 0,
+                word_index: 0,
+            }],
+        ] {
+            let (asr, requests) = recognizer_with_replies([
+                Transcript {
+                    text: "Previous words. Yes.".into(),
+                    tokens,
+                    ..Default::default()
+                },
+                Transcript {
+                    text: "Yes.".into(),
+                    ..Default::default()
+                },
+            ]);
+            asr.remember_speech(&[0.2; 1600]);
+            let current = [0.1; 3200];
+            let text = asr
+                .transcribe_recording(
+                    &plan,
+                    &current,
+                    &SpeechRanges::UNKNOWN,
+                    &[],
+                    None,
+                    true,
+                    None,
+                    || false,
+                )
+                .unwrap();
+            assert_eq!(text, "Yes.");
+            let audio = crate::talkmate_server::pcm16(&current);
+            assert!(request_audio(&requests.recv().unwrap()).len() > audio.len());
+            assert_eq!(request_audio(&requests.recv().unwrap()), audio);
+        }
+    }
+
+    #[test]
+    fn blank_recordings_choose_one_retry_from_the_original_duration() {
+        let plan = Plan {
+            model: SpeechModel::default(),
+            server: Planned::Own,
+            languages: vec![DictationLanguage::En],
+        };
+        for len in [40_000, 47_999, 48_000, 48_001] {
+            let (asr, requests) =
+                recognizer_with_replies(vec![transcribe_cpp::Transcript::default(); 2]);
+            let samples = vec![0.1; len];
+            let err = asr
+                .transcribe_recording(
+                    &plan,
+                    &samples,
+                    &SpeechRanges::UNKNOWN,
+                    &[],
+                    None,
+                    false,
+                    None,
+                    || false,
+                )
+                .unwrap_err();
+            assert!(err.is::<NoSpeech>(), "{err}");
+            let audio = crate::talkmate_server::pcm16(&samples);
+            assert_eq!(request_audio(&requests.recv().unwrap()), audio);
+            let retry = request_audio(&requests.recv().unwrap());
+            if len <= 48_000 {
+                assert_eq!(retry, [audio, vec![0; 2 * 8000]].concat());
+            } else {
+                assert_eq!(retry, [vec![0; 2 * 4800], audio].concat());
+            }
+        }
+    }
+
+    #[test]
+    fn cohere_decodes_a_loud_tail_missed_by_voice_detection() {
+        let plan = Plan {
+            model: SpeechModel::default(),
+            server: Planned::Own,
+            languages: vec![DictationLanguage::En],
+        };
+        let mut samples = vec![0.; 13 * 16_000];
+        samples.extend((0..3200).map(|i| 0.2 * (i as f32 * 0.1).sin()));
+        let mut segmenter = Segmenter::new(plan.model.segment_policy());
+        segmenter.push(&samples);
+        let segments = segmenter.segments(samples.len(), true);
+        let last = segments.last().unwrap();
+        assert_eq!(last.kept_samples().end, samples.len());
+        assert_eq!(last.keep.unwrap().end, None);
+        let (asr, _requests) = recognizer_with_replies([transcribe_cpp::Transcript {
+            text: "Tail.".into(),
+            ..Default::default()
+        }]);
+        let text = asr
+            .transcribe_recording(
+                &plan,
+                &samples,
+                &SpeechRanges::default(),
+                &[],
+                None,
+                false,
+                None,
+                || false,
+            )
+            .unwrap();
+        assert_eq!(text, "Tail.");
+    }
+
     #[test]
     fn cohere_hints_require_an_english_context_decoder_and_keep_saved_terms_first() {
         let status = crate::server_status::tests::status(serde_json::json!({
@@ -1246,8 +1399,6 @@ mod speech_model_tests {
 
     #[test]
     fn cohere_retries_an_echo_with_fresh_word_times_and_still_corrects_spelling() {
-        use crate::talkmate_server::tests::{link_to, recording_replies};
-        use crate::talkmate_server::Connection;
         use transcribe_cpp::{Transcript, Word};
 
         let echo = Transcript {
@@ -1270,16 +1421,7 @@ mod speech_model_tests {
                 .collect(),
             ..Default::default()
         };
-        let replies = [echo, retry]
-            .into_iter()
-            .map(|reply| serde_json::to_string(&reply).unwrap());
-        let (port, requests) = recording_replies("200 OK", replies);
-        let link = link_to(Some(Connection {
-            address: format!("http://127.0.0.1:{port}"),
-            key: None,
-            pin: None,
-        }));
-        let asr = TalkMateAsr::new(Arc::new(link));
+        let (asr, requests) = recognizer_with_replies([echo, retry]);
         let plan = Plan {
             model: SpeechModel::new(
                 "custom-context",
@@ -1521,6 +1663,7 @@ mod server_tests {
             )
         };
         let ids: Vec<String> = status.models.iter().map(|model| model.id.clone()).collect();
+        let mut tested_speech = false;
         for id in ids {
             let mut chosen = status.clone();
             chosen.speech = Some(id.clone());
@@ -1562,7 +1705,12 @@ mod server_tests {
             if model.is_parakeet() {
                 assert!(transcribe(&model, &silence).unwrap_err().is::<NoSpeech>());
             }
+            tested_speech = true;
         }
+        assert!(
+            tested_speech,
+            "no supported speech model was downloaded and tested"
+        );
 
         let Some(target) = link.cleanup_target() else {
             println!("cleanup: nothing chosen and ready on the server, skipped");

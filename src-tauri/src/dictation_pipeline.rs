@@ -247,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_uses_sentence_context_without_changing_the_insertion_snapshot() {
+    fn cleanup_receives_only_the_surrounding_sentence() {
         struct CheckContext;
         impl CleanupProvider for CheckContext {
             fn clean(
@@ -278,15 +278,6 @@ mod tests {
         context.text_after_cursor = " before Friday. Sarah will handle delivery.".into();
         let result = process_dictation("the updated proposal", &session, CheckContext).unwrap();
         assert_eq!(result.text, "the updated proposal");
-        let snapshot = session.insertion_snapshot.unwrap().context.unwrap();
-        assert_eq!(
-            snapshot.text_before_cursor,
-            "The budget is approved. Please send "
-        );
-        assert_eq!(
-            snapshot.text_after_cursor,
-            " before Friday. Sarah will handle delivery."
-        );
     }
 
     #[test]

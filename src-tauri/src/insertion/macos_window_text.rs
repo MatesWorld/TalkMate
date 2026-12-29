@@ -5,15 +5,16 @@
 //! picture of that one window.
 
 use std::collections::VecDeque;
+use std::ptr::NonNull;
 use std::time::Instant;
 
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::CFRetained;
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 
 use super::super::window_text::{context_allowed, Job, Shown};
 use super::{
-    application_element, element_attribute, element_attributes, frontmost_process_identifier,
-    is_secure, read_destination, string_attribute,
+    application_element, attribute, element_attribute, element_attributes,
+    frontmost_process_identifier, is_secure, read_destination, string_attribute,
 };
 
 #[path = "macos_window_picture.rs"]
@@ -53,7 +54,7 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
     let Some(focused) = super::focused_text_input(pid) else {
         return;
     };
-    if is_secure(&focused) || !in_front(pid) {
+    if secure_field(&focused) || !in_front(pid) {
         return;
     }
     let destination = read_destination(&focused, pid);
@@ -63,35 +64,74 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
     let Ok(target) = super::target_identifier(&focused) else {
         return;
     };
+    if element_attribute(&application, "AXFocusedWindow").as_ref() != Some(&window) {
+        return;
+    }
     job.shown.bind(target.clone());
     let password_shown = add_visible(window.clone(), job.until, &job.shown);
 
-    let Some(picture) = job.text_read() else {
+    let Some(picture) = job.text_read(password_shown) else {
         return;
     };
-    if password_shown
-        || !picture.wanted()
-        || super::focused_text_input(pid)
-            .and_then(|element| super::target_identifier(&element).ok())
-            != Some(target)
-    {
-        return;
-    }
-    if let Some(lines) = picture::read(pid, &window, &picture) {
+    // Preparing ScreenCaptureKit can take time. Check the field and page
+    // again immediately before taking the picture.
+    let same_focus = || {
+        super::focused_text_input(pid).is_some_and(|current| {
+            !secure_field(&current)
+                && super::target_identifier(&current).ok().as_ref() == Some(&target)
+                && read_destination(&current, pid) == destination
+                && element_attribute(&application, "AXFocusedWindow").as_ref() == Some(&window)
+        })
+    };
+    if let Some(lines) = picture::read(pid, &window, &picture, same_focus) {
         picture.deliver(lines.iter().map(String::as_str));
     }
 }
 
-/// An incomplete walk cannot rule out a visible password field. Keep
-/// whatever text was safe to read but decline the picture.
+fn secure_field(element: &AXUIElement) -> bool {
+    is_secure(element)
+        || string_attribute(element, "AXRole").is_none_or(|role| role == "AXSecureTextField")
+}
+
+fn frame(element: &AXUIElement) -> Option<CGRect> {
+    let position = attribute(element, "AXPosition")?
+        .downcast::<AXValue>()
+        .ok()?;
+    let size = attribute(element, "AXSize")?.downcast::<AXValue>().ok()?;
+    let mut origin = CGPoint::ZERO;
+    let mut extent = CGSize::ZERO;
+    // AXValueGetValue checks the requested type before writing its value.
+    unsafe {
+        if !position.value(AXValueType::CGPoint, NonNull::from(&mut origin).cast())
+            || !size.value(AXValueType::CGSize, NonNull::from(&mut extent).cast())
+        {
+            return None;
+        }
+    }
+    Some(CGRect::new(origin, extent))
+}
+
+/// A container with no reported area can still have visible children.
+fn outside(window: CGRect, element: CGRect) -> bool {
+    !window.is_empty()
+        && !element.is_empty()
+        && (element.max().x <= window.origin.x
+            || element.origin.x >= window.max().x
+            || element.max().y <= window.origin.y
+            || element.origin.y >= window.max().y)
+}
+
+/// Report password fields seen even when the walk runs out of room or time.
 fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -> bool {
+    unsafe { window.set_messaging_timeout(QUESTION_SECONDS) };
+    let bounds = frame(&window);
     let mut elements = VecDeque::from([window]);
     let mut read = 0;
     let mut password_shown = false;
     let (mut content_full, mut labels_full) = (false, false);
     while let Some(element) = elements.pop_front() {
         if read == ELEMENT_LIMIT || Instant::now() >= until || (content_full && labels_full) {
-            return true;
+            break;
         }
         read += 1;
         unsafe { element.set_messaging_timeout(QUESTION_SECONDS) };
@@ -101,30 +141,39 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
             continue;
         }
         let Some(role) = string_attribute(&element, "AXRole") else {
+            // A missing role before the deadline leaves this control unverified.
+            if Instant::now() >= until {
+                break;
+            }
             password_shown = true;
             continue;
         };
+        if role == "AXSecureTextField" {
+            password_shown = true;
+            continue;
+        }
         // The toolbar holds the address bar; the menus only labels.
         if matches!(role.as_str(), "AXToolbar" | "AXMenuBar" | "AXMenu") {
             continue;
         }
+        if read > 1
+            && bounds.is_some_and(|area| frame(&element).is_some_and(|rect| outside(area, rect)))
+        {
+            continue;
+        }
         match kind_of(&role) {
-            Kind::Content => {
+            Kind::Content if !content_full => {
                 let value = string_attribute(&element, "AXValue").unwrap_or_default();
                 let title = string_attribute(&element, "AXTitle").unwrap_or_default();
-                if !content_full {
-                    content_full = !shown.add(&title) || !shown.add(&value);
-                }
+                content_full = !shown.add(&title) || !shown.add(&value);
             }
-            Kind::Label => {
+            Kind::Label if !labels_full => {
                 let title = string_attribute(&element, "AXTitle").unwrap_or_default();
-                if !labels_full {
-                    labels_full = !shown.add_label(&title);
-                }
+                labels_full = !shown.add_label(&title);
             }
             // A field's value is read only when it is focused, and its
             // placeholder never.
-            Kind::Field => {}
+            _ => {}
         }
         // What the user sees first: a list's visible rows before the rest.
         let visible = element_attributes(&element, "AXVisibleChildren");
@@ -160,6 +209,18 @@ fn kind_of(role: &str) -> Kind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_entirely_offscreen_elements_are_skipped() {
+        let rect = |x, y| CGRect::new(CGPoint::new(x, y), CGSize::new(150.0, 100.0));
+        let window = rect(-200.0, 40.0);
+        assert!(outside(window, rect(-200.0, -60.0)));
+        assert!(outside(window, rect(-50.0, 50.0)));
+        assert!(!outside(window, rect(-51.0, 139.0)));
+        assert!(!outside(window, window));
+        assert!(!outside(window, CGRect::ZERO));
+        assert!(!outside(CGRect::ZERO, window));
+    }
 
     #[test]
     fn fields_are_not_read_and_labels_come_last() {

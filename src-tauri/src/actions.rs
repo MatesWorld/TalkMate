@@ -862,6 +862,7 @@ async fn clean_on_server(
         link: Arc::clone(server),
         practice: session.practice,
         conversation: session.conversation.clone().unwrap_or_default(),
+        screen_hints: session.screen_hints().cloned().collect(),
         target,
         cancellation,
         until,
@@ -1662,7 +1663,7 @@ impl ShortcutAction for TranscribeAction {
                     // No capsule replaces a failure toast still on screen.
                     OverlayStyle::None => crate::overlay::replace_failure_toast(app),
                 }
-                let ocr = if session.practice.is_some() {
+                let pending = if session.practice.is_some() {
                     Practice::Listening {
                         binding_id: &binding_id,
                     }
@@ -1689,7 +1690,7 @@ impl ShortcutAction for TranscribeAction {
                         "Focused insertion snapshot took {:?}",
                         snapshot_started.elapsed()
                     );
-                    let ocr = session.read_context(window_text);
+                    let pending = session.read_context(window_text);
                     app.state::<Arc<DictationSessionStore>>()
                         .reuse_terms(&mut session);
                     if write {
@@ -1701,7 +1702,7 @@ impl ShortcutAction for TranscribeAction {
                             crate::model_readiness::prepare(app);
                         }
                     }
-                    ocr
+                    pending
                 };
                 // Long dictations transcribe their finished windows while the
                 // user speaks. With live transcription, the capsule also shows
@@ -1873,7 +1874,7 @@ impl ShortcutAction for TranscribeAction {
                         .values()
                         .any(|binding| binding.is_write_switch());
                 app.state::<Arc<DictationSessionStore>>()
-                    .begin(&binding_id, session, ocr);
+                    .begin(&binding_id, session, pending);
                 // What cleans the dictation gets ready while the user
                 // speaks: a model on the server reads the start of the
                 // cleanup prompt.

@@ -43,15 +43,14 @@ pub fn process_dictation<P: CleanupProvider>(
     } else {
         transcript
     };
+    // Chat also sees the full list of screen hints. Only names actually
+    // heard earn protection from masking and output checks.
     let mut protected_terms = session.protected_terms();
     protected_terms.extend(
         session
-            .recognition_vocabulary
-            .iter()
-            .filter(|term| {
-                term.shown && crate::cleanup::masker::heard_spelling(&transcript, &term.text)
-            })
-            .map(|term| term.text.clone()),
+            .screen_hints()
+            .filter(|term| crate::cleanup::masker::heard_spelling(&transcript, term))
+            .cloned(),
     );
     // Before cleanup, so cleanup sees the written marks and line breaks
     // rather than words it might reword or drop, as Hex does.
@@ -202,6 +201,7 @@ mod tests {
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,
+            reused_hints: Vec::new(),
             conversation: Some(String::new()),
             end_with_full_stop: false,
             spoken_formatting: false,
@@ -447,6 +447,38 @@ mod tests {
             assert!(session.model_cursor().is_none());
             assert_eq!(session.spellings(), session.protected_terms());
         }
+    }
+
+    #[test]
+    fn only_exactly_heard_screen_names_are_protected_during_cleanup() {
+        struct CheckTerms;
+        impl CleanupProvider for CheckTerms {
+            fn clean(
+                &self,
+                text: &str,
+                _: Styling,
+                protected: &[String],
+                _: Option<&CursorCleanupContext>,
+            ) -> Result<CleanupResult> {
+                assert_eq!(protected, ["TalkMate", "brb", "Anshy"]);
+                Ok(CleanupResult::new(text, CleanupDecision::Cleaned))
+            }
+        }
+        let mut session = session(TextMode::Clean);
+        session
+            .recognition_vocabulary
+            .extend(talkmate_core::vocabulary::screen::context_terms(
+                "",
+                "Hi Will,\nHi Anshy,\nHi Sara,\nFluidVoice",
+                &[],
+            ));
+        assert_eq!(session.screen_hints().count(), 4);
+        process_dictation(
+            "Will Anshy ask sara about fluid voice",
+            &session,
+            CheckTerms,
+        )
+        .unwrap();
     }
 
     #[test]

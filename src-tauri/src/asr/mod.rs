@@ -1439,6 +1439,7 @@ mod server_tests {
             let cleanup = ServerCleanup {
                 link: Arc::clone(&link),
                 conversation: String::new(),
+                screen_hints: Vec::new(),
                 target: target.clone(),
                 practice: None,
                 cancellation: CleanupCancellation::until(until),

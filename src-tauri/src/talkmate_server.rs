@@ -2176,6 +2176,8 @@ pub struct ServerCleanup {
     pub practice: Option<PracticeRound>,
     /// Untrusted background for the chat model's final message only.
     pub conversation: String,
+    /// Optional spellings for chat, separate from the words cleanup must keep.
+    pub screen_hints: Vec<String>,
     /// Ends the cleanup when the dictation is cancelled or its time is up.
     pub cancellation: CleanupCancellation,
     /// When the dictation's time for cleanup is up, all passes together.
@@ -2250,6 +2252,7 @@ impl CleanupProvider for ServerCleanup {
                 },
                 context,
                 &self.conversation,
+                &self.screen_hints,
                 &mut |turn| {
                     let prompt = self.target.prompts.adapt(turn.instructions, style);
                     let instructions = practice::instructions(prompt, self.practice);
@@ -2937,6 +2940,7 @@ pub(crate) mod tests {
             target,
             practice: None,
             conversation: String::new(),
+            screen_hints: Vec::new(),
             cancellation: CleanupCancellation::default(),
             until: Instant::now() + Duration::from_secs(5),
         };
@@ -2945,6 +2949,63 @@ pub(crate) mod tests {
         let body: serde_json::Value =
             serde_json::from_str(sent.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(body["instructions"], warm["instructions"]);
+    }
+
+    #[test]
+    fn chat_receives_screen_spellings_even_when_recognition_missed_them() {
+        use crate::cleanup::{CleanupDecision, TextMode};
+        use crate::dictation_session::DictationSession;
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = crate::stores::TalkMateStores::load(temporary.path());
+        stores.add_vocabulary("Siobhan", &[], false).unwrap();
+        let mut session = DictationSession::capture(
+            &stores,
+            TextMode::Clean,
+            &crate::settings::AppSettings::default(),
+            &Selection::default(),
+        );
+        session
+            .recognition_vocabulary
+            .extend(talkmate_core::vocabulary::screen::context_terms(
+                "",
+                "Hi Will,\nHi Anshy,\nHi Sara,\nTalkMate",
+                &[],
+            ));
+        let (port, requests) = recording_server(
+            "200 OK",
+            r#"{"text":"<cleaned>I'll ask Anshy about TalkMate</cleaned>"}"#,
+        );
+        let link = cleanup_link(
+            &format!("http://127.0.0.1:{port}"),
+            chat_offer("claude_code", None),
+        );
+        let cleanup = ServerCleanup {
+            target: link.cleanup_target().unwrap(),
+            link,
+            practice: None,
+            conversation: String::new(),
+            screen_hints: session.screen_hints().cloned().collect(),
+            cancellation: CleanupCancellation::default(),
+            until: Instant::now() + Duration::from_secs(5),
+        };
+        let result = crate::dictation_pipeline::process_dictation(
+            "I will ask anshi about talk mate",
+            &session,
+            cleanup,
+        )
+        .unwrap();
+        let request = requests.recv_timeout(Duration::from_secs(5)).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let input = body["input"].as_str().unwrap();
+        assert!(
+            input
+                .contains(r#"<spellings>["Siobhan","Will","Anshy","Sara","TalkMate"]</spellings>"#),
+            "{input}"
+        );
+        assert!(input.contains("I will ask anshi about talk mate"));
+        assert_eq!(result.cleanup_decision, CleanupDecision::Cleaned);
+        assert_eq!(result.text, "I'll ask Anshy about TalkMate");
     }
 
     #[test]
@@ -2977,6 +3038,7 @@ pub(crate) mod tests {
                 target: target.clone(),
                 practice,
                 conversation: String::new(),
+                screen_hints: Vec::new(),
                 cancellation: CleanupCancellation::default(),
                 until: Instant::now() + Duration::from_secs(5),
             };
@@ -3396,6 +3458,7 @@ pub(crate) mod tests {
             target,
             practice: None,
             conversation: String::new(),
+            screen_hints: Vec::new(),
             cancellation: CleanupCancellation::default(),
             until: Instant::now() + Duration::from_secs(5),
         };

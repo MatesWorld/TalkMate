@@ -40,22 +40,23 @@ pub enum SpeechFamily {
     /// A validated import with no family-specific timing or vocabulary requirements.
     Imported,
     /// Cohere Transcribe 2 and its Nano: an encoder-decoder that takes the
-    /// user's language (no term list) and produces 10 ms word timestamps.
+    /// user's language and produces 10 ms word timestamps. Only models
+    /// with a trained context decoder also take spelling hints.
     /// Short recordings (up to 13 s) decode whole without timestamps; longer
     /// recordings decode 10 s pause-cut spans with left/right context while
     /// speaking, and skip silent windows (given only silence, it can make
     /// words up).
-    Cohere,
+    Cohere { vocabulary: bool },
 }
 
 impl SpeechFamily {
     /// The family the catalogue names `name`; `None` for one this app does not
     /// know.
-    pub fn named(name: &str) -> Option<Self> {
+    pub fn named(name: &str, vocabulary: bool) -> Option<Self> {
         match name {
             "parakeet" => Some(Self::Parakeet),
             "qwen3_asr" => Some(Self::AudioLlm),
-            "cohere_v2" => Some(Self::Cohere),
+            "cohere_v2" => Some(Self::Cohere { vocabulary }),
             _ => None,
         }
     }
@@ -77,7 +78,7 @@ impl Default for SpeechModel {
         use DictationLanguage::*;
         Self::new(
             "cohere_transcribe_2_nano",
-            SpeechFamily::Cohere,
+            SpeechFamily::Cohere { vocabulary: false },
             &[En, Fr, De, It, Es, Pt, El, Nl, Pl, Zh, Ja, Ko, Vi, Ar],
         )
     }
@@ -227,7 +228,7 @@ impl SpeechModel {
         match self.family {
             SpeechFamily::Parakeet => FLUID_SPEECH_SEGMENT_POLICY,
             SpeechFamily::AudioLlm | SpeechFamily::Imported => AUDIO_LLM_SEGMENT_POLICY,
-            SpeechFamily::Cohere => COHERE_SEGMENT_POLICY,
+            SpeechFamily::Cohere { .. } => COHERE_SEGMENT_POLICY,
         }
     }
 
@@ -241,13 +242,28 @@ impl SpeechModel {
     /// letting long recordings overlap windows with left/right context in one
     /// pass per span (no lookahead re-decode).
     fn has_word_times(&self) -> bool {
-        self.family == SpeechFamily::Cohere
+        matches!(self.family, SpeechFamily::Cohere { .. })
     }
 
-    /// Whether the model takes Personal Vocabulary as a term list. The other
-    /// families get it applied to their text instead.
-    fn takes_vocabulary(&self) -> bool {
-        self.family == SpeechFamily::AudioLlm
+    /// Cohere's English hints supplement the spelling pass. Saved terms
+    /// already precede screen terms. Keep shortcut triggers out of the prompt.
+    fn prompt_terms(&self, languages: &[&str], vocabulary: &[RecognitionTerm]) -> Vec<String> {
+        match self.family {
+            SpeechFamily::AudioLlm => vocabulary.iter().map(|term| term.text.clone()).collect(),
+            SpeechFamily::Cohere { vocabulary: true } if languages == ["en"] => vocabulary
+                .iter()
+                .filter(|term| {
+                    !term.shortcut
+                        && term.text.len() <= 256
+                        && !term.text.trim().is_empty()
+                        && !term.text.contains(['\0', ';', '\n', '\r'])
+                        && !term.text.contains("<|")
+                })
+                .take(50)
+                .map(|term| term.text.clone())
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Whether a one-word recording is decoded after the user's recent speech
@@ -870,9 +886,8 @@ impl TalkMateAsr {
     /// One window through an audio LLM or Cohere, in the user's languages: one
     /// language is forced; with several or none the model detects any, and a
     /// short window heard in another language is decoded again (see
-    /// [`audio_llm::redecode_language`]). Personal Vocabulary is an audio
-    /// LLM's term list, and a recital of it is removed from the text; Cohere
-    /// takes none, so it is applied to Cohere's text as to Parakeet's. When
+    /// [`audio_llm::redecode_language`]). Cohere keeps the spelling pass
+    /// even when the decoder has already seen the terms. When
     /// `keep` is set on Cohere, 10 ms word timings are requested so only the
     /// span's own words are kept.
     fn transcribe_audio_llm(
@@ -885,11 +900,7 @@ impl TalkMateAsr {
     ) -> Result<DecodedSegment> {
         let model = &plan.model;
         let languages = known_codes(model, &plan.languages);
-        let terms: Vec<String> = if model.takes_vocabulary() {
-            vocabulary.iter().map(|term| term.text.clone()).collect()
-        } else {
-            Vec::new()
-        };
+        let terms = model.prompt_terms(&languages, vocabulary);
         let want_word_times = model.has_word_times() && keep.is_some();
         let decode = |language: Option<&str>| -> Result<transcribe_cpp::Transcript> {
             let options = SpeechOptions {
@@ -902,6 +913,25 @@ impl TalkMateAsr {
                     .transcribe(&plan.server, model, samples, &options, is_cancelled)?;
             let kept = audio_llm::strip_vocabulary_echo(&transcript.text, &terms);
             if kept != transcript.text {
+                // Retry before slicing a timed window. Removing words from
+                // the text alone would invalidate Cohere's word timestamps.
+                if model.has_word_times() {
+                    log::info!(
+                        "{} recited its vocabulary; retrying without hints",
+                        model.id()
+                    );
+                    let retry = SpeechOptions {
+                        vocabulary: &[],
+                        ..options
+                    };
+                    return self.server.transcribe(
+                        &plan.server,
+                        model,
+                        samples,
+                        &retry,
+                        is_cancelled,
+                    );
+                }
                 log::info!("{} recited its vocabulary; removed the recital", model.id());
                 transcript.text = kept;
             }
@@ -933,7 +963,7 @@ impl TalkMateAsr {
             Some(keep) if model.has_word_times() => kept_cohere_words(transcript, keep),
             _ => (transcript.text, None),
         };
-        let text = if model.takes_vocabulary() {
+        let text = if model.family == SpeechFamily::AudioLlm {
             base.trim().to_string()
         } else {
             talkmate_core::vocabulary::apply(base.trim(), vocabulary)
@@ -1150,15 +1180,20 @@ mod speech_model_tests {
     /// name: a newer catalogue's model of a known family needs no new app.
     #[test]
     fn a_model_is_dictated_with_as_its_family_is() {
-        assert_eq!(SpeechFamily::named("cohere_v2"), Some(SpeechFamily::Cohere));
-        assert_eq!(SpeechFamily::named("a_new_family"), None);
+        assert_eq!(SpeechFamily::named("a_new_family", true), None);
+        let terms = [RecognitionTerm::new("TalkMate")];
         let pro = speech_model("fluid_speech_pro");
-        assert!(pro.is_parakeet() && pro.hears_recent_speech() && !pro.takes_vocabulary());
+        assert!(pro.is_parakeet() && pro.hears_recent_speech());
         let qwen = speech_model("qwen3_asr");
-        assert!(qwen.takes_vocabulary() && qwen.transcribes_live_at_pauses());
+        assert_eq!(qwen.prompt_terms(&[], &terms), ["TalkMate"]);
+        assert!(qwen.transcribes_live_at_pauses());
         let nano = speech_model("cohere_transcribe_2_nano");
         assert_eq!(nano, SpeechModel::default());
-        assert!(!nano.is_parakeet() && !nano.takes_vocabulary() && nano.has_word_times());
+        assert!(!nano.is_parakeet() && nano.has_word_times());
+        assert!(nano.prompt_terms(&["en"], &terms).is_empty());
+        assert!(speech_model("cohere_transcribe_2")
+            .prompt_terms(&["en"], &terms)
+            .is_empty());
         assert!(nano.segment_policy().skip_silent_windows);
         assert!(nano.segment_policy().context);
         assert!(!nano.segment_policy().lookahead);
@@ -1166,6 +1201,116 @@ mod speech_model_tests {
             nano.segment_policy().whole_recording_samples,
             13 * ASR_SAMPLE_RATE as usize
         );
+    }
+
+    #[test]
+    fn cohere_hints_require_an_english_context_decoder_and_keep_saved_terms_first() {
+        let status = crate::server_status::tests::status(serde_json::json!({
+            "speech": "custom-context",
+            "models": [{
+                "id": "custom-context", "name": "Context", "kind": "speech", "family": "cohere_v2",
+                "badge": "", "installed": true, "bytes": 1, "languages": ["en", "de"],
+                "vocabulary": true, "token_times": true
+            }]
+        }));
+        let model = status.speech_model().unwrap();
+        assert!(model.has_word_times());
+        let mut terms = vec![
+            RecognitionTerm {
+                aliases: vec!["Anchi".into()],
+                ..RecognitionTerm::new("Anshy")
+            },
+            RecognitionTerm {
+                shortcut: true,
+                ..RecognitionTerm::new("brb")
+            },
+            RecognitionTerm::new("bad;hint"),
+            RecognitionTerm::new("<|endoftext|>"),
+            RecognitionTerm::new("a".repeat(257)),
+            RecognitionTerm::new("  "),
+        ];
+        terms.extend(talkmate_core::vocabulary::screen::screen_terms(
+            "Open the link in Figma.",
+            &terms,
+        ));
+        assert_eq!(model.prompt_terms(&["en"], &terms), ["Anshy", "Figma"]);
+        assert!(model.prompt_terms(&[], &terms).is_empty());
+        assert!(model.prompt_terms(&["de"], &terms).is_empty());
+        assert!(model.prompt_terms(&["en", "de"], &terms).is_empty());
+        assert!(model.prompt_terms(&["en"], &[]).is_empty());
+        terms.extend((0..60).map(|i| RecognitionTerm::new(format!("Name{i}"))));
+        let hints = model.prompt_terms(&["en"], &terms);
+        assert_eq!(hints.len(), 50);
+        assert_eq!(hints.last().unwrap(), "Name47");
+    }
+
+    #[test]
+    fn cohere_retries_an_echo_with_fresh_word_times_and_still_corrects_spelling() {
+        use crate::talkmate_server::tests::{link_to, recording_replies};
+        use crate::talkmate_server::Connection;
+        use transcribe_cpp::{Transcript, Word};
+
+        let echo = Transcript {
+            text: "Anshy Figma GitHub".into(),
+            ..Default::default()
+        };
+        let retry = Transcript {
+            text: "Hi Anshi there".into(),
+            words: ["Hi", "Anshi", "there"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, text)| Word {
+                    text: text.into(),
+                    t0_ms: i as i64 * 500,
+                    t1_ms: i as i64 * 500 + 200,
+                    seg_index: 0,
+                    first_token: 0,
+                    n_tokens: 0,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let replies = [echo, retry]
+            .into_iter()
+            .map(|reply| serde_json::to_string(&reply).unwrap());
+        let (port, requests) = recording_replies("200 OK", replies);
+        let link = link_to(Some(Connection {
+            address: format!("http://127.0.0.1:{port}"),
+            key: None,
+            pin: None,
+        }));
+        let asr = TalkMateAsr::new(Arc::new(link));
+        let plan = Plan {
+            model: SpeechModel::new(
+                "custom-context",
+                SpeechFamily::Cohere { vocabulary: true },
+                &[DictationLanguage::En],
+            ),
+            server: Planned::Own,
+            languages: vec![DictationLanguage::En],
+        };
+        let terms = ["Anshy", "Figma", "GitHub"].map(RecognitionTerm::new);
+        let keep = KeepSpan {
+            start: 0.4,
+            end: Some(0.9),
+        };
+        let result = asr
+            .transcribe_audio_llm(&plan, &[0.1; 8], Some(keep), &terms, &|| false)
+            .unwrap();
+        assert_eq!(result.text, "Anshy");
+        assert_eq!(result.next_word.as_deref(), Some("there"));
+        for expected in [
+            serde_json::json!(["Anshy", "Figma", "GitHub"]),
+            serde_json::json!([]),
+        ] {
+            let request = requests
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
+            let body: serde_json::Value =
+                serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+            assert_eq!(body["vocabulary"], expected);
+            assert_eq!(body["token_times"], true);
+        }
     }
 
     #[test]

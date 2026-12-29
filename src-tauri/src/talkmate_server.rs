@@ -3574,12 +3574,23 @@ pub(crate) mod tests {
         status: &'static str,
         body: &'static str,
     ) -> (u16, std::sync::mpsc::Receiver<String>) {
+        recording_replies(status, std::iter::repeat(body))
+    }
+
+    pub(crate) fn recording_replies(
+        status: &'static str,
+        replies: impl Iterator<Item = impl AsRef<str>> + Send + 'static,
+    ) -> (u16, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (heard, requests) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
+            for reply in replies {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let body = reply.as_ref();
                 let mut request = Vec::new();
                 let mut buffer = [0u8; 4096];
                 // Read the head, then as much body as it says.

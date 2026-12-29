@@ -421,12 +421,14 @@ impl AiModelsStatus {
         let family = if id.starts_with("custom-") {
             match card.family.as_str() {
                 "parakeet" => SpeechFamily::Parakeet,
-                "cohere_v2" if card.token_times => SpeechFamily::Cohere,
+                "cohere_v2" if card.token_times => SpeechFamily::Cohere {
+                    vocabulary: card.vocabulary,
+                },
                 _ if card.vocabulary => SpeechFamily::AudioLlm,
                 _ => SpeechFamily::Imported,
             }
         } else {
-            SpeechFamily::named(&card.family)?
+            SpeechFamily::named(&card.family, card.vocabulary)?
         };
         Some(SpeechModel::new(id, family, &languages))
     }

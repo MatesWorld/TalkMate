@@ -152,6 +152,10 @@ const settingUpdaters: {
     commands.changeExtraRecordingBufferSetting(value as number),
 };
 
+// The store and its native subscriptions live for the lifetime of this window.
+let initialization: Promise<void> | undefined;
+let settingsRead = 0;
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   settings: null,
   isLoading: true,
@@ -171,8 +175,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   // Load settings from store
   refreshSettings: async () => {
+    const read = ++settingsRead;
     try {
       const result = await commands.getAppSettings();
+      if (read !== settingsRead) return;
       if (result.status === "ok") {
         const settings = result.data;
         const normalizedSettings: Settings = {
@@ -187,6 +193,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         set({ isLoading: false });
       }
     } catch (error) {
+      if (read !== settingsRead) return;
       console.error("Failed to load settings:", error);
       set({ isLoading: false });
     }
@@ -339,26 +346,17 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     }
   },
 
-  // Initialize everything
-  initialize: async () => {
-    const { refreshSettings } = get();
-
-    // Note: Audio devices are NOT refreshed here. The frontend (App.tsx)
-    // is responsible for calling refreshAudioDevices/refreshOutputDevices
-    // after onboarding completes. This avoids triggering permission dialogs
-    // on macOS before the user is ready.
-    await refreshSettings();
-
-    // Re-fetch settings when the backend changes them (e.g. language
-    // reset during model switch). The backend is the source of truth.
-    listen("model-state-changed", () => {
-      get().refreshSettings();
-    });
-    listen<{ setting?: string }>("settings-changed", (event) => {
-      get().refreshSettings();
-      if (event.payload.setting === "selected_microphone") {
-        get().refreshAudioDevices();
-      }
-    });
-  },
+  // Subscribe before the initial read so a concurrent settings change wins.
+  // Device scans still wait for onboarding or a microphone change.
+  initialize: () =>
+    (initialization ??= Promise.all([
+      listen("model-state-changed", () => void get().refreshSettings()).catch(
+        console.warn,
+      ),
+      listen<{ setting?: string }>("settings-changed", (event) => {
+        void get().refreshSettings();
+        if (event.payload.setting === "selected_microphone")
+          void get().refreshAudioDevices();
+      }).catch(console.warn),
+    ]).then(() => get().refreshSettings())),
 }));

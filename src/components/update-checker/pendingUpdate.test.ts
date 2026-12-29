@@ -46,4 +46,18 @@ const broken = {
 rememberPendingUpdate("1.0.37", broken);
 assert.equal(takePendingUpdate("1.0.36", broken), null);
 
+// A readable record that cannot be cleared must not report failure on every launch.
+rememberPendingUpdate("1.0.37", store);
+let removalAttempted = false;
+const readOnly = {
+  ...store,
+  removeItem: () => {
+    removalAttempted = true;
+    throw new Error("read only");
+  },
+};
+assert.equal(takePendingUpdate("1.0.36", readOnly), null);
+assert.equal(removalAttempted, true);
+assert.equal(takePendingUpdate("1.0.37", store), "installed");
+
 console.log("pendingUpdate tests passed");

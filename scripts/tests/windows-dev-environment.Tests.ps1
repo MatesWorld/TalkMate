@@ -3,6 +3,25 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot "..\windows-dev-environment.ps1")
 
 & {
+    $target = "C:\TalkMate-test\src-tauri\target"
+    function subst { "U:\: => $target\native-U"; "V:\: => $target" }
+    function Test-Path { return $true }
+    $drives = @(Get-TauriBuildDrives -TargetDirectory $target)
+    if ($drives.Count -ne 1 -or $drives[0].Letter -ne "U" -or
+        $drives[0].Directory -ne "$target\native-U" -or -not $drives[0].Mapped) {
+        throw "The correct existing mapping must be reusable when every drive is occupied."
+    }
+    function subst { "U:\: => $target\native-V"; "V:\: => $target" }
+    if (Get-TauriBuildDrives -TargetDirectory $target) { throw "Accepted another build's mapping." }
+    function Test-Path { return $false }
+    $drives = @(Get-TauriBuildDrives -TargetDirectory $target)
+    if ($drives.Count -ne 1 -or $drives[0].Letter -ne "W" -or $drives[0].Mapped) {
+        throw "Only the unmapped drive is free."
+    }
+    Write-Host "PASS: setup and launch can reuse only their own build drive."
+}
+
+& {
     $target = Join-Path $env:TEMP 'target'
     $u = Get-TauriBuildDirectory -TargetDirectory $target -Drive U
     $v = Get-TauriBuildDirectory -TargetDirectory $target -Drive V

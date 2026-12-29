@@ -1556,6 +1556,9 @@
 .fb-chev.left {
   left: 4px;
 }
+.fb-chev.left svg {
+  transform: rotate(180deg);
+}
 .fb-chev.right {
   right: 4px;
 }

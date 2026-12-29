@@ -1603,7 +1603,7 @@ mod tests {
     /// `apply_settings_migrations` so old values keep loading, and only extend
     /// the fixture alongside that.
     #[test]
-    fn frozen_v0_9_store_parses_strictly_then_migrates_device_index() {
+    fn frozen_v0_9_store_parses_strictly_then_migrates_the_hands_free_shortcut() {
         // Note "log_level": 2 — the legacy numeric format, kept deliberately.
         let stored: serde_json::Value = serde_json::from_str(
             r##"{

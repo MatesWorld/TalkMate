@@ -34,7 +34,18 @@ export async function mockNative(
     let failedCopies = options.failedCopies ?? 0;
     const callbacks = new Map<number, (event: unknown) => void>();
     const listeners = new Map<number, { event: string; handler: number }>();
+    let presentation = 0;
     const emit = (event: string, payload: unknown) => {
+      if (event === "show-overlay") {
+        payload = {
+          visible: true,
+          presentation: ++presentation,
+          ...(typeof payload === "string"
+            ? { state: payload }
+            : (payload as object)),
+        };
+      }
+      if (event === "hide-overlay") payload = ++presentation;
       for (const [id, listener] of listeners) {
         if (listener.event === event)
           callbacks.get(listener.handler)?.({ id, event, payload });
@@ -91,6 +102,7 @@ export async function mockNative(
           if (command === "get_overlay_state")
             return {
               visible: native.card !== null,
+              presentation,
               state: "write",
               latched: false,
               parked: false,

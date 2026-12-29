@@ -11,6 +11,7 @@ async function openSettings(page: Page, platform = "macos", version = "14.2") {
       // Records commands; a test can hold the native stop back with `stopGate`.
       const harness = {
         closed: 0,
+        failRecorder: false,
         sound: null as string | null,
         calls: [] as [string, any][],
         stopGate: null as Promise<void> | null,
@@ -30,6 +31,8 @@ async function openSettings(page: Page, platform = "macos", version = "14.2") {
           },
           invoke: async (command: string, args: any) => {
             if (command === "plugin:event|listen") {
+              if (args.event === "handy-keys-event" && harness.failRecorder)
+                throw "Recorder unavailable";
               listeners.set(args.event, [
                 ...(listeners.get(args.event) ?? []),
                 args.handler,
@@ -75,12 +78,13 @@ async function openSettings(page: Page, platform = "macos", version = "14.2") {
       const { useAiModelsStore } = await import('/src/stores/aiModelsStore.ts');
       window.settingsSearchTest.setModels = status => useAiModelsStore.setState({ status });
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', bindings: window.testBindings } });
+      const { AppToaster } = await import('/src/components/AppToaster.tsx');
       const { SettingsModal } = await import('/src/components/settings/SettingsModal.tsx');
       const Harness = () => {
         const [category, setCategory] = React.useState('general');
         return React.createElement(SettingsModal, { category, onCategoryChange: setCategory, onClose() { window.settingsSearchTest.closed++; } });
       };
-      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Harness));
+      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null, React.createElement(Harness), React.createElement(AppToaster)));
     </script></body></html>`,
     }),
   );
@@ -530,6 +534,23 @@ test("recording takes mouse buttons and modifiers, cancels cleanly and survives 
       args.binding,
     ]);
 
+  await page.evaluate(() => {
+    (window as any).settingsSearchTest.failRecorder = true;
+  });
+  await add.click();
+  await expect(
+    page.getByLabel("Notifications").getByText(/Recorder unavailable/),
+  ).toBeVisible();
+  await expect(status).toHaveCount(0);
+  expect(await started()).toBe(0);
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await search.pressSequentially("test");
+  await expect(search).toHaveValue("test");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    (window as any).settingsSearchTest.failRecorder = false;
+  });
+
   // A middle or side button pressed over Add is the shortcut, not a cancel.
   await add.click();
   await expect(status).toHaveText("Press a hotkey");
@@ -662,6 +683,8 @@ test("Write for me is found by name and sits below the dictation shortcuts", asy
   );
   const cards = page.locator("[data-setting-row] h3");
   const titles = await cards.allTextContents();
+  expect(titles).toContain("Hands-free");
+  expect(titles).toContain("Write for me");
   expect(titles.indexOf("Write for me")).toBeGreaterThan(
     titles.indexOf("Hands-free"),
   );

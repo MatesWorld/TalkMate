@@ -22,7 +22,7 @@ pub fn retry_dictation_models(app: AppHandle) {
 }
 
 /// Ends the Setup Assistant. Setup has downloaded a speech model through the
-/// server and put it in use by then, unless a paired computer's API
+/// server and put it in use by then, unless a cloud provider
 /// transcribes; the model may still be loading, which
 /// the first dictation waits for.
 #[tauri::command]

@@ -341,7 +341,8 @@ impl EditRequest {
             self.request = request;
             self.caret = Some(caret);
         }
-        self.dictating = false;
+        // prepare_editor consumes the flag after recognizing this as a return
+        // to typing, even when the model has become unavailable.
         self
     }
 
@@ -423,6 +424,24 @@ struct State {
 }
 
 impl State {
+    fn take_submission(&mut self) -> Option<(Editor, u64)> {
+        let editor = self.editor.take()?;
+        self.run += 1;
+        Some((editor, self.run))
+    }
+
+    fn publish(&mut self, run: u64, stage: Stage, card: &WriteCard) -> bool {
+        if self.run != run {
+            return false;
+        }
+        if matches!(stage, Stage::Working) {
+            self.prepared = None;
+        }
+        self.stage = stage;
+        self.card = Some(card.clone());
+        true
+    }
+
     /// The last keystroke or click can reach us after the global shortcut.
     /// Keep it attached to this opening, including while its microphone
     /// starts. True when the card on screen changed.
@@ -531,6 +550,68 @@ pub struct WriteStore {
 }
 
 impl WriteStore {
+    fn open_editor(
+        &self,
+        edit: EditRequest,
+        previous: Previous,
+        set_tray: impl FnOnce(TrayIconState),
+    ) -> Option<(bool, u32)> {
+        let mut state = self.lock();
+        if state.editor.is_some() {
+            return None;
+        }
+        state.run += 1;
+        if !matches!(state.stage, Stage::Ready(_) | Stage::Shown(_)) {
+            state.stage = Stage::Idle;
+        }
+        state.listening = None;
+        state.revising = None;
+        state.opened = state.opened.wrapping_add(1);
+        state.revision = 0;
+        state.handoff = None;
+        let card = state.card.take();
+        let had_card = card.is_some();
+        let opened = state.opened;
+        state.editor = Some(Editor {
+            opened,
+            edit,
+            previous,
+            card,
+        });
+        drop(state);
+        // Silence, a failed transcription and an oversized addition all
+        // return control to the editor. Nothing is being transcribed now.
+        set_tray(TrayIconState::Idle);
+        Some((had_card, opened))
+    }
+
+    fn set_editor_dictating(&self, dictating: bool) -> bool {
+        let mut state = self.lock();
+        let Some(editor) = state.editor.as_mut() else {
+            return false;
+        };
+        editor.edit.dictating = dictating;
+        true
+    }
+
+    fn keep_editor_on_failed_start(
+        &self,
+        reason: Option<WriteNotice>,
+        notify: impl FnOnce(Option<WriteNotice>),
+    ) -> bool {
+        if !self.set_editor_dictating(false) {
+            return false;
+        }
+        notify(reason);
+        true
+    }
+
+    fn listening_for_levels(&self) -> bool {
+        self.state
+            .try_lock()
+            .is_ok_and(|state| matches!(state.card, Some(WriteCard::Listening { .. })))
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -865,6 +946,12 @@ pub(crate) fn lines_of(text: &str) -> usize {
         .sum()
 }
 
+/// Write can listen even with the ordinary capsule disabled.
+pub(crate) fn listening_for_levels(app: &AppHandle) -> bool {
+    app.try_state::<Arc<WriteStore>>()
+        .is_some_and(|store| store.listening_for_levels())
+}
+
 /// Whether `card` is read and acted on: a result or a notice. Their keys
 /// (Tab, Shift+Tab and Enter) are armed once the card is drawn.
 fn takes_keys(card: &WriteCard) -> bool {
@@ -889,19 +976,20 @@ fn show(app: &AppHandle, card: &WriteCard) {
 }
 
 fn notice(app: &AppHandle, reason: WriteNotice) {
-    notice_with(app, reason, None);
+    notice_with(app, None, reason, None);
 }
 
-fn notice_with(app: &AppHandle, reason: WriteNotice, text: Option<String>) {
+fn notice_with(app: &AppHandle, run: Option<u64>, reason: WriteNotice, text: Option<String>) {
     let card = {
         let store = store(app);
         let mut state = store.lock();
+        if run.is_some_and(|run| state.run != run) {
+            return;
+        }
         state.listening = None;
         state.revising = None;
         // Silence or a failure before writing must not lose a ready draft.
-        if let Some(card) = blocked_revision(&state.stage, reason) {
-            card
-        } else {
+        let card = blocked_revision(&state.stage, reason).unwrap_or_else(|| {
             state.stage = Stage::Idle;
             WriteCard::Notice {
                 reason,
@@ -909,10 +997,12 @@ fn notice_with(app: &AppHandle, reason: WriteNotice, text: Option<String>) {
                 text,
                 request: None,
             }
-        }
+        });
+        state.card = Some(card.clone());
+        card
     };
     play_feedback_sound(app, SoundType::Failed);
-    present(app, card);
+    show(app, &card);
 }
 
 fn result_card(draft: &Draft) -> WriteCard {
@@ -938,7 +1028,7 @@ pub(crate) fn discard(app: &AppHandle) {
     };
     crate::shortcut::set_write_keys(app, false);
     if let Some(edit) = typed {
-        open_editor_with(app, edit.typed(""));
+        open_editor_with(app, edit);
     } else if editor.is_some() {
         hide_editor(app, None);
     } else if pending.is_some() {
@@ -963,13 +1053,7 @@ fn take_dictating(app: &AppHandle) -> Option<EditRequest> {
 /// of any selection there, and the request then runs. False without the
 /// editor.
 pub(crate) fn dictate_into_editor(app: &AppHandle) -> bool {
-    let store = store(app);
-    let mut state = store.lock();
-    let Some(editor) = state.editor.as_mut() else {
-        return false;
-    };
-    editor.edit.dictating = true;
-    true
+    store(app).set_editor_dictating(true)
 }
 
 /// Whether the request editor is open. It uses Escape itself.
@@ -979,9 +1063,7 @@ pub(crate) fn editor_open(app: &AppHandle) -> bool {
 
 /// The request did not start, so the editor, still open, works as before.
 pub(crate) fn not_dictating_into_editor(app: &AppHandle) {
-    if let Some(editor) = store(app).lock().editor.as_mut() {
-        editor.edit.dictating = false;
-    }
+    store(app).set_editor_dictating(false);
 }
 
 /// Takes the card away once Write for me is done with it. A dictation that
@@ -1020,12 +1102,10 @@ pub(crate) fn can_listen(app: &AppHandle) -> bool {
 /// Give the reason without covering or dismissing the editor. A speech
 /// model failure has no writing-provider notice.
 pub(crate) fn keep_editor_on_failed_start(app: &AppHandle, reason: Option<WriteNotice>) -> bool {
-    if store(app).lock().editor.is_none() {
-        return false;
-    }
-    play_feedback_sound(app, SoundType::Failed);
-    let _ = app.emit_to("bar_toast", "write-editor-unavailable", reason);
-    true
+    store(app).keep_editor_on_failed_start(reason, |reason| {
+        play_feedback_sound(app, SoundType::Failed);
+        let _ = app.emit_to("bar_toast", "write-editor-unavailable", reason);
+    })
 }
 
 /// Avoid showing the same unavailable-model notice twice.
@@ -1400,7 +1480,7 @@ pub(crate) fn not_heard(app: &AppHandle, failed: bool) {
     // Dictated while editing: the request comes back as it was typed.
     if let Some(edit) = take_dictating(app) {
         play_feedback_sound(app, SoundType::Failed);
-        return open_editor_with(app, edit.typed(""));
+        return open_editor_with(app, edit);
     }
     notice(
         app,
@@ -1421,8 +1501,13 @@ pub(crate) fn spoken(
     guard: Box<dyn Any + Send>,
 ) {
     // Escape or a duplicate completion must never run an orphaned request.
-    let Some(edit) = store(app).lock().listening.take() else {
-        return;
+    let (edit, run) = {
+        let store = store(app);
+        let mut state = store.lock();
+        let Some(edit) = state.listening.take() else {
+            return;
+        };
+        (edit, state.run)
     };
     let request = if edit.dictating {
         let (combined, caret) = edit.with_words(&request);
@@ -1434,7 +1519,6 @@ pub(crate) fn spoken(
                 EditRequest {
                     request: combined,
                     caret: Some(caret),
-                    dictating: false,
                     ..edit
                 },
             );
@@ -1453,14 +1537,17 @@ pub(crate) fn spoken(
             .map(|entry| entry.term.clone())
             .collect(),
     };
-    submit(app, job, Some(guard));
+    submit(app, run, job, Some(guard));
 }
 
 // --- Asking the model --------------------------------------------------------
 
-fn submit(app: &AppHandle, job: Job, guard: Option<Box<dyn Any + Send>>) {
+fn submit(app: &AppHandle, run: u64, job: Job, guard: Option<Box<dyn Any + Send>>) {
+    if store(app).lock().run != run {
+        return;
+    }
     // Nothing is sent. Keep the draft for a revision, otherwise the request.
-    let refuse = |reason| notice_with(app, reason, Some(job.request.clone()));
+    let refuse = |reason| job_notice(app, run, reason, Some(job.request.clone()));
     let target = match availability(app) {
         Ok(target) => target,
         Err(reason) => return refuse(reason),
@@ -1468,7 +1555,7 @@ fn submit(app: &AppHandle, job: Job, guard: Option<Box<dyn Any + Send>>) {
     if let Some(reason) = job.field.blocked {
         return refuse(reason);
     }
-    generate(app, job, target, guard);
+    generate(app, run, job, target, guard);
 }
 
 /// The text before the cursor as the model reads it. Text that was just
@@ -1481,13 +1568,7 @@ fn before_target<'a>(before: &'a str, target: Option<(TargetSource, &str)>) -> &
     }
 }
 
-fn generate(
-    app: &AppHandle,
-    job: Job,
-    target: ServerCleanupTarget,
-    guard: Option<Box<dyn Any + Send>>,
-) {
-    let settings = get_settings(app);
+fn material_for<'a>(job: &'a Job, settings: &crate::settings::AppSettings) -> Material<'a> {
     let screen_allowed = settings.screen_vocabulary && settings.write_screen_text == Some(true);
     // A revision is written from what its draft was written from.
     let field = job.base.as_ref().map_or(&job.field, |draft| &draft.field);
@@ -1510,18 +1591,37 @@ fn generate(
             (None, None) => (None, None),
         },
     };
-    let material = Material {
+    Material {
         request: &job.request,
         terms: &job.terms,
         target: target_text,
         earlier_request: earlier,
-        before_cursor: before_target(&field.before, target_text),
-        after_cursor: &field.after,
+        before_cursor: if settings.screen_vocabulary {
+            before_target(&field.before, target_text)
+        } else {
+            ""
+        },
+        after_cursor: if settings.screen_vocabulary {
+            &field.after
+        } else {
+            ""
+        },
         screen,
         // Never read: the user pastes what they copied into the request.
         clipboard: None,
         place: field.place.as_deref(),
-    };
+    }
+}
+
+fn generate(
+    app: &AppHandle,
+    run: u64,
+    job: Job,
+    target: ServerCleanupTarget,
+    guard: Option<Box<dyn Any + Send>>,
+) {
+    let material = material_for(&job, &get_settings(app));
+    let field = job.base.as_ref().map_or(&job.field, |draft| &draft.field);
     // The provider fills in the result form, or replies in the text format.
     let message = if target.result {
         rules::form_message(&material, app_class(app, field))
@@ -1531,13 +1631,15 @@ fn generate(
     let message = match message {
         Ok(message) => message,
         Err(refusal) => {
-            return notice(
+            return job_notice(
                 app,
+                run,
                 match refusal {
                     Refusal::NoRequest => WriteNotice::NotHeard,
                     Refusal::TargetTooLong => WriteNotice::TooLong,
                     Refusal::TargetHoldsSecret => WriteNotice::HoldsSecret,
                 },
+                None,
             )
         }
     };
@@ -1546,26 +1648,24 @@ fn generate(
     } else {
         rules::TEXT_INSTRUCTIONS
     };
-    let has_target = target_text.is_some();
+    let has_target = material.target.is_some();
     let selection = changes(field, job.base.as_ref());
     let store = store(app);
-    let run = {
-        let mut state = store.lock();
-        state.prepared = None;
-        state.stage = Stage::Working;
-        state.run
-    };
-    // Escape cancels a typed request too, which has no dictation behind it.
-    crate::shortcut::register_cancel_shortcut(app);
-    present(
+    publish(
         app,
+        run,
+        Stage::Working,
         WriteCard::Working {
             request: Some(job.request.clone()),
             selection,
         },
+        false,
     );
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        if store.lock().run != run {
+            return;
+        }
         let server = Arc::clone(&app.state::<Arc<ServerLink>>());
         let turn = ChatTurn {
             instructions,
@@ -1586,15 +1686,15 @@ fn generate(
             return;
         }
         match reply {
-            Some(Ok(Ok(reply))) => show_reply(&app, job, reply.ok()),
+            Some(Ok(Ok(reply))) => show_reply(&app, run, job, reply.ok()),
             Some(Ok(Err(error))) => {
                 // Never the provider's message: it can quote the request.
                 warn!("Write for me request failed: {:?}", error.problem);
-                failed_job(&app, job, WriteNotice::Failed);
+                failed_job(&app, run, job, WriteNotice::Failed);
             }
             Some(Err(_)) => {
                 warn!("Write for me request timed out");
-                failed_job(&app, job, WriteNotice::Failed);
+                failed_job(&app, run, job, WriteNotice::Failed);
             }
             None => {}
         }
@@ -1670,7 +1770,7 @@ fn resolve_reply(job: Job, reply: Reply, can_paste: bool) -> (Stage, WriteCard) 
             let card = result_card(&draft);
             (Stage::Ready(Box::new(draft)), card)
         }
-        Err(card) => (Stage::Idle, card),
+        Err(notice) => notice,
     }
 }
 
@@ -1694,7 +1794,7 @@ fn written_draft(
     text: String,
     replaces: bool,
     can_paste: bool,
-) -> Result<Draft, WriteCard> {
+) -> Result<Draft, (Stage, WriteCard)> {
     if let Some(base) = job.base {
         // A revised draft goes where its first version would have gone.
         let text = match &base.original {
@@ -1707,7 +1807,7 @@ fn written_draft(
             ..base
         });
     }
-    let field = job.field;
+    let field = &job.field;
     let target = match (&field.selection, &field.added) {
         (Some(selection), _) => Some((TargetSource::Selection, selection.clone())),
         (None, Some(added)) => Some((TargetSource::LastText, added.text.clone())),
@@ -1716,12 +1816,13 @@ fn written_draft(
     let (action, text, original) = match (replaces, target) {
         (true, Some((source, original))) => {
             if rules::same_text(original.trim(), text.trim()) {
-                return Err(WriteCard::Notice {
+                let card = WriteCard::Notice {
                     reason: WriteNotice::NoChange,
                     detail: None,
                     text: None,
-                    request: None,
-                });
+                    request: Some(job.request.clone()),
+                };
+                return Err((Stage::Shown(Box::new(edit_of(job))), card));
             }
             let editable = source == TargetSource::Selection
                 && !field.read_only
@@ -1736,40 +1837,64 @@ fn written_draft(
         }
         // `read_reply` refuses a replacement of nothing.
         (true, None) => {
-            return Err(WriteCard::Notice {
-                reason: WriteNotice::Unclear,
-                detail: None,
-                text: None,
-                request: None,
-            })
+            return Err((
+                Stage::Idle,
+                WriteCard::Notice {
+                    reason: WriteNotice::Unclear,
+                    detail: None,
+                    text: None,
+                    request: None,
+                },
+            ))
         }
         (false, _) => (WriteAction::Copy, text, None),
     };
     Ok(Draft {
         request: job.request,
-        field,
+        field: job.field,
         action,
         original,
         text,
     })
 }
 
-// Once writing starts the draft lives in the job, no longer in Stage::Ready.
-fn failed_job(app: &AppHandle, job: Job, reason: WriteNotice) {
-    notice_with(app, reason, job.base.map(|draft| draft.text));
+// Check ownership when the main thread actually displays the card. A delayed
+// worker (including its failure path) must never take over a newer request.
+fn publish(app: &AppHandle, run: u64, stage: Stage, card: WriteCard, failed: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if !store(&handle).lock().publish(run, stage, &card) {
+            return;
+        }
+        if matches!(card, WriteCard::Working { .. }) {
+            crate::shortcut::register_cancel_shortcut(&handle);
+        } else if failed {
+            play_feedback_sound(&handle, SoundType::Failed);
+        }
+        show(&handle, &card);
+    });
 }
 
-fn show_reply(app: &AppHandle, job: Job, reply: Option<Reply>) {
+fn job_notice(app: &AppHandle, run: u64, reason: WriteNotice, text: Option<String>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        notice_with(&handle, Some(run), reason, text);
+    });
+}
+
+// Once writing starts the draft lives in the job, no longer in Stage::Ready.
+fn failed_job(app: &AppHandle, run: u64, job: Job, reason: WriteNotice) {
+    job_notice(app, run, reason, job.base.map(|draft| draft.text));
+}
+
+fn show_reply(app: &AppHandle, run: u64, job: Job, reply: Option<Reply>) {
     let Some(reply) = reply else {
-        return failed_job(app, job, WriteNotice::Unclear);
+        return failed_job(app, run, job, WriteNotice::Unclear);
     };
     let can_paste = get_settings(app).paste_method != PasteMethod::None;
     let (stage, card) = resolve_reply(job, reply, can_paste);
-    store(app).lock().stage = stage;
-    if matches!(card, WriteCard::Notice { .. }) {
-        play_feedback_sound(app, SoundType::Failed);
-    }
-    present(app, card);
+    let failed = matches!(card, WriteCard::Notice { .. });
+    publish(app, run, stage, card, failed);
 }
 
 // --- Replace -------------------------------------------------------------------
@@ -1805,17 +1930,26 @@ fn apply_choice(app: &AppHandle) {
     apply(app, *draft, run);
 }
 
-/// Runs `work` on the main thread and waits for what it returns.
+/// The main thread must claim the work while the caller is still waiting.
+/// Once claimed, await the actual result rather than reporting a timeout
+/// while a paste is in progress.
 fn on_main<T: Send + 'static>(
     app: &AppHandle,
-    work: impl FnOnce() -> T + Send + 'static,
+    work: impl FnOnce(Instant) -> T + Send + 'static,
 ) -> Option<T> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let (start, waiting) = mpsc::sync_channel(0);
     let (sender, receiver) = mpsc::channel();
     app.run_on_main_thread(move || {
-        let _ = sender.send(work());
+        if start.send(()).is_ok() {
+            let _ = sender.send(work(deadline));
+        }
     })
     .ok()?;
-    receiver.recv_timeout(Duration::from_secs(15)).ok()
+    waiting
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()?;
+    receiver.recv().ok()
 }
 
 fn apply(app: &AppHandle, draft: Draft, run: u64) {
@@ -1835,23 +1969,12 @@ fn apply(app: &AppHandle, draft: Draft, run: u64) {
             finish(&app, run);
         }
         Err(NotReplaced::NotPasted) => {
-            if store(&app).lock().run == run {
-                notice_with(&app, WriteNotice::NotPasted, Some(draft.text.clone()));
-            }
+            job_notice(&app, run, WriteNotice::NotPasted, Some(draft.text));
         }
         Err(NotReplaced::Changed) => {
             let draft = copy_only(draft);
             let card = result_card(&draft);
-            {
-                let store = store(&app);
-                let mut state = store.lock();
-                if state.run != run {
-                    return;
-                }
-                state.stage = Stage::Ready(Box::new(draft));
-            }
-            play_feedback_sound(&app, SoundType::Failed);
-            present(&app, card);
+            publish(&app, run, Stage::Ready(Box::new(draft)), card, true);
         }
     });
 }
@@ -1874,44 +1997,45 @@ fn copy_only(draft: Draft) -> Draft {
     }
 }
 
-/// What the field holds now: its selection range as the snapshot gives it,
-/// with the selected text when the field says.
-struct Now {
-    snapshot: FocusedInsertionSnapshot,
-    selected: Option<String>,
-    expected_value: Option<String>,
-}
-
+/// A full value is optional (for example, a document may be too large).
+/// Read it first and always finish with a fresh focused-field snapshot.
 fn read_now(
-    app: &AppHandle,
-    target: &FocusedTextTargetIdentifier,
+    then: &FocusedInsertionSnapshot,
     replacement: &str,
-) -> Option<Now> {
-    let service = app.state::<Arc<FocusedInsertionService>>();
-    let snapshot = service.capture(false).ok().flatten().filter(|snapshot| {
-        !snapshot.secure && !snapshot.unverified && snapshot.target_identifier == *target
-    })?;
-    let value = service.observation_value(&snapshot).ok().flatten();
-    let (selected, expected_value) =
-        if let Some((before, selected, after)) = value.as_ref().and_then(split_value) {
-            (
-                Some(selected),
-                Some(format!("{before}{replacement}{after}")),
-            )
-        } else {
-            (
-                snapshot
-                    .context
-                    .as_ref()
-                    .map(|ctx| ctx.selected_text.clone()),
-                None,
-            )
-        };
-    Some(Now {
-        snapshot,
-        selected,
-        expected_value,
-    })
+    value: Option<CorrectionObservationValue>,
+    capture: impl FnOnce() -> Option<FocusedInsertionSnapshot>,
+) -> Option<(FocusedInsertionSnapshot, String, Option<String>)> {
+    let range = then.selection?;
+    let full = if let Some(value) = value {
+        if value.selection_location != range.location || value.selection_length != range.length {
+            return None;
+        }
+        Some(split_value(&value)?)
+    } else {
+        None
+    };
+    let snapshot = capture()?;
+    if snapshot.secure
+        || snapshot.unverified
+        || snapshot.target_identifier != then.target_identifier
+        || snapshot.selection != Some(range)
+    {
+        return None;
+    }
+    let latest = snapshot
+        .context
+        .as_ref()
+        .map(|ctx| ctx.selected_text.as_str());
+    let (selected, expected) = match full {
+        Some((before, selected, after)) => {
+            if latest.is_some_and(|text| !rules::same_text(text, &selected)) {
+                return None;
+            }
+            (selected, Some(format!("{before}{replacement}{after}")))
+        }
+        None => (latest?.to_string(), None),
+    };
+    Some((snapshot, selected, expected))
 }
 
 /// Reading the clipboard doesn't mean the editor accepted the replacement.
@@ -1964,6 +2088,26 @@ fn confirm_replacement(
 /// Checks the field again and types the draft over the selection it was
 /// written for. Returns the field and the text that went in. Any doubt is an
 /// error: the caller offers Copy.
+fn checked_replacement<T>(
+    then: &FocusedInsertionSnapshot,
+    original: &str,
+    deadline: Instant,
+    replacement: &str,
+    value: Option<CorrectionObservationValue>,
+    capture: impl FnOnce() -> Option<FocusedInsertionSnapshot>,
+    paste: impl FnOnce(&FocusedInsertionSnapshot) -> Result<T, NotReplaced>,
+) -> Result<(T, Option<String>), NotReplaced> {
+    let (snapshot, selected, expected) =
+        read_now(then, replacement, value, capture).ok_or(NotReplaced::Changed)?;
+    if !rules::same_text(&selected, original) {
+        return Err(NotReplaced::Changed);
+    }
+    if Instant::now() >= deadline {
+        return Err(NotReplaced::NotPasted);
+    }
+    Ok((paste(&snapshot)?, expected))
+}
+
 fn replace(
     app: &AppHandle,
     draft: &Draft,
@@ -1978,39 +2122,40 @@ fn replace(
         std::thread::sleep(Duration::from_millis(10));
     }
     let then = draft.field.snapshot.as_ref().ok_or(NotReplaced::Changed)?;
-    let original = draft.original.as_deref().ok_or(NotReplaced::Changed)?;
-    let now = read_now(app, &then.target_identifier, &draft.text).ok_or(NotReplaced::Changed)?;
-    let same = now.snapshot.selection == then.selection
-        && now
-            .selected
-            .as_deref()
-            .is_some_and(|selected| rules::same_text(selected, original));
-    if !same {
-        return Err(NotReplaced::Changed);
-    }
-    let target = now.snapshot.target_identifier.clone();
-    let text = draft.text.clone();
-    let pasted = text.clone();
+    let original = draft.original.clone().ok_or(NotReplaced::Changed)?;
+    let target = then.target_identifier.clone();
+    let expected = then.clone();
+    let pasted = draft.text.clone();
+    let text = pasted.clone();
     let handle = app.clone();
-    // Never with send: Write for me only writes.
-    let paste = on_main(app, move || {
-        if store(&handle).lock().run != run {
-            return Err("Write for me cancelled".to_owned());
-        }
-        crate::utils::paste(text, handle, false, &now.snapshot)
-    });
-    match paste {
-        Some(Ok(None)) => {}
-        Some(Ok(Some(receipt))) => {
-            let _ = tauri::async_runtime::block_on(receipt);
-        }
-        Some(Err(error)) => {
-            warn!("Write for me could not paste: {error}");
-            return Err(NotReplaced::NotPasted);
-        }
-        None => return Err(NotReplaced::NotPasted),
+    // Re-read after the queue delay, immediately before typing. Never send.
+    let (receipt, expected_value) = on_main(app, move |deadline| {
+        let service = handle.state::<Arc<FocusedInsertionService>>();
+        checked_replacement(
+            &expected,
+            &original,
+            deadline,
+            &text,
+            service.observation_value(&expected).ok().flatten(),
+            || service.capture(false).ok().flatten(),
+            |snapshot| {
+                if store(&handle).lock().run != run || crate::input::paste_modifiers_held() {
+                    return Err(NotReplaced::NotPasted);
+                }
+                crate::utils::paste(text.clone(), handle.clone(), false, snapshot).map_err(
+                    |error| {
+                        warn!("Write for me could not paste: {error}");
+                        NotReplaced::NotPasted
+                    },
+                )
+            },
+        )
+    })
+    .ok_or(NotReplaced::NotPasted)??;
+    if let Some(receipt) = receipt {
+        let _ = tauri::async_runtime::block_on(receipt);
     }
-    if !confirm_replacement(app, then, now.expected_value.as_deref(), &pasted, run) {
+    if !confirm_replacement(app, then, expected_value.as_deref(), &pasted, run) {
         return Err(NotReplaced::NotPasted);
     }
     Ok((target, pasted))
@@ -2112,36 +2257,32 @@ fn edit_context(stage: &Stage) -> Option<EditRequest> {
     }
 }
 
+// Returning an interrupted addition is local editing, even if the model
+// stopped being available while the user was speaking.
+fn prepare_editor(
+    mut edit: EditRequest,
+    ready: impl FnOnce() -> Result<(), WriteNotice>,
+) -> Result<EditRequest, WriteNotice> {
+    if !edit.dictating {
+        ready()?;
+    }
+    edit.dictating = false;
+    Ok(edit)
+}
+
 /// Both the listening card and the pencil already have the original
 /// selection. Never recapture context from an app that may have changed.
 pub(crate) fn open_editor_with(app: &AppHandle, edit: EditRequest) {
-    if let Err(reason) = availability(app) {
-        return unavailable(app, reason);
-    }
+    let edit = match prepare_editor(edit, || availability(app).map(|_| ())) {
+        Ok(edit) => edit,
+        Err(reason) => return unavailable(app, reason),
+    };
     let store = store(app);
     let previous = Previous::current(edit.field.snapshot.as_ref());
-    let (had_card, opened) = {
-        let mut state = store.lock();
-        if state.editor.is_some() {
-            return;
-        }
-        state.run += 1;
-        if !matches!(state.stage, Stage::Ready(_) | Stage::Shown(_)) {
-            state.stage = Stage::Idle;
-        }
-        state.listening = None;
-        state.revising = None;
-        state.opened = state.opened.wrapping_add(1);
-        state.revision = 0;
-        state.handoff = None;
-        let card = state.card.take();
-        state.editor = Some(Editor {
-            opened: state.opened,
-            edit,
-            previous,
-            card: card.clone(),
-        });
-        (card.is_some(), state.opened)
+    let Some((had_card, opened)) =
+        store.open_editor(edit, previous, |tray| set_tray_state(app, tray))
+    else {
+        return;
     };
     crate::shortcut::set_write_keys(app, false);
     if had_card {
@@ -2379,7 +2520,7 @@ pub fn write_submit(app: AppHandle, request: String) {
     if request.trim().is_empty() || request.trim().chars().count() > rules::LONGEST_REQUEST {
         return;
     }
-    let Some(editor) = store(&app).lock().editor.take() else {
+    let Some((editor, run)) = store(&app).lock().take_submission() else {
         return;
     };
     hide_editor(&app, Some(editor.previous));
@@ -2394,7 +2535,7 @@ pub fn write_submit(app: AppHandle, request: String) {
             .collect(),
         field: editor.edit.field,
     };
-    std::thread::spawn(move || submit(&app, job, None));
+    std::thread::spawn(move || submit(&app, run, job, None));
 }
 
 /// The waveform in the editor: say the request instead. The editor closes,
@@ -2685,7 +2826,10 @@ mod tests {
         );
         // Back in the editor: the typed request, with any words heard, and
         // no longer dictated into.
-        let back = typed("reply to Sam").typed("");
+        let back = prepare_editor(typed("reply to Sam").typed(""), || {
+            Err(WriteNotice::NotReady)
+        })
+        .unwrap();
         assert_eq!(back.request, "reply to Sam");
         assert!(!back.dictating);
         assert_eq!(
@@ -2737,7 +2881,11 @@ mod tests {
         assert_eq!(back.request, "reply to Sam");
         assert_eq!(back.caret, Some(WriteCaret { start: 9, end: 12 }));
         // Typed instead, mid-dictation: the caret follows the words heard.
-        let back = typed_at("reply to |Sam| warmly").typed("Alex");
+        let back = prepare_editor(typed_at("reply to |Sam| warmly").typed("Alex"), || {
+            Err(WriteNotice::NotReady)
+        })
+        .unwrap();
+        assert!(!back.dictating);
         assert_eq!(back.request, "reply to Alex warmly");
         assert_eq!(back.caret, Some(WriteCaret { start: 13, end: 13 }));
         // Said instead: the whole request again, wherever the caret was.
@@ -2988,6 +3136,45 @@ mod tests {
         let Stage::Ready(draft) = stage else {
             panic!("draft lost")
         };
+        let then = draft.field.snapshot.as_ref().unwrap();
+        let check = |snapshot, value, deadline| {
+            checked_replacement(
+                then,
+                draft.original.as_deref().unwrap(),
+                deadline,
+                "New",
+                value,
+                || snapshot,
+                |_| Ok(()),
+            )
+        };
+        let later = Instant::now() + Duration::from_secs(15);
+        let full = || Some(value("Dear Sam, ", "Old", " Thanks"));
+        assert!(check(Some(then.clone()), None, later).is_ok());
+        assert!(
+            matches!(check(Some(then.clone()), full(), later), Ok(((), Some(expected))) if expected == "Dear Sam, New Thanks")
+        );
+        assert!(matches!(
+            check(Some(then.clone()), full(), Instant::now()),
+            Err(NotReplaced::NotPasted)
+        ));
+        let mut moved = then.clone();
+        moved.target_identifier = target(2);
+        let shifted = snapshot("Dear Sam, Old ", "Old", "");
+        let changed = snapshot("Dear Sam, ", "Bad", " Thanks");
+        for (snapshot, observed) in [
+            (None, full()),
+            (Some(moved), None),
+            (Some(shifted), full()),
+            (Some(then.clone()), Some(value("Dear Sam, Old ", "Old", ""))),
+            (Some(changed.clone()), full()),
+            (Some(changed), None),
+        ] {
+            assert!(matches!(
+                check(snapshot, observed, later),
+                Err(NotReplaced::Changed)
+            ));
+        }
         let draft = copy_only(*draft);
         let card = result_card(&draft);
         assert!(matches!(
@@ -3192,6 +3379,63 @@ mod tests {
         let field = read_field(Some(bank), None, None, Some("screen".into()), true);
         assert_eq!(field.blocked, Some(WriteNotice::PrivatePlace));
         assert!(field.before.is_empty() && field.screen.is_none() && field.selection.is_none());
+    }
+
+    #[test]
+    fn editing_a_draft_respects_context_awareness_at_submission_in_both_formats() {
+        let mut field = selected("Old");
+        field.screen = Some("Window text".into());
+        let mut revision = job(Field::default());
+        revision.base =
+            Some(draft_from(job(field), Reply::Replace("New draft".into()), true).unwrap());
+        for allowed in [true, false] {
+            let material = material_for(
+                &revision,
+                &crate::settings::AppSettings {
+                    screen_vocabulary: allowed,
+                    write_screen_text: Some(true),
+                    ..Default::default()
+                },
+            );
+            for message in [
+                rules::message(&material),
+                rules::form_message(&material, None),
+            ] {
+                let message = message.unwrap();
+                assert!(message.contains("New draft"));
+                for context in ["Dear Sam", "Thanks", "Window text"] {
+                    assert_eq!(message.contains(context), allowed, "{message}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_delayed_submission_cannot_publish_over_a_new_dictation_or_request() {
+        let mut state = State {
+            editor: Some(editor(1, "first", None)),
+            ..Default::default()
+        };
+        let (_, first) = state.take_submission().unwrap();
+        state.dictation_takes_editor();
+        let working = WriteCard::Working {
+            request: Some("first".into()),
+            selection: false,
+        };
+        assert!(!state.publish(first, Stage::Working, &working));
+        assert!(state.card.is_none());
+        state.editor = Some(editor(2, "second", None));
+        let (_, second) = state.take_submission().unwrap();
+        let card = WriteCard::Working {
+            request: Some("second".into()),
+            selection: false,
+        };
+        assert!(state.publish(second, Stage::Working, &card));
+        let (stage, reply) =
+            resolve_reply(job(selected("Old")), Reply::Replace("New".into()), true);
+        assert!(!state.publish(first, stage, &reply));
+        assert_eq!(state.card, Some(card));
+        assert!(matches!(state.stage, Stage::Working));
     }
 
     #[test]
@@ -3422,13 +3666,16 @@ mod tests {
         assert_eq!(edit.request, "Open Chrome");
         assert_eq!(edit.field.selection.as_deref(), Some("Same text."));
         assert!(edit.base.is_none());
-        assert!(matches!(
-            draft_from(job(field()), Reply::Replace(" Same text.\n".into()), true),
-            Err(WriteCard::Notice {
-                reason: WriteNotice::NoChange,
-                ..
-            })
-        ));
+        let (stage, card) =
+            resolve_reply(job(field()), Reply::Replace(" Same text.\n".into()), true);
+        assert!(matches!(card, WriteCard::Notice {
+            reason: WriteNotice::NoChange, request: Some(request), text: None, ..
+        } if request == "make it shorter"));
+        assert!(matches!(stage, Stage::Shown(_)));
+        let edit = edit_context(&stage).unwrap();
+        assert_eq!(edit.request, "make it shorter");
+        assert_eq!(edit.field.selection.as_deref(), Some("Same text."));
+        assert!(edit.base.is_none());
     }
 
     #[test]
@@ -3563,6 +3810,98 @@ mod tests {
         let selected = Some((TargetSource::Selection, "Sam, "));
         assert_eq!(before_target("Hi Sam, ", selected), "Hi Sam, ");
         assert_eq!(before_target("Hi Sam, ", None), "Hi Sam, ");
+    }
+
+    #[test]
+    fn a_failed_dictation_start_keeps_the_same_editor_request_and_selection() {
+        let store = WriteStore::default();
+        assert!(!store.keep_editor_on_failed_start(None, |_| panic!("no editor to notify")));
+        let (_, opened) = store
+            .open_editor(EditRequest::default(), Previous::default(), |_| {})
+            .unwrap();
+        let caret = WriteCaret { start: 9, end: 12 };
+        store
+            .lock()
+            .update_editor(opened, 1, "reply to Sam warmly".into(), caret);
+        let run = store.lock().run;
+        for reason in [
+            None,
+            Some(WriteNotice::NotReady),
+            Some(WriteNotice::NeedsModel),
+        ] {
+            assert!(store.set_editor_dictating(true));
+            let mut notices = Vec::new();
+            assert!(store.keep_editor_on_failed_start(reason, |notice| notices.push(notice)));
+            assert_eq!(notices, [reason]);
+            let state = store.lock();
+            assert_eq!(state.run, run);
+            assert!(state.card.is_none());
+            let editor = state.editor.as_ref().unwrap();
+            assert_eq!(editor.opened, opened);
+            assert!(!editor.edit.dictating);
+            assert_eq!(editor.edit.request, "reply to Sam warmly");
+            assert_eq!(editor.edit.caret, Some(caret));
+        }
+        store.lock().update_editor(
+            opened,
+            2,
+            "reply to Alex warmly".into(),
+            WriteCaret { start: 13, end: 13 },
+        );
+        assert_eq!(
+            store.lock().take_editor(opened).unwrap().edit.request,
+            "reply to Alex warmly"
+        );
+    }
+
+    #[test]
+    fn returning_to_the_editor_ends_transcribing_and_keeps_the_request_and_caret() {
+        for words in ["", &"a".repeat(rules::LONGEST_REQUEST)] {
+            let store = WriteStore::default();
+            store.lock().card = Some(WriteCard::Working {
+                request: None,
+                selection: false,
+            });
+            let mut edit = typed_at("reply |here");
+            if !words.is_empty() {
+                let (combined, caret) = edit.with_words(words);
+                edit.request = combined;
+                edit.caret = Some(caret);
+            }
+            let edit = prepare_editor(edit, || Err(WriteNotice::NotReady)).unwrap();
+            assert!(!edit.dictating);
+            let mut tray = TrayIconState::Transcribing;
+            let mut restore = |state| tray = state;
+            assert_eq!(
+                store.open_editor(edit.clone(), Previous::default(), &mut restore),
+                Some((true, 1))
+            );
+            assert_eq!(tray, TrayIconState::Idle);
+            let mut state = store.lock();
+            assert!(state.card.is_none());
+            let restored = state.take_editor(1).unwrap().edit;
+            assert_eq!(restored.request, edit.request);
+            assert_eq!(restored.caret, edit.caret);
+        }
+    }
+
+    #[test]
+    fn only_the_listening_card_needs_microphone_levels() {
+        let store = WriteStore::default();
+        assert!(!store.listening_for_levels());
+        store.lock().card = Some(WriteCard::Listening {
+            selection: false,
+            speaking: false,
+            adds_to: None,
+        });
+        assert!(store.listening_for_levels());
+        store.lock().card = Some(WriteCard::Working {
+            selection: false,
+            request: None,
+        });
+        assert!(!store.listening_for_levels());
+        store.lock().discard();
+        assert!(!store.listening_for_levels());
     }
 
     #[test]

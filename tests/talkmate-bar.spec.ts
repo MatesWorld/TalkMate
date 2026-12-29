@@ -94,7 +94,13 @@ async function mockBackend(
                 },
               };
             if (command === "get_overlay_state")
-              return { visible: false, state: "", parked: true, bar: true };
+              return {
+                visible: false,
+                presentation: 0,
+                state: "",
+                parked: true,
+                bar: true,
+              };
             if (command === "set_selected_microphone")
               bar.microphone = args.deviceName;
             if (command === "get_available_microphones")
@@ -492,10 +498,22 @@ test("a dictation takes the bar's place", async ({ page }) => {
   await mountBar(page);
   await expect(page.locator(".bar-idle")).toBeVisible();
   await page.evaluate(() =>
-    (window as any).emitNative("show-overlay", "recording"),
+    (window as any).emitNative("show-overlay", {
+      visible: true,
+      presentation: 1,
+      state: "recording",
+    }),
   );
   await expect(page.locator(".bar")).toHaveCount(0);
   await expect(page.locator(".cap")).toBeVisible();
+
+  // The window finished parking before the webview received the earlier hide.
+  await page.evaluate(() => {
+    (window as any).emitNative("overlay-parked", [3, true]);
+    (window as any).emitNative("hide-overlay", 2);
+  });
+  await expect(page.locator(".bar-idle")).toBeVisible();
+  await expect(page.locator(".cap")).toHaveCount(0);
 });
 
 test(

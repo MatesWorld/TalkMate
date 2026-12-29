@@ -350,7 +350,12 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             do {
                 tries += 1
                 let result = try await work()
-                if tries > 1 { log("gpu page: \(label) went through on try \(tries)") }
+                if tries > 1 {
+                    #if DEBUG
+                    onRetry?(label)
+                    #endif
+                    log("gpu page: \(label) went through on try \(tries)")
+                }
                 return result
             } catch GPUEngineError.interrupted where ContinuousClock.now < deadline {
                 if tries == 1 { log("gpu page: \(label) interrupted (keyboard \(visible ? "on screen" : "hidden")), trying again on screen") }
@@ -544,6 +549,9 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
                                                 in: nil, in: .page) { result in
                         reply.finish(result.mapError { $0 as Error })
                     }
+                    #if DEBUG
+                    onCall?(method)
+                    #endif
                     Task { [weak reply] in
                         try? await Task.sleep(for: timeout)
                         reply?.finish(.failure(CallTimedOut()))
@@ -679,6 +687,10 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     }
 
     #if DEBUG
+    /// Let the harness interrupt an actual page call and observe retries.
+    var onCall: ((String) -> Void)?
+    var onRetry: ((String) -> Void)?
+
     /// Development only: ends the page as iOS ending its process would, for TalkMate's harness.
     func simulatePageEnded() {
         if let webView { webViewWebContentProcessDidTerminate(webView) }

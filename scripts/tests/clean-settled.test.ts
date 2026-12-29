@@ -60,6 +60,26 @@ test("a worktree T3 does not know is left alone", () => {
   expect(settledWorktrees(t3With([other]), "/unknown")).toEqual([]);
 });
 
+test("an open family protects a shared secondary worktree", () => {
+  const t3 = t3With([
+    { family: "a", worktree: "/main", settled: true },
+    { family: "a", worktree: "/shared", settled: true },
+    { family: "b", worktree: "/shared", settled: true },
+    other,
+  ]);
+  expect(settledWorktrees(t3, "/main")).toEqual(["/main"]);
+  expect(settledWorktrees(t3, "/shared")).toEqual([]);
+});
+
+test("an unrelated thread still using the path keeps it", () => {
+  const t3 = t3With([
+    { family: "a", worktree: "/main", settled: true },
+    { family: "a", worktree: "/other", settled: true },
+    other,
+  ]);
+  expect(settledWorktrees(t3, "/main")).toEqual(["/main"]);
+});
+
 test("only Cargo build folders that are idle are deleted", async () => {
   const root = mkdtempSync(join(tmpdir(), "clean-settled-"));
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

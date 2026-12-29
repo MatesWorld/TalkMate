@@ -30,6 +30,7 @@ from huggingface_hub import hf_hub_download
 
 sys.path.insert(0, os.path.dirname(__file__))
 import fluid_speech_pro  # noqa: E402
+from conversion_checks import check_decoder, check_encoder, check_tokens  # noqa: E402
 
 BLANK = 8192
 PREPROCESSOR = ("FluidInference/parakeet-tdt-0.6b-v3-coreml", "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe")
@@ -117,9 +118,7 @@ def main(nemo, out):
         padded[:, :, : mel.shape[2]] = mel
         ref, ref_length = encoder(padded, mel_length.int())
     got = compiled.predict({"mel": padded.numpy(), "mel_length": mel_length.int().numpy()})
-    n = int(ref_length[0])
-    a, b = got["encoder"][0, :, :n], ref[0, :, :n].numpy()
-    print(f"Encoder: cosine to PyTorch {float((a * b).sum() / np.linalg.norm(a) / np.linalg.norm(b)):.4f}")
+    check_encoder(got["encoder"], got["encoder_length"].item(), ref.numpy(), int(ref_length[0]))
 
     decoder = Decoder(model.decoder)
     compiled = convert(decoder, (torch.tensor([[5]], dtype=torch.int32), torch.tensor([1], dtype=torch.int32),
@@ -132,21 +131,21 @@ def main(nemo, out):
     got = compiled.predict({"targets": np.array([[17]], np.int32), "target_length": np.array([1], np.int32), "h_in": h, "c_in": h})
     with torch.no_grad():
         g, _ = model.decoder.predict(torch.tensor([[17]]), (torch.from_numpy(h), torch.from_numpy(h)), add_sos=False, batch_size=1)
-    print(f"Decoder: largest difference from PyTorch {float(np.abs(got['decoder'][0, :, 0] - g[0, -1].numpy()).max()):.4f}")
+    check_decoder(got["decoder"][0, :, 0], g[0, -1].numpy())
 
     joint = Joint(model.joint)
     compiled = convert(joint, (torch.randn(1, 1024, 1), torch.randn(1, 640, 1)),
                        [tensor("encoder_step", (1, 1024, 1), np.float32), tensor("decoder_step", (1, 640, 1), np.float32)],
                        [ct.TensorType(name=n, dtype=t) for n, t in [("token_id", np.int32), ("token_prob", np.float32), ("duration", np.int32)]],
                        f"{out}/JointDecision")
-    same = 0
-    for _ in range(200):
+    same, steps = 0, 200
+    for _ in range(steps):
         x = {"encoder_step": rng.normal(0, 1, (1, 1024, 1)).astype(np.float32),
              "decoder_step": rng.normal(0, 1, (1, 640, 1)).astype(np.float32)}
         with torch.no_grad():
             want = joint(torch.from_numpy(x["encoder_step"]), torch.from_numpy(x["decoder_step"]))[0]
         same += int(compiled.predict(x)["token_id"].flat[0] == int(want.flatten()[0]))
-    print(f"JointDecision: same token as PyTorch on {same}/200 random steps")
+    check_tokens(same, steps)
 
     repo, revision = PREPROCESSOR
     for name in ["parakeet_vocab.json"] + [f"Preprocessor.mlmodelc/{f}" for f in

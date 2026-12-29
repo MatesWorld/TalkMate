@@ -44,6 +44,8 @@ set -uo pipefail
 start_dir="$PWD"
 cd "$(dirname "$0")/.." || exit 1
 ios="$PWD"
+source Scripts/screens-proof/checks.sh || exit 1
+source Scripts/screens-proof/pictures.sh || exit 1
 build_root="$ios/.build-support"
 server="$ios/Scripts/screens-proof/server.mjs"
 simulator_name="TalkMate screens proof"
@@ -238,7 +240,6 @@ wait_line() {
     return 1
 }
 field() { echo "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n 1; }
-median() { echo "$1" | tr ' ' '\n' | grep . | sort -n | awk '{ all[NR] = $1 } END { if (NR) print all[int((NR + 1) / 2)] }'; }
 # open_page: cold start of the proof page; waits for app.ready.
 # Sets `ready_ms`, `memory`, `label`, `embedded`, `update_id`, `path`.
 open_page() {
@@ -279,13 +280,12 @@ time_launches() {
     done
     terminate
 }
-shot() { sleep 1; xcrun simctl io "$device" screenshot "$out/$1.png" >/dev/null 2>&1; }
 requests() { cat "$secrets/store/requests.log" 2>/dev/null; }
 # wait_request <seconds> <text> [count]: waits until the server has logged the text that many times.
 wait_request() {
     local deadline=$((SECONDS + $1))
     while [ $SECONDS -le "$deadline" ]; do
-        [ "$(requests | grep -c -- "$2")" -ge "${3:-1}" ] && return 0
+        [ "$(requests | grep -Ec -- "$2")" -ge "${3:-1}" ] && return 0
         sleep 0.2
     done
     return 1
@@ -402,17 +402,11 @@ if [ "$part" != updates ]; then
         fail "Keyboard check: $(tail -n 2 "$out/keyboard.log" | xargs)"
     fi
     # The frameworks are linked delayed, so that what they do when loaded waits for the first screen.
-    not_delayed=""
-    for file in "$app/TalkMate" "$app"/*.dylib; do
-        [ -f "$file" ] || continue
-        otool -l "$file" | grep -A 8 'cmd LC_LOAD.*DYLIB' >>"$out/linking.log"
-        for name in $(otool -L "$file" | sed -n 's|.*/Frameworks/\([A-Za-z]*\)\.framework.*|\1|p; s|.*@rpath/\([A-Za-z]*\)\.framework.*|\1|p' | sort -u); do
-            [ "$name" = llama ] && continue
-            [ -d "Packages/TalkMateScreens/xcframeworks/$name.xcframework" ] || continue
-            otool -l "$file" | grep -A 8 "name .*/$name.framework" | grep_quiet "delay-init" || not_delayed="$not_delayed $name"
-        done
-    done
-    if [ -z "$not_delayed" ]; then pass "The app links the screens' frameworks delayed"; else fail "Linked for launch, not delayed:$not_delayed (linking.log)"; fi
+    if check_linking; then
+        pass "The app links the screens' frameworks delayed"
+    else
+        fail "Could not verify delayed loading of the screens' frameworks (linking.log)"
+    fi
     have_baseline=""
     if [ -n "$app_zip" ]; then
         note "No comparison with a build without the screens package on this Mac"
@@ -606,10 +600,7 @@ stage "opening the page offline, on a fresh install"
 if open_page && [ "$label" = embedded ]; then
     note "Fresh install, update server unreachable: first launch $ready_ms ms (first launch after install with updates off: ${first_ms:-?} ms)"
     note "How the view arrived with updates on: $path"
-    times=""
-    for _ in 1 2 3; do open_page && times="$times $ready_ms"; done
-    note "Three more cold starts, ms:$times"
-    no_delay "Offline, fresh install" "$(median "$times $ready_ms")"
+    time_offline "Offline, fresh install" embedded
     shot offline-fresh-install
 else
     fail "Offline, fresh install: the page did not draw the built-in screens (label=${label:-none})"
@@ -638,14 +629,7 @@ if publish update-a; then
 
     # Offline after an update.
     stop_server
-    times=""
-    for _ in 1 2 3; do open_page && times="$times $ready_ms"; done
-    if [ "$label" = update-a ] && [ -n "$(median "$times")" ]; then
-        note "Update applied, then server stopped: three cold starts, ms:$times"
-        no_delay "Offline, after an update" "$(median "$times")"
-    else
-        fail "Offline, after an update: the page did not draw the update (label=${label:-none})"
-    fi
+    time_offline "Offline, after an update" update-a
     start_server
 fi
 
@@ -659,39 +643,10 @@ fi
 
 # Rollback to the built-in screens.
 stage "rehearsing a rollback"
-if node "$server" rollback --store "$secrets/store" --runtime "$runtime" --key "$secrets/keys/private-key.pem" >/dev/null; then
-    open_page
-    wait_request 20 "200 directive" || note "The app did not ask for the rollback within 20 s"
-    sleep 3
-    open_page
-    if [ "$label" = embedded ] && [ "$embedded" = true ]; then
-        pass "Rollback: the built-in screens are back on the second launch"
-        shot rollback
-    else
-        fail "Rollback: the app shows label=${label:-none} embedded=${embedded:-?}"
-    fi
-fi
+check_rollback
 
-# A bundle that fails at start.
 stage "rehearsing a bundle that fails at start"
-if publish update-crash; then
-    open_page
-    wait_request 30 "asset $published_bundle 200" || note "The app did not fetch the failing bundle within 30 s"
-    sleep 3
-    launches=0
-    recovered=""
-    while [ $launches -lt 3 ] && [ -z "$recovered" ]; do
-        launches=$((launches + 1))
-        if open_page; then recovered="$label"; else shot "failing-bundle-launch-$launches"; fi
-    done
-    if [ "$recovered" = embedded ]; then
-        pass "A bundle that fails at start is dropped: the built-in screens drew on launch $launches after it was downloaded"
-        note "A launch count above 1 means the page did not draw, or the app closed, before it fell back."
-        if requests | grep_quiet "failed=.*$published_id"; then note "The app told the server which update failed"; else note "The app has not yet told the server which update failed"; fi
-    else
-        fail "After a bundle that fails at start the app shows label=${recovered:-nothing} in $launches launches"
-    fi
-fi
+if publish update-crash; then check_recovery; fi
 find_container
 cp "$(proof_log)" "$out/screens-proof.log" 2>/dev/null
 cp "$secrets/store/requests.log" "$out/update-requests.log" 2>/dev/null

@@ -80,6 +80,52 @@ impl LiveApi {
     }
 }
 
+/// A cloud provider may send no further text until the user speaks again.
+/// Recheck the last partial once after a half second of captured silence,
+/// matching the local transcript's polling interval.
+#[derive(Default)]
+struct CloudWatch {
+    pending: Option<(usize, String)>,
+}
+
+impl CloudWatch {
+    fn update(
+        &mut self,
+        watch: &mut TranscriptWatch,
+        recording: &LiveRecording,
+        partial: Option<(usize, &str)>,
+    ) {
+        if partial.is_none() && self.pending.is_none() {
+            return;
+        }
+        if !(watch.listens)() {
+            self.pending = None;
+            return;
+        }
+        let heard = recording.sample_count();
+        if let Some((from, _)) = &self.pending {
+            // A continuation may still be on its way to the provider. Revoke
+            // the previous observation before accepting any more text.
+            if recording.spoken_since(*from, usize::MAX) != Some(0) {
+                self.pending = None;
+                (watch.read)("");
+            }
+        }
+        if let Some((sent, text)) = partial {
+            self.pending = None;
+            if recording.spoken_since(sent, usize::MAX) == Some(0) {
+                (watch.read)(text);
+                self.pending = Some((sent, text.to_owned()));
+            }
+        } else if let Some((sent, text)) = &self.pending {
+            if heard >= sent + 8_000 {
+                (watch.read)(text);
+                self.pending = None;
+            }
+        }
+    }
+}
+
 async fn stream(
     server: &ServerLink,
     route: CloudSpeech,
@@ -93,6 +139,7 @@ async fn stream(
     let (mut socket, _) =
         tokio::time::timeout(Duration::from_secs(12), connect_async(request)).await??;
     let mut prefix = talkmate_core::cleanup::read_ahead::LivePrefix::default();
+    let mut watch = CloudWatch::default();
     let mut sent = 0;
     let mut ended = false;
     let mut clock = tokio::time::interval(Duration::from_millis(80));
@@ -104,6 +151,9 @@ async fn stream(
                     anyhow::bail!("Recording cancelled");
                 }
                 if !ended {
+                    if let Some(w) = &mut updates.watch {
+                        watch.update(w, &recording, None);
+                    }
                     let to = recording.sample_count().min(sent + 16000);
                     if to > sent {
                         if let Some(new) = recording.copy(sent..to) {
@@ -156,9 +206,7 @@ async fn stream(
                     sink(&LiveTranscript { settled: String::new(), tentative: text.into() });
                 }
                 if let Some(w) = &mut updates.watch {
-                    if (w.listens)() {
-                        (w.read)(text);
-                    }
+                    watch.update(w, &recording, Some((sent, text)));
                 }
             }
         }
@@ -176,6 +224,60 @@ mod tests {
         assert!(check_length(CloudSpeech::GeminiApi, ten_minutes + 1).is_err());
         assert!(check_length(CloudSpeech::OpenaiApi, ten_minutes + 1).is_ok());
         assert!(check_length(CloudSpeech::OpenaiApi, 2 * ten_minutes + 1).is_err());
+    }
+
+    #[test]
+    fn one_cloud_partial_needs_new_silence_and_no_continuation() {
+        use talkmate_core::stop_phrase::StopPhraseDetector;
+        for continued in [false, true] {
+            let mut detector = StopPhraseDetector::new();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut watch = TranscriptWatch {
+                listens: Box::new(|| true),
+                read: Box::new(move |text| {
+                    if detector.observe(text, "over and out") {
+                        tx.send(()).unwrap();
+                    }
+                }),
+            };
+            let recording = LiveRecording::default();
+            recording.push_for_test(&[0.2; 1600], true);
+            let mut cloud = CloudWatch::default();
+            cloud.update(&mut watch, &recording, Some((1600, "We are over and out")));
+            recording.push_for_test(&[0.; 7999], false);
+            cloud.update(&mut watch, &recording, None);
+            assert!(rx.try_recv().is_err());
+            if continued {
+                recording.push_for_test(&[0.2; 480], true);
+            }
+            recording.push_for_test(&[0.; 8000], false);
+            cloud.update(&mut watch, &recording, None);
+            cloud.update(&mut watch, &recording, None);
+            assert_eq!(rx.try_iter().count(), usize::from(!continued));
+        }
+    }
+
+    #[test]
+    fn a_cloud_revision_replaces_the_pending_phrase() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut watch = TranscriptWatch {
+            listens: Box::new(|| true),
+            read: Box::new(move |text| tx.send(text.to_owned()).unwrap()),
+        };
+        let recording = LiveRecording::default();
+        let mut cloud = CloudWatch::default();
+        cloud.update(&mut watch, &recording, Some((0, "over and out")));
+        cloud.update(&mut watch, &recording, Some((0, "over and out of time")));
+        recording.push_for_test(&[0.; 8000], false);
+        cloud.update(&mut watch, &recording, None);
+        assert_eq!(
+            rx.try_iter().collect::<Vec<_>>(),
+            [
+                "over and out",
+                "over and out of time",
+                "over and out of time"
+            ]
+        );
     }
 
     #[tokio::test]

@@ -47,7 +47,7 @@ async function mockBackend(
       const listeners = new Map<number, { event: string; handler: number }>();
       const calls: [string, any][] = [];
       Object.assign(window, {
-        barTest: { calls },
+        barTest: { calls, microphone: null, fail: [] },
         emitNative: (event: string, payload: unknown) => {
           for (const [id, listener] of listeners) {
             if (listener.event === event)
@@ -80,12 +80,14 @@ async function mockBackend(
               return id;
             }
             calls.push([command, args]);
+            const bar = (window as any).barTest;
+            if (bar.fail.includes(command)) throw "Item unavailable";
             if (command.startsWith("plugin:")) return null;
             if (command === "get_app_settings")
               return {
                 app_language: "en",
                 theme: "light",
-                selected_microphone: null,
+                selected_microphone: bar.microphone,
                 overlay_position: position,
                 bindings: {
                   push_to_talk: { id: "push_to_talk", current_binding: "fn" },
@@ -93,6 +95,8 @@ async function mockBackend(
               };
             if (command === "get_overlay_state")
               return { visible: false, state: "", parked: true, bar: true };
+            if (command === "set_selected_microphone")
+              bar.microphone = args.deviceName;
             if (command === "get_available_microphones")
               return [
                 { index: "default", name: "Default", is_default: true },
@@ -250,6 +254,16 @@ test(
     ).toHaveAttribute("aria-checked", "true");
     await page.getByRole("button", { name: "Microphone" }).click();
     await expect(micMenu).not.toHaveClass(/shown/);
+
+    // A switch in Settings takes precedence without remounting the Bar.
+    await page.evaluate(() => {
+      (window as any).barTest.microphone = "MacBook Pro Microphone";
+    });
+    await page.getByRole("button", { name: "Microphone" }).click();
+    await expect(
+      page.getByRole("menuitemradio", { name: /MacBook/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: "Microphone" }).click();
 
     await page.getByRole("button", { name: "Dictate", exact: true }).click();
     expect(await calls(page, "toggle_transcription")).toHaveLength(1);
@@ -590,6 +604,69 @@ test(
     ]);
   },
 );
+
+test("unavailable Bar entries report failed pastes and copies and leave the menu open", async ({
+  page,
+}) => {
+  await mountBar(page, { clipboard: ["Clip"] });
+  await expect(page.locator(".bar-idle")).toBeVisible();
+  await pointAt(page, page.locator(".bar-idle"));
+  await page.evaluate(() => {
+    (window as any).barTest.fail = [
+      "insert_history_entry",
+      "insert_clipboard_entry",
+      "insert_voice_shortcut",
+      "plugin:clipboard-manager|write_text",
+    ];
+  });
+  const failures: string[] = [];
+  for (const name of ["Recent dictations", "Clipboard", "Shortcuts"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    const menu = page.getByRole("menu");
+    await menu.getByRole("menuitem").first().click();
+    failures.push("paste");
+    await expect
+      .poll(() => emitted(page, "bar-action-failed"))
+      .toEqual(failures);
+    await expect(menu).toBeVisible();
+    await menu.getByRole("button", { name: "Copy" }).first().click();
+    failures.push("copy");
+    await expect
+      .poll(() => emitted(page, "bar-action-failed"))
+      .toEqual(failures);
+    if (name === "Recent dictations") {
+      await page.evaluate(() =>
+        (window as any).emitNative("history-update-payload", {
+          action: "deleted",
+          id: 1,
+        }),
+      );
+      await expect(menu.getByText(/move the review/)).toHaveCount(0);
+    } else if (name === "Shortcuts") {
+      await page.evaluate(() =>
+        (window as any).emitNative("voice-shortcut-removed", "1"),
+      );
+      await expect(menu.getByText("my address")).toHaveCount(0);
+    }
+  }
+});
+
+test("the toast window explains failed Bar actions", async ({ page }) => {
+  await mockBackend(page);
+  await page.goto("/src/overlay/toast.html");
+  for (const [action, title] of [
+    ["copy", "Couldn't copy"],
+    ["paste", "Failed to Paste Text"],
+  ]) {
+    await page.evaluate(
+      (action) => (window as any).emitNative("bar-action-failed", action),
+      action,
+    );
+    await expect(
+      page.getByLabel("Notifications").getByText(title),
+    ).toBeVisible();
+  }
+});
 
 test("the toast window deletes for real once Undo's time is over", async ({
   page,

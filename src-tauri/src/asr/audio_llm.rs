@@ -71,40 +71,39 @@ pub(super) fn strip_vocabulary_echo(text: &str, terms: &[String]) -> String {
             _ => {}
         }
     }
-    // The terms spelled from word `at` on, as (index in `terms`, words).
-    let spelled_at = |at: usize| -> Vec<(usize, usize)> {
-        terms
-            .iter()
-            .enumerate()
-            .filter(|(_, term)| {
-                !term.is_empty()
-                    && words
-                        .get(at..at + term.len())
-                        .is_some_and(|run| run.iter().map(|(_, word)| word).eq(term.iter()))
-            })
-            .map(|(index, term)| (index, term.len()))
-            .collect()
-    };
+    // Work backwards so both a term and a longer term with the same
+    // prefix can continue a recital. Store only actual matches per word.
+    let mut runs = vec![Vec::new(); words.len() + 1];
+    for at in (0..words.len()).rev() {
+        for (index, term) in terms.iter().enumerate() {
+            let end = at + term.len();
+            if term.is_empty()
+                || !words
+                    .get(at..end)
+                    .is_some_and(|run| run.iter().map(|(_, word)| word).eq(term.iter()))
+            {
+                continue;
+            }
+            let (count, end) = runs[end]
+                .iter()
+                .copied()
+                .filter(|&(next, _)| next > index && next <= index + 2)
+                .map(|(_, run)| run)
+                .max()
+                .unwrap_or((0, end));
+            runs[at].push((index, (count + 1, end)));
+        }
+    }
 
     let mut pieces = Vec::new();
     let mut copied = 0;
     let mut at = 0;
     while at < words.len() {
-        // The longest recital starting at this word: (terms, end word).
-        let mut longest = (0, at);
-        for (first, length) in spelled_at(at) {
-            let (mut last, mut end, mut count) = (first, at + length, 1);
-            while let Some((next, length)) = spelled_at(end)
-                .into_iter()
-                .filter(|&(index, _)| index > last && index <= last + 2)
-                .min()
-            {
-                (last, end, count) = (next, end + length, count + 1);
-            }
-            if count > longest.0 {
-                longest = (count, end);
-            }
-        }
+        let longest = runs[at]
+            .iter()
+            .map(|&(_, run)| run)
+            .max()
+            .unwrap_or_default();
         if longest.0 >= min_terms {
             pieces.push(&text[copied..words[at].0.start]);
             copied = words[longest.1 - 1].0.end;
@@ -168,6 +167,21 @@ mod tests {
         assert_eq!(
             strip("Superwhisper Copy Fallback Modal Hugging Face skill."),
             ""
+        );
+    }
+
+    #[test]
+    fn checks_both_continuations_of_a_shared_prefix() {
+        let saved = terms(&["Alpha", "New", "New York", "Bravo", "Charlie"]);
+        for recital in ["Alpha New York Bravo Charlie", "Alpha New Bravo Charlie"] {
+            assert_eq!(
+                strip_vocabulary_echo(&format!("Before. {recital}. After."), &saved),
+                "Before. After."
+            );
+        }
+        assert_eq!(
+            strip_vocabulary_echo("Alpha New York Bravo", &saved),
+            "Alpha New York Bravo"
         );
     }
 

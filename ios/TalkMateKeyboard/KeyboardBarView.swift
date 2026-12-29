@@ -56,6 +56,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private let optionsButton = BarButton()
     private var optionsMenu: KeyboardDropdown?
     private let slots = UIStackView()
+    private var emojiStrip: InlineEmojiStrip?
     private var buttons: [UIButton] = []
     private var dividers: [UIView] = []
     private var equalSlotWidths: [NSLayoutConstraint] = []
@@ -64,6 +65,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private var announcedShortcut: String?
     private let message = UILabel()
     private var flashText: String?
+    private var isSetupHint = false
     /// Actionable two-line notice with a trailing pill button (such as Allow Paste › Settings).
     var actionNotice: KeyboardClipboardNotice? {
         didSet {
@@ -405,9 +407,41 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
     )
 
-    /// Up to three suggestions. A typed word appears in quotes; a pending autocorrection or
-    /// retroactive revert pill is highlighted; an emoji uses a larger font.
-    func show(_ suggestions: [Suggestion]) {
+    func endEmojiSearch() {
+        if emojiStrip != nil { show([]) }
+    }
+
+    /// A colon search uses the whole row. Ordinary suggestions keep their three slots.
+    func show(_ suggestions: [Suggestion], emojiSearch: Bool = false) {
+        if emojiSearch, !suggestions.isEmpty {
+            // Only the passive hint from keyboard launch yields to an explicit search.
+            if isSetupHint {
+                messageTask?.cancel()
+                flashText = nil
+                isSetupHint = false
+            }
+            if emojiStrip == nil {
+                let strip = InlineEmojiStrip()
+                strip.onSelect = { [weak self] index in
+                    self?.onPress?()
+                    self?.onSuggestion?(index)
+                }
+                strip.translatesAutoresizingMaskIntoConstraints = false
+                addSubview(strip)
+                NSLayoutConstraint.activate([
+                    strip.leadingAnchor.constraint(equalTo: slots.leadingAnchor),
+                    strip.trailingAnchor.constraint(equalTo: slots.trailingAnchor),
+                    strip.topAnchor.constraint(equalTo: slots.topAnchor),
+                    strip.bottomAnchor.constraint(equalTo: slots.bottomAnchor)
+                ])
+                emojiStrip = strip
+            }
+            emojiStrip?.matches = suggestions
+            updateVisibility()
+            return
+        }
+        emojiStrip?.removeFromSuperview()
+        emojiStrip = nil
         let shortcut = suggestions.last?.kind == .shortcut
         if showingShortcut != shortcut {
             showingShortcut = shortcut
@@ -458,9 +492,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     /// A short message in place of the suggestions, such as "Still transcribing. Try again in a moment.".
-    func flash(_ text: String, seconds: Double = 2.5) {
+    func flash(_ text: String, seconds: Double = 2.5, setupHint: Bool = false) {
         closeOptions()
         messageTask?.cancel()
+        isSetupHint = setupHint
         flashText = text
         UIAccessibility.post(notification: .announcement, argument: text)
         updateVisibility()
@@ -559,7 +594,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private enum Middle {
-        case flash, actionNotice, notice, undo, clipboard, slots, empty
+        case flash, actionNotice, notice, undo, clipboard, slots, emoji, empty
     }
 
     private var activeMiddle: Middle {
@@ -568,6 +603,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         if notice != nil { return .notice }
         if showsUndo { return .undo }
         if clipboardOffer != nil { return .clipboard }
+        if emojiStrip != nil { return .emoji }
         if buttons[0].isEnabled { return .slots }
         return .empty
     }
@@ -583,6 +619,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.isHidden = active != .actionNotice
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
+        emojiStrip?.isHidden = active != .emoji
         slots.isHidden = active != .slots
     }
 
@@ -614,6 +651,60 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         optionsButton.setQuietColors(dark: dark)
         talkFace.setQuietColors(dark: dark)
         message.textColor = .label
+    }
+}
+
+/// The live results for :name fit between Options and Talk, without moving the keys.
+@MainActor
+final class InlineEmojiStrip: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegate {
+    var onSelect: ((Int) -> Void)?
+    var matches: [KeyboardBarView.Suggestion] = [] {
+        didSet {
+            guard matches != oldValue else { return }
+            reloadData()
+            setContentOffset(.zero, animated: false)
+        }
+    }
+
+    init() {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 0
+        layout.minimumInteritemSpacing = 0
+        layout.itemSize = CGSize(width: 40, height: KeyboardBarView.controlHeight)
+        super.init(frame: .zero, collectionViewLayout: layout)
+        backgroundColor = .clear
+        showsHorizontalScrollIndicator = false
+        topEdgeEffect.isHidden = true
+        register(UICollectionViewCell.self, forCellWithReuseIdentifier: "emoji")
+        dataSource = self
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        matches.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = dequeueReusableCell(withReuseIdentifier: "emoji", for: indexPath)
+        let match = matches[indexPath.item]
+        var content = UIListContentConfiguration.cell()
+        content.directionalLayoutMargins = .zero
+        content.textProperties.alignment = .center
+        content.textProperties.font = .systemFont(ofSize: KeyboardAppearance.size(.suggestionEmojiFont))
+        content.text = match.title
+        cell.contentConfiguration = content
+        cell.isAccessibilityElement = true
+        cell.accessibilityTraits = .button
+        cell.accessibilityLabel = match.accessibilityLabel
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        deselectItem(at: indexPath, animated: false)
+        onSelect?(indexPath.item)
     }
 }
 

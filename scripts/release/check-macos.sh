@@ -9,6 +9,9 @@ set -euo pipefail
 files=$1
 version=$2
 work=$(mktemp -d)
+# macOS usually puts temporary files under /var, a symlink to /private/var.
+# Tauri rejects symlinks in the executable path when locating app resources.
+work=$(cd "$work" && pwd -P)
 mount="$work/installer"
 cleanup() {
   hdiutil detach "$mount" -force >/dev/null 2>&1 || true

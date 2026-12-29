@@ -760,6 +760,7 @@
       "retires": "{{day}} tarihinde kullanımdan kalkacak. Sonra daha yeni bir modele geçeceksiniz.",
       "moreModels": "Diğer modeller",
       "moreModelsDetails": "Kullanılabilir tüm modellere göz atın.",
+      "pairedCleanup": "Eşleştirilen bilgisayarın API’siyle metin düzenlenemiyor. TalkMate yüklüyse yerel bir model kullanır.",
       "onThisComputer": "Bu bilgisayarda",
       "fromYourSubscription": "Aboneliğinizden",
       "off": "Kapalı",

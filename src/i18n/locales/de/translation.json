@@ -760,6 +760,7 @@
       "retires": "Wird am {{day}} eingestellt. Danach wechselst du zu einem neueren Modell.",
       "moreModels": "Weitere Modelle",
       "moreModelsDetails": "Entdecke alle verfügbaren Modelle.",
+      "pairedCleanup": "Die Bereinigung über die API des gekoppelten Computers ist nicht verfügbar. TalkMate nutzt ein lokales Modell, falls eines installiert ist.",
       "onThisComputer": "Auf diesem Computer",
       "fromYourSubscription": "Aus deinem Abo",
       "off": "Aus",

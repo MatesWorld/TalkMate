@@ -5,6 +5,7 @@ import {
   SpeechRows,
   CleanupRows,
   combined,
+  api,
   brand,
 } from "@/components/shared/CloudControls";
 import { commands } from "@/bindings";
@@ -55,6 +56,8 @@ export const AiModelsSettings: React.FC = () => {
   const route = speechRoute(status, previous);
   const cloudSpeech = !!route && route !== "local";
   const locked = combined(route, status?.cloud?.smart);
+  const pairedCleanup =
+    !locked && status?.linked && status.cleanup && api(status.cleanup.provider);
   const change = (
     values: Parameters<typeof commands.changeAiModelsSettings>[0],
   ) => void run(commands.changeAiModelsSettings(values));
@@ -184,9 +187,11 @@ export const AiModelsSettings: React.FC = () => {
               title={t("settings.aiModels.cleanup")}
               help={tip}
               caption={
-                englishOnly
-                  ? undefined
-                  : t("settings.general.aiTextCleanupEnglishOnly")
+                pairedCleanup
+                  ? t("settings.aiModels.pairedCleanup")
+                  : englishOnly
+                    ? undefined
+                    : t("settings.general.aiTextCleanupEnglishOnly")
               }
             >
               {locked && route ? (
@@ -219,7 +224,9 @@ export const AiModelsSettings: React.FC = () => {
             change={change}
           />
         </Setting>
-        {(locked ? route === "codex" : status?.cleanup?.writing_style) && (
+        {(locked
+          ? route === "codex"
+          : !pairedCleanup && status?.cleanup?.writing_style) && (
           <Row title={t("settings.general.cleanupStyle.label")}>
             <StyleDropdown />
           </Row>

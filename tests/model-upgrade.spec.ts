@@ -40,7 +40,7 @@ async function desktop(
   const preparation = {
     ready: speechInstalled && !holdPreparation,
   };
-  const completion = { reject: false };
+  const completion = { reject: false, rejectWindow: false };
   let releaseModels = () => {};
   const models = {
     answered: false,
@@ -64,7 +64,7 @@ async function desktop(
   });
   const speech = status.models.find((model) => model.id === SPEECH)!;
   // Getting the speech model ready fails while `fail`.
-  const prepare = { fail: false };
+  const prepare = { fail: false, rejectActivation: false };
   const setup = await context.newPage();
   let request: Request = {
     id: 0,
@@ -144,6 +144,7 @@ async function desktop(
         return null;
       }
       if (command === "finish_setup_window") {
+        if (completion.rejectWindow) throw "Window transition failed";
         if (request.id === args.id && request.setup_step !== null)
           await select(null, "home", true, args.allSet);
         return null;
@@ -166,18 +167,21 @@ async function desktop(
         return preparation.ready ? "ready" : "preparing";
       if (command === "download_ai_model") {
         // The command answers at once; the download goes on behind it.
-        speech.downloading = 0;
+        const requested = status.models.find((model) => model.id === args.id)!;
+        requested.downloading = 0;
         await push();
         void (async () => {
           await download.gate;
-          speech.downloading = null;
+          requested.downloading = null;
           if (download.fail) download.fail = false;
-          else speech.installed = true;
+          else requested.installed = true;
           await push();
         })();
         return null;
       }
       if (command === "change_ai_models_settings") {
+        if (prepare.rejectActivation)
+          throw { problem: "failed", message: "Cannot activate" };
         if (args.change.speech_model) status.speech = args.change.speech_model;
         await push();
         return null;
@@ -211,8 +215,8 @@ async function desktop(
         return permissions === "granted";
       }
       if (
-        command.includes("audio_devices") ||
-        command === "get_notes" ||
+        command === "get_available_microphones" ||
+        command === "get_available_output_devices" ||
         command === "get_personal_vocabulary" ||
         command === "get_notes" ||
         command === "get_voice_shortcuts"
@@ -743,6 +747,116 @@ for (const os of ["macos", "windows"]) {
     expect(app.errors).toEqual([]);
   });
 }
+
+test("recovering missing cleanup keeps ready cloud speech", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(context, page, "windows", false, false);
+  Object.assign(app.status, { cloud: { speech: "openai_api" } });
+  app.status.text.push({
+    ...app.status.text[0],
+    id: "openai_api",
+    ready: true,
+  });
+  app.status.models.find((model) => model.id === "s1_mini")!.installed = false;
+  await app.push();
+  await app.select(4);
+  await expect.poll(() => app.visible.main).toBe(true);
+  expect(
+    app.calls
+      .filter(({ command }) => command === "download_ai_model")
+      .map(({ args }) => args.id),
+  ).toEqual(["s1_mini"]);
+  expect(
+    app.calls.filter(({ command }) =>
+      [
+        "change_ai_models_settings",
+        "change_cloud_speech",
+        "prepare_speech_model",
+      ].includes(command),
+    ),
+  ).toEqual([]);
+  expect(app.errors).toEqual([]);
+});
+
+for (const installed of [true, false]) {
+  test(
+    "setup retries failed activation " +
+      (installed ? "of an installed model" : "after download"),
+    async ({ context, page }) => {
+      const app = await desktop(context, page, "windows", false, false);
+      app.status.models.find((model) => model.id === SPEECH)!.installed =
+        installed;
+      app.prepare.rejectActivation = true;
+      await app.push();
+      await app.select(4);
+      const retry = app.setup.getByRole("button", { name: "Try again" });
+      await expect(retry).toBeVisible();
+      app.prepare.rejectActivation = false;
+      await retry.click();
+      await expect.poll(() => app.visible.main).toBe(true);
+      expect(
+        app.calls.filter(({ command }) => command === "download_ai_model"),
+      ).toHaveLength(installed ? 0 : 1);
+      expect(app.status.speech).toBe(SPEECH);
+      expect(app.errors).toEqual([]);
+    },
+  );
+}
+
+test("a rejected window transition can be retried", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(context, page, "windows", true, true);
+  app.completion.rejectWindow = true;
+  await app.select(4);
+  const retry = app.setup.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible({ timeout: 10000 });
+  await expect(app.setup.getByRole("heading", { level: 1 })).toHaveText(
+    "Something went wrong",
+  );
+  app.completion.rejectWindow = false;
+  await retry.click();
+  await expect.poll(() => app.visible.main).toBe(true);
+  expect(
+    app.calls.filter(
+      ({ command }) => command === "complete_talkmate_onboarding",
+    ),
+  ).toHaveLength(1);
+  expect(
+    app.calls.filter(({ command }) => command === "finish_setup_window"),
+  ).toHaveLength(2);
+  expect(app.errors).toEqual([]);
+});
+
+test("reopening setup for permissions leaves cleanup off", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(
+    context,
+    page,
+    "windows",
+    true,
+    true,
+    false,
+    false,
+    true,
+  );
+  await app.select(1);
+  await expect
+    .poll(() =>
+      app.calls.some(({ command }) => command === "prepare_speech_model"),
+    )
+    .toBe(true);
+  expect(
+    app.calls.filter(({ command }) =>
+      ["download_ai_model", "change_ai_models_settings"].includes(command),
+    ),
+  ).toEqual([]);
+});
 
 test("setup on a paired computer's API downloads and changes nothing there", async ({
   context,

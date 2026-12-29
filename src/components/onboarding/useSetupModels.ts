@@ -7,7 +7,7 @@ import {
   downloadAndUse,
   isWanted,
   modelInUse,
-  pairedSpeechApi,
+  readyCloudSpeech,
   planCleansUp,
   putInUse,
   setupModel,
@@ -29,12 +29,14 @@ export interface SetupModels {
 const PREPARING_SHOWS_WITHIN_MS = 600;
 
 /** The models setup gets ready: a speech model, and a cleanup model unless
-    an AI plan cleans up or a returning user turned cleanup off. A paired
-    computer's API needs no speech model, and Gemini's can clean up too. */
+    an AI plan cleans up or a returning user turned cleanup off. Ready cloud
+    speech needs no speech model. Some providers also clean up. */
 function setupModels(status: AiModelsStatus, returning: boolean): ModelCard[] {
-  const api = pairedSpeechApi(status);
+  const api = readyCloudSpeech(status);
   const cleansUp =
     planCleansUp(status) ||
+    api === "codex" ||
+    api === "antigravity" ||
     (returning && status.cleanup === null) ||
     (api === "gemini_api" && status.cloud?.smart);
   const kinds: ModelKind[] = [];
@@ -74,7 +76,7 @@ export function useSetupModels(
   const putting = useRef(new Set<string>());
 
   const models = status ? setupModels(status, returning) : [];
-  const usesApi = status !== null && pairedSpeechApi(status) !== null;
+  const usesApi = status !== null && readyCloudSpeech(status) !== null;
   const inUse = (model: ModelCard) =>
     status !== null && modelInUse(status, model.kind) === model.id;
   const downloaded =
@@ -86,6 +88,7 @@ export function useSetupModels(
   );
   const failed = downloadFailed || prepareFailed;
   const ready =
+    !failed &&
     downloaded &&
     (usesApi ||
       (speech !== undefined && prepared === speech.id && !speech.preparing));
@@ -94,13 +97,21 @@ export function useSetupModels(
     if (!active || !status || failed) return;
     for (const model of setupModels(status, returning)) {
       if (isWanted(model.id) || model.downloading != null) continue;
-      if (!model.installed) void downloadAndUse(model.id);
+      if (!model.installed) void downloadAndUse(model.id, null, true);
       else if (
         modelInUse(status, model.kind) !== model.id &&
         !putting.current.has(model.id)
       ) {
         putting.current.add(model.id);
-        void putInUse(model).finally(() => putting.current.delete(model.id));
+        void putInUse(model)
+          .then((error) => {
+            if (error) setPrepareFailed(true);
+          })
+          .catch((error) => {
+            logInternalError("Could not activate the model", error);
+            setPrepareFailed(true);
+          })
+          .finally(() => putting.current.delete(model.id));
       }
     }
   }, [active, status, failed, returning]);

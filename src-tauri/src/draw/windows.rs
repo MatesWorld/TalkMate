@@ -93,53 +93,53 @@ pub(super) fn prepare(app: &AppHandle, monitors: Vec<Monitor>) {
     });
 }
 
-pub(super) fn pen(app: &AppHandle, pen: Pen) {
-    let down = pen == Pen::Down;
+pub(super) fn pen(app: &AppHandle, pen: Pen, count: usize) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let count = handle
-            .state::<Draw>()
-            .session
-            .lock()
-            .unwrap()
-            .as_ref()
-            .filter(|s| s.recording.is_some())
-            .map_or(0, |s| s.monitors.len());
-        for (label, w) in handle.webview_windows() {
-            if let Some(index) = label
-                .strip_prefix("draw-screen-")
-                .and_then(|s| s.parse::<usize>().ok())
+        let event = match pen {
+            Pen::Down => "draw-pen",
+            Pen::Cancel => "draw-cancel",
+            Pen::Up => "draw-release",
+        };
+        for i in 0..count {
+            let Some(w) = handle.get_webview_window(&format!("draw-screen-{i}")) else {
+                continue;
+            };
+            let _ = w.emit_to(w.label(), event, ());
+            // Earlier marks stay visible even if this stroke was cancelled.
+            if pen != Pen::Down {
+                continue;
+            }
+            #[cfg(windows)]
             {
-                let active = down && index < count;
-                let event = match pen {
-                    _ if active => "draw-pen",
-                    Pen::Cancel => "draw-cancel",
-                    _ => "draw-release",
-                };
-                let _ = w.emit_to(w.label(), event, ());
-                // Keep the click-through canvas visible during the capture flash.
-                // Cancel parks the panel when the session ends.
-                if pen == Pen::Up {
-                    continue;
+                let _ = set_overlay_visible(&w, true);
+                pass_clicks(&w);
+            }
+            #[cfg(target_os = "macos")]
+            {
+                use tauri_nspanel::ManagerExt;
+                if let Ok(panel) = handle.get_webview_panel(w.label()) {
+                    panel.set_ignores_mouse_events(true);
+                    panel.set_alpha_value(1.);
+                    panel.order_front_regardless();
                 }
-                #[cfg(windows)]
-                {
-                    let _ = set_overlay_visible(&w, active);
-                    pass_clicks(&w);
-                }
-                // Both edges must run in order, even when Shift was a quick
-                // tap. A queued show after a hide would block the desktop.
-                #[cfg(target_os = "macos")]
-                {
-                    use tauri_nspanel::ManagerExt;
-                    if let Ok(panel) = handle.get_webview_panel(&label) {
-                        panel.set_ignores_mouse_events(true);
-                        panel.set_alpha_value(if active { 1. } else { 0. });
-                        if active {
-                            panel.order_front_regardless();
-                        }
-                    }
-                }
+            }
+        }
+    });
+}
+
+/// Only ending the recording clears every layer. A late completion from
+/// another recording must leave a newer drawing alone.
+pub(super) fn end(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if handle.state::<Draw>().session.lock().unwrap().is_some() {
+            return;
+        }
+        for (label, w) in handle.webview_windows() {
+            if label.starts_with("draw-screen-") {
+                let _ = w.emit_to(w.label(), "draw-session", None::<u64>);
+                let _ = set_overlay_visible(&w, false);
             }
         }
     });
@@ -160,8 +160,7 @@ fn pass_clicks(window: &WebviewWindow) {
     }
 }
 
-/// Reserve letters in drawing order across displays. A tap or jitter
-/// below 16 logical pixels never takes a letter.
+/// A tap or jitter below 16 logical pixels never takes a letter.
 #[derive(Default, Clone)]
 pub(super) struct Stroke {
     last: Option<(i32, i32)>,
@@ -170,57 +169,51 @@ pub(super) struct Stroke {
 }
 
 impl Stroke {
-    fn track(&mut self, point: (i32, i32), scale: f64, next: &mut u32) -> Option<u32> {
+    pub(super) fn moved(&mut self, point: (i32, i32), scale: f64) -> bool {
         if let Some((x, y)) = self.last.replace(point) {
             self.length += f64::from(point.0 - x).hypot(f64::from(point.1 - y)) / scale;
-            if self.id.is_none() && self.length >= 16. {
-                *next += 1;
-                self.id = Some(*next);
-            }
         }
-        self.id
+        self.length >= 16.
     }
 }
 
 #[test]
 fn jitter_skips_letters_and_displays_share_the_sequence() {
-    let mut next = 0;
-    let mut a = Stroke::default();
-    let mut b = Stroke::default();
-    assert_eq!(a.track((10, 0), 2., &mut next), None);
-    assert_eq!(a.track((40, 0), 2., &mut next), None);
-    assert_eq!(b.track((0, 0), 1., &mut next), None);
-    assert_eq!(b.track((16, 0), 1., &mut next), Some(1));
-    assert_eq!(a.track((42, 0), 2., &mut next), Some(2));
-    assert_eq!(b.track((60, 0), 1., &mut next), Some(1));
+    let mut s = super::Session::default();
+    s.begin(2);
+    assert_eq!(s.track(0, (10, 0), 2.).0, None);
+    assert_eq!(s.track(0, (40, 0), 2.).0, None);
+    assert_eq!(s.track(1, (0, 0), 1.).0, None);
+    assert_eq!(s.track(1, (16, 0), 1.).0, Some(1));
+    assert_eq!(s.track(0, (42, 0), 2.).0, Some(2));
+    assert_eq!(s.track(1, (60, 0), 1.).0, Some(1));
 }
 
-pub(super) fn pointer(app: &AppHandle, (x, y): (i32, i32)) {
+pub(super) fn locate(monitors: &[Monitor], (x, y): (i32, i32)) -> Option<(usize, f64, f64, f64)> {
+    monitors.iter().enumerate().find_map(|(i, monitor)| {
+        let (origin, size) = crate::overlay::monitor_in_cursor_space(monitor);
+        let u = f64::from(x - origin.x) / f64::from(size.width);
+        let v = f64::from(y - origin.y) / f64::from(size.height);
+        if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+            return None;
+        }
+        let scale =
+            f64::from(size.width) * monitor.scale_factor() / f64::from(monitor.size().width);
+        Some((i, u, v, scale))
+    })
+}
+
+pub(super) fn pointer(app: &AppHandle, point: (i32, i32)) {
     let target = {
         let state = app.state::<Draw>();
         let mut guard = state.session.lock().unwrap();
         let Some(session) = guard.as_mut().filter(|s| s.pen_down) else {
             return;
         };
-        session
-            .monitors
-            .iter()
-            .enumerate()
-            .find_map(|(i, monitor)| {
-                let (origin, size) = crate::overlay::monitor_in_cursor_space(monitor);
-                let u = f64::from(x - origin.x) / f64::from(size.width);
-                let v = f64::from(y - origin.y) / f64::from(size.height);
-                if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
-                    return None;
-                }
-                let scale = f64::from(size.width) * monitor.scale_factor()
-                    / f64::from(monitor.size().width);
-                let id = session
-                    .strokes
-                    .get_mut(i)?
-                    .track((x, y), scale, &mut session.next);
-                Some((i, session.generation, u, v, id, session.next + 1))
-            })
+        locate(&session.monitors, point).map(|(i, u, v, scale)| {
+            let (id, next) = session.track(i, point, scale);
+            (i, session.generation, u, v, id, next)
+        })
     };
     if let Some((i, generation, u, v, id, next)) = target {
         let _ = app.emit_to(

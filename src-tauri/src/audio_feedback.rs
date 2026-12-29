@@ -98,38 +98,38 @@ fn play_sound_at_path(app: &AppHandle, path: &Path) -> Result<(), Box<dyn std::e
     play_audio_file(path, selected_device, volume)
 }
 
+fn selected_output<T>(
+    mut devices: impl Iterator<Item = T>,
+    name: &str,
+    matches: impl Fn(&T, &str) -> Option<bool>,
+) -> Option<T> {
+    devices.find(|device| matches(device, name).unwrap_or(false))
+}
+
 fn play_audio_file(
     path: &std::path::Path,
     selected_device: Option<String>,
     volume: f32,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let stream_builder = if let Some(device_name) = selected_device {
-        if device_name == "Default" {
+    let selected = match selected_device.as_deref() {
+        None | Some("Default") => None,
+        Some(name) => {
+            let devices = cpal::default_host().output_devices()?;
+            let found = selected_output(devices, name, |device, name| {
+                Some(device.description().ok()?.name() == name)
+            });
+            if found.is_none() {
+                warn!("Device '{name}' not found, using default device");
+            }
+            found
+        }
+    };
+    let stream_builder = match selected {
+        Some(device) => DeviceSinkBuilder::from_device(device)?,
+        None => {
             debug!("Using default device");
             DeviceSinkBuilder::from_default_device()?
-        } else {
-            let host = cpal::default_host();
-            let devices = host.output_devices()?;
-
-            let mut found_device = None;
-            for device in devices {
-                if device.description()?.name() == device_name {
-                    found_device = Some(device);
-                    break;
-                }
-            }
-
-            match found_device {
-                Some(device) => DeviceSinkBuilder::from_device(device)?,
-                None => {
-                    warn!("Device '{}' not found, using default device", device_name);
-                    DeviceSinkBuilder::from_default_device()?
-                }
-            }
         }
-    } else {
-        debug!("Using default device");
-        DeviceSinkBuilder::from_default_device()?
     };
 
     let stream_handle = stream_builder.open_stream()?;
@@ -143,4 +143,20 @@ fn play_audio_file(
     sink.sleep_until_end();
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn skips_unreadable_outputs_and_falls_back_when_none_match() {
+        let find = |name: &str| {
+            super::selected_output(
+                [None, Some("Speaker"), Some("Headset")].into_iter(),
+                name,
+                |device, name| device.map(|actual| actual == name),
+            )
+        };
+        assert_eq!(find("Headset"), Some(Some("Headset")));
+        assert_eq!(find("Missing"), None);
+    }
 }

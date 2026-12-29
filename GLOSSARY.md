@@ -116,7 +116,7 @@ The **Dictation Capsule**'s classic look: a pill with a waveform. The "Capsule" 
 The **Dictation Capsule**'s orb look. The "Orb" choice of the Indicator setting.
 
 **Draw**:
-Marking the screen while dictating on Mac and Windows. In Push to talk or Hands-free, hold the **Draw hotkey** and move the pointer to draw. Release it to add a **Screenshot**. Tapping the shortcut or typing takes no screenshot.
+Marking the screen while dictating on Mac and Windows. In Push to talk or Hands-free, hold the **Draw hotkey** and move the pointer to draw. Release it and draw again within 0.8 seconds to add another stroke to the same **Screenshot**. After a pause, TalkMate adds the screenshot to the dictation. Tapping the shortcut or typing alone takes no screenshot.
 _Avoid_: Draw mode, annotate
 
 **Draw hotkey**:

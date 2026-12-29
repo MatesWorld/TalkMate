@@ -95,6 +95,7 @@ function strokePath(
   points: Point[],
   sections: ReturnType<typeof section>[],
   area: ReturnType<typeof bounds> | null,
+  complete = false,
 ) {
   const path = new Path2D();
   // A stationary pen has no stroke. A zero-length line would leave a round dot.
@@ -105,7 +106,7 @@ function strokePath(
     if (!part) {
       const end = Math.min(i + sectionSize, points.length);
       part = section(points, i, end);
-      if (end + 1 < points.length) sections[index] = part;
+      if (complete || end + 1 < points.length) sections[index] = part;
     }
     if (
       area &&
@@ -129,15 +130,12 @@ function brush(id: number) {
 
 function paint(
   ctx: CanvasRenderingContext2D,
-  points: Point[],
   path: Path2D,
   { id, ink, edge }: ReturnType<typeof brush>,
-  showPen: boolean,
+  start: Point | undefined,
+  tip: Point | undefined,
 ) {
   const { innerWidth, innerHeight } = window;
-  const [u, v] = points[0];
-  const x = u * innerWidth,
-    y = v * innerHeight;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.strokeStyle = edge;
@@ -148,9 +146,9 @@ function paint(
   ctx.stroke(path);
   ctx.strokeStyle = edge;
   ctx.fillStyle = ink;
-  if (points.length > 1) {
-    const cx = Math.max(10, x - 10),
-      cy = Math.max(10, y - 15);
+  if (start) {
+    const cx = Math.max(10, start[0] * innerWidth - 10),
+      cy = Math.max(10, start[1] * innerHeight - 15);
     ctx.beginPath();
     ctx.arc(cx, cy, 8.5, 0, 2 * Math.PI);
     ctx.fill();
@@ -162,10 +160,9 @@ function paint(
     ctx.textBaseline = "middle";
     ctx.fillText(String.fromCharCode(65 + ((id - 1) % 26)), cx, cy + 0.5);
   }
-  if (showPen) {
+  if (tip) {
     ctx.save();
-    const [lastX, lastY] = points[points.length - 1];
-    ctx.translate(lastX * innerWidth, lastY * innerHeight);
+    ctx.translate(tip[0] * innerWidth, tip[1] * innerHeight);
     ctx.fillStyle = ink;
     ctx.lineWidth = 1.8;
     ctx.fill(pen);
@@ -200,29 +197,41 @@ function paintFlash(ctx: CanvasRenderingContext2D, points: Point[]) {
 
 export function drawInk(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
+  type Stroke = {
+    id: number;
+    points: Point[];
+    sections: ReturnType<typeof section>[];
+  };
+  const strokes: Stroke[] = [];
   let points: Point[] = [];
-  const sections: ReturnType<typeof section>[] = [];
+  let sections: ReturnType<typeof section>[] = [];
   let painted = 0;
   let style: ReturnType<typeof brush> | undefined;
   let viewWidth = 0,
     viewHeight = 0;
   let frame = 0;
   let flash: Animation | undefined;
-  function reset() {
+  function clearPen() {
     cancelAnimationFrame(frame);
     frame = 0;
-    flash?.cancel();
-    if (painted) ctx.clearRect(0, 0, canvas.width, canvas.height);
     painted = 0;
-    sections.length = 0;
+    sections = [];
     points = [];
   }
-  function render(id: number, showPen: boolean) {
+  function reset() {
+    flash?.cancel();
+    flash = undefined;
+    if (painted || strokes.length)
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    strokes.length = 0;
+    clearPen();
+  }
+  function render(id: number, capture = false) {
     // The saved layer covers the same display as the live canvas. Match
     // the Screenshot's size limit before encoding the transparent PNG.
-    const scale = showPen
-      ? devicePixelRatio
-      : Math.min(devicePixelRatio, 2048 / Math.max(innerWidth, innerHeight));
+    const scale = capture
+      ? Math.min(devicePixelRatio, 2048 / Math.max(innerWidth, innerHeight))
+      : devicePixelRatio;
     const width = Math.max(1, Math.round(innerWidth * scale));
     const height = Math.max(1, Math.round(innerHeight * scale));
     const resized = viewWidth !== innerWidth || viewHeight !== innerHeight;
@@ -230,9 +239,10 @@ export function drawInk(canvas: HTMLCanvasElement) {
       viewWidth = innerWidth;
       viewHeight = innerHeight;
       sections.length = 0;
+      for (const stroke of strokes) stroke.sections.length = 0;
     }
     const partial =
-      showPen &&
+      !capture &&
       painted &&
       !resized &&
       id === style?.id &&
@@ -260,8 +270,14 @@ export function drawInk(canvas: HTMLCanvasElement) {
       ctx.clearRect(x, y, w, h);
     } else ctx.clearRect(0, 0, width, height);
     ctx.scale(sx, sy);
+    // Separate paths keep the gap between strokes clear. Stroke them
+    // together so a crossing has the same outline as a continuous line.
     const path = strokePath(points, sections, area);
-    paint(ctx, points, path, style, showPen);
+    for (const stroke of strokes)
+      path.addPath(strokePath(stroke.points, stroke.sections, area, true));
+    const start =
+      strokes[0]?.points[0] ?? (points.length > 1 ? points[0] : undefined);
+    paint(ctx, path, style, start, points[points.length - 1]);
     ctx.restore();
     painted = points.length;
   }
@@ -271,26 +287,34 @@ export function drawInk(canvas: HTMLCanvasElement) {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      render(id, true);
+      render(id);
     });
   }
+  function begin() {
+    if (flash) reset();
+  }
+  function release(id: number | null) {
+    if (!points.length) return;
+    // A tap, cancelled stroke or lone sample never adds ink to a picture.
+    if (id !== null && points.length >= 2)
+      strokes.push({ id, points, sections });
+    if (!strokes.length) return reset();
+    clearPen();
+    render(strokes[0].id);
+  }
   function finish(id: number) {
-    // A layer that only received the last sample has no visible stroke.
-    // Never attach an unmarked desktop in that case.
-    if (points.length < 2) {
-      reset();
-      return;
-    }
-    cancelAnimationFrame(frame);
-    frame = 0;
-    render(id, false);
+    if (flash || strokes[0]?.id !== id) return;
+    render(id, true);
     const ink = canvas.toDataURL().split(",")[1];
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       reset();
     } else {
       ctx.save();
       ctx.scale(canvas.width / innerWidth, canvas.height / innerHeight);
-      paintFlash(ctx, points);
+      paintFlash(
+        ctx,
+        strokes.flatMap((stroke) => stroke.points),
+      );
       ctx.restore();
       flash = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: 210,
@@ -300,5 +324,5 @@ export function drawInk(canvas: HTMLCanvasElement) {
     }
     return { id, ink };
   }
-  return { move, finish, reset };
+  return { begin, move, release, finish, reset };
 }

@@ -769,6 +769,7 @@
       "retires": "Se retira el {{day}}. Después pasarás a un modelo más nuevo.",
       "moreModels": "Más modelos",
       "moreModelsDetails": "Explora todos los modelos disponibles.",
+      "pairedCleanup": "La limpieza con la API del equipo vinculado no está disponible. TalkMate usa un modelo local si hay uno instalado.",
       "onThisComputer": "En este ordenador",
       "fromYourSubscription": "De tu suscripción",
       "off": "Desactivado",

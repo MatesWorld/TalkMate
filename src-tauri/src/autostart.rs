@@ -95,7 +95,10 @@ mod macos {
         let Ok(home) = app.path().home_dir() else {
             return;
         };
-        remove_launch_agent_file(&plugin_launch_agent_path(&home, &app.package_info().name));
+        let path = plugin_launch_agent_path(&home, &app.package_info().name);
+        if let Err(e) = remove_launch_agent_file(&path) {
+            log::warn!("Failed to remove legacy launch agent {:?}: {}", path, e);
+        }
     }
 
     /// Path of the plist the auto-launch crate writes:
@@ -106,12 +109,13 @@ mod macos {
             .join(format!("{}.plist", app_name))
     }
 
-    fn remove_launch_agent_file(path: &Path) {
+    fn remove_launch_agent_file(path: &Path) -> std::io::Result<()> {
         match std::fs::remove_file(path) {
             Ok(()) => log::info!("Removed legacy autostart launch agent {:?}", path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => log::warn!("Failed to remove legacy launch agent {:?}: {}", path, e),
+            Err(e) => return Err(e),
         }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -142,14 +146,16 @@ mod macos {
             let plist = dir.path().join("TalkMate.plist");
             std::fs::write(&plist, "<plist/>").unwrap();
 
-            remove_launch_agent_file(&plist);
+            remove_launch_agent_file(&plist).unwrap();
             assert!(!plist.exists());
         }
 
         #[test]
         fn missing_launch_agent_is_a_no_op() {
             let dir = tempfile::tempdir().unwrap();
-            remove_launch_agent_file(&dir.path().join("TalkMate.plist"));
+            let plist = dir.path().join("TalkMate.plist");
+            remove_launch_agent_file(&plist).unwrap();
+            assert!(!plist.try_exists().unwrap());
         }
     }
 }

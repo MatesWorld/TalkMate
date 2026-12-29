@@ -627,12 +627,13 @@ pub async fn connect_to_computer(
             // The other computer added a device that this one cannot keep:
             // it would list it, and stay running for it, for nothing.
             log::warn!("The pairing could not be kept here, so it is undone: {error:#}");
-            let undone = client
-                .delete(format!("{address}/v1/devices/{device}"))
-                .bearer_auth(&added.key)
-                .timeout(LEAVING_TIMEOUT)
-                .send()
-                .await;
+            let undone = crate::paired_computer::notify_removal(
+                client
+                    .delete(format!("{address}/v1/devices/{device}"))
+                    .bearer_auth(&added.key)
+                    .timeout(LEAVING_TIMEOUT),
+            )
+            .await;
             if let Err(error) = undone {
                 log::warn!("{} still lists this computer: {error}", computer.name);
             }
@@ -766,17 +767,17 @@ pub async fn disconnect_from_computer(link: Link<'_>) -> Result<(), AiModelsErro
         .map_err(|error| AiModelsError::new("failed", error))?;
     if let Some(connection) = connection {
         // To the paired key only, as every request there.
-        let left = link
-            .request_at(
+        let left = crate::paired_computer::notify_removal(
+            link.request_at(
                 Method::DELETE,
                 &connection,
                 &["v1", "devices", &pairing.device],
             )
-            .timeout(LEAVING_TIMEOUT)
-            .send()
-            .await;
+            .timeout(LEAVING_TIMEOUT),
+        )
+        .await;
         if let Err(error) = left {
-            log::debug!(
+            log::warn!(
                 "{} was not told this computer leaves: {error}",
                 pairing.computer
             );

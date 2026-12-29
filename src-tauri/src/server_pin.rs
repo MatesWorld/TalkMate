@@ -204,6 +204,7 @@ pub(crate) mod tests {
 
     /// A TLS server on this computer with a key of its own, for one test,
     /// that gives every request `answer`: a JSON body, or a whole reply.
+    /// An empty answer holds the connection open without sending headers.
     /// Returns its address and its key's fingerprint, and says through the
     /// channel whatever a client sent it after the handshake.
     pub(crate) async fn tls_server(
@@ -247,6 +248,12 @@ pub(crate) mod tests {
                 let read = tls.read(&mut request).await.unwrap_or(0);
                 request.truncate(read);
                 let _ = heard.send(request);
+                if answer.is_empty() {
+                    // A request can span several TLS records. Only the client
+                    // ending the connection should stop the wait for a reply.
+                    let _ = tokio::io::copy(&mut tls, &mut tokio::io::sink()).await;
+                    continue;
+                }
                 // A whole reply as it is, or a JSON body for a 200.
                 let reply = if answer.starts_with("HTTP/") {
                     answer.to_string()

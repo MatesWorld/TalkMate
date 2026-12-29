@@ -31,6 +31,7 @@ import { useSettings } from "./hooks/useSettings";
 import { useSettingsStore } from "./stores/settingsStore";
 import { firstAiModels, missingModels } from "./stores/aiModelsStore";
 import { commands } from "@/bindings";
+import { unwrapCommand } from "@/lib/commandResult";
 import { getLanguageDirection, initializeRTL } from "@/lib/utils/rtl";
 
 /** Wizard step index (0 = welcome) to resume at when a returning user is
@@ -43,6 +44,19 @@ const WIZARD_DOWNLOAD_STEP = 4;
 /** How long a launch waits to hear whether the models are downloaded. They
     usually answer within a second of the app starting. */
 const MODELS_ANSWER_MS = 5000;
+
+// If scheduling the window failed, retry the same screen visibly.
+async function completeStartup(step: number | null, recovery: boolean) {
+  try {
+    unwrapCommand(await commands.completeWindowStartup(step, recovery));
+  } catch (error) {
+    console.error("Failed to open the startup window:", error);
+    await commands
+      .completeWindowStartup(step, true)
+      .then(unwrapCommand)
+      .catch(console.error);
+  }
+}
 
 const renderSection = (section: SidebarSection) => {
   const ActiveComponent =
@@ -79,9 +93,11 @@ function App() {
   // Set when startup finds a returning user's permissions in place, so the
   // shortcuts work while the models are checked.
   const [earlyInput, setEarlyInput] = useState(false);
-  const inputStarted = useRef(false);
+  const inputStarted = useRef(
+    new Set<"initializeEnigo" | "initializeShortcuts">(),
+  );
   const devicesListed = useRef(false);
-  const { presentation } = useWindowPresentation((request) => {
+  const { presentation, contentReady } = useWindowPresentation((request) => {
     // The tray's Settings row asks for "settings", which opens the modal.
     if (request.section === "settings") {
       openSettings("general");
@@ -123,12 +139,14 @@ function App() {
   }, [settingsOpen, presentation]);
 
   useLayoutEffect(() => {
-    if (active)
-      commands.windowContentReady(presentation.id).catch(console.warn);
-  }, [active, presentation?.id]);
+    if (active) void contentReady();
+  }, [active, contentReady]);
 
+  const startupStarted = useRef(false);
   useEffect(() => {
-    checkOnboardingStatus();
+    if (startupStarted.current) return;
+    startupStarted.current = true;
+    void checkOnboardingStatus();
   }, []);
 
   // Initialize RTL direction when language changes
@@ -140,21 +158,36 @@ function App() {
   // user, otherwise when the main app opens. The audio device lists wait
   // for the main app.
   useEffect(() => {
-    if ((earlyInput || initializeMain) && !inputStarted.current) {
-      inputStarted.current = true;
-      Promise.all([
-        commands.initializeEnigo(),
-        commands.initializeShortcuts(),
-      ]).catch((e) => {
-        console.warn("Failed to initialize:", e);
-      });
+    if (earlyInput || initializeMain) {
+      for (const command of [
+        "initializeEnigo",
+        "initializeShortcuts",
+      ] as const) {
+        if (inputStarted.current.has(command)) continue;
+        inputStarted.current.add(command);
+        const start = () => commands[command]().then(unwrapCommand);
+        void start().catch((error) => {
+          console.warn("Failed to initialize:", error);
+          // Retry the failed part only. A later presentation can try again.
+          void start().catch((retryError) => {
+            inputStarted.current.delete(command);
+            console.warn("Failed to initialize:", retryError);
+          });
+        });
+      }
     }
     if (initializeMain && !devicesListed.current) {
       devicesListed.current = true;
       refreshAudioDevices();
       refreshOutputDevices();
     }
-  }, [earlyInput, initializeMain, refreshAudioDevices, refreshOutputDevices]);
+  }, [
+    earlyInput,
+    initializeMain,
+    presentation?.id,
+    refreshAudioDevices,
+    refreshOutputDevices,
+  ]);
 
   // Early input shows its recording errors until startup picks a window.
   useRecordingErrors(active || (earlyInput && (presentation?.id ?? 0) === 0));
@@ -210,15 +243,14 @@ function App() {
 
   const checkOnboardingStatus = async () => {
     try {
-      const settingsResult = await commands.getAppSettings();
       const hasCompletedOnboarding =
-        settingsResult.status === "ok" &&
-        settingsResult.data.onboarding_completed === true;
+        unwrapCommand(await commands.getAppSettings()).onboarding_completed ===
+        true;
       const currentPlatform = platform();
 
       // New user — run the full wizard from the welcome screen.
       if (!hasCompletedOnboarding) {
-        await commands.completeWindowStartup(0, false);
+        await completeStartup(0, false);
         return;
       }
 
@@ -257,7 +289,7 @@ function App() {
         permitted = true;
       }
       if (needsPermissions) {
-        await commands.completeWindowStartup(WIZARD_PERMISSIONS_STEP, true);
+        await completeStartup(WIZARD_PERMISSIONS_STEP, true);
         return;
       }
 
@@ -270,13 +302,13 @@ function App() {
       // launch into the tray.
       const models = await firstAiModels(MODELS_ANSWER_MS);
       if (models !== null && missingModels(models) !== null) {
-        await commands.completeWindowStartup(WIZARD_DOWNLOAD_STEP, true);
+        await completeStartup(WIZARD_DOWNLOAD_STEP, true);
         return;
       }
-      await commands.completeWindowStartup(null, false);
+      await completeStartup(null, false);
     } catch (error) {
       console.error("Failed to check onboarding status:", error);
-      await commands.completeWindowStartup(0, true);
+      await completeStartup(0, true);
     }
   };
 

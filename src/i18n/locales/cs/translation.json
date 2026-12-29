@@ -778,6 +778,7 @@
       "retires": "Skončí {{day}}. Pak přejdete na novější model.",
       "moreModels": "Další modely",
       "moreModelsDetails": "Prozkoumejte všechny dostupné modely.",
+      "pairedCleanup": "Úprava přes API spárovaného počítače není dostupná. TalkMate použije místní model, pokud je nainstalovaný.",
       "onThisComputer": "V tomto počítači",
       "fromYourSubscription": "Z vašeho předplatného",
       "off": "Vypnuto",

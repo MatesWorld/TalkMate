@@ -28,9 +28,9 @@ function control(action: string, generation?: number, id?: number) {
 
 // A panel per display, always click-through, so a Shift-click still
 // reaches the app. While the Draw shortcut is held during a dictation,
-// native code reports where the pointer is, and moving it draws. Letting go
-// of the shortcut finishes the mark. Typing or another key while it is held
-// cancels the mark.
+// native code reports where the pointer is. Lifting the pen leaves the ink
+// visible until the native capture deadline. Typing cancels only the stroke
+// in progress.
 function DrawingLayer() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -39,6 +39,11 @@ function DrawingLayer() {
     let generation: number | null = null;
     let pen = false;
     let active: number | null = null;
+    function lift(stroke: number | null) {
+      if (pen) ink.release(stroke);
+      pen = false;
+      active = null;
+    }
     const listeners = Promise.all([
       listen<number | null>("draw-session", ({ payload }) => {
         generation = payload;
@@ -57,26 +62,19 @@ function DrawingLayer() {
         },
       ),
       listen("draw-pen", () => {
-        ink.reset();
+        ink.begin();
         pen = true;
         active = null;
       }),
-      listen("draw-release", () => {
-        if (generation !== null && active !== null) {
-          const result = ink.finish(active);
-          if (result) {
-            void invoke("draw_stroke", { generation, ...result }).catch(
-              console.warn,
-            );
-          }
-        } else ink.reset();
-        pen = false;
-        active = null;
-      }),
-      listen("draw-cancel", () => {
-        ink.reset();
-        pen = false;
-        active = null;
+      listen("draw-release", () => lift(active)),
+      listen("draw-cancel", () => lift(null)),
+      listen<[number, number]>("draw-capture", ({ payload: [session, id] }) => {
+        if (session !== generation || pen) return;
+        const result = ink.finish(id);
+        if (result)
+          void invoke("draw_stroke", { generation, ...result }).catch(
+            console.warn,
+          );
       }),
     ]);
     void listeners.then(() => control("ready"));

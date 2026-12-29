@@ -84,12 +84,11 @@ public struct KeyboardLook: Equatable, Sendable {
         case dictationButtonGap = "dictation_button_gap"
         /// An emoji in the emoji keyboard's grid, and in its search results.
         case emojiFont = "emoji_font", emojiSearchFont = "emoji_search_font"
-        /// An Options Screen: its list, the row under it, a row, a Shortcut's row, a row's text and
-        /// the smaller line in it, a row's corners and the Shortcut Screen's fields' corners.
-        case optionsListHeight = "options_list_height", optionsNavHeight = "options_nav_height"
+        /// The Options Screen toolbar, list rows and text.
+        case optionsNavHeight = "options_nav_height"
         case optionsRowHeight = "options_row_height", optionsShortcutRowHeight = "options_shortcut_row_height"
         case optionsFont = "options_font", optionsDetailFont = "options_detail_font"
-        case optionsRowRadius = "options_row_radius", optionsFieldRadius = "options_field_radius"
+        case optionsRowRadius = "options_row_radius"
 
         /// What a published look may set it to. The bar's row and an Options Screen's rows stay at
         /// least Apple's 44 points tall, and the Hide Keyboard Button never gets lower than the
@@ -116,14 +115,12 @@ public struct KeyboardLook: Equatable, Sendable {
             case .dictationButtonGap: 4...16
             case .emojiFont: 24...32
             case .emojiSearchFont: 28...40
-            case .optionsListHeight: 200...244
             case .optionsNavHeight: 48...54
             case .optionsRowHeight: 44...56
             case .optionsShortcutRowHeight: 44...60
             case .optionsFont: 14...18
             case .optionsDetailFont: 11...14
             case .optionsRowRadius: 0...20
-            case .optionsFieldRadius: 0...20
             }
         }
     }
@@ -174,22 +171,20 @@ public struct KeyboardLook: Equatable, Sendable {
 
     /// The buttons whose icon a look names. The Options menu's two are also what `optionsRow` orders.
     public enum Button: String, CaseIterable, Sendable {
-        case options, back, talk
+        case options, talk
         case recentDictations = "recent_dictations", shortcuts, clipboard
-        /// The Dictation Screen's Cancel and Done Buttons, Retry, and Open.
-        case cancel, done, retry, open
+        /// The Dictation Screen's Done Button, Retry, and Open.
+        case done, retry, open
 
         /// The bundled icons the button may show: the built-in one and others that say the same,
         /// so a look can never make a button read as another. No icon is on two lists.
         public var icons: [String] {
             switch self {
-            case .options: ["add"]
-            case .back: ["chevron-left"]
+            case .options: ["grid"]
             case .talk: ["mic"]
             case .recentDictations: ["clock", "history"]
             case .shortcuts: ["bolt"]
             case .clipboard: ["clipboard", "copy"]
-            case .cancel: ["dismiss", "dismiss-circle"]
             case .done: ["checkmark", "checkmark-circle"]
             case .retry: ["refresh", "arrow-counterclockwise"]
             case .open: ["open", "arrow-right"]
@@ -325,7 +320,6 @@ public struct KeyboardLook: Equatable, Sendable {
         // A key without a keycap, such as the number pad's Delete.
         (.name(.keyText), .panel, 4.5),
         (.name(.onPrimary), .name(.primary), 4.5),
-        // A Shortcut Screen's field has the keycap's colour; a Search Field is nearly the panel's.
         (.name(.hint), .name(.key), 4.5),
         (.name(.hint), .panel, 4.5),
         (.label, .name(.key), 4.5),

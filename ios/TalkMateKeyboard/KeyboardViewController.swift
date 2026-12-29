@@ -41,7 +41,10 @@ final class KeyboardViewController: UIInputViewController {
     private var deleteSwipe: DeleteWordSwipe?
     private var initialDeletedText: String?
     private var keyboardHeight: NSLayoutConstraint?
-    private var typingHeight: NSLayoutConstraint?
+    private var stackTop: NSLayoutConstraint!
+    private var systemTopSpace: CGFloat = 0
+    private var frameReader: KeyboardFrameReader?
+    private var frameCheck: Task<Void, Never>?
     /// The settings switched on in TalkMate, read each time the keyboard appears.
     private var settings = Set(KeyboardSetting.allCases.filter(\.appleDefault))
     var readSettings = { Set(KeyboardSetting.allCases.filter(\.isOn)) }
@@ -230,6 +233,7 @@ final class KeyboardViewController: UIInputViewController {
         if isViewLoaded { Self.alive.withLock { $0 -= 1 } }
         #endif
         poll?.cancel()
+        frameCheck?.cancel()
         optionsScreenModel.cancelRetranscription()
         screen?.removeFromSuperview()
         stack.removeFromSuperview()
@@ -240,7 +244,6 @@ final class KeyboardViewController: UIInputViewController {
         #if DEBUG
         Self.alive.withLock { $0 += 1 }
         #endif
-        inputView?.allowsSelfSizing = true
         // Transparent, so the glass panel iOS draws behind every keyboard shows through, exactly as
         // behind Apple's: its color follows the app underneath in light and dark appearance.
         // Not fully clear: iOS drops taps on fully transparent areas of a keyboard, such as the gaps
@@ -255,15 +258,12 @@ final class KeyboardViewController: UIInputViewController {
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
-        // While iOS starts the keyboard it lays the view out at passing heights, the full screen and
-        // then a default, before the one requested below, and draws some of them. The content keeps
-        // its own height at the bottom then, rather than stretching or squashing to fill each one.
-        let top = stack.topAnchor.constraint(equalTo: view.topAnchor)
-        top.priority = .defaultHigh
+        // The first 17 points of the bar are empty. Count them only once if iOS supplies them.
+        stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            top,
+            stackTop,
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         bar = KeyboardBarView(state: dictationState)
@@ -290,14 +290,12 @@ final class KeyboardViewController: UIInputViewController {
         stack.addArrangedSubview(keys)
         keys.popupHeadroom = KeyboardBarView.height
         // The first height iOS reads, so it must already be the phone's; layout corrects it for others.
-        let phoneKeys = keys.phoneRows.height
-        typingHeight = keys.heightAnchor.constraint(equalToConstant: phoneKeys)
-        typingHeight?.priority = .init(999)
-        typingHeight?.isActive = true
         configureSurfaces()
-        keyboardHeight = view.heightAnchor.constraint(equalToConstant: phoneKeys + KeyboardBarView.height)
+        let height = keys.phoneRows.height + KeyboardBarView.height
+        keyboardHeight = view.heightAnchor.constraint(equalToConstant: height)
         keyboardHeight?.priority = .init(999)
         keyboardHeight?.isActive = true
+        preferredContentSize.height = height
         keys.onSwipeBegan = { [weak self] in self?.beginSwipe() }
         keys.onSwipeMoved = { [weak self] points in self?.previewSwipe(points) }
         keys.onSwipe = { [weak self] points in
@@ -442,6 +440,10 @@ final class KeyboardViewController: UIInputViewController {
         // Eliminate edge-key touch delay caused by system gesture recognizers on the keyboard window.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         scheduleLaunchWork()
+        if #available(iOS 27, *), traitCollection.userInterfaceIdiom == .phone, !needsInputModeSwitchKey {
+            frameReader = KeyboardFrameReader()
+            checkKeyboardFrame()
+        }
     }
 
     /// A pause long enough to distinguish an idle keyboard from two consecutive taps.
@@ -508,6 +510,9 @@ final class KeyboardViewController: UIInputViewController {
         bar.closeOptions()
         cancelDraft()
         isVisible = false
+        frameCheck?.cancel()
+        frameReader = nil
+        systemTopSpace = 0
         mayPrepareDictation = false
         launchWork.forEach { $0.cancel() }
         launchWork = []
@@ -559,6 +564,8 @@ final class KeyboardViewController: UIInputViewController {
         // Turning the screen moves every key, so a key held through it could no longer be released.
         // The keyboard's own height changes leave the keys in place.
         guard size.width != view.bounds.width else { return }
+        systemTopSpace = 0
+        checkKeyboardFrame()
         keys.cancelTouches()
         wordTaps = []
     }
@@ -1048,6 +1055,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func reconcile() async {
         guard isVisible else { return }
+        // Fields can change without another appearance. Also catch a measurement deferred
+        // during typing, dictation or search on the existing idle poll.
+        refreshKeyboardFrame()
         local.restoreActivePage(in: view)
         checkDraft()
         observeDictation()
@@ -1176,7 +1186,6 @@ final class KeyboardViewController: UIInputViewController {
                 covered.alpha = 1
                 covered.accessibilityElementsHidden = false
             }
-            bar.dictationScreenClosed()
             UIAccessibility.post(notification: .screenChanged, argument: nil)
             return
         }
@@ -1184,7 +1193,6 @@ final class KeyboardViewController: UIInputViewController {
         screen.content = content
         guard screen.isHidden else { return }
         screen.isHidden = false
-        screen.animateCancelIn()
         for covered in [bar, keys] as [UIView] {
             covered.alpha = 0
             covered.accessibilityElementsHidden = true
@@ -1274,8 +1282,45 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
+    // On iOS 27 the host can add glass above our window, even when returning to the same field.
+    // Neither our bounds nor our safe area includes it. Sample as the keyboard settles.
+    private func checkKeyboardFrame() {
+        frameCheck?.cancel()
+        guard isVisible, frameReader != nil else { return }
+        frameCheck = Task { [weak self] in
+            for delay in [30, 90, 240, 400] {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                self?.refreshKeyboardFrame()
+            }
+        }
+    }
+
+    private func refreshKeyboardFrame() {
+        guard isVisible, let frameReader, !emojiOpen, !optionsScreenOpen, !dictationActive,
+              !keysHeld, talkPressedAt == nil, let screen = view.window?.windowScene?.screen.bounds,
+              let frame = frameReader.visibleFrame else { return }
+        applyKeyboardFrame(frame, screen: screen)
+    }
+
+    func applyKeyboardFrame(_ frame: CGRect, screen: CGRect) {
+        let input = view.bounds
+        guard let expected = keyboardHeight?.constant, abs(input.height - expected) < 1,
+              screen.height > screen.width, screen.width == input.width, frame.width == input.width,
+              abs(frame.maxY - screen.maxY) < 1 else { return }
+        // The docked portrait iPhone frame includes 58 pt below the extension for the globe.
+        // Only accept the two measured layouts. A toolbar or stale frame can be much taller.
+        let extra = frame.height - input.height - 58
+        let space: CGFloat
+        if abs(extra) < 1 { space = 0 }
+        else if abs(extra - KeyboardBarView.buttonInset) < 1 { space = KeyboardBarView.buttonInset }
+        else { return }
+        guard space != systemTopSpace else { return }
+        systemTopSpace = space
+        view.setNeedsLayout()
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
         updateFamily()
         let pad = family != .phone
         let compactLandscape = !pad && view.bounds.width > 500
@@ -1297,23 +1342,27 @@ final class KeyboardViewController: UIInputViewController {
             EmojiKeyboardView.searchHeight(compactLandscape: compactLandscape)
         }
         emojiHeight?.constant = emoji
-        let typing = KeyboardBarView.height + height
-        let editing = optionsScreenModel.shortcutScreen != nil
-        let search = optionsScreenModel.searching
-        let editorHeight = (compactLandscape ? 100 : OptionsScreenView.listHeight) + OptionsScreenView.navHeight + KeyboardBarView.topSpace
+        let topSpace = pad || compactLandscape ? 0 : systemTopSpace
+        let barHeight = KeyboardBarView.height - topSpace
+        bar.coveredTop = topSpace
+        keys.popupHeadroom = barHeight
+        // Only empty padding may extend above the input view. Keep the complete toolbar tap area.
+        let toolbarSpace = min(topSpace, KeyboardBarView.topSpace + (OptionsScreenView.navHeight - 44) / 2)
+        stackTop.constant = emojiOpen ? 0 : optionsScreenOpen ? -toolbarSpace : -topSpace
+        let typing = barHeight + height
         // Browsing replaces the keys. Search shares their space, keeping the host app still.
-        optionsScreenHeight?.constant = editing ? editorHeight : search ? OptionsScreenView.searchHeight : typing
-        typingHeight?.constant = search ? typing - OptionsScreenView.searchHeight : height
-        let total: CGFloat = if optionsScreenOpen {
-            editing ? editorHeight + height : typing
-        } else if emojiMode == .browse {
-            emoji
-        } else if emojiMode == .search {
-            emoji + height
-        } else {
-            KeyboardBarView.height + height
+        optionsScreenHeight?.constant = optionsScreenModel.searching ? OptionsScreenView.searchHeight : typing + toolbarSpace
+        let total: CGFloat = switch emojiMode {
+        case .browse: emoji
+        case .search: emoji + height
+        case .closed: typing
         }
-        keyboardHeight?.constant = total
+        // iOS reads the preferred size while switching keyboards, before Auto Layout settles.
+        guard keyboardHeight?.constant != total else { return }
+        UIView.performWithoutAnimation {
+            keyboardHeight?.constant = total
+            preferredContentSize.height = total
+        }
     }
 
     /// Follows the screen: an iPad's size picks Apple's layout for it, and sideways rows are taller.
@@ -1372,21 +1421,13 @@ final class KeyboardViewController: UIInputViewController {
         let proxy = textDocumentProxy
         keys.configure(.init(family: family, page: keyboardPage, shifted: shifted, capsLock: capsLock,
                              symbolShift: shifted && shiftChosen && !capsLock,
-                             returnTitle: optionsScreenOpen ? optionsScreenReturnTitle : emojiSearchOpen ? "done" : returnLabel,
+                             returnTitle: optionsScreenOpen ? "go" : emojiSearchOpen ? "done" : returnLabel,
                              returnEnabled: optionsScreenOpen ? optionsScreenModel.returnEnabled
                                 : emojiSearchOpen || proxy.enablesReturnKeyAutomatically != true || proxy.hasText,
                              needsGlobe: needsInputModeSwitchKey,
                              variant: emojiSearchOpen || optionsScreenOpen ? .emojiSearch : variant,
                              fieldKind: emojiOpen || optionsScreenOpen ? .text : fieldKind,
                              dictating: dictationActive))
-    }
-    /// In a list, Return inserts the first row; on the Shortcut Screen, Return advances to the next field.
-    private var optionsScreenReturnTitle: String {
-        switch optionsScreenModel.shortcutScreen?.field {
-        case nil: "go"
-        case .phrase?, .typedVersion?: "next"
-        case .replacement?: "return"
-        }
     }
     private var variant: KeyboardVariant {
         switch textDocumentProxy.keyboardType {
@@ -1408,7 +1449,7 @@ final class KeyboardViewController: UIInputViewController {
         hideUndo()
         hideAllowPasteNotice()
         if isDeleting { endDeleting() }
-        // While an Options Screen is open, the keys type into its Search Field or the Shortcut Screen.
+        // While an Options Screen is open, the keys type into its Search Field.
         if optionsScreenOpen {
             switch action {
             case .text("\t"), .emoji: return
@@ -1606,7 +1647,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !capsLock, !emojiOpen else { return }
         if keys.isShiftHeld { typedWhileShiftHeld = true; return }
         shiftChosen = false
-        if optionsScreenOpen { shifted = optionsScreenModel.startsSentence; return }
+        if optionsScreenOpen { shifted = false; return }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let mode = settings.contains(.autoCapitalization) ? textDocumentProxy.autocapitalizationType ?? .sentences : .none
         switch mode {
@@ -2842,7 +2883,7 @@ final class KeyboardViewController: UIInputViewController {
         bar.isHidden = emojiOpen || optionsScreenOpen
         emojiPicker?.isHidden = optionsScreenOpen || !emojiOpen
         keys.isHidden = optionsScreenOpen
-            ? !optionsScreenModel.searching && optionsScreenModel.shortcutScreen == nil
+            ? !optionsScreenModel.searching
             : emojiMode == .browse
         emojiPicker?.mode = emojiSearchOpen ? .search : .browse
         keys.cursorDraggingEnabled = !emojiOpen && !optionsScreenOpen
@@ -2887,8 +2928,6 @@ final class KeyboardViewController: UIInputViewController {
             rebuildKeys()
         }
         optionsScreenModel.onKeysChange = { [weak self] in self?.updateShift(); self?.rebuildKeys() }
-        optionsScreenModel.onSave = { [weak self] shortcutScreen in self?.saveShortcut(shortcutScreen) }
-        optionsScreenModel.onDeleteShortcut = { [weak self] shortcut in self?.deleteShortcut(shortcut) }
         optionsScreenModel.onDeleteClipboard = { [weak self] item in self?.deleteClipboardEntry(item) }
     }
 
@@ -2950,7 +2989,7 @@ final class KeyboardViewController: UIInputViewController {
         addChild(host)
         stack.insertArrangedSubview(host.view, at: stack.arrangedSubviews.firstIndex(of: keys) ?? 0)
         host.didMove(toParent: self)
-        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: OptionsScreenView.listHeight + OptionsScreenView.navHeight)
+        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: preferredContentSize.height)
         optionsScreenHeight?.priority = .init(999)
         optionsScreenHeight?.isActive = true
         optionsScreenHost = host
@@ -3000,82 +3039,6 @@ final class KeyboardViewController: UIInputViewController {
                 self.optionsScreenModel.notify("Couldn't delete the dictation. Try again.")
             }
         }
-    }
-
-    // MARK: Shortcuts
-
-    /// Saves the Shortcut Screen's shortcut in TalkMate's shared storage, where the app and sync find it, and
-    /// returns to the list. Only this shortcut is written, so edits made elsewhere stay.
-    private func saveShortcut(_ shortcutScreen: OptionsScreenModel.ShortcutScreen) {
-        guard fullAccess, let store, !savingShortcut else { return }
-        savingShortcut = true
-        let phrase = shortcutScreen.phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let replacement = shortcutScreen.replacement.trimmingCharacters(in: .whitespacesAndNewlines)
-        let saved = shortcutScreen.original.map {
-            $0.edited(phrase: phrase, replacement: replacement, aliases: $0.aliases, typedVersion: shortcutScreen.typedVersion)
-        } ?? VoiceShortcut(phrase: phrase, replacement: replacement, typedVersion: shortcutScreen.typedVersion)
-        Task { [weak self] in
-            defer { self?.savingShortcut = false }
-            do {
-                try await store.updateSettings { settings in
-                    if let index = settings.shortcuts.firstIndex(where: { $0.id == saved.id }) { settings.shortcuts[index] = saved }
-                    else { settings.shortcuts.append(saved) }
-                }
-            } catch {
-                self?.optionsScreenModel.notify("Couldn't save the shortcut. Try again.")
-                return
-            }
-            await self?.reloadShortcuts()
-            self?.optionsScreenModel.closeShortcutScreen()
-        }
-    }
-
-    /// Set while a save is stored, so a second tap on Save cannot add the same shortcut twice.
-    private var savingShortcut = false
-
-    private func deleteShortcut(_ shortcut: VoiceShortcut) {
-        guard fullAccess, let store else { return }
-        let generation = optionsScreenGeneration
-        let index = optionsScreenModel.shortcuts.firstIndex(of: shortcut) ?? optionsScreenModel.shortcuts.count
-        Task { [weak self] in
-            do {
-                try await store.updateSettings { $0.shortcuts.removeAll { $0.id == shortcut.id } }
-            } catch {
-                guard let self, self.optionsScreenModel.page == .shortcuts,
-                      self.optionsScreenGeneration == generation else { return }
-                self.optionsScreenModel.notify("Couldn't delete the shortcut. Try again.")
-                return
-            }
-            guard let self else { return }
-            let model = self.optionsScreenModel
-            model.shortcuts.removeAll { $0.id == shortcut.id }
-            self.typedShortcuts = TypedShortcuts(model.shortcuts)
-            guard model.page == .shortcuts, self.optionsScreenGeneration == generation else { return }
-            if model.shortcutScreen?.original?.id == shortcut.id { model.closeShortcutScreen() }
-            self.rebuildKeys()
-            model.notify("Deleted “\(shortcut.phrase)”", undo: { [weak self] in
-                self?.restoreShortcut(shortcut, at: index)
-            })
-        }
-    }
-
-    /// Undo for a deletion: the same shortcut back in its place, under a new id, since sync may
-    /// already have deleted the old one everywhere.
-    private func restoreShortcut(_ shortcut: VoiceShortcut, at index: Int) {
-        guard fullAccess, let store else { return }
-        let restored = VoiceShortcut(phrase: shortcut.phrase, replacement: shortcut.replacement, aliases: shortcut.aliases,
-                                     typedVersion: shortcut.typedVersion)
-        Task { [weak self] in
-            try? await store.updateSettings { $0.shortcuts.insert(restored, at: min(index, $0.shortcuts.count)) }
-            await self?.reloadShortcuts()
-        }
-    }
-
-    private func reloadShortcuts() async {
-        guard let store, let shortcuts = (try? await store.settings(now: Date()))?.shortcuts else { return }
-        optionsScreenModel.shortcuts = shortcuts
-        typedShortcuts = TypedShortcuts(shortcuts)
-        rebuildKeys()
     }
 
     // MARK: Clipboard
@@ -3405,5 +3368,28 @@ final class KeyboardViewController: UIInputViewController {
         rebuildKeys()
         refreshClipboardOffer()
         refreshSuggestions()
+    }
+}
+
+/// UIKit has no public extension API for the outer keyboard frame. Limit this undocumented
+/// lookup to geometry and leave the usual spacing alone if any part is unavailable.
+@MainActor
+private struct KeyboardFrameReader {
+    private let client: NSObject
+
+    init?() {
+        guard let type = NSClassFromString("_UIKeyboardArbiterClientInputDestination") as? NSObject.Type,
+              type.instancesRespond(to: NSSelectorFromString("currentClientState")) else { return nil }
+        client = type.init()
+    }
+
+    var visibleFrame: CGRect? {
+        guard let state = client.value(forKey: "currentClientState") as? NSObject,
+              state.responds(to: NSSelectorFromString("keyboardOnScreen")),
+              (state.value(forKey: "keyboardOnScreen") as? NSNumber)?.boolValue == true,
+              state.responds(to: NSSelectorFromString("keyboardPosition")),
+              let position = state.value(forKey: "keyboardPosition") as? NSValue,
+              strcmp(position.objCType, NSValue(cgRect: .zero).objCType) == 0 else { return nil }
+        return position.cgRectValue
     }
 }

@@ -381,8 +381,8 @@ at their native size.
 - **Field labels.** Use 14pt medium secondary text above fields, scaling
   with Dynamic Type. This includes "When I say" and "Insert this instead"
   in the shortcut editor. Keep group labels and error text unchanged.
-- **Editors.** The word and shortcut editors, the keyboard's included, use the
-  desktop layout and its keyboard icon.
+- **Editors.** The app’s word and shortcut editors use the desktop layout
+  and its keyboard icon.
 - **Streak grid.** Use 4pt corners for the cells and legend squares.
   Keep the five-week layout and today's outline, which follows the cell's
   corners. Follow the Graphs table for empty cells in both modes.
@@ -417,17 +417,26 @@ at their native size.
   circle and high-contrast icon. Use the same 36-point circle, 24-point
   icon box and 44-point tap area for Talk, Options, Send, Close, Search
   and Filter. Keep the accent for Done and an active filter. Talk and
-  Options sit 17 points from the top and sides. Controls inside fields
+  Options sit 17 points from the top and sides. On a portrait iPhone,
+  count the 17 points iOS sometimes draws above the keyboard toward
+  that top margin. Keep the keys in place. Controls inside fields
   and emoji categories keep their compact icons.
-  Talk uses Apple's waveform symbol. The + turns into the same ✕ on a
-  key-coloured circle when the Options Menu or Dictation Screen opens.
-  Rotate only the icon. The circle stays in place at full size. Skip the
-  rotation with Reduce Motion enabled.
+  Talk uses Apple's waveform symbol. Options shows four solid rounded
+  squares in a grid. Replace the grid with ✕ when the Options Menu or
+  Dictation Screen opens. Swap the icons without rotating them or moving
+  the circle. Use Apple’s xmark for Close and Cancel, with the same 17pt
+  semibold style as Search and Filter. Emoji and emoji search use the same
+  Close Button as Recents.
   Recents and Shortcuts replace the keys. Both have ✕ at the left to
   return to typing and Search at the right. In Recents the filter sits
   beside Search. Options and Filter open matching dropdowns below their
   buttons. A checkmark identifies the selected filter. Show the source
-  icon and time in the list only.
+  icon and time in the list only. Keep the hold menu and swipe to delete
+  in Recents.
+  In the Shortcuts list, tap the copy icon on the right to copy the full
+  replacement and show “Copied”. Give it a separate 44-point tap area.
+  Tap the rest of the row to insert. Add, edit and delete shortcuts in
+  the app. Shortcuts have no hold menu or swipe action on the keyboard.
   Search shares the keyboard's height with the keys and a horizontal
   strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

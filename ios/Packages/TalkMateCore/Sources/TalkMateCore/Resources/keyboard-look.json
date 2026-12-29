@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "colors": {
     "key": { "light": [253, 252, 252], "dark": [250, 250, 250, 0.133] },
     "key_pressed": { "light": [188.7, 191.25, 198.9], "dark": [105, 105, 105] },
@@ -32,14 +32,12 @@
     "dictation_button_gap": 10,
     "emoji_font": 30,
     "emoji_search_font": 35,
-    "options_list_height": 236,
     "options_nav_height": 52,
     "options_row_height": 46,
     "options_shortcut_row_height": 50,
     "options_font": 16,
     "options_detail_font": 12.5,
-    "options_row_radius": 12,
-    "options_field_radius": 10
+    "options_row_radius": 12
   },
   "keys": {
     "phone": {
@@ -91,13 +89,11 @@
     }
   },
   "icons": {
-    "options": "add",
-    "back": "chevron-left",
+    "options": "grid",
     "talk": "mic",
     "recent_dictations": "clock",
     "shortcuts": "bolt",
     "clipboard": "clipboard",
-    "cancel": "dismiss",
     "done": "checkmark",
     "retry": "refresh",
     "open": "open"

@@ -34,6 +34,17 @@ struct KeyboardMemoryLifecycleTests {
         #expect(inputs.allSatisfy { input in !input.subviews.contains { $0 is UIStackView } })
     }
 
+    @Test func dismissingDuringFrameChecksReleasesTheController() async throws {
+        weak var controller: KeyboardViewController?
+        try autoreleasepool {
+            let keyboard = try TypedKeyboard()
+            controller = keyboard.controller
+            keyboard.controller.viewDidAppear(false)
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(controller == nil)
+    }
+
     @Test func dictationButtonsAreReleasedWithTheScreen() async throws {
         let buttons = NSHashTable<BarButton>.weakObjects()
         try autoreleasepool {
@@ -51,6 +62,43 @@ struct KeyboardMemoryLifecycleTests {
 
 @MainActor
 struct EmojiKeyboardTests {
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func closeReturnsToTypingFromBrowseAndSearch(appearance: UIUserInterfaceStyle) throws {
+        let controller = KeyboardViewController()
+        let input = try #require(controller.view)
+        input.overrideUserInterfaceStyle = appearance
+        let stack = try #require(input.subviews.compactMap { $0 as? UIStackView }.first)
+        let keys = try #require(stack.arrangedSubviews.compactMap { $0 as? TypingKeyboardView }.first)
+        let bar = try #require(stack.arrangedSubviews.compactMap { $0 as? KeyboardBarView }.first)
+        let typingHeight = controller.preferredContentSize.height
+        input.frame = CGRect(x: 0, y: 0, width: 393, height: typingHeight)
+        for searching in [false, true] {
+            keys.onAction?(.emoji)
+            let picker = try #require(stack.arrangedSubviews.compactMap { $0 as? EmojiKeyboardView }.first)
+            if searching {
+                let search = try #require(picker.subviews.first { $0.accessibilityLabel == "Search emoji" })
+                #expect(search.accessibilityActivate())
+            }
+            input.layoutIfNeeded()
+            let expected = searching
+                ? EmojiKeyboardView.searchHeight(compactLandscape: false) + keys.phoneRows.height
+                : EmojiKeyboardView.browseHeight(rows: 5, compactLandscape: false)
+            #expect(controller.preferredContentSize.height == expected)
+            let close = try #require(picker.accessibilityElements?.first as? BarButton)
+            let glyph = try #require(close.subviews.compactMap { $0 as? UIImageView }.first)
+            #expect(glyph.image?.isSymbolImage == true && glyph.contentMode == .center)
+            #expect(close.accessibilityLabel == "Close")
+            #expect(close.accessibilityTraits.contains(.button))
+            #expect(close.bounds.size == CGSize(width: 36, height: 36))
+            #expect(close.point(inside: CGPoint(x: -4, y: -4), with: nil))
+            #expect(close.point(inside: CGPoint(x: 39, y: 39), with: nil))
+            close.sendActions(for: .touchUpInside)
+            input.layoutIfNeeded()
+            #expect(!keys.isHidden && !bar.isHidden && picker.isHidden)
+            #expect(controller.preferredContentSize.height == typingHeight)
+        }
+    }
+
     @Test func lettersOnlyAppearForSearchAndDoneReturnsToTyping() throws {
         let controller = KeyboardViewController()
         let stack = try #require(controller.view.subviews.compactMap { $0 as? UIStackView }.first)
@@ -113,28 +161,26 @@ struct RecentsTests {
 }
 
 @MainActor
-struct ShortcutScreenTests {
-    @Test func typedVersionOpensFromAPhraseAndReturnMovesThroughIt() {
+struct KeyboardShortcutTests {
+    @Test func copyKeepsTheListOpenAndOnlyTappingTheRowInserts() throws {
         let model = OptionsScreenModel()
+        let shortcut = VoiceShortcut(phrase: "sign off", replacement: "Thanks,\nAnshy", typedVersion: "sig")
         model.open(.shortcuts)
-        model.openShortcutScreen(editing: nil)
-        #expect(model.shortcutScreen?.title == "Add shortcut")
-        #expect(model.shortcutScreen?.canAddTypedVersion == false)
-        model.type("my address")
-        #expect(model.shortcutScreen?.canAddTypedVersion == true)
+        model.load(history: [], recorded: [], clipboard: [], shortcuts: [shortcut])
+        let item = try #require(model.items.first)
+        var copied: [String] = []
+        var inserted: [OptionsScreenModel.Insertion] = []
+        model.onCopy = { copied.append($0) }
+        model.onInsert = { inserted.append($0) }
 
-        model.setTypedVersionVisible(true)
-        #expect(model.shortcutScreen?.canAddTypedVersion == false)
-        model.type("addr")
-        model.pressReturn()
-        model.type("1 Example Street")
-        #expect(model.shortcutScreen?.typedVersion == "addr")
-        #expect(model.shortcutScreen?.replacement == "1 Example Street")
-        #expect(model.canSave)
-
-        model.setTypedVersionVisible(false)
-        #expect(model.shortcutScreen?.typedVersion == nil)
-        #expect(model.shortcutScreen?.canAddTypedVersion == true)
+        model.copy(item)
+        #expect(copied == [shortcut.replacement])
+        #expect(inserted.isEmpty)
+        #expect(model.notice?.text == "Copied")
+        #expect(model.page == .shortcuts)
+        model.tap(item)
+        #expect(inserted == [.init(text: shortcut.replacement, verbatim: false)])
+        #expect(copied.count == 1)
     }
 
     @Test func returnInsertsTheTextNotThePhraseThatLeadsTheRow() {

@@ -11,9 +11,6 @@ enum TalkMateBrand {
     /// The label on the accent: cream on ink in light, ink on cream in dark.
     static let onAccentLight = accentDark
     static let onAccentDark = accentLight
-    /// Errors and destructive actions, the app's `Palette.error`.
-    static let errorLight = Color(red: 212 / 255, green: 51 / 255, blue: 47 / 255)
-    static let errorDark = Color(red: 255 / 255, green: 115 / 255, blue: 105 / 255)
 }
 
 extension CleanupStyle {
@@ -145,25 +142,6 @@ final class OptionsScreenModel: ObservableObject {
         let verbatim: Bool
     }
 
-    enum Field { case phrase, typedVersion, replacement }
-    /// A Shortcut being added, or edited when `original` is set. The keys type into `field`.
-    struct ShortcutScreen: Equatable {
-        var original: VoiceShortcut?
-        var phrase = ""
-        var typedVersion: String?
-        var replacement = ""
-        var field = Field.phrase
-        /// The screen's title, which the button that adds a shortcut repeats.
-        var title: String { original == nil ? "Add shortcut" : "Edit shortcut" }
-        /// The keyboard icon shows once there is a phrase to type something shorter for.
-        var canAddTypedVersion: Bool {
-            typedVersion == nil && !phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        var canSave: Bool {
-            !phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && !replacement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-    }
     /// A short note over the bottom of the list, such as a deletion that Undo reverses.
     struct Notice: Equatable {
         let id = UUID()
@@ -176,7 +154,6 @@ final class OptionsScreenModel: ObservableObject {
     @Published private(set) var searching = false
     @Published private(set) var filter: Filter = .all
     @Published var query = ""
-    @Published var shortcutScreen: ShortcutScreen?
     @Published var history: [HistoryEntry] = []
     @Published var recorded: Set<UUID> = []
     @Published private(set) var retranscribing: UUID?
@@ -186,7 +163,7 @@ final class OptionsScreenModel: ObservableObject {
     @Published var shortcuts: [VoiceShortcut] = []
     @Published var rawShown: Set<UUID> = []
     /// The row swiped open to show its button.
-    @Published var swiped: AnyHashable?
+    @Published var swiped: UUID?
     @Published var notice: Notice?
     @Published var available = true
     @Published var loaded = false
@@ -198,13 +175,11 @@ final class OptionsScreenModel: ObservableObject {
     var onCopy: (String) -> Void = { _ in }
     var onSaveToNotes: (String) -> Void = { _ in }
     var onDeleteHistory: (UUID) -> Void = { _ in }
-    var onSave: (ShortcutScreen) -> Void = { _ in }
-    var onDeleteShortcut: (VoiceShortcut) -> Void = { _ in }
     var onDeleteClipboard: (ClipboardEntry) -> Void = { _ in }
     var onClose: () -> Void = {}
     var onShowFilter: (CGRect) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
-    /// What the keys type into changed, so Return's label and Shift may change too.
+    /// Refresh the keys when the search results change.
     var onKeysChange: () -> Void = {}
     private var undo: (() -> Void)?
     private var onUndoExpired: (() -> Void)?
@@ -247,7 +222,7 @@ final class OptionsScreenModel: ObservableObject {
         items.lazy.compactMap { self.insertion(for: $0) }.first
     }
     var firstText: String? { firstInsertion?.text }
-    var returnEnabled: Bool { shortcutScreen != nil || firstInsertion != nil }
+    var returnEnabled: Bool { firstInsertion != nil }
 
     func selectFilter(_ selection: Filter) {
         guard filter != selection else { return }
@@ -265,32 +240,6 @@ final class OptionsScreenModel: ObservableObject {
         onLayoutChange()
     }
 
-    /// Why the Shortcut Screen's phrase can't be saved, as the app's editor says it: another shortcut already
-    /// has it as its phrase or a misspelling, or this shortcut's misspellings no longer fit it.
-    var shortcutScreenError: String? {
-        guard let shortcutScreen else { return nil }
-        let phrase = shortcutScreen.phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !phrase.isEmpty else { return nil }
-        let others = shortcuts.filter { $0.id != shortcutScreen.original?.id }
-        if let owner = ShortcutMisspellings.owner(of: phrase, in: others) {
-            return owner.phrase.lowercased() == phrase.lowercased()
-                ? "You already have this shortcut" : "“\(phrase.lowercased())” is already a misspelling of \(owner.phrase)"
-        }
-        if let aliases = shortcutScreen.original?.aliases, !aliases.isEmpty,
-           (try? ShortcutMisspellings.validate(aliases, phrase: phrase, others: others)) == nil {
-            return "Its misspellings no longer fit. Edit it in TalkMate."
-        }
-        return nil
-    }
-    var typedVersionError: String? {
-        guard let shortcutScreen else { return nil }
-        return VoiceShortcut.typedConflict(phrase: shortcutScreen.phrase, typedVersion: shortcutScreen.typedVersion,
-                                           others: shortcuts.filter { $0.id != shortcutScreen.original?.id })
-    }
-    var canSave: Bool { shortcutScreen?.canSave == true && shortcutScreenError == nil && typedVersionError == nil }
-    /// The inserted text starts a sentence, so its first letter is a capital; search and the phrases start lowercase.
-    var startsSentence: Bool { shortcutScreen?.field == .replacement && shortcutScreen?.replacement.isEmpty == true }
-
     /// Shows `page` afresh, as a top-row button opens it.
     func open(_ page: Page) {
         cancelRetranscription()
@@ -298,7 +247,6 @@ final class OptionsScreenModel: ObservableObject {
         filter = .all
         searching = false
         query = ""
-        shortcutScreen = nil
         swiped = nil
         rawShown = []
         recorded = []
@@ -312,7 +260,6 @@ final class OptionsScreenModel: ObservableObject {
         page = nil
         searching = false
         query = ""
-        shortcutScreen = nil
         swiped = nil
         clearNotice()
     }
@@ -378,17 +325,8 @@ final class OptionsScreenModel: ObservableObject {
 
     func type(_ text: String) {
         swiped = nil
-        if var shortcutScreen {
-            switch shortcutScreen.field {
-            case .phrase: shortcutScreen.phrase = String((shortcutScreen.phrase + text).prefix(200))
-            case .typedVersion: shortcutScreen.typedVersion = String(((shortcutScreen.typedVersion ?? "") + text).prefix(200))
-            case .replacement: shortcutScreen.replacement = String((shortcutScreen.replacement + text).prefix(5000))
-            }
-            self.shortcutScreen = shortcutScreen
-        } else {
-            query = String((query + text).prefix(80))
-            listID = UUID()
-        }
+        query = String((query + text).prefix(80))
+        listID = UUID()
         onKeysChange()
     }
 
@@ -400,31 +338,15 @@ final class OptionsScreenModel: ObservableObject {
     }
 
     func deleteBackward() {
-        if var shortcutScreen {
-            switch shortcutScreen.field {
-            case .phrase: if !shortcutScreen.phrase.isEmpty { shortcutScreen.phrase.removeLast() }
-            case .typedVersion: if shortcutScreen.typedVersion?.isEmpty == false { shortcutScreen.typedVersion?.removeLast() }
-            case .replacement: if !shortcutScreen.replacement.isEmpty { shortcutScreen.replacement.removeLast() }
-            }
-            self.shortcutScreen = shortcutScreen
-        } else if !query.isEmpty {
+        if !query.isEmpty {
             query.removeLast()
             listID = UUID()
         }
         onKeysChange()
     }
 
-    /// In a list, inserts the first row; on the Shortcut Screen, Return moves through the fields until Insert, where it starts a new line.
     func pressReturn() {
-        if let shortcutScreen {
-            switch shortcutScreen.field {
-            case .phrase: focus(shortcutScreen.typedVersion == nil ? .replacement : .typedVersion)
-            case .typedVersion: focus(.replacement)
-            case .replacement: type("\n")
-            }
-        } else if let firstInsertion {
-            onInsert(firstInsertion)
-        }
+        if let firstInsertion { onInsert(firstInsertion) }
     }
 
     // MARK: Rows
@@ -435,10 +357,12 @@ final class OptionsScreenModel: ObservableObject {
         if let insertion = insertion(for: item) { onInsert(insertion) }
     }
 
-    func copy(_ text: String) {
+    func copy(_ item: Item) {
+        guard let text = insertion(for: item)?.text else { return }
         swiped = nil
         onCopy(text)
         notify("Copied")
+        UIAccessibility.post(notification: .announcement, argument: "Copied")
     }
 
     /// Switches a Recents row between its AI-cleaned text and its original transcript.
@@ -463,40 +387,6 @@ final class OptionsScreenModel: ObservableObject {
             self?.recorded.remove(entry.id)
             self?.onDeleteHistory(entry.id)
         })
-    }
-
-    // MARK: Shortcuts
-
-    /// Opens the Shortcut Screen, filled in from `shortcut` to edit it, or empty to add one.
-    func openShortcutScreen(editing shortcut: VoiceShortcut?) {
-        swiped = nil
-        clearNotice()
-        searching = false
-        shortcutScreen = ShortcutScreen(original: shortcut, phrase: shortcut?.phrase ?? "",
-                                        typedVersion: shortcut?.typedVersion, replacement: shortcut?.replacement ?? "")
-        onLayoutChange()
-    }
-
-    func setTypedVersionVisible(_ visible: Bool) {
-        shortcutScreen?.typedVersion = visible ? "" : nil
-        focus(visible ? .typedVersion : .phrase)
-    }
-
-    /// Moves the caret to `field`, where the keys type next.
-    func focus(_ field: Field) {
-        shortcutScreen?.field = field
-        onKeysChange()
-    }
-
-    /// Leaves the Shortcut Screen for the list, as its Cancel Button does and saving or deleting does once stored.
-    func closeShortcutScreen() {
-        shortcutScreen = nil
-        onLayoutChange()
-    }
-
-    func save() {
-        guard let shortcutScreen, canSave else { return }
-        onSave(shortcutScreen)
     }
 
     // MARK: Notices
@@ -543,9 +433,6 @@ struct OptionsScreenView: View {
     @Environment(\.colorScheme) private var scheme
     @Namespace private var screenSpace
 
-    /// Only the existing shortcut editor needs extra room above the full-size keys.
-    static let listHeight = KeyboardAppearance.size(.optionsListHeight)
-    /// The toolbar above the list or the editor action row.
     static let navHeight = KeyboardAppearance.size(.optionsNavHeight)
     private static let rowHeight = KeyboardAppearance.size(.optionsRowHeight)
     private static let shortcutRowHeight = KeyboardAppearance.size(.optionsShortcutRowHeight)
@@ -557,10 +444,7 @@ struct OptionsScreenView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let screen = model.shortcutScreen {
-                shortcutScreenView(screen)
-                navRow.frame(height: Self.navHeight)
-            } else if let page = model.page {
+            if let page = model.page {
                 toolbar(page).frame(height: Self.navHeight)
                 if !model.available {
                     empty(.lockClosed, "Allow Full Access in Settings")
@@ -585,7 +469,11 @@ struct OptionsScreenView: View {
 
     private func toolbar(_ page: OptionsScreenModel.Page) -> some View {
         HStack(spacing: 0) {
-            roundButton(KeyboardBarView.closeIcon, label: "Close") { model.onClose() }
+            Button { model.onClose() } label: {
+                toolbarIcon(KeyboardBarView.closeSymbol)
+            }
+            .buttonStyle(quietButtonStyle)
+            .accessibilityLabel("Close")
             if model.searching {
                 searchField(page).padding(.horizontal, 4)
             } else {
@@ -657,43 +545,54 @@ struct OptionsScreenView: View {
 
     @ViewBuilder private func listRow(_ item: OptionsScreenModel.Item) -> some View {
         switch item {
-        case .dictation:
-            row(item)
+        case .dictation(let entry):
+            recentRow(item) {
+                Icon(.mic, filled: true, size: 20, fixed: true).foregroundStyle(.secondary)
+                Text(entry.hasTranscript ? model.text(for: entry) : "No transcript")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if model.retranscribing == entry.id { ProgressView().controlSize(.small) }
+            }
         case .clipboard(let copy):
-            SwipeRow(id: copy.id, open: $model.swiped, icon: .delete, label: "Delete", tint: .red) {
+            SwipeRow(id: copy.id, open: $model.swiped) {
                 model.onDeleteClipboard(copy)
-            } content: { row(item) }
-        case .shortcut(let shortcut):
-            SwipeRow(id: shortcut.id, open: $model.swiped, icon: .edit, label: "Edit", tint: nil) {
-                model.openShortcutScreen(editing: shortcut)
-            } content: { row(item) }
-        }
-    }
-
-    private func row(_ item: OptionsScreenModel.Item) -> some View {
-        Button { model.tap(item) } label: {
-            HStack(spacing: 12) {
-                switch item {
-                case .shortcut(let shortcut):
-                    shortcutLabel(shortcut)
-                    Spacer(minLength: 0)
-                    Image(systemName: "return").font(.system(size: 15)).foregroundStyle(.secondary)
-                case .dictation(let entry):
-                    Icon(.mic, filled: true, size: 20, fixed: true).foregroundStyle(.secondary)
-                    Text(entry.hasTranscript ? model.text(for: entry) : "No transcript")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if model.retranscribing == entry.id { ProgressView().controlSize(.small) }
-                case .clipboard(let copy):
+            } content: {
+                recentRow(item) {
                     Icon(KeyboardAppearance.icon(.clipboard), filled: true, size: 20, fixed: true).foregroundStyle(.secondary)
                     Text(copy.text).frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
+        case .shortcut(let shortcut):
+            HStack(spacing: 0) {
+                Button { model.tap(item) } label: {
+                    shortcutLabel(shortcut)
+                        .frame(maxWidth: .infinity, minHeight: Self.shortcutRowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Inserts the shortcut")
+                Button { model.copy(item) } label: {
+                    Icon(.copy, size: 18, fixed: true)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: Self.shortcutRowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressIcon)
+                .accessibilityLabel("Copy \(shortcut.phrase)")
+            }
+        }
+    }
+
+    private func recentRow(_ item: OptionsScreenModel.Item, @ViewBuilder content: () -> some View) -> some View {
+        Button { model.tap(item) } label: {
+            HStack(spacing: 12) {
+                content()
                 if let date = item.date {
                     Text(Self.age(date)).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize()
                 }
             }
             .lineLimit(1)
             .font(.system(size: Self.rowFont))
-            .frame(maxWidth: .infinity, minHeight: model.page == .shortcuts ? Self.shortcutRowHeight : Self.rowHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -752,21 +651,15 @@ struct OptionsScreenView: View {
     }
 
     @ViewBuilder private func actions(_ item: OptionsScreenModel.Item) -> some View {
-        if let text = model.insertion(for: item)?.text {
-            Button { model.copy(text) } label: { Label("Copy", icon: .copy, size: 20) }
+        if model.insertion(for: item) != nil {
+            Button { model.copy(item) } label: { Label("Copy", icon: .copy, size: 20) }
         }
         switch item {
         case .clipboard(let copy):
             Button(role: .destructive) { model.onDeleteClipboard(copy) } label: {
                 Label("Delete", icon: .delete, size: 20)
             }
-        case .shortcut(let shortcut):
-            Button { model.openShortcutScreen(editing: shortcut) } label: {
-                Label("Edit shortcut", icon: .edit, size: 20)
-            }
-            Button(role: .destructive) { model.onDeleteShortcut(shortcut) } label: {
-                Label("Delete shortcut", icon: .delete, size: 20)
-            }
+        case .shortcut: EmptyView()
         case .dictation(let entry):
             let text = model.text(for: entry)
             if entry.hasTranscript {
@@ -830,113 +723,12 @@ struct OptionsScreenView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Shortcut Screen
-
-    private static let fieldHeight: CGFloat = 42
-    private static let insertHeight: CGFloat = 62
-
-    /// Fits the list's place with the typed version open and an error showing, as nothing here scrolls:
-    /// the two phrases share a row. A sideways iPhone, short on room, puts every field in one row.
-    private func shortcutScreenView(_ screen: OptionsScreenModel.ShortcutScreen) -> some View {
-        GeometryReader { geometry in
-            let sideways = geometry.size.height < 150
-            let fields = sideways ? AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-                : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            VStack(alignment: .leading, spacing: 0) {
-                if !sideways {
-                    Text(screen.title)
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 6).padding(.bottom, 10)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                fields {
-                    phraseFields(screen)
-                    field("Insert this instead", screen.replacement, prompt: "linkedin.com/in/your-name", .replacement,
-                          focused: screen.field == .replacement, lines: sideways ? 1 : 2)
-                }
-                if let error = model.shortcutScreenError ?? model.typedVersionError {
-                    Text(error).font(.system(size: 13)).foregroundStyle(errorColor).lineLimit(2)
-                        .padding(.horizontal, 6).padding(.top, 6)
-                }
-            }
-            .padding(.top, 6)
-            .padding(.horizontal, model.edgeInset + 6)
-        }
-    }
-
-    /// The phrase, and beside it the typed version once the keyboard icon has opened it.
-    private func phraseFields(_ screen: OptionsScreenModel.ShortcutScreen) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            field(screen.typedVersion == nil ? "When I say or type" : "When I say", screen.phrase, prompt: "my LinkedIn", .phrase,
-                  focused: screen.field == .phrase, hasButton: screen.canAddTypedVersion)
-                .overlay(alignment: .bottomTrailing) {
-                    if screen.canAddTypedVersion { typedVersionButton(add: true) }
-                }
-            if let typedVersion = screen.typedVersion {
-                field("When I type", typedVersion, prompt: "", .typedVersion,
-                      focused: screen.field == .typedVersion, hasButton: true)
-                    .overlay(alignment: .bottomTrailing) { typedVersionButton(add: false) }
-            }
-        }
-    }
-
-    private func typedVersionButton(add: Bool) -> some View {
-        Button { model.setTypedVersionVisible(add) } label: {
-            Icon(add ? .keyboard : .dismiss, size: add ? 20 : 14, fixed: true)
-                .foregroundStyle(hintColor)
-                .frame(width: 44, height: Self.fieldHeight).contentShape(Rectangle())
-        }
-        .buttonStyle(.pressIcon)
-        .accessibilityLabel(add ? "Type something shorter" : "Remove typed version")
-    }
-
-    /// A boxed field the keys type into while it has the caret. A tap moves the caret to it.
-    /// `hasButton` leaves room for the button over its trailing end.
-    private func field(_ label: String, _ value: String, prompt: String, _ which: OptionsScreenModel.Field,
-                       focused: Bool, lines: Int = 1, hasButton: Bool = false) -> some View {
-        let box = RoundedRectangle(cornerRadius: KeyboardAppearance.size(.optionsFieldRadius), style: .continuous)
-        return Button { model.focus(which) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                    .padding(.horizontal, 6)
-                CaretText(value: value, prompt: prompt, focused: focused, size: 16, lines: lines)
-                    .padding(.top, 11).padding(.leading, 12).padding(.trailing, hasButton ? 44 : 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: lines == 1 ? Self.fieldHeight : Self.insertHeight, alignment: .top)
-                    .background(box.fill(highlightColor))
-                    .overlay(box.strokeBorder(focused ? filledColor : Color.clear, lineWidth: 1.5))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(value.isEmpty ? prompt : value)
-    }
-
-    // MARK: Row under the list
-
-    @ViewBuilder private var navRow: some View {
-        HStack(spacing: 6) {
-            if let shortcutScreen = model.shortcutScreen {
-                roundButton(KeyboardBarView.closeIcon, label: "Cancel") { model.closeShortcutScreen() }
-                if let original = shortcutScreen.original {
-                    roundButton(.delete, label: "Delete shortcut", tint: errorColor) { model.onDeleteShortcut(original) }
-                }
-                Spacer(minLength: 0)
-                saveButton(shortcutScreen.original == nil ? shortcutScreen.title : "Save")
-                    .disabled(!model.canSave)
-            }
-        }
-        .padding(.horizontal, model.edgeInset)
-        .foregroundStyle(.primary)
-    }
-
     /// The Search Field: what the keys typed. Its prompt names the open Options Screen.
     private func searchField(_ page: OptionsScreenModel.Page) -> some View {
         HStack(spacing: 6) {
             // Apple's magnifier, as in the emoji keyboard's search.
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(hintColor)
-            CaretText(value: model.query, prompt: "Search " + title(page).lowercased(), focused: true, size: 16, lines: 1)
+            CaretText(value: model.query, prompt: "Search " + title(page).lowercased(), size: 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !model.query.isEmpty {
                 Button { model.clearSearch() } label: {
@@ -972,28 +764,6 @@ struct OptionsScreenView: View {
         RoundButtonStyle(fill: filledColor, pressed: filledColor.opacity(0.7))
     }
 
-    /// Saves the Shortcut Screen's shortcut.
-    private func saveButton(_ title: String) -> some View {
-        Button { model.save() } label: {
-            Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                .foregroundStyle(filledLabel)
-                .padding(.horizontal, 22)
-                .frame(height: KeyboardBarView.buttonSize)
-        }
-        .buttonStyle(accentButtonStyle)
-    }
-
-    private func roundButton(_ icon: IconName, label: String, tint: Color? = nil,
-                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Icon(icon, filled: true, size: KeyboardBarView.iconSize, fixed: true)
-                .foregroundStyle(tint ?? Color(uiColor: .label))
-                .frame(width: KeyboardBarView.buttonSize, height: KeyboardBarView.buttonSize)
-        }
-        .buttonStyle(quietButtonStyle)
-        .accessibilityLabel(label)
-    }
-
     // MARK: Notice
 
     @ViewBuilder private var noticeView: some View {
@@ -1019,18 +789,17 @@ struct OptionsScreenView: View {
     // MARK: Colors
 
     private var palette: KeyPalette { KeyPalette(dark: scheme == .dark) }
-    /// The round buttons and shortcut fields use the keycap colour.
+    /// The round buttons use the keycap colour.
     private var highlightColor: Color { Color(uiColor: palette.key) }
     /// A held round button: the pressed keycap color.
     private var pressedColor: Color { Color(uiColor: palette.pressed) }
     private var hintColor: Color { Color(uiColor: palette.hint) }
-    private var errorColor: Color { scheme == .dark ? TalkMateBrand.errorDark : TalkMateBrand.errorLight }
-    /// The active filter and Save use the same accent as Done.
+    /// The active filter uses the same accent as Done.
     private var filledColor: Color { Color(uiColor: KeyboardBarView.accentColor(dark: scheme == .dark)) }
     private var filledLabel: Color { Color(uiColor: KeyboardBarView.onAccentColor(dark: scheme == .dark)) }
 }
 
-/// An Options Screen's round button: a circle, or a capsule around a word, that takes its pressed
+/// An Options Screen's round button: a circle that takes its pressed
 /// color the moment a finger lands, with no fade, as the Keyboard Bar's round buttons do.
 private struct RoundButtonStyle: ButtonStyle {
     let fill: Color
@@ -1052,9 +821,7 @@ private struct RoundButtonStyle: ButtonStyle {
 private struct CaretText: View {
     let value: String
     let prompt: String
-    let focused: Bool
     let size: CGFloat
-    let lines: Int
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -1062,14 +829,14 @@ private struct CaretText: View {
         let ink = Color(uiColor: palette.primary)
         let hint = Color(uiColor: palette.hint)
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let on = focused && Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            let on = Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
             let caret = Text("|").foregroundStyle(ink.opacity(on ? 1 : 0))
             Group {
                 if value.isEmpty { Text("\(caret)\(Text(prompt).foregroundStyle(hint))") }
                 else { Text("\(Text(value))\(caret)") }
             }
             .font(.system(size: size))
-            .lineLimit(lines)
+            .lineLimit(1)
             .truncationMode(.head)
         }
     }
@@ -1078,11 +845,8 @@ private struct CaretText: View {
 /// A row that slides left under a finger to show one round button, as in T3 Code. Only one row
 /// shows its button at a time; a tap anywhere else in the list closes it.
 private struct SwipeRow<Content: View>: View {
-    let id: AnyHashable
-    @Binding var open: AnyHashable?
-    let icon: IconName
-    let label: String
-    let tint: Color?
+    let id: UUID
+    @Binding var open: UUID?
     let action: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var scheme
@@ -1098,8 +862,8 @@ private struct SwipeRow<Content: View>: View {
                 open = nil
                 action()
             } label: {
-                Icon(icon, size: 18, fixed: true)
-                    .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
+                Icon(.delete, size: 18, fixed: true)
+                    .foregroundStyle(.red)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(Color.primary.opacity(scheme == .dark ? 0.14 : 0.08)))
             }
@@ -1118,7 +882,7 @@ private struct SwipeRow<Content: View>: View {
             }
         }))
         .animation(.snappy(duration: 0.25), value: open == id)
-        .accessibilityAction(named: label, action)
+        .accessibilityAction(named: "Delete", action)
     }
 }
 

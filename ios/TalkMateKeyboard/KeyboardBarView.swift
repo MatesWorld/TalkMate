@@ -104,6 +104,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     private var messageTask: Task<Void, Never>?
     private let middleBand = UILayoutGuide()
+    private lazy var middleTop = middleBand.topAnchor.constraint(equalTo: topAnchor)
+    var coveredTop: CGFloat {
+        get { middleTop.constant }
+        set { middleTop.constant = newValue }
+    }
     private let undoButton = UIButton(type: .custom)
     private let clipboardRow = UIStackView()
     private let pasteButton = UIButton(type: .custom)
@@ -136,8 +141,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         swipe.delaysTouchesEnded = false
         addGestureRecognizer(swipe)
         updateDismissal()
-        optionsButton.setCross(open: false)
-        optionsButton.accessibilityLabel = "Options"
+        updateOptionsButton()
         optionsButton.addAction(UIAction { [weak self] _ in self?.toggleOptions() }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkDown?() }, for: .touchDown)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkUp?(true) }, for: .touchUpInside)
@@ -285,13 +289,17 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
-        let centered = [slots, message, actionNoticeRow, undoButton, clipboardRow].map {
-            $0.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter)
+        // Taller suggestions and notices can extend above the buttons. Move just those
+        // controls down far enough to clear the edge of the keyboard extension.
+        let centered = [slots, message, actionNoticeRow, undoButton, clipboardRow].flatMap { control in
+            [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
+             control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
+             control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
         }
         NSLayoutConstraint.activate(centered + [
             middleBand.leadingAnchor.constraint(equalTo: optionsButton.trailingAnchor),
             middleBand.trailingAnchor.constraint(equalTo: talkFace.leadingAnchor),
-            middleBand.topAnchor.constraint(equalTo: topAnchor),
+            middleTop,
             middleBand.bottomAnchor.constraint(equalTo: bottomAnchor),
             optionsButton.topAnchor.constraint(equalTo: topAnchor, constant: Self.buttonInset),
             talkFace.topAnchor.constraint(equalTo: optionsButton.topAnchor),
@@ -370,7 +378,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     /// The first row of iPhone keycaps starts at the bottom of the bar.
     nonisolated static let height = max(rowHeight, buttonInset + buttonSize + 11)
     nonisolated static let controlHeight = KeyboardAppearance.size(.controlHeight)
-    /// Search fields and the emoji keyboard's Back Button.
+    /// Search fields on the emoji keyboard and Options Screens.
     nonisolated static let roundButtonSize = KeyboardAppearance.size(.roundButtonSize)
     /// TalkMate's ink-and-cream accent in pure UIKit so cold keyboard launch never loads SwiftUI.
     static func accentColor(dark: Bool) -> UIColor {
@@ -381,7 +389,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     /// Options, Talk and the Dictation Screen use the same icon size as Done.
     nonisolated static let iconSize = KeyboardAppearance.size(.iconSize)
-    static var closeIcon: IconName { KeyboardAppearance.icon(.cancel) }
+    static let closeSymbol = "xmark"
+    static let closeIcon = UIImage(systemName: closeSymbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
     static let talkIcon = UIImage(systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
         ?? KeyboardAppearance.icon(.talk).image(filled: true, size: iconSize)
     /// Extra padding on the emoji keyboard and Options Screens.
@@ -467,12 +476,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private func updateOptionsButton() {
         let open = optionsMenu != nil
         optionsButton.accessibilityLabel = open ? "Close options" : "Options"
-        optionsButton.setCross(open: open)
-        optionsButton.animateCross(appearing: open)
-    }
-
-    func dictationScreenClosed() {
-        optionsButton.animateCross(appearing: false)
+        if open { optionsButton.setCloseIcon() }
+        else { optionsButton.setIcon(KeyboardAppearance.icon(.options).image(filled: true, size: Self.iconSize)) }
     }
 
     func closeOptions() {
@@ -728,25 +733,10 @@ class BarButton: UIButton {
         setNeedsLayout()
     }
 
-    /// The plus is the same drawing as Cancel, turned 45 degrees.
-    func setCross(open: Bool) {
-        let glyph = open ? KeyboardBarView.closeIcon : IconName.dismiss
-        setIcon(glyph.image(filled: true, size: KeyboardBarView.iconSize))
-        icon.transform = open ? .identity : CGAffineTransform(rotationAngle: .pi / 4)
-    }
-
-    /// Rotate the glyph alone. The circle and its touch area stay still.
-    func animateCross(appearing: Bool) {
-        icon.layer.removeAnimation(forKey: "cross")
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
-        let turn = CASpringAnimation(keyPath: "transform.rotation.z")
-        turn.isAdditive = true
-        turn.fromValue = (appearing ? -1.0 : 1.0) * .pi * 0.75
-        turn.toValue = 0
-        turn.stiffness = 400
-        turn.damping = 27
-        turn.duration = turn.settlingDuration
-        icon.layer.add(turn, forKey: "cross")
+    func setCloseIcon() {
+        setIcon(KeyboardBarView.closeIcon)
+        // Keep the symbol at its native size, as SwiftUI does alongside Search and Filter.
+        icon.contentMode = .center
     }
 
     func setQuietColors(dark: Bool) {
@@ -1020,7 +1010,7 @@ final class DictationScreenView: UIView {
 
     init() {
         super.init(frame: .zero)
-        cancelButton.setCross(open: true)
+        cancelButton.setCloseIcon()
         cancelButton.accessibilityLabel = "Cancel"
         // Acts as the finger lifts, even slid off: a cancel cannot be undone, and this way it is never half-done.
         cancelButton.addAction(UIAction { [weak self] _ in self?.onCancel?() }, for: [.touchUpInside, .touchUpOutside])
@@ -1092,8 +1082,12 @@ final class DictationScreenView: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func animateCancelIn() {
-        cancelButton.animateCross(appearing: true)
+    // When iOS supplies the top margin, the part of a button's touch area above its
+    // circle falls outside the extension. Give it the missing points below the circle.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self, frame.minY < 0, point.y + frame.minY < 44 else { return hit }
+        return super.hitTest(CGPoint(x: point.x, y: KeyboardBarView.rowCenter), with: event)
     }
 
     /// The microphone level while listening, 0...1, for the waveform.

@@ -458,6 +458,77 @@ struct TypingParityTests {
 
 @MainActor
 struct KeyboardSpacingTests {
+    @Test func extraHostHeightDoesNotMoveTalkOrChangeTheRequestedHeight() throws {
+        let keyboard = try TypedKeyboard()
+        let input = try #require(keyboard.controller.view)
+        let talk = try #require(keyboard.bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        let height = keyboard.keys.phoneRows.height + KeyboardBarView.height
+        for extra: CGFloat in [0, 44, 0] {
+            input.frame.size.height = height + extra
+            input.layoutIfNeeded()
+            #expect(keyboard.controller.preferredContentSize.height == height)
+            #expect(talk.convert(talk.bounds, to: input).minY == 17)
+            #expect(keyboard.keys.convert(keyboard.keys.bounds, to: input).maxY == input.bounds.height)
+        }
+    }
+
+    @Test func theHostAndKeyboardShareOneTopInset() throws {
+        let keyboard = try TypedKeyboard()
+        let controller = keyboard.controller
+        let input = try #require(controller.view)
+        let talk = try #require(keyboard.bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        let screen = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let typing = KeyboardBarView.height + keyboard.keys.phoneRows.height
+        input.frame = CGRect(x: 0, y: 0, width: 390, height: typing)
+        keyboard.bar.show([.init(title: "Word", kind: .correction)])
+        let slots = try #require(keyboard.bar.subviews.compactMap { $0 as? UIStackView }.first {
+            $0.arrangedSubviews.contains { $0.accessibilityLabel == "Word, autocorrection" }
+        })
+        input.layoutIfNeeded()
+        // A host can round the initial requested height to its pixel grid.
+        input.frame.size.height += 1.0 / 3
+        for top: CGFloat in [17, 17, 0, 17, 0] {
+            let height = input.bounds.height + 58 + top
+            let frame = CGRect(x: 0, y: screen.height - height, width: 390, height: height)
+            controller.applyKeyboardFrame(frame, screen: screen)
+            input.layoutIfNeeded()
+            input.frame.size.height = controller.preferredContentSize.height
+            input.layoutIfNeeded()
+            #expect(input.bounds.height + top == typing)
+            #expect(slots.convert(slots.bounds, to: input).minY >= 0)
+            #expect(slots.bounds.height == KeyboardBarView.controlHeight)
+            #expect(talk.convert(talk.bounds, to: input).minY + top == 17)
+            #expect(keyboard.keys.bounds.height == keyboard.keys.phoneRows.height)
+            for y: CGFloat in [0, 43] {
+                #expect(input.hitTest(CGPoint(x: 35, y: y), with: nil)?.accessibilityLabel == "Options")
+                #expect(input.hitTest(CGPoint(x: 355, y: y), with: nil)?.accessibilityLabel?.hasPrefix("Talk") == true)
+            }
+        }
+        for frame in [CGRect.zero, CGRect(x: 0, y: 460, width: 390, height: 384),
+                      CGRect(x: 0, y: 420, width: 390, height: 340)] {
+            controller.applyKeyboardFrame(frame, screen: screen)
+            input.layoutIfNeeded()
+            #expect(controller.preferredContentSize.height == typing)
+        }
+    }
+
+    @Test func dictationButtonsKeepTheirTapAreaWhenTheHostAddsTheTopMargin() throws {
+        let input = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 248))
+        let screen = DictationScreenView()
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        input.addSubview(screen)
+        screen.frame = CGRect(x: 0, y: -17, width: 390, height: 265)
+        input.layoutIfNeeded()
+        for label in ["Cancel", "Send", "Done"] {
+            let button = try #require(screen.subviews.first { $0.accessibilityLabel == label })
+            for y: CGFloat in [0, 43] {
+                #expect(input.hitTest(CGPoint(x: button.center.x, y: y), with: nil) === button)
+            }
+        }
+    }
+
     @Test func actionKeysUseBlueOnlyWhenEnabled() {
         let blue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
         for dark in [false, true] {
@@ -603,7 +674,6 @@ struct KeyboardSpacingTests {
         let done = try #require(controls.first { $0.accessibilityLabel == "Done" })
         let cancel = try #require(controls.first { $0.accessibilityLabel == "Cancel" })
         let send = try #require(controls.first { $0.accessibilityLabel == "Send" })
-        screen.animateCancelIn()
         #expect(!send.isHidden)
         let keyboard = UIView(frame: bounds)
         let state = DictationButtonState()
@@ -627,13 +697,18 @@ struct KeyboardSpacingTests {
         #expect(talk.backgroundColor == cancel.backgroundColor)
         state.pressed = false
         cancel.isHighlighted = false
+        let glyph = try #require(options.subviews.compactMap { $0 as? UIImageView }.first)
+        #expect(glyph.transform.isIdentity)
         options.sendActions(for: .touchUpInside)
+        #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.accessibilityLabel == "Close options")
+        #expect(glyph.image?.isSymbolImage == true && glyph.contentMode == .center)
         #expect(options.transform.isIdentity)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)
         bar.closeOptions()
+        #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)

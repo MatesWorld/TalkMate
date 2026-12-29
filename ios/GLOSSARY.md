@@ -11,7 +11,7 @@ The row above the keys. The **Options Button** and **Talk Button** sit at either
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
-The + at the leading end of the **Keyboard Bar**. It rotates into a ✕ as the **Options Menu** opens. Its circle stays the same size. Tap ✕ or outside the menu to close it.
+The four-square grid at the leading end of the **Keyboard Bar**. It changes to ✕ when the **Options Menu** opens and back to the grid when it closes. Tap ✕ or outside the menu to close it.
 _Avoid_: More, menu button
 
 **Options Menu**:
@@ -21,7 +21,7 @@ The dropdown below the **Options Button**. It lists **Recents** first, then **Sh
 Copied text and dictations in one list, newest first. A clipboard or microphone icon shows the source, and the time shows how long ago it was copied or dictated. Tap to insert the text or hold for more actions. Search results show only the matching text.
 
 **Shortcuts**:
-The keyboard list of saved shortcuts. Tap a phrase to insert its replacement. Swipe left to edit, or hold for more actions. Add new shortcuts in the TalkMate app.
+The keyboard list of saved shortcuts. Tap a phrase to insert its replacement. Tap the copy icon on the right to copy the replacement and see “Copied”. Add, edit and delete shortcuts in the TalkMate app.
 
 **Filter Button**:
 The round button with three lines immediately left of the **Search Button** in **Recents**. It stays beside the **Search Field** while you type. Tap it to open a dropdown below the button. A checkmark shows the current filter. Choosing Clipboard or Dictations keeps the query. Choose All to see both sources again.
@@ -33,10 +33,6 @@ _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 **Suggestions**:
 Up to three word guesses in the middle of the **Keyboard Bar**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
 
-**Back Button**:
-The ‹ button beside Search emoji on the emoji keyboard.
-_Avoid_: Hide options, Back to keyboard, Letters
-
 ## While dictating
 
 **Dictation Screen**:
@@ -44,7 +40,7 @@ What takes the whole keyboard, at its height, while a dictation is active: the *
 _Avoid_: Dictation Capsule (the old waveform in the **Keyboard Bar**), floating overlay, Live Transcript (removed)
 
 **Cancel Button**:
-The ✕ at the top left of the **Dictation Screen**, where the **Options Button** turns from + to ✕. It throws the dictation away or closes a message and brings the keys back.
+The ✕ at the top left of the **Dictation Screen**, in place of the **Options Button**. It throws the dictation away or closes a message and brings the keys back.
 _Avoid_: Cancel dictation
 
 **Done Button**:
@@ -64,7 +60,7 @@ The switch in Settings › Dictation, off by default. On, Return is pressed afte
 **Recents** or **Shortcuts**, in place of the keys. The **Close Button** is on the left and the **Search Button** is on the right. Browsing and searching keep the keyboard at its normal height.
 
 **Close Button**:
-The round ✕ on the left of an **Options Screen**. It looks like the **Cancel Button** on the **Dictation Screen** and returns directly to typing, even during search.
+The round ✕ on the left of an **Options Screen** or the emoji keyboard. It looks like the **Cancel Button** on the **Dictation Screen** and returns directly to typing, even during search.
 _Avoid_: Back Button, Cancel Button
 
 **Search Button**:
@@ -72,18 +68,6 @@ The round magnifier button that brings back the keys and shows the **Search Fiel
 
 **Search Field**:
 The field that filters results as you type. Swipe across the matches and tap one to insert it. Go inserts the first match. The small ✕ inside the field clears the query and leaves search open.
-
-**Shortcut Screen**:
-The "Edit shortcut" screen opened from **Shortcuts** on the keyboard. Once "When I say or type" has text, its keyboard icon opens "When I type". ✕ removes "When I type", and the spoken phrase works for typing again. Its buttons are the Shortcut Screen's **Cancel Button**, **Delete Button** and **Save Button**.
-_Avoid_: form
-
-**Delete Button**:
-The red trash button on the **Shortcut Screen**, beside the Shortcut Screen's **Cancel Button**. It deletes the **Shortcut** being edited.
-
-**Save Button**:
-The "Save" button at the trailing end of the **Shortcut Screen**. It saves the changes and returns to **Shortcuts**.
-
-The Shortcut Screen's **Cancel Button** is the ✕ that leaves the **Shortcut Screen** without saving. Always name it with "Shortcut Screen's" so it is not mixed up with the dictation's **Cancel Button**.
 
 ## Vocabulary and Shortcuts
 

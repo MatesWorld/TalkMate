@@ -32,7 +32,7 @@ import "./onboarding.css";
 interface OnboardingWizardProps {
   /** Setup is done. `practiced`: it ended with Practice (finished or
       skipped), so the app greets the user over Home. */
-  onComplete: (practiced: boolean) => void;
+  onComplete: (practiced: boolean) => Promise<void> | void;
   /** Where to start: 0 is Welcome, `RECOVERY_ENTRY` the first permission
       step (permissions revoked after first run), `DOWNLOAD_ENTRY` the
       Downloading screen (models missing). */
@@ -102,9 +102,11 @@ export default function OnboardingWizard({
   // Opened at the Downloading screen, setup only gets a returning user's
   // missing models, such as the default that replaced a removed model, and
   // then opens the app.
-  const returning = initialStep === DOWNLOAD_ENTRY;
+  const downloadOnly = initialStep === DOWNLOAD_ENTRY;
+  const returning = useSettingsStore((s) => s.settings?.onboarding_completed);
+  const [retryFinish, setRetryFinish] = useState<(() => void) | null>(null);
   // The models download in the background from the first step on.
-  const models = useSetupModels(step >= 1, returning);
+  const models = useSetupModels(step >= 1, !!returning);
   const { retry: retryModels } = models;
 
   const finishing = useRef(false);
@@ -130,7 +132,20 @@ export default function OnboardingWizard({
       if (os === "windows" && firstRun)
         await commands.changeAutostartSetting(true).catch(console.warn);
       await Promise.all([refreshAudioDevices(), refreshOutputDevices()]);
-      onComplete(practiced);
+      const openApp = async () => {
+        if (finishing.current) return;
+        finishing.current = true;
+        try {
+          await onComplete(practiced);
+        } catch (error) {
+          logInternalError("Could not open the main window", error);
+          finishing.current = false;
+          setRetryFinish(() => openApp);
+          setStep(steps.indexOf("download") + 1);
+        }
+      };
+      finishing.current = false;
+      await openApp();
     },
     [
       onComplete,
@@ -183,8 +198,12 @@ export default function OnboardingWizard({
     content = (
       <DownloadStep
         models={models}
-        onDone={returning ? toApp : toPractice}
-        onBack={back}
+        retryFinish={retryFinish}
+        onDone={downloadOnly ? toApp : toPractice}
+        onBack={() => {
+          setRetryFinish(null);
+          back();
+        }}
       />
     );
   } else {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { unwrapCommand } from "@/lib/commandResult";
 import { commands } from "@/bindings";
 import { useRecordingErrors } from "@/hooks/useRecordingErrors";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -45,11 +46,11 @@ export default function SetupWindow() {
           initialStep={presentation.setup_step}
           isCurrent={ownsWindow}
           onReady={contentReady}
-          onComplete={(practiced) =>
-            void commands
-              .finishSetupWindow(presentation.id, practiced)
-              .catch(console.warn)
-          }
+          onComplete={async (practiced) => {
+            unwrapCommand(
+              await commands.finishSetupWindow(presentation.id, practiced),
+            );
+          }}
         />
       )}
     </>

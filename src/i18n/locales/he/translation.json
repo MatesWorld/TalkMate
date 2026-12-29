@@ -769,6 +769,7 @@
       "retires": "יופסק ב-{{day}}. אחר כך תעברו למודל חדש יותר.",
       "moreModels": "מודלים נוספים",
       "moreModelsDetails": "כל המודלים הזמינים.",
+      "pairedCleanup": "לא ניתן לערוך טקסט דרך ה־API של המחשב המקושר. אם מותקן מודל מקומי, TalkMate ישתמש בו.",
       "onThisComputer": "במחשב הזה",
       "fromYourSubscription": "מהמינוי שלכם",
       "off": "כבוי",

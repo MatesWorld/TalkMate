@@ -34,10 +34,13 @@ const logRetry = (error: unknown, attempt: number) =>
  * Downloads and verifies an update in the background without touching the
  * running app, and takes ownership of `update`. The backend keeps the
  * download: `apply` installs it and restarts, and so does a quit while
- * automatic updates are on. A Windows install with automatic updates on
- * unpacks the new version beside the running one straight away.
+ * automatic updates are on. Pass the code used for the check, even if the
+ * user has since left preview, so Rust never selects a preview early.
  */
-export async function prepareUpdate(update: Update): Promise<PreparedUpdate> {
+export async function prepareUpdate(
+  update: Update,
+  previewCode: string | null,
+): Promise<PreparedUpdate> {
   const { version } = update;
   // The feed's own answer. A missing mark is not urgent.
   const urgent = update.rawJson?.urgent === true;
@@ -45,7 +48,7 @@ export async function prepareUpdate(update: Update): Promise<PreparedUpdate> {
     // Only download errors reach retryDownload; an installer failure is
     // returned out of the retry loop and thrown below.
     const failed = await retryDownload(async () => {
-      const result = await commands.stageUpdate(update.rid);
+      const result = await commands.stageUpdate(update.rid, previewCode);
       if (result.status === "ok") return null;
       if (result.error.kind === "install") return result.error;
       throw result.error.message;

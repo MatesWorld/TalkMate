@@ -1072,7 +1072,12 @@ for (const recordingSaved of [true, false]) {
                   push_to_talk: true,
                 };
               if (command === "get_overlay_state")
-                return { visible: true, state: "recording", latched: false };
+                return {
+                  visible: true,
+                  presentation: 0,
+                  state: "recording",
+                  latched: false,
+                };
               if (command === "retry_failed_dictation") {
                 recovery.retries++;
                 await new Promise<void>((resolve) => {
@@ -1086,13 +1091,18 @@ for (const recordingSaved of [true, false]) {
       });
       await page.goto("/src/overlay/index.html");
       await expect(page.locator(".cap")).toBeVisible();
+      let presentation = 0;
       const fail = (saved: boolean) =>
-        page.evaluate((recording_saved) => {
-          (window as any).emitNative("show-overlay", "transcription_failure");
-          (window as any).emitNative("transcription-failure", {
-            recording_saved,
-          });
-        }, saved);
+        page.evaluate(
+          ({ recording_saved, presentation }) => {
+            (window as any).emitNative("show-overlay", {
+              visible: true,
+              presentation,
+              recovery: { kind: "transcription_failure", recording_saved },
+            });
+          },
+          { recording_saved: saved, presentation: ++presentation },
+        );
       const callCount = (command: string) =>
         page.evaluate(
           (command) =>

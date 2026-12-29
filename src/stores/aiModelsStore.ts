@@ -199,6 +199,22 @@ export function setupModel(
   );
 }
 
+/** A ready cloud route needs no local speech model during setup. */
+export function readyCloudSpeech(status: AiModelsStatus) {
+  const route = speechRoute(status);
+  return pairedSpeechApi(status) ||
+    (route &&
+      route !== "local" &&
+      status.text.some(
+        (p) =>
+          p.id === route &&
+          p.ready &&
+          (p.dictation_model || p.id.endsWith("_api")),
+      ))
+    ? route
+    : null;
+}
+
 /** What a returning user has to download before dictating: the speech model
     (and maybe the cleanup model too), only the cleanup model, or nothing.
     With nothing chosen to clean up, cleanup is off: nothing is missing. */
@@ -209,23 +225,12 @@ export function missingModels(
     const inUse = modelInUse(status, kind);
     return status.models.some((model) => model.id === inUse && model.installed);
   };
-  const route = speechRoute(status);
-  const usesCloud =
-    pairedSpeechApi(status) ||
-    (route &&
-      route !== "local" &&
-      status.text.some(
-        (p) =>
-          p.id === route &&
-          p.ready &&
-          (p.dictation_model || p.id.endsWith("_api")),
-      ));
-  if (!usesCloud && !installed("speech")) return "speech";
+  const route = readyCloudSpeech(status);
+  if (!route && !installed("speech")) return "speech";
   if (
-    usesCloud &&
-    (route === "codex" ||
-      route === "antigravity" ||
-      (route === "gemini_api" && status.cloud?.smart))
+    route === "codex" ||
+    route === "antigravity" ||
+    (route === "gemini_api" && status.cloud?.smart)
   )
     return null;
   return status.cleanup === null || planCleansUp(status) || installed("text")
@@ -296,7 +301,12 @@ const DOWNLOAD_GRACE_MS = 2000;
 
 /** The downloads this window asked for, each used once it is there. `seen`
     is whether the status has shown it running, `replaces` as for `putInUse`. */
-type Wanted = { askedAt: number; seen: boolean; replaces: string | null };
+type Wanted = {
+  setup: boolean;
+  askedAt: number;
+  seen: boolean;
+  replaces: string | null;
+};
 const wanted = new Map<string, Wanted>();
 
 /** Wants a model's download, or no longer does, and says so to the screens. */
@@ -326,6 +336,8 @@ function settleDownloads() {
       download.seen = true;
     } else if (model?.installed) {
       want(id);
+      // Setup checks the current route again and handles activation failures.
+      if (download.setup) continue;
       void putInUse(model, download.replaces).then((error) => {
         if (error) useAiModelsStore.setState({ switchError: error });
       });
@@ -362,6 +374,7 @@ function forgetWanted(kind: ModelKind) {
 export async function downloadAndUse(
   id: string,
   replaces: string | null = null,
+  setup = false,
 ) {
   const model = useAiModelsStore
     .getState()
@@ -369,7 +382,7 @@ export async function downloadAndUse(
   if (model) forgetWanted(model.kind);
   setFailed(id, false);
   const running = model?.downloading != null;
-  want(id, { askedAt: Date.now(), seen: running, replaces });
+  want(id, { setup, askedAt: Date.now(), seen: running, replaces });
   if (running) return;
   if (failure(await commands.downloadAiModel(id))) {
     want(id);

@@ -1,12 +1,11 @@
 //! Platform integration tests driven by synthetic input injection.
 //!
-//! These tests exercise the real platform backend end-to-end: they spawn a
-//! `KeyboardListener`, inject input through the OS (`CGEventPost` on macOS,
-//! `SendInput` on Windows, a uinput virtual keyboard on Linux), and assert
-//! on what comes out of the event channel.
+//! Windows and Linux exercise the platform backend end-to-end. On macOS
+//! the fork ignores its own injected events, so the listener unit tests feed
+//! both source process IDs directly to the callback without posting events.
 //!
-//! They are `#[ignore]`d because they need a real machine session (macOS:
-//! accessibility permission; Windows: an interactive desktop; Linux: read
+//! They are `#[ignore]`d because they need a real machine session (Windows:
+//! an interactive desktop; Linux: read
 //! access to `/dev/input` and write access to `/dev/uinput`). Run them on
 //! the target machine as part of the pre-merge checklist:
 //!
@@ -19,6 +18,8 @@
 //! every platform, does nothing in terminals or the desktop environment);
 //! keys that would type a character are injected as lone key-ups, which the
 //! low-level hook still observes but which generate no character.
+
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::time::{Duration, Instant};
 
@@ -45,42 +46,6 @@ fn saw_key_event(
         }
     }
     false
-}
-
-#[cfg(target_os = "macos")]
-mod macos {
-    use super::*;
-    use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
-
-    const VK_F20: u16 = 0x5A;
-
-    fn post_f20(key_down: bool) {
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-        let event = CGEvent::new_keyboard_event(source.as_deref(), VK_F20, key_down)
-            .expect("failed to create keyboard event");
-        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
-    }
-
-    #[test]
-    #[ignore = "needs accessibility permission; run: cargo test --test synthetic_input -- --ignored"]
-    fn injected_f20_reaches_listener() {
-        let listener = KeyboardListener::new().expect(
-            "KeyboardListener::new failed — grant accessibility permission to the \
-             terminal running this test (System Settings > Privacy & Security > Accessibility)",
-        );
-
-        post_f20(true);
-        assert!(
-            saw_key_event(&listener, Key::F20, true, Duration::from_secs(2)),
-            "did not observe injected F20 key-down"
-        );
-
-        post_f20(false);
-        assert!(
-            saw_key_event(&listener, Key::F20, false, Duration::from_secs(2)),
-            "did not observe injected F20 key-up"
-        );
-    }
 }
 
 #[cfg(target_os = "linux")]

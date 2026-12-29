@@ -219,11 +219,15 @@ pub fn register_copy_fallback_shortcut(app: &AppHandle) {
 
 /// Keep the modal's request until it closes, even across a pause.
 pub fn sync_modal_shortcuts(app: &AppHandle) {
-    if COPY_FALLBACK.armed.load(Ordering::SeqCst) {
+    let copy = COPY_FALLBACK.armed.load(Ordering::SeqCst);
+    let paused = crate::pause::is_paused();
+    if copy {
         reconcile_copy_fallback_shortcut(app);
-        if !crate::pause::is_paused() {
-            register_cancel_shortcut(app);
-        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    reconcile_write_keys(app);
+    if (copy && !paused) || WRITE_KEYS_STATE.active(paused) {
+        register_cancel_shortcut(app);
     }
     // A failure toast that waits for the user outlives a pause too.
     register_failure_toast_shortcut(app);
@@ -284,6 +288,29 @@ struct WriteKeysState {
     registered: [AtomicBool; WRITE_KEYS],
 }
 
+impl WriteKeysState {
+    fn active(&self, paused: bool) -> bool {
+        !paused && self.armed.load(Ordering::SeqCst)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn reconcile(
+        &self,
+        paused: bool,
+        mut change: impl FnMut(ShortcutBinding, bool) -> Result<(), String>,
+    ) {
+        let armed = self.active(paused);
+        for (binding, registered) in write_key_bindings().into_iter().zip(&self.registered) {
+            if armed != registered.load(Ordering::SeqCst) {
+                match change(binding, armed) {
+                    Ok(()) => registered.store(armed, Ordering::SeqCst),
+                    Err(e) => error!("Failed to reconcile the Write for me keys: {}", e),
+                }
+            }
+        }
+    }
+}
+
 static WRITE_KEYS_STATE: WriteKeysState = WriteKeysState {
     armed: AtomicBool::new(false),
     registered: [UNREGISTERED; WRITE_KEYS],
@@ -328,24 +355,13 @@ fn reconcile_write_keys(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let armed = WRITE_KEYS_STATE.armed.load(Ordering::SeqCst) && !crate::pause::is_paused();
-            for (binding, registered) in write_key_bindings()
-                .into_iter()
-                .zip(&WRITE_KEYS_STATE.registered)
-            {
-                if armed == registered.load(Ordering::SeqCst) {
-                    continue;
-                }
-                let result = if armed {
+            WRITE_KEYS_STATE.reconcile(crate::pause::is_paused(), |binding, armed| {
+                if armed {
                     register_shortcut(&handle, binding)
                 } else {
                     unregister_shortcut(&handle, binding)
-                };
-                match result {
-                    Ok(()) => registered.store(armed, Ordering::SeqCst),
-                    Err(e) => error!("Failed to reconcile the Write for me keys: {}", e),
                 }
-            }
+            });
         });
     });
 }
@@ -899,6 +915,34 @@ mod validate_shortcut_tests {
 
     fn defaults() -> settings::AppSettings {
         settings::get_default_settings()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn pause_releases_write_controls_and_only_restores_a_card_still_open() {
+        let keys = WriteKeysState {
+            armed: AtomicBool::new(true),
+            registered: [UNREGISTERED; WRITE_KEYS],
+        };
+        let sync = |paused| {
+            let mut changes = Vec::new();
+            keys.reconcile(paused, |binding, on| {
+                changes.push((binding.current_binding, on));
+                Ok(())
+            });
+            changes
+        };
+        let controls = |on| ["enter", "tab", "shift+tab"].map(|key| (key.to_owned(), on));
+        assert_eq!(sync(false), controls(true));
+        assert_eq!(sync(true), controls(false));
+        assert!(!keys.active(true));
+        assert!(keys.active(false));
+        assert_eq!(sync(false), controls(true));
+        assert!(sync(false).is_empty());
+        assert_eq!(sync(true), controls(false));
+        keys.armed.store(false, Ordering::SeqCst);
+        assert!(sync(false).is_empty());
+        assert!(!keys.active(false));
     }
 
     #[test]

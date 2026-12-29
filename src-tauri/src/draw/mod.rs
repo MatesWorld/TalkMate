@@ -17,7 +17,7 @@ use crate::settings::{get_settings, DRAW_ID};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use handy_keys::Hotkey;
 use keys::Pen;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
@@ -28,9 +28,6 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 const TRAY: &str = "draw-tray";
 const MAX_SHOTS: usize = 12;
 const MAX_PENDING: usize = 3;
-/// A released stroke reaches `draw_stroke` from the drawing layer a moment
-/// after the key comes up.
-const STROKE_ARRIVAL: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
 struct Draw {
@@ -56,7 +53,8 @@ struct Session {
     next: u32,
     strokes: Vec<windows::Stroke>,
     pen_down: bool,
-    released_at: Option<Instant>,
+    /// Numbered marks released but not yet returned by the drawing layer.
+    awaiting: BTreeSet<u32>,
     failed: bool,
     /// Screen Recording is off: the tray says how to allow it.
     permission: bool,
@@ -78,19 +76,44 @@ impl Session {
             .collect()
     }
 
-    /// Done once every stroke is in, or at `deadline`.
-    fn settled(&self, now: Instant) -> bool {
-        self.pending() == 0
-            && !self.pen_down
-            && self
-                .released_at
-                .is_none_or(|at| now.duration_since(at) >= STROKE_ARRIVAL)
+    fn settled(&self) -> bool {
+        self.pending() == 0 && !self.pen_down && self.awaiting.is_empty()
+    }
+
+    fn lift(&mut self, pen: Pen) {
+        self.pen_down = false;
+        for id in self.strokes.drain(..).filter_map(|stroke| stroke.id) {
+            if pen == Pen::Cancel {
+                self.next -= 1;
+            } else {
+                self.awaiting.insert(id);
+            }
+        }
+    }
+
+    fn receive_stroke(&mut self, id: u32, allowed: bool) -> Result<(), String> {
+        if !self.awaiting.remove(&id) {
+            return Err("Unknown stroke".into());
+        }
+        self.permission = !allowed;
+        if !allowed {
+            self.failed = true;
+            return Err("Screen Recording is off".into());
+        }
+        Ok(())
+    }
+
+    fn remove_preview(&mut self, id: u32) {
+        self.shots.remove(&id);
+        self.expanded = false;
     }
 
     // Once numbered for paste, a late capture must not change what an
     // image number refers to.
     fn freeze(&mut self) -> Vec<NewScreenshot> {
-        self.failed |= self.pending() > 0;
+        self.failed |= self.pending() > 0
+            || !self.awaiting.is_empty()
+            || self.strokes.iter().any(|stroke| stroke.id.is_some());
         std::mem::take(&mut self.shots)
             .into_iter()
             .filter_map(|(id, shot)| {
@@ -130,9 +153,19 @@ pub(crate) fn shortcut_changed(app: &AppHandle) {
             .and_then(|binding| binding.current_binding.parse::<Hotkey>().ok())
     });
     *state.triggers.lock().unwrap() = triggers;
-    let needed = has_trigger(&state) && crate::pause::accepts_input();
-    let needed = needed || (copied::active() && !crate::pause::is_paused());
-    listen(app, needed);
+    listen(
+        app,
+        listener_needed(
+            crate::pause::is_paused(),
+            has_trigger(&state),
+            copied::active(),
+        ),
+    );
+}
+
+// The listener must already be installed when the post-resume input delay ends.
+fn listener_needed(paused: bool, trigger: bool, copied: bool) -> bool {
+    !paused && (trigger || copied)
 }
 
 pub(crate) fn listen(app: &AppHandle, on: bool) {
@@ -211,19 +244,11 @@ pub(crate) fn start(app: &AppHandle, recording: Arc<LiveRecording>, binding_id: 
 
 fn pen(app: &AppHandle, pen: Pen) {
     if let Some(s) = app.state::<Draw>().session.lock().unwrap().as_mut() {
-        s.pen_down = pen == Pen::Down;
         if pen == Pen::Down {
+            s.pen_down = true;
             s.strokes = vec![windows::Stroke::default(); s.monitors.len()];
         } else {
-            if pen == Pen::Cancel {
-                s.next -= s
-                    .strokes
-                    .iter()
-                    .filter(|stroke| stroke.id.is_some())
-                    .count() as u32;
-            }
-            s.strokes.clear();
-            s.released_at = Some(Instant::now());
+            s.lift(pen);
         }
     }
     windows::pen(app, pen);
@@ -237,7 +262,7 @@ pub(crate) fn stop(app: &AppHandle) -> bool {
         if let Some(recording) = s.recording.take() {
             s.stopped_at = Some(recording.sample_count());
         }
-        drawn = !s.shots.is_empty() || !s.settled(Instant::now());
+        drawn = !s.shots.is_empty() || !s.settled();
     }
     refresh(app);
     drawn
@@ -305,7 +330,7 @@ fn take_settled(
     let Some(s) = slot.as_mut().filter(|s| s.generation == generation) else {
         return Some((Vec::new(), false));
     };
-    if !s.settled(now) && now < deadline {
+    if !s.settled() && now < deadline {
         return None;
     }
     let shots = s.freeze();
@@ -448,17 +473,11 @@ pub(super) fn draw_stroke(
         .lock()
         .unwrap()
         .as_ref()
-        .is_some_and(|s| s.generation == generation)
+        .is_some_and(|s| s.generation == generation && s.awaiting.contains(&id))
     {
         return Err("Draw ended".into());
     }
-    if !screen_permission(&app) {
-        if let Some(s) = app.state::<Draw>().session.lock().unwrap().as_mut() {
-            s.permission = true;
-        }
-        refresh(&app);
-        return Err("Screen Recording is off".into());
-    }
+    let allowed = screen_permission(&app);
     let monitor = {
         let state = app.state::<Draw>();
         let mut guard = state.session.lock().unwrap();
@@ -466,22 +485,23 @@ pub(super) fn draw_stroke(
             .as_mut()
             .filter(|s| s.generation == generation)
             .ok_or("Draw ended")?;
+        let monitor = s.monitors.get(index).ok_or("Missing display")?.clone();
+        if let Err(error) = s.receive_stroke(id, allowed) {
+            drop(guard);
+            refresh(&app);
+            return Err(error);
+        }
         let sample = s
             .recording
             .as_ref()
             .map(|recording| recording.sample_count())
             .or(s.stopped_at)
             .ok_or("Draw stopped")?;
-        s.permission = false;
         if s.shots.len() >= MAX_SHOTS || s.pending() >= MAX_PENDING {
             s.failed = true;
             drop(guard);
             refresh(&app);
             return Err("Too many screenshots".into());
-        }
-        let monitor = s.monitors.get(index).ok_or("Missing display")?.clone();
-        if id > s.next || s.shots.contains_key(&id) {
-            return Err("Unknown stroke".into());
         }
         s.shots.insert(
             id,
@@ -555,9 +575,7 @@ pub(super) fn draw_control(
     match action.as_str() {
         "expand" => s.expanded = !s.expanded,
         "remove" => {
-            s.shots.remove(&id.ok_or("Missing screenshot")?);
-            s.failed = false;
-            s.expanded = false;
+            s.remove_preview(id.ok_or("Missing screenshot")?);
         }
         _ => return Err("Unavailable Draw action".into()),
     }
@@ -576,6 +594,15 @@ mod tests {
             shots: BTreeMap::from([(1, Shot::default()), (2, Shot::default())]),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn resume_restores_draw_even_without_a_clipboard_copy() {
+        for (trigger, copied) in [(true, false), (false, true), (true, true)] {
+            assert!(!listener_needed(true, trigger, copied));
+            assert!(listener_needed(false, trigger, copied));
+        }
+        assert!(!listener_needed(false, false, false));
     }
 
     #[test]
@@ -640,17 +667,53 @@ mod tests {
     }
 
     #[test]
-    fn a_stroke_held_or_just_released_is_waited_for() {
+    fn only_real_marks_block_sending_on_timeout() {
         let now = Instant::now();
+        let end = now + Duration::from_secs(10);
+        for mark in [false, true] {
+            for lift in [None, Some(Pen::Up), Some(Pen::Cancel)] {
+                let mut session = Session {
+                    pen_down: true,
+                    strokes: vec![windows::Stroke::default()],
+                    next: 1,
+                    ..Default::default()
+                };
+                session.strokes[0].id = mark.then_some(1);
+                if let Some(pen) = lift {
+                    session.lift(pen);
+                }
+                let missing = mark && lift != Some(Pen::Cancel);
+                let mut slot = Some(session);
+                if missing || lift.is_none() {
+                    assert!(take_settled(&mut slot, 0, now, end).is_none());
+                }
+                assert_eq!(take_settled(&mut slot, 0, end, end).unwrap().1, missing);
+            }
+        }
+    }
+
+    #[test]
+    fn a_denied_mark_still_prevents_sending_after_another_preview_is_removed() {
         let mut session = Session::default();
-        assert!(session.settled(now));
-        session.pen_down = true;
-        assert!(!session.settled(now));
-        session.pen_down = false;
-        session.released_at = Some(now);
-        assert!(!session.settled(now));
-        assert!(session.settled(now + STROKE_ARRIVAL));
-        session.shots.insert(1, Shot::default());
-        assert!(!session.settled(now + STROKE_ARRIVAL));
+        session.awaiting.extend([1, 2]);
+        assert!(session.receive_stroke(1, false).is_err());
+        assert!(session.permission);
+        session.receive_stroke(2, true).unwrap();
+        assert!(!session.permission);
+        session.shots.insert(2, Shot::default());
+        session.remove_preview(2);
+        assert!(session.receive_stroke(2, true).is_err());
+        let now = Instant::now();
+        let (shots, failed) = take_settled(&mut Some(session), 0, now, now).unwrap();
+        assert!(shots.is_empty() && failed);
+    }
+
+    #[test]
+    fn removing_a_preview_does_not_erase_an_unrelated_capture_failure() {
+        let mut slot = Some(recording());
+        finish_capture(&mut slot, 1, 1, Err("No pixels".into()));
+        slot.as_mut().unwrap().remove_preview(2);
+        let now = Instant::now();
+        assert!(take_settled(&mut slot, 1, now, now).unwrap().1);
     }
 }

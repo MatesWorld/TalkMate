@@ -1,0 +1,73 @@
+name: "Desktop Rollback"
+run-name: Restore TalkMate ${{ inputs.version }} for new downloads and updates
+
+# Apps that already updated keep their version until a newer release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Previous public version to restore, e.g. 1.0.58"
+        type: string
+        required: true
+
+permissions: {}
+
+# Shared with Desktop Release. Only one can change the public version at a time.
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  channel:
+    if: github.repository == 'MatesWorld/TalkMate' && github.ref == 'refs/heads/main' && github.actor_id == '309725944' && github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-publish
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Verify and restore the previous public version
+        env:
+          R2_BUCKET: talkmate-releases
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          VERSION: ${{ inputs.version }}
+        run: bun scripts/release/cli.ts roll-back "$VERSION"
+
+  github-release:
+    needs: channel
+    if: github.triggering_actor == 'TalkMate-App'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Check what the website offers everyone
+        run: bun scripts/release/cli.ts check-site "$VERSION"
+      - name: Mark the restored version as the latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Versions from before this repository have no GitHub release.
+          tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "v$VERSION" <<<"$tags"; then
+            gh release edit "v$VERSION" --latest
+          fi

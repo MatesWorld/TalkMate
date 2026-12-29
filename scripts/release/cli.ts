@@ -1,4 +1,4 @@
-// The steps of the Release and Promote workflows. Each job passes only the
+// The steps of the desktop release workflows. Each job passes only the
 // secrets its step needs. Outside GitHub Actions nothing here can publish.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

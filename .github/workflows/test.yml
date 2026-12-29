@@ -19,6 +19,9 @@ on:
       - ".cargo/**"
       - "src/i18n/locales/**"
       - ".github/workflows/test.yml"
+      # A change to the preview workflow itself can be the release commit.
+      - ".github/workflows/release.yml"
+      - "scripts/release/**"
       - ".github/actions/desktop-saved-build/**"
   pull_request:
     paths:

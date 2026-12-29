@@ -84,7 +84,7 @@ On Mac, this signature covers the in-app update (`TalkMate.app.tar.gz`), not the
 
 ## 5. Find the source for a release
 
-For a release made by the public [Release workflow](../.github/workflows/release.yml), compare the build commit in the release notes with its version tag. From a checkout, replace `TAG` with the published tag and run these commands.
+[Desktop Preview](../.github/workflows/release.yml) builds the files for testers. [Desktop Release](../.github/workflows/promote.yml) publishes those same files for everyone. Compare the build commit in the release notes with its version tag. From a checkout, replace `TAG` with the published tag and run these commands.
 
 ```sh
 git fetch --tags
@@ -98,7 +98,7 @@ To verify the build record, use the [GitHub CLI](https://cli.github.com/). Repla
 gh attestation verify "FILE" --repo MatesWorld/TalkMate --signer-workflow MatesWorld/TalkMate/.github/workflows/release.yml --source-ref refs/heads/main --source-digest COMMIT --deny-self-hosted-runners
 ```
 
-A successful check links that file to a specific run of the release workflow. It doesn't guarantee the code is safe or that rebuilding it locally will produce an identical file. You can [build the source yourself](build.md).
+A successful check links that file to a specific run of Desktop Preview. It doesn't guarantee the code is safe or that rebuilding it locally will produce an identical file. You can [build the source yourself](build.md).
 
 ## Models and iPhone screens
 

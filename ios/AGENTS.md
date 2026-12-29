@@ -21,6 +21,8 @@ For iOS terminology, `ios/GLOSSARY.md` takes precedence over the shared glossary
 ## Releases
 
 - Keep the app and keyboard versions and build numbers in sync. A version bump does not authorize a release.
-- Only when Anshy explicitly requests a preview, publish through TestFlight using `ios/Scripts/testflight.sh` on clean `main` after the release PR merges.
-- Only when Anshy explicitly requests an App Store release, release the latest version unless a specific version is requested.
+- Check App Store Connect for the current version and latest build number before preparing a release PR. After it merges, use the full approved merge commit on clean `main` on the signing Mac. Run `ios/Scripts/testflight.sh --check-only <commit>` to check readiness without building or uploading.
+- Only when Anshy explicitly requests a preview, run `ios/Scripts/testflight.sh <commit>`. Confirm Apple finished processing the build and made it available to the internal testers.
+- Only when Anshy explicitly requests an App Store release, select the tested TestFlight build in App Store Connect for review. Use manual release after approval and phased automatic updates for version updates.
 - If the latest version on remote `main` differs from the latest TestFlight preview, confirm which one to release before proceeding.
+- Screen updates are separate from desktop and TestFlight releases. Anshy signs and publishes them from the Mac. See `AppScreens/keys/README.md`.

@@ -4,8 +4,8 @@ A phone accepts new screens only when they are signed by the key whose public ce
 built into the app. Two files:
 
 - `keys/certificate.pem`, here, public, committed. Until it exists, builds have updates off and
-  run the screens they shipped with. Once it exists, only TalkMate's own releases
-  (`testflight.sh`) have updates on. Any other build of this repository still has them off.
+  run the screens they shipped with. The official TestFlight script requires this certificate.
+  Community builds still have updates off after the certificate is added.
 - A passphrase-protected private key on the authorised signing Mac. Keep it out of the
   repository, CI, logs and the website.
 
@@ -35,7 +35,8 @@ delete it. Then:
    password manager.
 2. Commit `ios/AppScreens/keys/certificate.pem` and merge it. It is public.
 3. Sign in to Cloudflare once on this Mac, so the release can be registered: `bunx wrangler login`.
-4. Release the app from that commit or a later one. That release has updates on; apps released
+4. Check the key and run `ios/Scripts/testflight.sh --check-only <commit>` with the approved
+   merge commit on main. Release the app from that commit. That release has updates on. Apps released
    before it never ask for updates.
 
 `publish-screens.sh check-key` says at any time whether the key and passphrase work. Run it
@@ -56,8 +57,13 @@ Releasing with `testflight.sh` registers each release, so its screens can be upd
   only to a phone that sends a tester's code. Use `scripts/preview-tester.sh --screens add <name>`
   to issue a code and `--screens remove <name>` to revoke it. Desktop preview codes are separate.
   `promote` makes the files public and offers the update to everyone.
-- A phone downloads an update when TalkMate opens and shows it at the next fresh start, so a
-  change appears on the second launch.
+- TestFlight starts on production too. To try a preview, go to Settings → About in TalkMate,
+  tap the version seven times quickly, and enter the screen tester code. Seven more taps
+  return to production. Only compatible builds with the same native runtime get the update.
+- TalkMate checks when it starts and when it returns after at least 15 minutes in the background.
+  The download appears on the next fresh start. To test, open TalkMate online, allow the download
+  to finish, then fully close and reopen it. Neither a desktop release nor a TestFlight upload
+  publishes new screens to existing installations.
 - `rollback` returns phones to the screens their app shipped with. To return to an earlier
   update instead, publish again from its commit.
 

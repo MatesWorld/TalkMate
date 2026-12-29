@@ -33,7 +33,7 @@ import {
 } from "../icons/sf";
 import { PrimaryButton } from "../shared/dialogChrome";
 import { Menu, MenuItem, MenuPanel, MenuTrigger } from "../ui/Menu";
-import { closed, draftFor, opened, save, stored } from "./noteDrafts";
+import { closed, draftFor, opened, restore, save } from "./noteDrafts";
 import { notePlainText, noteSummary } from "./noteText";
 import { formatRelativeTime } from "./noteDates";
 import {
@@ -191,22 +191,6 @@ export function NoteEditor({
     }
   };
 
-  const restore = async (index: number) => {
-    const id = draft.id;
-    if (!editor || !id) return;
-    await flush();
-    const result = await commands.restoreNoteVersion(id, index);
-    if (result.status !== "ok") {
-      toast.error(String(result.error));
-      return;
-    }
-    // The version replaces what was typed, stored or not.
-    draft.html = null;
-    editor.commands.setContent(result.data.html, { emitUpdate: false });
-    stored(draft, result.data);
-    toast.success(t("talkmateUi.notes.restored"));
-  };
-
   // What was typed is saved first, so Undo brings all of it back. When
   // that fails the note stays open as it is, for another try. A new note
   // with nothing in it has no id: it is only left.
@@ -275,8 +259,14 @@ export function NoteEditor({
         <div className="flex-1" />
         <HistoryMenu
           noteId={draft.id}
-          beforeOpen={flush}
-          onRestore={(index) => void restore(index)}
+          beforeOpen={async () => {
+            await flush();
+            return draft.html === null;
+          }}
+          onRestore={(version) => {
+            clearTimeout(saveTimer.current);
+            void restore(draft, version);
+          }}
         />
         <QuietButton
           label={t("talkmateUi.common.delete")}
@@ -485,8 +475,8 @@ const FormattingBar: React.FC<{ editor: Editor }> = ({ editor }) => {
 /** The clock button: the note's versions, newest first; picking one restores it. */
 const HistoryMenu: React.FC<{
   noteId: string | null;
-  beforeOpen: () => Promise<void>;
-  onRestore: (index: number) => void;
+  beforeOpen: () => Promise<boolean>;
+  onRestore: (version: NoteVersion) => void;
 }> = ({ noteId, beforeOpen, onRestore }) => {
   const { t, i18n } = useTranslation();
   const [versions, setVersions] = useState<NoteVersion[] | null>(null);
@@ -497,7 +487,7 @@ const HistoryMenu: React.FC<{
       return;
     }
     // Include the edit still waiting on the typing pause.
-    await beforeOpen();
+    if (!(await beforeOpen())) return;
     setVersions(await commands.getNoteVersions(noteId));
   };
 
@@ -528,7 +518,7 @@ const HistoryMenu: React.FC<{
             <MenuItem
               key={`${version.savedAt}-${index}`}
               disabled={position === 0}
-              onSelect={() => onRestore(index)}
+              onSelect={() => onRestore(version)}
             >
               {t(`talkmateUi.notes.version.${version.kind}`)}
               <span className="text-small font-medium text-text-muted">

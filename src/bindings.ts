@@ -941,9 +941,9 @@ async deleteNote(id: string) : Promise<Result<null, string>> {
 async getNoteVersions(id: string) : Promise<NoteVersion[]> {
     return await TAURI_INVOKE("get_note_versions", { id });
 },
-async restoreNoteVersion(id: string, index: number) : Promise<Result<Note, string>> {
+async restoreNoteVersion(id: string, version: NoteVersion) : Promise<Result<Note, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("restore_note_version", { id, index }) };
+    return { status: "ok", data: await TAURI_INVOKE("restore_note_version", { id, version }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

@@ -760,6 +760,7 @@
       "retires": "Ngừng hoạt động vào {{day}}. Sau đó bạn sẽ chuyển sang mô hình mới hơn.",
       "moreModels": "Thêm mô hình",
       "moreModelsDetails": "Khám phá tất cả mô hình hiện có.",
+      "pairedCleanup": "Không thể chỉnh sửa văn bản qua API của máy tính đã ghép đôi. TalkMate dùng mô hình cục bộ nếu đã cài đặt.",
       "onThisComputer": "Trên máy tính này",
       "fromYourSubscription": "Từ gói đăng ký của bạn",
       "off": "Tắt",

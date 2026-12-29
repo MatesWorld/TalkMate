@@ -20,6 +20,7 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
           for (const release of native.settingsWaiters.splice(0)) release();
         },
         readiness: "preparing",
+        accessibility: true,
         calls: [] as string[],
         undoConflict: false,
         away: null as string | null,
@@ -82,7 +83,13 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
               command ===
               "plugin:macos-permissions|check_accessibility_permission"
             )
-              return true;
+              return native.accessibility;
+            if (command.endsWith("|request_accessibility_permission")) {
+              if (native.calls.filter((call) => call === command).length === 1)
+                throw "Permission request failed";
+              native.accessibility = true;
+              return;
+            }
             if (command === "get_unavailable_computer") return native.away;
             return null;
           },
@@ -281,9 +288,7 @@ test("Undo explains when a learned word has since changed", async ({
   await expect(card).toHaveCount(0);
 });
 
-test("home is ready to listen while the models get ready and lets a failed load retry", async ({
-  page,
-}) => {
+async function mountHome(page: Page, accessibility = true) {
   await mockNative(page);
   await page.route("**/readiness-test", (route) =>
     route.fulfill({
@@ -308,7 +313,30 @@ test("home is ready to listen while the models get ready and lets a failed load 
     </script></body></html>`,
     }),
   );
+  await page.addInitScript((granted) => {
+    (window as any).native.accessibility = granted;
+  }, accessibility);
   await page.goto("/readiness-test");
+}
+
+test("Fix can request accessibility again after a rejection", async ({
+  page,
+}) => {
+  await mountHome(page, false);
+  const fix = page.getByRole("button", { name: "Fix", exact: true });
+  await fix.click();
+  await fix.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).native.accessibility))
+    .toBe(true);
+  await fix.click();
+  await expect(fix).toBeHidden();
+});
+
+test("home is ready to listen while the models get ready and lets a failed load retry", async ({
+  page,
+}) => {
+  await mountHome(page);
   // A dictation can start while the speech model loads: it waits for it.
   await expect(
     page.getByRole("heading", { name: "TalkMate’s ready to listen" }),

@@ -177,7 +177,10 @@ fn create_setup_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // Windows: no native title bar; WindowControls.tsx draws ours.
     #[cfg(target_os = "windows")]
     {
-        builder = builder.decorations(false).shadow(true);
+        builder = builder
+            .decorations(false)
+            .shadow(true)
+            .skip_taskbar(!crate::tray::show_dock_icon(app));
     }
     builder.build()
 }

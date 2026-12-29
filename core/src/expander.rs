@@ -160,7 +160,7 @@ fn whole_word_matches<'rule>(
     while index < chars.len() {
         // Whole tokens only: a phrase directly preceded by a letter, number,
         // or underscore sits inside a larger identifier.
-        if breaks.starts_word(index) {
+        if breaks.starts_word(&chars, index) {
             if let Some((length, replacement)) = match_at(&chars, &breaks, index, rules) {
                 // Stepping past the match means it is never rescanned.
                 matches.push((offsets[index]..offsets[index + length], replacement));
@@ -203,8 +203,14 @@ impl WordBreaks {
         breaks
     }
 
-    fn starts_word(&self, index: usize) -> bool {
-        index == 0 || (self.starts_unit[index] && !self.in_word[index - 1])
+    fn starts_word(&self, chars: &[char], index: usize) -> bool {
+        // An apostrophe attached to a word introduces a suffix, while an
+        // opening quote still allows the quoted word to match.
+        let suffix = index >= 2
+            && self.in_word[index]
+            && matches!(chars[index - 1], '\'' | '’')
+            && self.in_word[index - 2];
+        index == 0 || (self.starts_unit[index] && !self.in_word[index - 1] && !suffix)
     }
 
     /// Whether the character at `index` keeps the word before it going.
@@ -223,10 +229,13 @@ fn match_at<'replacement>(
     replacements: &[(String, &'replacement str)],
 ) -> Option<(usize, &'replacement str)> {
     replacements.iter().find_map(|(phrase, replacement)| {
-        let length = phrase.chars().count();
-        let end = index + length;
-        if end > chars.len() {
-            return None;
+        // One original character can take up several lowercased characters.
+        // Only a complete original character can end the match.
+        let mut remaining = phrase.chars().count();
+        let mut end = index;
+        while remaining > 0 {
+            remaining = remaining.checked_sub(chars.get(end)?.to_lowercase().count())?;
+            end += 1;
         }
         let candidate: String = chars[index..end].iter().collect::<String>().to_lowercase();
         if candidate != *phrase {
@@ -235,7 +244,7 @@ fn match_at<'replacement>(
         if end < chars.len() && (breaks.continues_word(end) || continues_word(&chars[end..])) {
             return None;
         }
-        Some((length, *replacement))
+        Some((end - index, *replacement))
     })
 }
 
@@ -330,6 +339,34 @@ mod tests {
         let result = expand_voice_shortcuts("BRB in five.", &voice_shortcuts);
 
         assert_eq!(result, "be right back in five.");
+    }
+
+    #[test]
+    fn a_shortcut_can_be_quoted_but_cannot_start_inside_a_contraction() {
+        let shortcuts = [shortcut("re", "reply"), shortcut("s", "send")];
+        assert_eq!(
+            expand_voice_shortcuts("we're we’re 're' ‘re’ Sam's Sam’s re", &shortcuts),
+            "we're we’re 'reply' ‘reply’ Sam's Sam’s reply"
+        );
+    }
+
+    #[test]
+    fn lowercase_expansion_preserves_the_original_match_boundaries() {
+        let text = "İstanbul, i\u{307}stanbul! İstanbullu";
+        for spelling in ["İstanbul", "i\u{307}stanbul"] {
+            assert_eq!(
+                expand_voice_shortcuts(text, &[shortcut(spelling, "city")]),
+                "city, city! İstanbullu"
+            );
+            let spans = voice_shortcut_spans(text, [spelling]);
+            assert_eq!(
+                spans
+                    .iter()
+                    .map(|range| &text[range.clone()])
+                    .collect::<Vec<_>>(),
+                ["İstanbul", "i\u{307}stanbul"]
+            );
+        }
     }
 
     #[test]

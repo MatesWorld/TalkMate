@@ -299,9 +299,15 @@ pub fn read_reply(reply: &str, has_target: bool) -> Result<Reply, ReplyError> {
     let body = rest.strip_suffix("</result>").ok_or(ReplyError::Unclear)?;
     let (attributes, text) = body.split_once('>').ok_or(ReplyError::Unclear)?;
     let kind = attributes
+        .strip_prefix(char::is_whitespace)
+        .ok_or(ReplyError::Unclear)?
         .trim()
         .strip_prefix("kind=")
-        .map(|kind| kind.trim_matches(['"', '\'']))
+        .ok_or(ReplyError::Unclear)?;
+    let kind = kind
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .or_else(|| kind.strip_prefix('\'')?.strip_suffix('\''))
         .ok_or(ReplyError::Unclear)?;
     // Match whole tag names so code like Vec<SearchTerms> survives an edit.
     for block in text.split('<').skip(1) {
@@ -754,6 +760,12 @@ mod tests {
             "<result kind=\"insert\">Hi <result kind=\"answer\">x</result></result>",
             "<result kind=\"insert\">Hi",
             "<result>Hi</result>",
+            "<resultkind=insert>Hi</result>",
+            "<resultkind='insert'>Hi</result>",
+            "<result kind=insert>Hi</result>",
+            "<result kind='insert\">Hi</result>",
+            "<result kind=\"insert'>Hi</result>",
+            "<result kind=''insert''>Hi</result>",
             "<result kind=\"delete\">Hi</result>",
             "<result kind=\"insert\" extra>Hi</result>",
             "Here:\n```\n<result kind=\"insert\">Hi</result>\n```",

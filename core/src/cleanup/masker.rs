@@ -322,36 +322,13 @@ fn is_word_char(c: char) -> bool {
 /// Smallest whitespace-delimited token containing `start..end` (byte
 /// indices). Used when a term sits flush against nearby text.
 fn token_range_around(text: &str, start: usize, end: usize) -> (usize, usize) {
-    let bytes = text.as_bytes();
-    let mut token_start = start;
-    while token_start > 0 && !bytes[token_start - 1].is_ascii_whitespace() {
-        // Step back over UTF-8 continuation bytes to a char boundary.
-        token_start -= 1;
-        while token_start > 0 && !text.is_char_boundary(token_start) {
-            token_start -= 1;
-        }
-    }
-    let mut token_end = end;
-    while token_end < bytes.len() && !bytes[token_end].is_ascii_whitespace() {
-        token_end += 1;
-        while token_end < bytes.len() && !text.is_char_boundary(token_end) {
-            token_end += 1;
-        }
-    }
-    // Non-ASCII whitespace (e.g. NBSP) also bounds tokens.
-    let token: &str = &text[token_start..token_end];
-    let leading_ws = token
+    let token_start = text[..start]
         .char_indices()
-        .take_while(|(_, c)| c.is_whitespace())
-        .last()
-        .map(|(i, c)| i + c.len_utf8());
-    if let Some(offset) = leading_ws {
-        token_start += offset;
-    }
-    let token: &str = &text[token_start..token_end];
-    if let Some((offset, _)) = token.char_indices().find(|(_, c)| c.is_whitespace()) {
-        token_end = token_start + offset;
-    }
+        .rfind(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let token_end = text[end..]
+        .find(char::is_whitespace)
+        .map_or(text.len(), |i| end + i);
     (token_start, token_end)
 }
 
@@ -564,6 +541,17 @@ mod tests {
             let restored = VocabularyMasker::restore(&masked.text, &masked.insertions, "").unwrap();
             assert!(restored.contains(token), "restore lost {token}: {restored}");
         }
+    }
+
+    #[test]
+    fn unicode_spaces_bound_the_joined_token_on_both_sides() {
+        let text = "say\u{a0}email@anshy\u{2003}now";
+        let masked = VocabularyMasker::mask(text, &vocab(&["Anshy"]));
+        assert_eq!(masked.text, "say\u{a0}ZQ4802\u{2003}now");
+        assert_eq!(
+            VocabularyMasker::restore(&masked.text, &masked.insertions, ""),
+            Some(text.into())
+        );
     }
 
     #[test]

@@ -259,19 +259,20 @@ test("Usage opens as a pop-up, filters providers, keeps choices and updates on n
   expect(await page.evaluate(() => (window as any).usageClosed)).toBe(1);
 });
 
-test("saved Requests or Minutes views open on Cost", async ({ page }) => {
-  await openUsage(page, [speech], { days: 7, metric: "minutes", hidden: [] });
-  const dialog = page.getByRole("dialog", { name: "Usage" });
-  await expect(dialog.getByRole("heading", { name: "Daily cost" })).toBeVisible(
-    { timeout: 15000 },
-  );
-  await expect(
-    dialog.getByRole("button", { name: "7 days", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog.getByText("2 requests · API estimate")).toBeVisible();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
-});
+for (const metric of ["requests", "minutes"])
+  test("saved " + metric + " view opens on Cost", async ({ page }) => {
+    await openUsage(page, [speech], { days: 7, metric, hidden: [] });
+    const dialog = page.getByRole("dialog", { name: "Usage" });
+    await expect(
+      dialog.getByRole("heading", { name: "Daily cost" }),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(
+      dialog.getByRole("button", { name: "7 days", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByText("2 requests · API estimate")).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+  });
 
 test("Combined speech is one request and the cost chart only includes priced API activity", async ({
   page,

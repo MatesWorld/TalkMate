@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "@ui-sdk/react/toast";
-import { commands, type Note } from "@/bindings";
+import { commands, type Note, type NoteVersion } from "@/bindings";
 import i18n from "@/i18n";
 import { notePlainText } from "./noteText";
 
@@ -126,13 +126,32 @@ function release(draft: Draft) {
 
 const failedToast = (draft: Draft) => `note-save:${draft.key}`;
 
-/** `note` is now what is stored, as written or restored. */
-export function stored(draft: Draft, note: Note) {
+function stored(draft: Draft, note: Note) {
   draft.id = note.id;
   draft.saved = note.html;
   toast.dismiss(failedToast(draft));
   publish();
   onStored(draft.key, note);
+}
+
+/** Queue the restore between the preceding save and any later typing.
+    Like sync, the result reaches the current editor through the Notes page,
+    where it can only replace text that has already been saved. */
+export function restore(draft: Draft, version: NoteVersion) {
+  draft.chain = save(draft).then(async () => {
+    if (!draft.id || draft.html !== null || drafts.get(draft.key) !== draft)
+      return;
+    try {
+      const result = await commands.restoreNoteVersion(draft.id, version);
+      if (drafts.get(draft.key) !== draft) return;
+      if (result.status !== "ok") throw new Error(result.error);
+      onStored(draft.key, result.data);
+      toast.success(i18n.t("talkmateUi.notes.restored"));
+    } catch (error) {
+      toast.error(String(error));
+    }
+  });
+  return draft.chain;
 }
 
 /** Writes what is typed after the writes before it. Settles when they are

@@ -8,7 +8,11 @@ async function mockNative(page: Page, overlay: boolean) {
     let nextId = 1;
     const callbacks = new Map<number, (event: unknown) => void>();
     const listeners = new Map<number, { event: string; handler: number }>();
+    let presentation = 0;
     const emit = (event: string, payload: unknown) => {
+      if (event === "show-overlay")
+        payload = { ...(payload as object), presentation: ++presentation };
+      if (event === "hide-overlay") payload = ++presentation;
       for (const [id, listener] of listeners)
         if (listener.event === event)
           callbacks.get(listener.handler)?.({ id, event, payload });
@@ -43,7 +47,12 @@ async function mockNative(page: Page, overlay: boolean) {
       if (command === "get_app_settings")
         return { app_language: "en", theme: "light" };
       if (command === "get_overlay_state")
-        return { visible: false, state: "recording", latched: false };
+        return {
+          visible: false,
+          presentation,
+          state: "recording",
+          latched: false,
+        };
       if (command === "cancel_operation") emit("hide-overlay", null);
       if (command === "get_notes")
         return native.notes.map((note) => ({ ...note }));
@@ -61,9 +70,14 @@ async function mockNative(page: Page, overlay: boolean) {
         native.notes.unshift(note);
         return { ...note };
       }
-      if (command === "update_note") {
+      if (command === "get_note_versions")
+        return [
+          { html: "<p>Original</p>", kind: "created", savedAt: stamp() },
+          { html: native.notes[0].html, kind: "edited", savedAt: stamp() },
+        ];
+      if (command === "update_note" || command === "restore_note_version") {
         const note = native.notes.find((n) => n.id === args.id)!;
-        note.html = args.html;
+        note.html = args.version?.html ?? args.html;
         note.updatedAt = stamp();
         return { ...note };
       }
@@ -130,8 +144,10 @@ async function mountFallback(page: Page) {
     const arms = await callsTo(page, "arm_copy_fallback_shortcuts");
     await page.evaluate((text) => {
       const { native } = window as any;
-      native.emit("show-overlay", "copy_fallback");
-      native.emit("copy-fallback", { text, screenshots: [] });
+      native.emit("show-overlay", {
+        visible: true,
+        recovery: { kind: "copy_fallback", text, screenshots: [] },
+      });
     }, text);
     await expect
       .poll(() => callsTo(page, "arm_copy_fallback_shortcuts"))
@@ -689,6 +705,90 @@ test(
     expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
   },
 );
+
+test("a failed save blocks History and keeps the draft for retry", async ({
+  page,
+}) => {
+  await mountNotes(page);
+  await hold(page, "update_note");
+  await page.getByText("Milk and eggs").click();
+  const editor = page.locator(".ProseMirror");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type(" and bread");
+  const history = page.getByRole("button", { name: "History" });
+  await history.click();
+  await settle(page, "update_note", "Disk full");
+  await expect(
+    page.getByLabel("Notifications").getByText("Couldn't save this note"),
+  ).toBeVisible();
+  expect(await callsTo(page, "get_note_versions")).toHaveLength(0);
+  await expect(editor).toContainText("and bread");
+  await history.click();
+  await settle(page, "update_note");
+  await page.getByRole("menuitem", { name: /Created/ }).click();
+  await expect(editor).toHaveText("Original");
+  expect(await htmlsSent(page, "update_note")).toEqual([BREAD, BREAD]);
+});
+
+test(
+  "typing while restoring survives leaving and reopening the note",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(page);
+    await hold(page, "restore_note_version");
+    await page.getByText("Milk and eggs").click();
+    await page.getByRole("button", { name: "History" }).click();
+    await page.getByRole("menuitem", { name: /Created/ }).click();
+    await expect.poll(() => waitingFor(page, "restore_note_version")).toBe(1);
+    const editor = page.locator(".ProseMirror");
+    await editor.press("ControlOrMeta+End");
+    await page.keyboard.type(" and bread");
+    await page.getByRole("button", { name: "All notes" }).click();
+    await page.getByText("Groceries").click();
+    expect(await callsTo(page, "update_note")).toHaveLength(0);
+    await settle(page, "restore_note_version");
+    await expect.poll(() => storedHtml(page, "1")).toBe(BREAD);
+    await expect(editor).toContainText("and bread");
+  },
+);
+
+test("Restore stops if edits made while opening History fail to save", async ({
+  page,
+}) => {
+  await mountNotes(page);
+  await hold(page, "get_note_versions", "update_note");
+  await page.getByText("Milk and eggs").click();
+  await page.getByRole("button", { name: "History" }).click();
+  await expect.poll(() => waitingFor(page, "get_note_versions")).toBe(1);
+  const editor = page.locator(".ProseMirror");
+  await editor.press("ControlOrMeta+End");
+  await page.keyboard.type(" and bread");
+  await settle(page, "get_note_versions");
+  await page.getByRole("menuitem", { name: /Created/ }).click();
+  await settle(page, "update_note", "Disk full");
+  await expect(
+    page.getByLabel("Notifications").getByText("Couldn't save this note"),
+  ).toBeVisible();
+  expect(await callsTo(page, "restore_note_version")).toHaveLength(0);
+  await expect(editor).toContainText("and bread");
+});
+
+test("Shift+Enter separates words in the plain copy and in search", async ({
+  page,
+}) => {
+  await mountNotes(page);
+  await page.getByText("Milk and eggs").click();
+  await expect(page.locator(".ProseMirror")).toBeFocused();
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("Bread");
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  const [copy] = await callsTo(page, "plugin:clipboard-manager|write_html");
+  expect(copy.args.altText).toBe("Groceries\nMilk and eggs\nBread");
+  await page.getByRole("button", { name: "All notes" }).click();
+  await page.getByRole("button", { name: "Search notes" }).click();
+  await page.getByRole("textbox").fill("eggs bread");
+  await expect(page.getByText("Groceries")).toBeVisible();
+});
 
 test(
   "Delete saves the typed text first, and keeps the note open when that fails",

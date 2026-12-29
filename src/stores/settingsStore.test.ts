@@ -63,12 +63,59 @@ assert.equal(
   "Working microphone",
 );
 
-// A resolved native failure must stop a sequence just like a rejected promise.
-const attempted: string[] = [];
-await assert.rejects(async () => {
-  attempted.push("speech");
-  unwrapCommand({ status: "error", error: "download failed" });
-  attempted.push("cleanup");
+assert.throws(
+  () => unwrapCommand({ status: "error", error: "download failed" }),
+  { name: "Error", message: "download failed" },
+);
+// App and Home mount together. A change during the first read must win.
+const handlers = new Map<string, (event: unknown) => void>();
+const callbacks: ((event: unknown) => void)[] = [];
+const subscriptions: string[] = [];
+Object.assign(window, {
+  __TAURI_INTERNALS__: {
+    transformCallback(callback: (event: unknown) => void) {
+      return callbacks.push(callback) - 1;
+    },
+    async invoke(command: string, args: { event: string; handler: number }) {
+      assert.equal(command, "plugin:event|listen");
+      subscriptions.push(args.event);
+      handlers.set(args.event, callbacks[args.handler]);
+      return args.handler;
+    },
+  },
 });
-assert.deepEqual(attempted, ["speech"]);
+let reads = 0;
+let scans = 0;
+let finishRead!: (result: Result<AppSettings, string>) => void;
+const first = new Promise<Result<AppSettings, string>>((resolve) => {
+  finishRead = resolve;
+});
+commands.getAppSettings = async () => {
+  assert.equal(handlers.size, 2);
+  if (++reads === 1) return first;
+  return { status: "ok", data: { ...settings, selected_microphone: "New" } };
+};
+commands.getAvailableMicrophones = async () => {
+  scans++;
+  return { status: "ok", data: [] };
+};
+const { initialize } = useSettingsStore.getState();
+const app = initialize();
+const home = initialize();
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(reads, 1);
+assert.equal(scans, 0);
+handlers.get("settings-changed")!({
+  payload: { setting: "selected_microphone" },
+});
+finishRead({ status: "ok", data: settings });
+await Promise.all([app, home, initialize()]);
+assert.deepEqual(subscriptions.sort(), [
+  "model-state-changed",
+  "settings-changed",
+]);
+assert.equal(reads, 2);
+assert.equal(scans, 1);
+assert.equal(useSettingsStore.getState().settings?.selected_microphone, "New");
+
 console.log("Settings recovery: all assertions passed");

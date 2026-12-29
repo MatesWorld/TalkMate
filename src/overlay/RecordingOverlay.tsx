@@ -9,6 +9,7 @@ import {
   commands,
   type AddedMisspelling,
   type DictationIndicator,
+  type OverlayHydration,
   type OverlayPosition,
   type Screenshot,
   type WriteCard,
@@ -222,7 +223,6 @@ const RecordingOverlay: React.FC = () => {
     x: number;
     y: number;
   } | null>(null);
-  const copyFallbackShowReadyRef = useRef(false);
   const [transcriptionFailure, setTranscriptionFailure] =
     useState<TranscriptionFailure | null>(null);
   // Try again is on its way.
@@ -454,20 +454,75 @@ const RecordingOverlay: React.FC = () => {
       void syncSettings();
     };
 
+    // Native shows, hides and wake snapshots share one sequence. A delayed
+    // recovery must never replace a newer recording or restart a card's timer.
+    let latestPresentation = -1;
+    const show = (h: OverlayHydration) => {
+      if (
+        !h.visible ||
+        h.presentation < latestPresentation ||
+        (h.recovery && h.presentation === latestPresentation)
+      )
+        return;
+      latestPresentation = h.presentation;
+      const recovery = h.recovery;
+      const next = recovery?.kind ?? (h.state as OverlayState);
+      const generation = ++presentationGeneration.current;
+      cancelPendingHide();
+      setParked(false);
+      setBarPointer(undefined);
+      setShows((count) => count + 1);
+      setIsCloseHovered(false);
+      stateRef.current = next;
+      setState(next);
+      setRetrying(false);
+      if (next !== "vocabulary_suggestion") setCards([]);
+      setTranscriptionFailure(
+        recovery?.kind === "transcription_failure" ? recovery : null,
+      );
+      const copy = recovery?.kind === "copy_fallback" ? recovery : null;
+      copyFallbackRef.current = copy;
+      copyFallbackHtml.current = copy?.screenshots.length
+        ? dictationHtml(copy.text, copy.screenshots)
+        : undefined;
+      copyFallbackHtml.current?.catch(() => {});
+      setCopyFallback(copy);
+      if (next === "recording") {
+        waveform.reset();
+        orb.reset();
+        setTranscript(null);
+      }
+      void syncSettings();
+      setIsVisible(true);
+      if (next === "write") {
+        void commands.getWriteCard().then((card) => {
+          if (card && generation === presentationGeneration.current)
+            showWriteCard(card);
+        });
+      }
+    };
+
     // A hidden webview can miss pushed events. Read after subscribing and on
     // every wake, so the first hotkey press is enough to display current state.
     const hydrateFromBackend = async () => {
       const request = ++hydrationRequest;
-      const generation = presentationGeneration.current;
       try {
         const h = await commands.getOverlayState();
         if (
           disposed ||
           request !== hydrationRequest ||
-          generation !== presentationGeneration.current
+          h.presentation < latestPresentation
         )
           return;
-        // These states need no separate payload. Copy and recovery cards do.
+        if (h.recovery) return show(h);
+        if (h.presentation > latestPresentation) {
+          latestPresentation = h.presentation;
+          ++presentationGeneration.current;
+          if (!h.visible) {
+            cancelPendingHide();
+            setIsVisible(false);
+          }
+        }
         if (
           h.visible &&
           (h.state === "recording" ||
@@ -486,6 +541,7 @@ const RecordingOverlay: React.FC = () => {
           setIsVisible(true);
           void syncSettings();
         } else if (h.visible && h.state === "write") {
+          const generation = presentationGeneration.current;
           const card = await commands.getWriteCard();
           if (
             disposed ||
@@ -517,96 +573,56 @@ const RecordingOverlay: React.FC = () => {
     void syncSettings();
 
     const setupEventListeners = async () => {
-      const unlistenShow = await listen("show-overlay", (event) => {
-        if (disposed) return;
-        ++presentationGeneration.current;
-        const overlayState = event.payload as OverlayState;
-        cancelPendingHide();
-        setParked(false);
-        setBarPointer(undefined);
-        setShows((count) => count + 1);
-        setIsCloseHovered(false);
-        stateRef.current = overlayState;
-        setState(overlayState);
-        setRetrying(false);
-        if (overlayState !== "vocabulary_suggestion") setCards([]);
-        if (overlayState === "transcription_failure")
-          setTranscriptionFailure(null);
-        if (overlayState === "copy_fallback") {
-          // The backend wakes and resizes this window before sending the modal
-          // payload. Keep it transparent during that short gap so the compact
-          // capsule cannot flash inside the expanded window.
-          copyFallbackRef.current = null;
-          copyFallbackShowReadyRef.current = false;
-          setCopyFallback(null);
-          setIsVisible(false);
-        } else {
-          copyFallbackShowReadyRef.current = false;
-        }
-        // Reset the waveform baseline before displaying a new recording.
-        if (overlayState === "recording") {
+      const unlistenShow = await listen<OverlayHydration>(
+        "show-overlay",
+        ({ payload }) => {
+          if (!disposed) show(payload);
+        },
+      );
+
+      const unlistenHide = await listen<number>(
+        "hide-overlay",
+        ({ payload }) => {
+          if (disposed || payload < latestPresentation) return;
+          latestPresentation = payload;
+          presentationGeneration.current++;
+          setParked(false);
+          setLatched(false);
           waveform.reset();
           orb.reset();
           setTranscript(null);
-        }
-        // Re-apply theme + language on show: a hidden webview's JS can be
-        // suspended, so a theme-changed event fired in the meantime may have
-        // been missed. Re-syncing here keeps the capsule on the app's current
-        // theme.
-        void syncSettings();
-        if (overlayState === "copy_fallback") {
-          copyFallbackShowReadyRef.current = true;
-          if (copyFallbackRef.current) setIsVisible(true);
-        } else {
-          setIsVisible(true);
-        }
-        // The card comes by its own event; this covers one that was missed.
-        if (overlayState === "write") {
-          const generation = presentationGeneration.current;
-          void commands.getWriteCard().then((card) => {
-            if (card && generation === presentationGeneration.current)
-              showWriteCard(card);
-          });
-        }
-      });
-
-      const unlistenHide = await listen("hide-overlay", () => {
-        presentationGeneration.current++;
-        copyFallbackShowReadyRef.current = false;
-        setParked(false);
-        setLatched(false);
-        waveform.reset();
-        orb.reset();
-        setTranscript(null);
-        if (
-          stateRef.current === "copy_fallback" ||
-          stateRef.current === "transcription_failure" ||
-          stateRef.current === "vocabulary_suggestion" ||
-          stateRef.current === "took_over" ||
-          stateRef.current === "write" ||
-          stateRef.current === "models_preparing" ||
-          stateRef.current === "models_ready" ||
-          stateRef.current === "models_failed"
-        ) {
-          setIsPresentationExiting(true);
-          if (presentationHideTimerRef.current)
-            clearTimeout(presentationHideTimerRef.current);
-          presentationHideTimerRef.current = setTimeout(() => {
-            presentationHideTimerRef.current = null;
+          if (
+            stateRef.current === "copy_fallback" ||
+            stateRef.current === "transcription_failure" ||
+            stateRef.current === "vocabulary_suggestion" ||
+            stateRef.current === "took_over" ||
+            stateRef.current === "write" ||
+            stateRef.current === "models_preparing" ||
+            stateRef.current === "models_ready" ||
+            stateRef.current === "models_failed"
+          ) {
+            setIsPresentationExiting(true);
+            if (presentationHideTimerRef.current)
+              clearTimeout(presentationHideTimerRef.current);
+            presentationHideTimerRef.current = setTimeout(() => {
+              presentationHideTimerRef.current = null;
+              setIsVisible(false);
+              setIsPresentationExiting(false);
+              writeCardRef.current = null;
+              setWriteCard(null);
+            }, PRESENTATION_FADE_MS);
+          } else {
             setIsVisible(false);
-            setIsPresentationExiting(false);
-            writeCardRef.current = null;
-            setWriteCard(null);
-          }, PRESENTATION_FADE_MS);
-        } else {
-          setIsVisible(false);
-        }
-      });
+          }
+        },
+      );
 
-      const unlistenParked = await listen<boolean>(
+      const unlistenParked = await listen<[number, boolean]>(
         "overlay-parked",
-        (event) => {
-          if (!disposed) park(event.payload);
+        ({ payload: [presentation, asBar] }) => {
+          if (disposed || presentation < latestPresentation) return;
+          latestPresentation = presentation;
+          park(asBar);
         },
       );
       const unlistenBarPointer = await listen<BarPoint | null>(
@@ -658,28 +674,6 @@ const RecordingOverlay: React.FC = () => {
         void syncSettings();
       });
 
-      const unlistenFallback = await listen<CopyFallbackContent>(
-        "copy-fallback",
-        (event) => {
-          const content = {
-            text: event.payload.text,
-            screenshots: event.payload.screenshots ?? [],
-          };
-          copyFallbackRef.current = content;
-          const shots = content.screenshots;
-          copyFallbackHtml.current = shots.length
-            ? dictationHtml(content.text, shots)
-            : undefined;
-          // A failure shows when Copy is pressed, from copyDictation.
-          copyFallbackHtml.current?.catch(() => {});
-          setCopyFallback(content);
-          if (
-            stateRef.current === "copy_fallback" &&
-            copyFallbackShowReadyRef.current
-          )
-            setIsVisible(true);
-        },
-      );
       // The copy and save chords (Cmd+C / Ctrl+C, Cmd+S / Ctrl+S) are armed
       // only while the modal shows; they behave exactly like the buttons.
       const unlistenFallbackCopy = await listen("copy-fallback-copy", () => {
@@ -688,13 +682,6 @@ const RecordingOverlay: React.FC = () => {
       const unlistenFallbackSave = await listen("copy-fallback-save", () => {
         if (stateRef.current === "copy_fallback") void saveFallbackToNotes();
       });
-      const unlistenTranscriptionFailure = await listen<TranscriptionFailure>(
-        "transcription-failure",
-        (event) => {
-          setTranscriptionFailure(event.payload);
-          setRetrying(false);
-        },
-      );
       const unlistenWriteCard = await listen<WriteCard | null>(
         "write-card",
         (event) => {
@@ -731,10 +718,8 @@ const RecordingOverlay: React.FC = () => {
         unlistenLevel();
         unlistenTranscript();
         unlistenLayout();
-        unlistenFallback();
         unlistenFallbackCopy();
         unlistenFallbackSave();
-        unlistenTranscriptionFailure();
         unlistenWriteCard();
         unlistenSuggestion();
       };

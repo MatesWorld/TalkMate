@@ -26,6 +26,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onPage: ((OptionsScreenModel.Page) -> Void)?
     var onHide: (() -> Void)?
     var onUndoDictation: (() -> Void)?
+    var onDeselect: (() -> Void)?
+    var showsDeselect = false {
+        didSet { if showsDeselect != oldValue { updateVisibility() } }
+    }
     var onPaste: (() -> Void)?
     var onNextKeyboard: (() -> Void)?
     var onKeyboardListTouch: ((UIButton, UIEvent) -> Void)?
@@ -110,6 +114,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         set { middleTop.constant = newValue }
     }
     private let undoButton = UIButton(type: .custom)
+    private let deselectButton = UIButton(type: .custom)
     private let clipboardRow = UIStackView()
     private let pasteButton = UIButton(type: .custom)
     private let codeButton = UIButton(type: .custom)
@@ -201,6 +206,15 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         undoButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         undoButton.addAction(UIAction { [weak self] _ in self?.onUndoDictation?() }, for: .touchUpInside)
 
+        var deselectConfig = undoConfig
+        deselectConfig.title = "Deselect"
+        deselectConfig.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12.5, weight: .medium))
+        deselectButton.configuration = deselectConfig
+        deselectButton.accessibilityLabel = "Deselect"
+        deselectButton.accessibilityHint = "Keeps the text and places the cursor after it"
+        deselectButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
+        deselectButton.addAction(UIAction { [weak self] _ in self?.onDeselect?() }, for: .touchUpInside)
+
         var pasteConfig = UIButton.Configuration.plain()
         pasteConfig.image = UIImage(
             systemName: "doc.on.clipboard",
@@ -284,14 +298,14 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, clipboardRow, talkFace, talkButton] {
+        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
         // Taller suggestions and notices can extend above the buttons. Move just those
         // controls down far enough to clear the edge of the keyboard extension.
-        let centered = [slots, message, actionNoticeRow, undoButton, clipboardRow].flatMap { control in
+        let centered = [slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
             [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
@@ -328,6 +342,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             undoButton.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             undoButton.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
             undoButton.heightAnchor.constraint(equalToConstant: pillHeight),
+            deselectButton.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
+            deselectButton.widthAnchor.constraint(lessThanOrEqualTo: middleBand.widthAnchor, constant: -8),
+            deselectButton.heightAnchor.constraint(equalToConstant: pillHeight),
             clipboardRow.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             clipboardRow.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             clipboardRow.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
@@ -561,10 +578,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private enum Middle {
-        case flash, actionNotice, notice, undo, clipboard, slots, empty
+        case deselect, flash, actionNotice, notice, undo, clipboard, slots, empty
     }
 
     private var activeMiddle: Middle {
+        if showsDeselect { return .deselect }
         if flashText != nil { return .flash }
         if actionNotice != nil { return .actionNotice }
         if notice != nil { return .notice }
@@ -583,6 +601,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         }
         message.isHidden = active != .flash && active != .notice
         actionNoticeRow.isHidden = active != .actionNotice
+        deselectButton.isHidden = active != .deselect
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
         slots.isHidden = active != .slots
@@ -601,7 +620,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             button.tintColor = color
             button.backgroundColor = button.tag == 1 ? pillFill : .clear
         }
-        for button in [undoButton, pasteButton, codeButton] {
+        for button in [undoButton, deselectButton, pasteButton, codeButton] {
             var config = button.configuration ?? .plain()
             config.baseForegroundColor = .label
             config.background.backgroundColor = pillFill

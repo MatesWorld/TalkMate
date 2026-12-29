@@ -2,6 +2,7 @@ import UIKit
 import Synchronization
 import TalkMateCore
 import TalkMateStorage
+import notify
 
 @MainActor
 final class KeyboardViewController: UIInputViewController {
@@ -38,6 +39,11 @@ final class KeyboardViewController: UIInputViewController {
     private var lastKeyboardType: UIKeyboardType?
     private var finishedWord: RetroactiveWordRepair.FinishedWord?
     private var retroactiveState = RetroactiveWordRepair.State()
+    private var returnSelection: ReturnSelection?
+    private var selectionTask: Task<Void, Never>?
+    private var returnMark: TypingAnchor? {
+        didSet { bar.showsDeselect = returnMark != nil }
+    }
     private var deleteSwipe: DeleteWordSwipe?
     private var initialDeletedText: String?
     private var keyboardHeight: NSLayoutConstraint?
@@ -269,10 +275,17 @@ final class KeyboardViewController: UIInputViewController {
         bar = KeyboardBarView(state: dictationState)
         bar.onTalkDown = { [weak self] in self?.talkDown() }
         bar.onTalkUp = { [weak self] inside in self?.talkUp(inside: inside) }
-        bar.onPress = { [weak self] in self?.keys.feedback() }
+        bar.onPress = { [weak self] in
+            self?.cancelReturnSelection()
+            self?.keys.feedback()
+        }
         bar.onSuggestion = { [weak self] index in self?.acceptSuggestion(index) }
         bar.onPage = { [weak self] page in self?.openOptionsScreen(page) }
         bar.onHide = { [weak self] in self?.dismissKeyboard() }
+        bar.onDeselect = { [weak self] in
+            self?.finishReturnMark()
+            self?.refreshAfterTrackpad()
+        }
         bar.onUndoDictation = { [weak self] in self?.undoDictation() }
         bar.onPaste = { [weak self] in self?.pasteFromClipboard() }
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
@@ -309,30 +322,20 @@ final class KeyboardViewController: UIInputViewController {
         }
         keys.onAction = { [weak self] action in self?.handleKey(action) }
         keys.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
-        keys.onCursorDragBegan = { [weak self] in
-            self?.trackpadText = nil
-            self?.keptShortcutAt = nil
-            self?.cancelPendingSwipe()
-            self?.clearSuggestions()
-            self?.revert = nil
-            self?.retroactiveState.cursorMoved()
-            self?.dictionary.interruptTyping()
-            self?.finishedWord = nil
-            self?.wordTaps = []
-            self?.swipedWord = nil
-            self?.dictionary.touch?.learner.forget()
-            self?.lastSpace = .distantPast
-            self?.endDeleting()
+        keys.onCursorDragBegan = { [weak self] selecting in
+            self?.beginTrackpad(selecting: selecting) ?? false
         }
         keys.onCursorMove = { [weak self] characters, lines in self?.moveCursor(characters: characters, lines: lines) }
-        keys.onCursorDragEnded = { [weak self] in
-            self?.trackpadText = nil
-            self?.reconcileUndo()
-            self?.updateShift()
-            self?.rebuildKeys()
-            self?.refreshClipboardOffer()
-            self?.syncNeuralTypingLM(debounced: true)
-            self?.refreshSuggestions()
+        keys.onCursorDragEnded = { [weak self] cancelled in
+            guard let self else { return }
+            trackpadText = nil
+            if let selection = returnSelection {
+                if cancelled { selection.target = selection.origin }
+                selection.released = true
+                updateReturnSelection(selection)
+            } else {
+                refreshAfterTrackpad()
+            }
         }
         keys.onDeleteBegan = { [weak self] in self?.beginDeleting() }
         keys.onDeleteEnded = { [weak self] in self?.endDeleting() }
@@ -480,6 +483,21 @@ final class KeyboardViewController: UIInputViewController {
             self.prepareIfIdle()
         }
         launchWork = [dictionaryWork, optionalPrewarm]
+        if traitCollection.userInterfaceIdiom == .phone, !needsInputModeSwitchKey {
+            launchWork.append(Task { [weak self] in
+                // Refreshing the keyboard list also prepares Apple's cursor glide
+                // in the system strip. This side effect is undocumented.
+                // https://patina.waszabi.com/blog/native-cursor-glide/
+                for index in 0..<3 {
+                    // The first signal can be ignored. Space the rest to avoid coalescing.
+                    if index > 0 {
+                        do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    }
+                    guard !Task.isCancelled, self?.isVisible == true,
+                          notify_post("AppleKeyboardsPreferencesChangedNotification") == NOTIFY_STATUS_OK else { return }
+                }
+            })
+        }
     }
 
     /// Both the launch timer and later polls must respect typing that began in the meantime.
@@ -508,6 +526,9 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         filterMenu?.removeFromSuperview()
         bar.closeOptions()
+        cancelReturnSelection()
+        stopReturnSelection()
+        finishReturnMark()
         cancelDraft()
         isVisible = false
         frameCheck?.cancel()
@@ -574,7 +595,8 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = nil
         checkDraft()
         // Changes before the keyboard appears, or during a trackpad drag, need no handling here.
-        guard isVisible, !keys.isDraggingCursor else { return }
+        guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
+        clearDismissedReturnMark()
         syncFieldType()
         dictionary.checkPendingEdits(in: retroactiveProxySnapshot())
         updateShift()
@@ -594,7 +616,8 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = nil
         checkDraft()
         // While the trackpad moves the cursor, the end of the drag updates everything once.
-        guard isVisible, !keys.isDraggingCursor else { return }
+        guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
+        clearDismissedReturnMark()
         dismissRetryIfFieldChanged()
         syncFieldType()
         cancelPendingSwipe()
@@ -622,6 +645,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A press on a ready Talk starts dictating at once, so holding it loses none of the first words.
     private func talkDown() {
+        cancelReturnSelection()
         bar.closeOptions()
         talkPressedAt = Date()
         talkStartedOnPress = false
@@ -1103,6 +1127,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         updateScreen(phase)
         if !wasActive, dictationActive {
+            cancelReturnSelection()
             activeSince = Date()
             neuralLM.yieldForDictation()
             suspendLingoboard()
@@ -1121,7 +1146,9 @@ final class KeyboardViewController: UIInputViewController {
             refreshClipboardOffer()
             syncNeuralTypingLM(debounced: true)
             refreshSuggestions()
-            if family != .phone { rebuildKeys() }
+            // A field change during dictation may have rebuilt the hidden
+            // keyboard, including the iPhone's Return key.
+            rebuildKeys()
         } else if !dictationActive {
             reconcileNeuralLM()
         }
@@ -1203,7 +1230,7 @@ final class KeyboardViewController: UIInputViewController {
     private var dictationActive: Bool { dictationState.mode == .recording || dictationState.mode == .working }
     private var settled: Bool { Date().timeIntervalSince(activeSince) > 0.4 }
     /// A finger on the keys, or a repeating Delete.
-    private var keysHeld: Bool { keys.isTouching || isDeleting }
+    private var keysHeld: Bool { keys.isTouching || isDeleting || returnSelection != nil }
 
     // MARK: Learning from dictation edits
 
@@ -1424,6 +1451,7 @@ final class KeyboardViewController: UIInputViewController {
                              returnTitle: optionsScreenOpen ? "go" : emojiSearchOpen ? "done" : returnLabel,
                              returnEnabled: optionsScreenOpen ? optionsScreenModel.returnEnabled
                                 : emojiSearchOpen || proxy.enablesReturnKeyAutomatically != true || proxy.hasText,
+                             returnSelectionEnabled: settings.contains(.returnSelection),
                              needsGlobe: needsInputModeSwitchKey,
                              variant: emojiSearchOpen || optionsScreenOpen ? .emojiSearch : variant,
                              fieldKind: emojiOpen || optionsScreenOpen ? .text : fieldKind,
@@ -1439,6 +1467,8 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func handleKey(_ action: TypingKeyboardView.Action) {
+        stopReturnSelection()
+        clearDismissedReturnMark()
         bar.closeOptions()
         // A deferred key loses its tap, so its word is corrected without taps.
         let tap = pendingTap
@@ -1583,18 +1613,266 @@ final class KeyboardViewController: UIInputViewController {
     }
     // MARK: Trackpad
 
+    /// Space and Return share the same cursor movement. Return also tracks
+    /// the starting position so the selection can grow in either direction.
+    private func beginTrackpad(selecting: Bool) -> Bool {
+        guard isVisible, returnSelection == nil, !dictationActive else { return false }
+        finishReturnMark()
+        trackpadText = nil
+        if selecting {
+            guard settings.contains(.returnSelection), !isDeleting, !secureField, !emojiOpen, !optionsScreenOpen,
+                  swipeTask == nil, draft == nil else { return false }
+            let field = typingAnchor()
+            guard let document = field.document, field.selection?.isEmpty != false else { return false }
+            let before = Array(field.before ?? "")
+            let after = Array(field.after ?? "")
+            guard !before.isEmpty || !after.isEmpty else { return false }
+            trackpadText = (before, after)
+            returnSelection = ReturnSelection(document: document, before: before, after: after)
+        }
+        keptShortcutAt = nil
+        cancelPendingSwipe()
+        clearSuggestions()
+        revert = nil
+        retroactiveState.cursorMoved()
+        dictionary.interruptTyping()
+        finishedWord = nil
+        wordTaps = []
+        swipedWord = nil
+        dictionary.touch?.learner.forget()
+        lastSpace = .distantPast
+        if isDeleting { endDeleting() }
+        return true
+    }
+
+    private func refreshAfterTrackpad() {
+        reconcileUndo()
+        updateShift()
+        rebuildKeys()
+        refreshClipboardOffer()
+        syncNeuralTypingLM(debounced: true)
+        refreshSuggestions()
+    }
+
+    /// A keyboard can specify a selection inside its own marked text only.
+    /// Verify the expected cursor and selected text before each resize.
+    @MainActor
+    private final class ReturnSelection {
+        let document: UUID
+        let text: [Character]
+        let origin: Int
+        var target: Int
+        var range: Range<Int>
+        var released = false
+        var deadline = ContinuousClock.now
+        private var verifiedLeft: String?
+        private var verifiedRight: String?
+
+        init(document: UUID, before: [Character], after: [Character]) {
+            self.document = document
+            text = before + after
+            origin = before.count
+            target = origin
+            range = origin..<origin
+        }
+
+        var wanted: Range<Int> { min(origin, target)..<max(origin, target) }
+        var selected: String { String(text[range]) }
+
+        func matches(_ field: TypingAnchor) -> Bool {
+            let before = String(text[..<range.lowerBound])
+            let after = String(text[range.upperBound...])
+            let left = field.before ?? "", right = field.after ?? ""
+            let matchesLeft: Bool
+            if before.isEmpty {
+                // Selecting the whole window reveals the earlier text seen during the probe.
+                matchesLeft = left.utf16.elementsEqual((verifiedLeft ?? "").utf16)
+            } else if range.lowerBound > origin, left.count < range.lowerBound {
+                // Moving forward can push the oldest characters out of view.
+                // Require at least the original window and the entire move.
+                matchesLeft = left.count >= max(origin, range.lowerBound - origin)
+                    && before.utf16.suffix(left.utf16.count).elementsEqual(left.utf16)
+            } else {
+                matchesLeft = left.utf16.suffix(before.utf16.count).elementsEqual(before.utf16)
+            }
+            guard document == field.document, matchesLeft,
+                  (field.selection ?? "").utf16.elementsEqual(selected.utf16) else { return false }
+            if !after.isEmpty { return right.utf16.prefix(after.utf16.count).elementsEqual(after.utf16) }
+            // At the far edge of a forward drag, the caret can reveal a new
+            // window. Verify it against the original cursor before marking.
+            if let verifiedRight { return right.utf16.elementsEqual(verifiedRight.utf16) }
+            return right.isEmpty || (range.isEmpty && origin < text.count)
+        }
+
+        /// An editor may expose a sliding window of text. If the unedited
+        /// window could also describe the gap (repeated text or no prefix),
+        /// look at the left boundary before changing any text.
+        func canMark(_ field: TypingAnchor, proxy: UITextDocumentProxy) -> Bool {
+            guard let before = field.before else { return false }
+            let candidate = String(text[wanted])
+            guard before.utf16.suffix(candidate.utf16.count).elementsEqual(candidate.utf16) else { return false }
+            let prefix = before.dropLast(candidate.count)
+            verifiedLeft = nil
+            let atRightEdge = wanted.upperBound == text.count && origin < text.count
+            if prefix.isEmpty || before.hasSuffix(prefix) || (atRightEdge && field.after?.isEmpty == false) {
+                let length = candidate.utf16.count
+                proxy.adjustTextPosition(byCharacterOffset: -length)
+                let left = proxy.documentContextBeforeInput ?? ""
+                let right = proxy.documentContextAfterInput ?? ""
+                proxy.adjustTextPosition(byCharacterOffset: length)
+                guard left != before, right.utf16.prefix(length).elementsEqual(candidate.utf16),
+                      (proxy.documentContextBeforeInput ?? "").utf16.elementsEqual(before.utf16),
+                      (proxy.documentContextAfterInput ?? "") == (field.after ?? ""),
+                      proxy.selectedText?.isEmpty != false else { return false }
+                if atRightEdge {
+                    guard left.utf16.elementsEqual(String(text[..<origin]).utf16) else { return false }
+                }
+                verifiedLeft = left
+            }
+            if atRightEdge { verifiedRight = field.after ?? "" }
+            return true
+        }
+
+        /// A rejected mark leaves a gap. Older text can come into view on
+        /// the left, but a host that inserted the text plainly needs no repair.
+        func missingText(from beforeMark: TypingAnchor, in field: TypingAnchor) -> Bool {
+            guard !range.isEmpty, let before = beforeMark.before,
+                  document == field.document, field.selection?.isEmpty != false,
+                  (field.after ?? "").utf16.elementsEqual((beforeMark.after ?? "").utf16) else { return false }
+            let left = field.before ?? ""
+            let prefix = before.dropLast(range.count)
+            guard !left.utf16.elementsEqual(before.utf16) else { return false }
+            if let verifiedLeft { return left.utf16.elementsEqual(verifiedLeft.utf16) }
+            return !prefix.isEmpty && left.utf16.suffix(prefix.utf16.count).elementsEqual(prefix.utf16)
+        }
+    }
+
+    /// Unmark alone can leave the host editing a composition after its
+    /// handles disappear. Commit the unchanged text only if this is still
+    /// the exact selection we made in the same document.
+    private func finishReturnMark() {
+        guard let mark = returnMark else { return }
+        returnMark = nil
+        guard !secureField, mark.document == documentID, draft == nil else { return }
+        let current = typingAnchor()
+        if current == mark, let selected = mark.selection, !selected.isEmpty {
+            textDocumentProxy.insertText(selected)
+        } else if current.selection?.isEmpty != false {
+            textDocumentProxy.unmarkText()
+        }
+    }
+
+    private func clearDismissedReturnMark() {
+        guard let mark = returnMark else { return }
+        if secureField || mark.document != documentID || draft != nil {
+            returnMark = nil
+        } else if typingAnchor() != mark {
+            finishReturnMark()
+        }
+    }
+
+    private func cancelReturnSelection() {
+        guard let selection = returnSelection else { return }
+        selection.target = selection.origin
+        selection.released = true
+        keys.cancelTouches()
+        if returnSelection != nil { updateReturnSelection(selection) }
+    }
+
+    private func stopReturnSelection() {
+        guard returnSelection != nil else { return }
+        selectionTask?.cancel()
+        selectionTask = nil
+        returnSelection = nil
+        trackpadText = nil
+        if isVisible { refreshAfterTrackpad() }
+    }
+
+    private func updateReturnSelection(_ selection: ReturnSelection) {
+        selectionTask?.cancel()
+        guard !applyReturnSelection(selection) else { return }
+        selectionTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(12))
+                guard !Task.isCancelled, let self, self.returnSelection === selection else { return }
+                if self.applyReturnSelection(selection) { return }
+            }
+        }
+    }
+
+    /// Allow UIKit to finish a composition before starting another. No
+    /// deferred operation intentionally leaves a gap in the host's text.
+    private func applyReturnSelection(_ selection: ReturnSelection) -> Bool {
+        guard isVisible, !secureField, !dictationActive, documentID == selection.document else {
+            stopReturnSelection()
+            return true
+        }
+        let field = typingAnchor()
+        guard selection.matches(field) else {
+            if ContinuousClock.now < selection.deadline { return false }
+            stopReturnSelection()
+            flash("Selection unavailable here")
+            return true
+        }
+        if selection.range == selection.wanted {
+            if selection.released {
+                // Keep the selection usable for replacement and offer Deselect
+                // even if iOS hides the handles without notifying the keyboard.
+                if !selection.range.isEmpty {
+                    returnMark = field
+                }
+                stopReturnSelection()
+            }
+            return true
+        }
+
+        selection.deadline = .now + .milliseconds(250)
+        let caret = selection.range.upperBound
+        let end = selection.wanted.upperBound
+        if !selection.range.isEmpty {
+            // Returning the original selection closes the composition. Wait
+            // for the caret before marking a wider or narrower range.
+            let previous = selection.selected
+            selection.range = caret..<caret
+            textDocumentProxy.insertText(previous)
+        } else if end != caret {
+            let distance = String(selection.text[min(caret, end)..<max(caret, end)]).utf16.count
+            selection.range = end..<end
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: end < caret ? -distance : distance)
+        } else {
+            guard selection.canMark(field, proxy: textDocumentProxy), selection.document == documentID else {
+                stopReturnSelection()
+                flash("Selection unavailable here")
+                return true
+            }
+            selection.range = selection.wanted
+            let text = selection.selected
+            for _ in text { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: 0, length: text.utf16.count))
+            // Only repair in this edit. A later caret move in repeated text
+            // can look identical to a gap in the host's sliding window.
+            if !secureField, selection.missingText(from: field, in: typingAnchor()) {
+                textDocumentProxy.insertText(text)
+                stopReturnSelection()
+                flash("Selection unavailable here")
+                return true
+            }
+        }
+        return false
+    }
+
     /// The text around the cursor during a trackpad drag, kept here because the host updates its
     /// context only after each move arrives, which would misplace fast line moves.
     private var trackpadText: (before: [Character], after: [Character])?
 
-    /// Moves the cursor for the space-bar trackpad. A keyboard can only move by characters, so a
+    /// Moves the cursor for either trackpad gesture. A keyboard can only move by characters, so a
     /// line follows the text's line breaks; within a wrapped paragraph, whose breaks the keyboard
     /// cannot see, a row is estimated from the screen width.
     private func moveCursor(characters: Int, lines: Int) {
-        guard isVisible else { return }
+        guard isVisible, !keys.isSelectingText || returnSelection != nil else { return }
         // The context the host shares is a window; at its edge, read the host's latest.
         let back = lines < 0 || characters < 0
-        if let text = trackpadText, back ? text.before.isEmpty : text.after.isEmpty { trackpadText = nil }
+        if returnSelection == nil, let text = trackpadText, back ? text.before.isEmpty : text.after.isEmpty { trackpadText = nil }
         let start = trackpadText ?? (Array(textDocumentProxy.documentContextBeforeInput ?? ""),
                                      Array(textDocumentProxy.documentContextAfterInput ?? ""))
         var text = start
@@ -1606,6 +1884,19 @@ final class KeyboardViewController: UIInputViewController {
             Self.move(&text, by: step)
         }
         Self.move(&text, by: max(-text.before.count, min(text.after.count, characters)))
+        if let selection = returnSelection {
+            let target = text.before.count
+            let crossed = min(selection.origin, target)..<max(selection.origin, target)
+            // Never turn an attachment into text or replay a newline in a
+            // field where Return runs an action, such as Send or Go.
+            let actionKey = returnLabel != "return"
+            guard !selection.text[crossed].contains(where: { $0 == "\u{FFFC}" || ($0.isNewline && actionKey) }) else { return }
+            trackpadText = text
+            guard selection.target != target else { return }
+            selection.target = target
+            updateReturnSelection(selection)
+            return
+        }
         trackpadText = text
         // The host counts positions in UTF-16 units, so an emoji is more than one.
         let units = String(text.before).utf16.count - String(start.before).utf16.count
@@ -1684,6 +1975,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func type(_ text: String) {
+        returnMark = nil
         invalidateSuggestions()
         revert = nil
         retroactiveState.clearTransient()
@@ -3280,6 +3572,9 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func beginDeleting() {
+        stopReturnSelection()
+        clearDismissedReturnMark()
+        returnMark = nil
         bar.closeOptions()
         guard !keys.isDraggingCursor else { return }
         backspaceRepeat?.cancel()

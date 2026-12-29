@@ -6,13 +6,17 @@
 const LINE_SELECTOR = "p, h1, h2, h3, h4, h5, h6, pre";
 
 /** The note's non-empty lines, in order. */
-export const noteLines = (html: string): string[] =>
-  Array.from(
-    new DOMParser()
-      .parseFromString(html, "text/html")
-      .querySelectorAll(LINE_SELECTOR),
-    (element) => element.textContent?.trim() ?? "",
-  ).filter(Boolean);
+export const noteLines = (html: string): string[] => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+  return Array.from(doc.querySelectorAll(LINE_SELECTOR))
+    .flatMap((element) => {
+      const text = element.textContent ?? "";
+      return element.matches("pre") ? [text] : text.split("\n");
+    })
+    .map((line) => line.trim())
+    .filter(Boolean);
+};
 
 /** The title is the first line; the preview is everything after it. The
     search text is every line, lowercased. */

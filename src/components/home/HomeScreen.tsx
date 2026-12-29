@@ -196,7 +196,6 @@ export const HomeScreen: React.FC = () => {
   const listRequest = useRef(0);
   const pageLoading = useRef(false);
   const refreshing = useRef(false);
-  const searching = useRef(false);
   // Requests started before cleanup can finish after its event. Expiration is
   // permanent for an ID, so apply it to every incoming row as well.
   const expiredRecordingIds = useRef(new Set<number>());
@@ -271,20 +270,19 @@ export const HomeScreen: React.FC = () => {
     // A newer query or sync cancels this one. The old results stay until then.
     let cancelled = false;
     const timer = setTimeout(async () => {
-      searching.current = true;
       try {
         const result = await commands.searchHistoryEntries(query, SEARCH_LIMIT);
-        if (!cancelled && result.status === "ok")
+        if (result.status === "error") throw new Error(result.error);
+        if (!cancelled)
           setSearchResults({ query, entries: clearExpiredAudio(result.data) });
       } catch (error) {
+        if (cancelled) return;
+        setSearchResults(null);
         console.error("Failed to search history:", error);
-      } finally {
-        if (!cancelled) searching.current = false;
       }
     }, SEARCH_DEBOUNCE_MS);
     return () => {
       cancelled = true;
-      searching.current = false;
       clearTimeout(timer);
     };
   }, [searchQuery, searchRun, clearExpiredAudio]);
@@ -299,7 +297,7 @@ export const HomeScreen: React.FC = () => {
       listRequest.current += 1;
       pageLoading.current = false;
     }
-    if (searching.current) setSearchRun((run) => run + 1);
+    setSearchRun((run) => run + 1);
   }, [loadPage]);
 
   const isSearching = searchQuery.trim().length > 0;
@@ -327,6 +325,19 @@ export const HomeScreen: React.FC = () => {
     // again after each change, so a sentinel still in view loads the next page,
     // including one skipped while a refresh was running.
   }, [loading, hasMore, loadPage, isSearching, entries]);
+
+  const removeEntry = useCallback(
+    (id: string) => {
+      askAgain();
+      const gone = (list: HistoryEntry[]) =>
+        list.filter((entry) => String(entry.id) !== id);
+      setEntries(gone);
+      setSearchResults((prev) =>
+        prev ? { ...prev, entries: gone(prev.entries) } : prev,
+      );
+    },
+    [askAgain],
+  );
 
   // Live updates from the transcription pipeline.
   useEffect(() => {
@@ -359,25 +370,18 @@ export const HomeScreen: React.FC = () => {
         void loadPage();
         setSearchRun((run) => run + 1);
       }
-      // "deleted" is handled by optimistic updates only.
+      // A delete can commit in the Bar’s separate Undo window.
+      if (payload.action === "deleted") removeEntry(String(payload.id));
     });
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, [clearExpiredAudio, loadPage, askAgain]);
+  }, [clearExpiredAudio, loadPage, askAgain, removeEntry]);
 
   // The dictation leaves the list at once, and is deleted, with its
   // recording, when its toast ends.
   const hidden = useHiddenDeletes();
-  useDeleted("dictation", (id) => {
-    askAgain();
-    const gone = (list: HistoryEntry[]) =>
-      list.filter((entry) => String(entry.id) !== id);
-    setEntries(gone);
-    setSearchResults((prev) =>
-      prev ? { ...prev, entries: gone(prev.entries) } : prev,
-    );
-  });
+  useDeleted("dictation", removeEntry);
   const listed = isSearching
     ? (searchResults?.entries ?? EMPTY_ENTRIES)
     : entries;

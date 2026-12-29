@@ -12,7 +12,7 @@ import "../../App.css";
 
 export default function SetupWindow() {
   useSettings();
-  const { presentation, isCurrent } = useWindowPresentation();
+  const { presentation, isCurrent, contentReady } = useWindowPresentation();
   const id = presentation?.id;
   const [preparedId, setPreparedId] = useState<number>();
   useRecordingErrors(presentation?.setup_step != null);
@@ -35,9 +35,6 @@ export default function SetupWindow() {
     () => id !== undefined && isCurrent(id),
     [id, isCurrent],
   );
-  const ready = useCallback(() => {
-    if (id !== undefined) return commands.windowContentReady(id);
-  }, [id]);
 
   return (
     <>
@@ -47,7 +44,7 @@ export default function SetupWindow() {
           key={presentation.id}
           initialStep={presentation.setup_step}
           isCurrent={ownsWindow}
-          onReady={ready}
+          onReady={contentReady}
           onComplete={(practiced) =>
             void commands
               .finishSetupWindow(presentation.id, practiced)

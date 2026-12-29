@@ -7,7 +7,10 @@ export interface SettingsSearchContext {
   translate: (key: string) => string;
   categoryLabelKey: (category: SettingsCategory) => string;
   platform: Platform;
-  settings: AppSettings | null;
+  settings: Pick<
+    AppSettings,
+    "overlay_style" | "show_talkmate_bar" | "screen_vocabulary"
+  > | null;
   modelsElsewhere: boolean;
   canPickLanguages: boolean;
 }

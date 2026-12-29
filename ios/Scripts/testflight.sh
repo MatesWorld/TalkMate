@@ -49,6 +49,7 @@ git ls-files --error-unmatch "$certificate" >/dev/null 2>&1 && [ -s "$certificat
     fail "Set up screen updates and merge the public certificate first. See AppScreens/keys/README.md."
 openssl x509 -in "$certificate" -checkend 0 -noout >/dev/null || fail "Check the screen update certificate."
 [ -f "$HOME/.config/talkmate/screens-signing-key.sealed" ] || fail "The sealed screen signing key is missing on this Mac."
+export WRANGLER_CACHE_DIR="$PWD/.build-support/.wrangler/cache"
 node AppScreens/scripts/ota.mjs check-store --bucket talkmate-releases ||
     fail "Check Cloudflare access before uploading to TestFlight."
 echo "TalkMate $version ($build) at $commit passed the release checks."
@@ -93,6 +94,14 @@ if [ "$runtime" = file:fingerprint ]; then
     runtime="$(cat "$framework/EXUpdates.bundle/fingerprint")"
 fi
 [[ "$runtime" =~ ^[0-9a-f]{40}$ ]] || fail "Cannot identify the archived screens for updates."
+# A cached framework can predate an update that phones will still prefer.
+manifest="$framework/EXUpdates.bundle/app.manifest"
+[ -f "$manifest" ] || manifest="$app/app.manifest"
+embedded_at="$(node -e '
+    const { commitTime } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    if (!Number.isSafeInteger(commitTime) || commitTime <= 0) process.exit(1);
+    console.log(new Date(commitTime).toISOString());
+' "$manifest")" || fail "Cannot determine when the archived screens were built."
 
 cat > "$out/ExportOptions.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -115,9 +124,11 @@ xcodebuild -exportArchive -archivePath "$out/TalkMate.xcarchive" \
 
 # Register the uploaded build without sending an update to any phone.
 register=(node AppScreens/scripts/ota.mjs register --bucket talkmate-releases --runtime "$runtime"
-    --version "$version" --build "$build" --commit "$commit")
+    --version "$version" --build "$build" --commit "$commit" --embedded-at "$embedded_at")
 "${register[@]}" || {
     echo "Already uploaded. Retry only screen registration from $PWD:" >&2
-    echo "  bunx wrangler login && ${register[*]}" >&2
+    echo "  bunx wrangler login && ${register[*]} && Scripts/publish-screens.sh sync" >&2
     exit 1
 }
+node AppScreens/scripts/screen-status.mjs sync ||
+    echo "Already uploaded. Retry only the GitHub status with ios/Scripts/publish-screens.sh sync." >&2

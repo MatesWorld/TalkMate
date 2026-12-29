@@ -166,6 +166,41 @@ private func temporaryStore() throws -> TransportStore {
     #expect(try await store.versions(.note) == applied.stored)
 }
 
+private extension TransportStore {
+    func damageRows(note: String, dictation: UUID) throws {
+        try connection.execute("UPDATE notes SET payload=zeroblob(0) WHERE id=?", [.text(note)])
+        try connection.execute("UPDATE history SET payload=x'FF' WHERE id=?", [.text(dictation.uuidString)])
+    }
+}
+
+@Test func damagedRowsStopSyncButReadableItemsStillDisplay() async throws {
+    let store = try temporaryStore()
+    let note = Note(html: "kept", id: "a", createdAt: "2026-11-01T00:00:00.000Z")
+    let other = Note(html: "other", id: "b", createdAt: note.createdAt)
+    let now = Date()
+    let words = HistoryEntry(id: UUID(), createdAt: now, rawText: "hello", finalText: "hello", outcome: .raw)
+    try await store.saveNote(note)
+    try await store.saveNote(other)
+    try await store.saveHistory(words)
+    #expect(try await store.versions(.note).count == 2)
+    #expect(try await store.versions(.dictation).map(\.id) == [words.syncID])
+    try await store.savePeerLedger("before", forgotten: [])
+    try await store.damageRows(note: other.id, dictation: words.id)
+    #expect(try await store.notes() == [note])
+    #expect(try await store.history(limit: 10, now: now).isEmpty)
+    await #expect(throws: (any Error).self) { try await store.versions(.note) }
+    await #expect(throws: (any Error).self) { try await store.payloads(.note, ids: [note.id]) }
+    await #expect(throws: (any Error).self) { try await store.versions(.dictation) }
+    await #expect(throws: (any Error).self) { try await store.payloads(.dictation, ids: [words.syncID]) }
+    #expect(try await store.peerLedger() == "before")
+
+    try await store.deleteNote(other.id)
+    try await store.prune(now: now.addingTimeInterval(HistoryEntry.retention + 1))
+    #expect(try await store.versions(.note).map(\.id) == [note.id])
+    #expect(try await store.versions(.dictation).isEmpty)
+    #expect(try await store.expiredForPeers() == [words.syncID])
+}
+
 @Test func settingsThatCannotBeReadStopSyncAndAreNotReplaced() async throws {
     let store = try temporaryStore()
     // A vocabulary entry with no word: the list cannot be read.

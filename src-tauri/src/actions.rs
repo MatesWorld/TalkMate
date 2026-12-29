@@ -6,7 +6,7 @@ use crate::audio_toolkit::{
 use crate::cleanup::{CleanupDecision, NoCleanup, TextMode};
 use crate::dictation_pipeline::{cleanup_prompt_start, process_dictation, ProcessedDictation};
 use crate::dictation_session::{
-    DictationSession, DictationSessionStore, RecoverableDictationStore,
+    DictationSession, DictationSessionStore, RecoverableDictation, RecoverableDictationStore,
 };
 use crate::insertion::{FocusedInsertionService, TextInsertionFormatter};
 use crate::live_transcription::{
@@ -100,14 +100,6 @@ struct RecordingErrorEvent {
     detail: Option<String>,
 }
 
-#[derive(Clone, serde::Serialize)]
-struct CopyFallbackEvent {
-    text: String,
-    /// The dictation's screenshots, in number order. Copy takes them all,
-    /// even any a stopped paste already put in the app.
-    screenshots: Vec<Screenshot>,
-}
-
 /// Only the modal's explicit Copy action writes to the clipboard. `reason`
 /// goes to the log: the modal shows only the dictation.
 fn show_copy_fallback(app: &AppHandle, text: String, reason: &str) {
@@ -129,8 +121,10 @@ fn show_copy_fallback_with(
         crate::write::lines_of(&text),
         std::sync::atomic::Ordering::SeqCst,
     );
-    crate::overlay::show_overlay_presentation(app, "copy_fallback");
-    let _ = app.emit("copy-fallback", CopyFallbackEvent { text, screenshots });
+    crate::overlay::show_recovery(
+        app,
+        crate::overlay::RecoveryCard::CopyFallback { text, screenshots },
+    );
 }
 
 /// Ignore a superseded paste and check dictation ownership again when
@@ -191,13 +185,6 @@ pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool
     });
 }
 
-#[derive(Clone, serde::Serialize)]
-struct TranscriptionFailureEvent {
-    /// Whether the recording is on Home. One that isn't exists only in the
-    /// toast's Try again, so that toast stays.
-    recording_saved: bool,
-}
-
 fn show_transcription_failure(app: &AppHandle, samples: Arc<Vec<f32>>, session: DictationSession) {
     if session.practice.is_some() {
         Practice::Cancelled.emit(app);
@@ -206,13 +193,12 @@ fn show_transcription_failure(app: &AppHandle, samples: Arc<Vec<f32>>, session: 
 }
 
 fn show_failure_toast(app: &AppHandle, samples: Arc<Vec<f32>>, session: DictationSession) {
-    let event = TranscriptionFailureEvent {
+    let card = crate::overlay::RecoveryCard::TranscriptionFailure {
         recording_saved: session.history_entry_id.is_some(),
     };
     app.state::<Arc<RecoverableDictationStore>>()
         .replace(samples, session);
-    crate::overlay::show_overlay_presentation(app, "transcription_failure");
-    let _ = app.emit("transcription-failure", event);
+    crate::overlay::show_recovery(app, card);
     set_tray_state(app, TrayIconState::Idle);
 }
 
@@ -1245,6 +1231,7 @@ async fn process_recorded_samples(
                 finish_empty_dictation(&ah, cancel_generation, session.practice.is_some());
                 return;
             }
+            let session = for_retry(session, &screenshots);
             present_current_dictation(&ah, cancel_generation, move |app| {
                 play_feedback_sound(app, SoundType::Failed);
                 show_transcription_failure(app, samples, session);
@@ -1593,6 +1580,46 @@ async fn process_recorded_samples(
     });
 }
 
+// Screenshots saved without a History entry can be pasted on this attempt,
+// but Retry cannot retrieve them. Never send the remaining text on its own.
+fn for_retry(mut session: DictationSession, screenshots: &[Screenshot]) -> DictationSession {
+    if session.history_entry_id.is_none() && !screenshots.is_empty() {
+        session.send_after_paste = false;
+    }
+    session
+}
+
+// Retry refreshes model choices and vocabulary, but these decisions belong to
+// the recording. Draw has already settled and cannot report a lost shot again.
+fn resume_recording(session: &mut DictationSession, original: &DictationSession) {
+    session.insertion_snapshot = original.insertion_snapshot.clone();
+    session.practice = original.practice;
+    session.history_entry_id = original.history_entry_id;
+    session.speech = original.speech.clone();
+    session.stop_phrase = original.stop_phrase.clone();
+    session.draw = original.draw;
+    session.draw_target = original.draw_target.clone();
+    session.send_after_paste &= original.send_after_paste;
+}
+
+// A new dictation can start and stop while Retry prepares. Keep the audio
+// for its toast if this was the only copy, but never resume the old work.
+fn retry_samples(
+    failed: RecoverableDictation,
+    store: &RecoverableDictationStore,
+    claim: u64,
+    current: u64,
+    recording: bool,
+) -> Option<Arc<Vec<f32>>> {
+    if claim == current && !recording {
+        return Some(failed.samples);
+    }
+    if failed.unsaved() && !store.hold(failed) {
+        error!("An older recording that could not be saved was dropped");
+    }
+    None
+}
+
 pub(crate) async fn retry_failed_dictation(app: AppHandle) -> Result<(), String> {
     let retry = crate::pause::begin_retry()?;
     // Give this retry its own ownership, so dismissal or a new dictation
@@ -1620,26 +1647,18 @@ pub(crate) async fn retry_failed_dictation(app: AppHandle) -> Result<(), String>
     let mut session =
         DictationSession::capture(&stores, failed.session.mode, &settings, &selection);
     session.choices_pending = status.is_none();
-    session.insertion_snapshot = failed.session.insertion_snapshot.clone();
-    session.practice = failed.session.practice;
+    resume_recording(&mut session, &failed.session);
     session.select_styling(&selection);
-    session.history_entry_id = failed.session.history_entry_id;
-    session.speech = failed.session.speech.clone();
-    // Its screenshots are in History: time the words again to place them.
-    session.draw = failed.session.draw;
-    session.draw_target = failed.session.draw_target.clone();
-    if rm.was_cancelled_since(cancel_generation) || rm.is_recording() {
-        // A new dictation came first: a recording that is not in History
-        // waits for its toast again.
-        if failed.unsaved() {
-            let store = app.state::<Arc<RecoverableDictationStore>>();
-            if !store.hold(failed) {
-                error!("An older recording that could not be saved was dropped");
-            }
-            present_unsaved_dictation_soon(&app);
-        }
+    let Some(samples) = retry_samples(
+        failed,
+        &app.state::<Arc<RecoverableDictationStore>>(),
+        cancel_generation,
+        rm.cancel_generation(),
+        rm.is_recording(),
+    ) else {
+        present_unsaved_dictation_soon(&app);
         return Ok(());
-    }
+    };
     if session.practice.is_some() {
         Practice::Processing.emit(&app);
     }
@@ -1660,7 +1679,7 @@ pub(crate) async fn retry_failed_dictation(app: AppHandle) -> Result<(), String>
             app,
             rm,
             hm,
-            failed.samples,
+            samples,
             session,
             cancel_generation,
             DictationTiming {
@@ -2975,11 +2994,9 @@ mod tests {
         let link = cleanup_link("http://127.0.0.1:1", chat_status(true, true));
         let mut raw = test_session(super::TextMode::Raw);
         raw.for_write();
-        let expected =
-            super::raw_pipeline_fallback("Um, hello", raw.clone(), super::CleanupDecision::RawMode);
         assert_eq!(
-            super::clean_request(&link, "Um, hello", &raw, Duration::ZERO).await,
-            Some(expected.text)
+            super::clean_request(&link, "  Um, hello  ", &raw, Duration::ZERO).await,
+            Some("Um, hello".to_string())
         );
         // Combined speech heard the request already, told never to carry it out.
         let mut combined = test_session(super::TextMode::Clean);
@@ -3071,7 +3088,7 @@ mod tests {
     }
 
     #[test]
-    fn dismissed_retry_cannot_resume_when_preparation_is_already_done() {
+    fn cancellation_before_polling_skips_even_a_ready_operation() {
         let generation = AtomicU64::new(0);
         let retry_generation = generation.load(Ordering::Acquire);
         generation.fetch_add(1, Ordering::AcqRel);
@@ -3084,22 +3101,100 @@ mod tests {
     }
 
     #[test]
-    fn newer_dictation_that_finishes_during_preparation_still_supersedes_retry() {
-        let generation = AtomicU64::new(0);
-        let recording = AtomicBool::new(false);
-        let retry_generation = generation.load(Ordering::Acquire);
+    fn cancellation_during_the_final_poll_discards_the_result() {
+        let cancelled = AtomicBool::new(false);
         let preparation = async {
-            generation.fetch_add(1, Ordering::AcqRel);
-            recording.store(true, Ordering::Release);
-            tokio::task::yield_now().await;
-            recording.store(false, Ordering::Release);
+            cancelled.store(true, Ordering::Release);
             "prepared"
         };
         let result = tauri::async_runtime::block_on(complete_unless_cancelled(preparation, || {
-            generation.load(Ordering::Acquire) != retry_generation
+            cancelled.load(Ordering::Acquire)
         }));
-        assert!(!recording.load(Ordering::Acquire));
         assert_eq!(result, None);
+    }
+
+    #[test]
+    fn a_new_recording_supersedes_retry_even_after_it_stops() {
+        let store = super::RecoverableDictationStore::default();
+        let samples = Arc::new(vec![1.0]);
+        for (current, recording) in [(8, true), (9, false)] {
+            store.replace(samples.clone(), test_session(super::TextMode::Raw));
+            let failed = store.take().unwrap();
+            assert!(super::retry_samples(failed, &store, 8, current, recording).is_none());
+            let held = store
+                .take_unsaved()
+                .expect("the unsaved recording must survive");
+            let resumed = super::retry_samples(held, &store, 10, 10, false).unwrap();
+            assert!(Arc::ptr_eq(&samples, &resumed));
+            assert!(!store.has_unsaved());
+        }
+        let mut saved = test_session(super::TextMode::Raw);
+        saved.history_entry_id = Some(1);
+        store.replace(samples, saved);
+        assert!(super::retry_samples(store.take().unwrap(), &store, 8, 9, false).is_none());
+        assert!(store.take_unsaved().is_none());
+    }
+
+    #[test]
+    fn retry_cannot_send_when_only_the_screenshots_were_saved() {
+        let store = super::RecoverableDictationStore::default();
+        let shot = super::Screenshot {
+            id: "s1".into(),
+            number: 1,
+            path: String::new(),
+        };
+        for (id, shots, may_send) in [
+            (None, std::slice::from_ref(&shot), false),
+            (Some(1), std::slice::from_ref(&shot), true),
+            (None, &[][..], true),
+        ] {
+            let mut session = test_session(super::TextMode::Raw);
+            session.draw = true;
+            session.send_after_paste = true;
+            session.history_entry_id = id;
+            store.replace(Arc::new(vec![1.0]), super::for_retry(session, shots));
+            let failed = store.take().unwrap();
+            let mut retry = test_session(super::TextMode::Raw);
+            retry.send_after_paste = true;
+            super::resume_recording(&mut retry, &failed.session);
+            assert_eq!(retry.send_after_paste, may_send);
+        }
+    }
+
+    #[test]
+    fn repeated_retries_keep_the_ending_phrase_and_never_send_after_a_lost_shot() {
+        let store = super::RecoverableDictationStore::default();
+        let mut session = test_session(super::TextMode::Raw);
+        session.draw = true;
+        session.send_after_paste = false;
+        session.stop_phrase =
+            crate::stop_phrase::StopPhraseWatch::new(&crate::settings::AppSettings {
+                stop_phrase_enabled: true,
+                stop_phrase: "over and out".into(),
+                ..Default::default()
+            });
+        session.stop_phrase.as_ref().unwrap().mark_ended();
+        for _ in 0..2 {
+            store.replace(Arc::new(vec![1.0]), session);
+            let failed = store.take().unwrap();
+            session = test_session(super::TextMode::Raw);
+            session.send_after_paste = true;
+            super::resume_recording(&mut session, &failed.session);
+            assert!(!session.send_after_paste);
+            assert_eq!(
+                session
+                    .stop_phrase
+                    .as_ref()
+                    .unwrap()
+                    .strip("Ship Friday. Over and out.".into()),
+                "Ship Friday."
+            );
+        }
+        let mut fresh = test_session(super::TextMode::Raw);
+        fresh.send_after_paste = true;
+        session.send_after_paste = true;
+        super::resume_recording(&mut fresh, &session);
+        assert!(fresh.send_after_paste);
     }
 
     #[test]

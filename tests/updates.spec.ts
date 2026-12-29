@@ -6,6 +6,7 @@ async function mountUpdater(
     available?: boolean;
     theme?: string;
     settings?: boolean;
+    previewCode?: string;
     downloadFailures?: number;
     installError?: string;
     checkError?: string;
@@ -34,8 +35,11 @@ async function mountUpdater(
       const callbacks = new Map<number, (event: unknown) => void>();
       let nextId = 0;
       const listeners = new Map<number, string>();
+      const updates = new Map<number, string>();
       const state = {
         available,
+        held: null as string | null,
+        stagedCodes: [] as (string | null)[],
         version: "1.0.12",
         urgent,
         recording,
@@ -91,19 +95,23 @@ async function mountUpdater(
                 });
               }
               if (state.checkError) throw state.checkError;
-              return state.available
-                ? {
-                    rid: 1,
-                    currentVersion: "1.0.11",
-                    version: state.version,
-                    rawJson: state.urgent ? { urgent: true } : {},
-                  }
-                : null;
+              if (!state.available) return null;
+              const rid = ++nextId;
+              updates.set(rid, state.version);
+              return {
+                rid,
+                currentVersion: "1.0.11",
+                version: state.version,
+                rawJson: state.urgent ? { urgent: true } : {},
+              };
             }
+            if (command === "plugin:resources|close") updates.delete(args.rid);
             if (command === "is_recording") return state.recording;
             // The backend downloads and keeps the update, then installs it.
             if (command === "stage_update") {
-              const version = state.version;
+              const version = updates.get(args.rid);
+              if (!version) throw new Error("Unknown update resource");
+              state.stagedCodes.push(args.previewCode);
               if (state.stageError) throw state.stageError;
               if (state.delayDownload) {
                 await new Promise<void>((resolve) => {
@@ -157,8 +165,9 @@ async function mountUpdater(
       await import('/src/App.css');
       await import('/src/i18n/index.ts');
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
-      useSettingsStore.setState({ isLoading: false, settings: { update_checks_enabled: true, app_language: 'en' } });
+      useSettingsStore.setState({ isLoading: false, settings: { update_checks_enabled: true, app_language: 'en', preview_code: ${JSON.stringify(options.previewCode ?? null)} } });
       window.setUpdateChecksEnabled = enabled => useSettingsStore.setState(state => ({ settings: { ...state.settings, update_checks_enabled: enabled } }));
+      window.setPreviewCode = code => useSettingsStore.setState(state => ({ settings: { ...state.settings, preview_code: code } }));
       const { default: UpdateNotifier } = await import('/src/components/update-checker/UpdateNotifier.tsx');
       const { AppToaster } = await import('/src/components/AppToaster.tsx');
       document.getElementById('previous').focus();
@@ -518,8 +527,15 @@ test("failed installation says so, keeps running and offers the download again",
     .getByRole("button", { name: "Update & restart", exact: true })
     .click();
   await expect
-    .poll(() => page.evaluate(() => (window as any).updaterTest.calls))
-    .toContain("restart_to_update");
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as any).updaterTest.calls.filter(
+            (call: string) => call === "restart_to_update",
+          ).length,
+      ),
+    )
+    .toBe(2);
   const retried: string[] = await page.evaluate(
     () => (window as any).updaterTest.calls,
   );
@@ -547,6 +563,130 @@ test("manual check shows the download, then the ready update", async ({
   await page.evaluate(() => (window as any).updaterTest.finishDownload());
   await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
 });
+
+for (const timing of ["before Later", "after Later", "before download ends"]) {
+  test(`Later keeps a tray download quiet with a background check ${timing}`, async ({
+    page,
+  }) => {
+    await mountUpdater(page);
+    await page.evaluate(() => {
+      const state = (window as any).updaterTest;
+      state.available = true;
+      state.delayDownload = true;
+      state.manualCheck();
+    });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Later" })).toBeVisible();
+    const delayCheck = async () => {
+      await page.evaluate(
+        () => ((window as any).updaterTest.delayCheck = true),
+      );
+      await scheduledCheck(page);
+    };
+    if (timing === "before Later") await delayCheck();
+    await dialog.getByRole("button", { name: "Later" }).click();
+    await expect(dialog).toHaveCount(0);
+    // A background check during the download is not a request to reopen it.
+    if (timing === "after Later") await delayCheck();
+    if (timing === "before download ends") await scheduledCheck(page);
+    await page.evaluate(() => (window as any).updaterTest.finishDownload());
+    await expect
+      .poll(() => page.evaluate(() => (window as any).updaterTest.held))
+      .toBe("1.0.12");
+    await page.evaluate(() => {
+      const state = (window as any).updaterTest;
+      state.delayCheck = false;
+      state.finishCheck?.();
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as any).updaterTest.calls.filter(
+              (call: string) => call === "plugin:resources|close",
+            ).length,
+        ),
+      )
+      .toBe(2);
+    expect(
+      await page.evaluate(() => (window as any).updaterTest.calls),
+    ).not.toContain("is_recording");
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: "Check for updates" }).click();
+    await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+  });
+}
+
+for (const phase of ["check", "download"]) {
+  test(`changing preview during a manual ${phase} respects automatic updates being off`, async ({
+    page,
+  }) => {
+    await mountUpdater(page, { previewCode: "old" });
+    await page.evaluate(() => (window as any).setUpdateChecksEnabled(false));
+    await expect
+      .poll(() => page.evaluate(() => (window as any).updaterTest.calls))
+      .toContain("plugin:event|unlisten");
+    await page.evaluate((phase) => {
+      const state = (window as any).updaterTest;
+      state.available = true;
+      state.delayDownload = phase === "download";
+      state.delayCheck = phase === "check";
+      state.manualCheck();
+    }, phase);
+    await expect(page.getByRole("dialog")).toContainText(
+      phase === "download" ? "Preparing" : "Checking",
+    );
+    await page.evaluate(() => (window as any).setPreviewCode(null));
+    await page.evaluate(() => {
+      const state = (window as any).updaterTest;
+      state.delayCheck = state.delayDownload = false;
+      (state.finishCheck ?? state.finishDownload)();
+    });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await checks(page)).toBe(2);
+    expect(
+      await page.evaluate(() => (window as any).updaterTest.held),
+    ).toBeNull();
+  });
+}
+
+for (const during of [true, false]) {
+  test(`leaving preview ${during ? "during" : "after"} a download drops it and gets the regular release`, async ({
+    page,
+  }) => {
+    await mountUpdater(page, { previewCode: "tester" });
+    await page.evaluate((during) => {
+      const state = (window as any).updaterTest;
+      state.available = true;
+      state.delayDownload = during;
+      state.dailyCheck();
+    }, during);
+    const prompt = page.getByRole("dialog");
+    if (during) {
+      await expect
+        .poll(() => page.evaluate(() => (window as any).updaterTest.calls))
+        .toContain("stage_update");
+    } else {
+      await expect(prompt).toBeVisible();
+    }
+    await page.evaluate(() => {
+      const state = (window as any).updaterTest;
+      state.version = "1.0.13";
+      state.delayDownload = false;
+      (window as any).setPreviewCode(null);
+    });
+    await expect.poll(() => checks(page)).toBeGreaterThanOrEqual(3);
+    if (during)
+      await page.evaluate(() => (window as any).updaterTest.finishDownload());
+    await expect
+      .poll(() => page.evaluate(() => (window as any).updaterTest.held))
+      .toBe("1.0.13");
+    const state = await page.evaluate(() => (window as any).updaterTest);
+    expect(state.stagedCodes).toEqual(["tester", null]);
+    expect(state.calls).toContain("discard_update");
+    await expect(prompt).toBeVisible();
+  });
+}
 
 test("failed download offers a retry when watched and stays silent otherwise", async ({
   page,
@@ -709,6 +849,34 @@ test("the prompt waits for a dictation to end, but a manual check shows at once"
   });
   await page.getByRole("button", { name: "Check for updates" }).click();
   await expect(prompt).toBeVisible();
+});
+
+test("an older prompt waiting for dictation cannot reopen a dismissed download", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mountUpdater(page, { available: true, recording: true });
+  await expect
+    .poll(() => page.evaluate(() => (window as any).updaterTest.calls))
+    .toContain("is_recording");
+  await page.evaluate(() => {
+    const state = (window as any).updaterTest;
+    state.version = "1.0.13";
+    state.delayDownload = true;
+    state.manualCheck();
+  });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Later" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => (window as any).updaterTest.finishDownload());
+  await expect
+    .poll(() => page.evaluate(() => (window as any).updaterTest.held))
+    .toBe("1.0.13");
+  await page.evaluate(() => ((window as any).updaterTest.recording = false));
+  await page.clock.fastForward(5000);
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Check for updates" }).click();
+  await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
 });
 
 test("the prompt never covers another dialog", async ({ page }) => {

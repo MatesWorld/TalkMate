@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 #[cfg(not(target_os = "macos"))]
@@ -202,8 +202,8 @@ fn overlay_dimensions(state: &str, settings: &AppSettings) -> (f64, f64) {
     }
 }
 
-static LAST_MIC_LEVEL_EMIT: AtomicU64 = AtomicU64::new(0);
-const EMIT_THROTTLE_MS: u64 = 33; // ~30 FPS
+static LAST_MIC_LEVEL_EMIT: Mutex<Option<Instant>> = Mutex::new(None);
+const EMIT_THROTTLE: Duration = Duration::from_millis(33); // ~30 FPS
 
 #[cfg(target_os = "macos")]
 const OVERLAY_TOP_OFFSET: f64 = 46.0;
@@ -625,24 +625,27 @@ fn monitor_at(app_handle: &AppHandle, point: (i32, i32)) -> Option<tauri::Monito
 /// A monitor's bounds in the cursor's coordinate space: physical pixels on
 /// Windows (enigo -> GetCursorPos), logical points on macOS/Linux.
 pub(crate) fn monitor_in_cursor_space(monitor: &tauri::Monitor) -> CursorRect {
-    #[cfg(target_os = "windows")]
-    {
-        (*monitor.position(), *monitor.size())
+    cursor_bounds(*monitor.position(), *monitor.size(), monitor.scale_factor())
+}
+
+fn cursor_bounds(
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> CursorRect {
+    if cfg!(target_os = "windows") {
+        return (position, size);
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let scale = monitor.scale_factor();
-        (
-            PhysicalPosition::new(
-                (monitor.position().x as f64 / scale) as i32,
-                (monitor.position().y as f64 / scale) as i32,
-            ),
-            PhysicalSize::new(
-                (monitor.size().width as f64 / scale) as u32,
-                (monitor.size().height as f64 / scale) as u32,
-            ),
-        )
-    }
+    (
+        PhysicalPosition::new(
+            (position.x as f64 / scale) as i32,
+            (position.y as f64 / scale) as i32,
+        ),
+        PhysicalSize::new(
+            (size.width as f64 / scale) as u32,
+            (size.height as f64 / scale) as u32,
+        ),
+    )
 }
 
 fn is_mouse_within_monitor(
@@ -1141,7 +1144,8 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     // inline when already on the main thread.
     let handle = app_handle.clone();
     let state = state.to_string();
-    let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state));
+    let _ =
+        app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state, None));
 }
 
 /// Safety and suggestion presentations are part of the insertion contract, so
@@ -1149,10 +1153,34 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
 pub fn show_overlay_presentation(app_handle: &AppHandle, state: &str) {
     let handle = app_handle.clone();
     let state = state.to_string();
-    let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state));
+    let _ =
+        app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state, None));
 }
 
-fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
+#[derive(Serialize, Type, Clone, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecoveryCard {
+    CopyFallback {
+        text: String,
+        screenshots: Vec<crate::managers::history::Screenshot>,
+    },
+    TranscriptionFailure {
+        recording_saved: bool,
+    },
+}
+
+pub(crate) fn show_recovery(app: &AppHandle, card: RecoveryCard) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = match card {
+            RecoveryCard::CopyFallback { .. } => "copy_fallback",
+            RecoveryCard::TranscriptionFailure { .. } => "transcription_failure",
+        };
+        show_overlay_state_on_main(&handle, state, Some(card));
+    });
+}
+
+fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, recovery: Option<RecoveryCard>) {
     // Size the overlay for this state (compact vs. live), then position it.
     let settings = settings::get_settings(app_handle);
     let (width, height) = overlay_dimensions(state, &settings);
@@ -1173,15 +1201,16 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
             && OVERLAY_STATE
                 .lock()
                 .map(|current| {
+                    let current = &current.0;
                     (is_model_readiness_state(state)
-                        && is_model_readiness_state(&current)
-                        && overlay_dimensions(&current, &settings) == (width, height))
+                        && is_model_readiness_state(current)
+                        && overlay_dimensions(current, &settings) == (width, height))
                         || (state == "write" && *current == "write")
                 })
                 .unwrap_or(false);
         // Showing the native window can wake its webview before show-overlay
         // arrives. Its first hydration must already see this presentation.
-        remember_overlay_shown(state);
+        remember_overlay_shown(state, recovery);
         if is_capsule_state(placement_state(state)) {
             crate::shortcut::hand_over_failure_toast_shortcut();
         } else if !is_failure_toast(state) {
@@ -1266,7 +1295,9 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
             );
         }
 
-        let _ = overlay_window.emit("show-overlay", state);
+        // Every show carries its generation, including those that supersede
+        // a delayed recovery card. A waking page can pull the same snapshot.
+        let _ = overlay_window.emit_to("recording_overlay", "show-overlay", overlay_hydration());
 
         // Timed cards need hover to pause their countdown. Rather than
         // read the NSPanel frame back (Cocoa's bottom-left origin and the stale
@@ -1380,7 +1411,7 @@ fn start_modal_hover_watch(app_handle: &AppHandle) {
             let still_open = OVERLAY_VISIBLE.load(Ordering::SeqCst)
                 && OVERLAY_STATE
                     .lock()
-                    .map(|state| has_modal_timer(&state))
+                    .map(|state| has_modal_timer(&state.0))
                     .unwrap_or(false);
             if !still_open {
                 break;
@@ -1625,7 +1656,7 @@ pub fn reveal_overlay(app_handle: &AppHandle, bar: bool) {
             #[cfg(target_os = "windows")]
             force_overlay_topmost(&window);
         }
-        if bar || !OVERLAY_STATE.lock().is_ok_and(|state| *state == "write") {
+        if bar || !OVERLAY_STATE.lock().is_ok_and(|state| state.0 == "write") {
             return;
         }
         // macOS queues the reveal (set_overlay_visible), so queue behind it.
@@ -1693,6 +1724,8 @@ fn rest_overlay(window: &tauri::webview::WebviewWindow) {
     let app_handle = window.app_handle();
     let bar = bar_enabled(&settings::get_settings(app_handle));
     let was_bar = OVERLAY_BAR.swap(bar, Ordering::SeqCst);
+    // A late hide from the preceding fade must not clear the resting bar.
+    let presentation = (OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1) as u32;
     if bar {
         // On macOS and Windows the bar stays transparent until the page has
         // drawn it (reveal_overlay), so the parked capsule never flashes.
@@ -1712,15 +1745,15 @@ fn rest_overlay(window: &tauri::webview::WebviewWindow) {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         OVERLAY_PARKED.store(true, Ordering::SeqCst);
-        let _ = window.emit("overlay-parked", bar);
+        let _ = window.emit("overlay-parked", (presentation, bar));
     }
     // Linux has no parked capsule: its hidden page draws nothing, so the
     // window never shows a stale capsule before a card.
     #[cfg(target_os = "linux")]
     if bar {
-        let _ = window.emit("overlay-parked", true);
+        let _ = window.emit("overlay-parked", (presentation, true));
     } else if was_bar {
-        let _ = window.emit("hide-overlay", ());
+        let _ = window.emit("hide-overlay", presentation);
     }
     #[cfg(not(target_os = "linux"))]
     let _ = was_bar;
@@ -1920,7 +1953,7 @@ fn present_model_readiness_on_main(app: &AppHandle) {
     };
     // Read the latest status on the UI thread so a fast load cannot leave a
     // delayed "getting ready" presentation behind after completion.
-    show_overlay_state_on_main(app, state);
+    show_overlay_state_on_main(app, state, None);
     if status == DictationReadiness::Ready {
         let generation = OVERLAY_GENERATION.load(Ordering::SeqCst);
         let handle = app.clone();
@@ -1966,7 +1999,7 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
         let state = OVERLAY_STATE
             .lock()
             .ok()
-            .map(|value| value.clone())
+            .map(|value| value.0.clone())
             .filter(|value| !value.is_empty() && !OVERLAY_PARKED.load(Ordering::SeqCst))
             .unwrap_or_else(|| "recording".to_string());
 
@@ -2030,7 +2063,12 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
     }
     // The overlay is no longer meant to be visible; clear the pull-state now so a
     // webview waking mid-hide doesn't re-hydrate a stale capsule.
-    OVERLAY_VISIBLE.store(false, Ordering::SeqCst);
+    let generation = {
+        let mut current = OVERLAY_STATE.lock().unwrap_or_else(|e| e.into_inner());
+        OVERLAY_VISIBLE.store(false, Ordering::SeqCst);
+        current.1 = None;
+        OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+    };
     OVERLAY_CAPTURE_READY.store(false, Ordering::SeqCst);
     OVERLAY_LATCHED.store(false, Ordering::SeqCst);
     crate::shortcut::release_failure_toast_shortcut(app_handle);
@@ -2038,11 +2076,8 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
     // we still want to hide it properly
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
         // Emit event to trigger fade-out animation
-        let _ = overlay_window.emit("hide-overlay", ());
-        // Hide the window after a short delay to allow animation to complete.
-        // Capture the generation now; if a newer show lands during the delay,
-        // skip the hide so we don't clobber a freshly-shown capsule.
-        let generation = OVERLAY_GENERATION.load(Ordering::SeqCst);
+        let _ = overlay_window.emit("hide-overlay", generation as u32);
+        // Skip the delayed hide if a newer show lands during the fade.
         let window_clone = overlay_window.clone();
         let handle = app_handle.clone();
         std::thread::spawn(move || {
@@ -2076,7 +2111,7 @@ static OVERLAY_ENABLED: AtomicBool = AtomicBool::new(false);
 // event self-heals (see get_overlay_state).
 static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
 static OVERLAY_CAPTURE_READY: AtomicBool = AtomicBool::new(false);
-static OVERLAY_STATE: Mutex<String> = Mutex::new(String::new());
+static OVERLAY_STATE: Mutex<(String, Option<RecoveryCard>)> = Mutex::new((String::new(), None));
 // Whether the current recording is hands-free: started by a toggle shortcut,
 // or a hold that was double-tap latched. Drives whether the capsule shows the
 // cancel/accept controls (native parity: showsControls = toggle ||
@@ -2146,7 +2181,7 @@ static MODAL_ORIGIN: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 // the card then, not the whole window.
 static MODAL_CARD_SIZE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
-// Bumped on every show. hide_recording_overlay defers the native hide by 300ms
+// Bumped on every show, hide and park. hide_recording_overlay defers the native hide by 300ms
 // to let the fade-out play; it captures this value and skips the hide if a newer
 // show has since landed, so a rapid re-trigger (finish one dictation, start the
 // next within 300ms) can't be hidden out from under itself. Mirrors the native
@@ -2159,6 +2194,8 @@ static OVERLAY_GENERATION: AtomicU64 = AtomicU64::new(0);
 pub struct OverlayHydration {
     pub visible: bool,
     pub state: String,
+    pub presentation: u32,
+    pub recovery: Option<RecoveryCard>,
     pub capture_ready: bool,
     pub latched: bool,
     pub parked: bool,
@@ -2185,7 +2222,8 @@ pub fn set_overlay_latched(app_handle: &AppHandle, latched: bool) {
 
 /// Record the presentation the overlay was just shown with, so a webview that
 /// missed the `show-overlay` event can recover it on wake.
-fn remember_overlay_shown(state: &str) {
+fn remember_overlay_shown(state: &str, recovery: Option<RecoveryCard>) {
+    let mut current = OVERLAY_STATE.lock().unwrap_or_else(|e| e.into_inner());
     OVERLAY_VISIBLE.store(true, Ordering::SeqCst);
     OVERLAY_PARKED.store(false, Ordering::SeqCst);
     OVERLAY_BAR.store(false, Ordering::SeqCst);
@@ -2193,16 +2231,17 @@ fn remember_overlay_shown(state: &str) {
     if state == "recording" {
         OVERLAY_CAPTURE_READY.store(false, Ordering::SeqCst);
     }
-    if let Ok(mut current) = OVERLAY_STATE.lock() {
-        *current = state.to_string();
-    }
+    *current = (state.to_string(), recovery);
 }
 
 /// Current overlay hydration snapshot for the frontend to pull.
 pub fn overlay_hydration() -> OverlayHydration {
+    let current = OVERLAY_STATE.lock().unwrap_or_else(|e| e.into_inner());
     OverlayHydration {
         visible: OVERLAY_VISIBLE.load(Ordering::SeqCst),
-        state: OVERLAY_STATE.lock().map(|s| s.clone()).unwrap_or_default(),
+        state: current.0.clone(),
+        presentation: OVERLAY_GENERATION.load(Ordering::SeqCst) as u32,
+        recovery: current.1.clone(),
         capture_ready: OVERLAY_CAPTURE_READY.load(Ordering::SeqCst),
         latched: OVERLAY_LATCHED.load(Ordering::SeqCst),
         parked: OVERLAY_PARKED.load(Ordering::SeqCst),
@@ -2222,8 +2261,17 @@ pub fn update_overlay_enabled_cache(enabled: bool) {
     OVERLAY_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
+fn level_due(last: &mut Option<Instant>, now: Instant) -> bool {
+    if last.is_some_and(|at| now.duration_since(at) < EMIT_THROTTLE) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
 pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
-    let overlay_enabled = OVERLAY_ENABLED.load(Ordering::Relaxed);
+    let overlay_enabled =
+        OVERLAY_ENABLED.load(Ordering::Relaxed) || crate::write::listening_for_levels(app_handle);
     let demo_active = crate::actions::ONBOARDING_PRACTICE
         .try_lock()
         .is_ok_and(|round| round.is_some());
@@ -2234,15 +2282,12 @@ pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
 
     // Audio callbacks outpace the UI. Cap updates at ~30 FPS to limit
     // memory growth from repeated `eval_script` calls (tauri-apps/wry#1489).
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    let last = LAST_MIC_LEVEL_EMIT.load(Ordering::Relaxed);
-    if now.saturating_sub(last) < EMIT_THROTTLE_MS {
+    if !LAST_MIC_LEVEL_EMIT
+        .try_lock()
+        .is_ok_and(|mut last| level_due(&mut last, Instant::now()))
+    {
         return;
     }
-    LAST_MIC_LEVEL_EMIT.store(now, Ordering::Relaxed);
 
     // Send the same samples to each active display without broadcasting to
     // unrelated webviews. Keep the disabled capsule free of audio events.
@@ -2397,24 +2442,19 @@ mod tests {
         let size = PhysicalSize::new(3840, 2160);
         let cursor = (5000, 1000);
 
-        assert!(is_mouse_within_monitor(cursor, &position, &size));
+        let (origin, extent) = cursor_bounds(position, size, 1.5);
+        assert_eq!((origin, extent), (position, size));
+        assert!(is_mouse_within_monitor(cursor, &origin, &extent));
+        assert!(!is_mouse_within_monitor((5760, 1000), &origin, &extent));
+    }
 
-        // This is the old mixed-coordinate comparison. It excludes a cursor
-        // that is visibly inside a secondary display running at 150%.
-        let scale = 1.5;
-        let logical_position = PhysicalPosition::new(
-            (position.x as f64 / scale) as i32,
-            (position.y as f64 / scale) as i32,
-        );
-        let logical_size = PhysicalSize::new(
-            (size.width as f64 / scale) as u32,
-            (size.height as f64 / scale) as u32,
-        );
-        assert!(!is_mouse_within_monitor(
-            cursor,
-            &logical_position,
-            &logical_size
-        ));
+    #[test]
+    fn level_throttle_measures_elapsed_time_since_the_last_delivery() {
+        let start = Instant::now();
+        let mut last = None;
+        assert!(level_due(&mut last, start));
+        assert!(!level_due(&mut last, start + Duration::from_millis(32)));
+        assert!(level_due(&mut last, start + Duration::from_millis(33)));
     }
 
     #[cfg(target_os = "windows")]

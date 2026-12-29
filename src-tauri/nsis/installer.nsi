@@ -216,6 +216,14 @@ Function PageReinstall
     ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
   ${Else}
     ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ; Migrate versions in place. Uninstalling first could remove a working
+    ; copy before the destination has even been chosen and checked. Offer
+    ; maintenance only for this exact release with an ownership-aware uninstaller.
+    ReadRegStr $R1 SHCTX "${MANUPRODUCTKEY}" ""
+    ${If} $R0 != "${VERSION}"
+    ${OrIfNot} ${FileExists} "$R1\versions\$R0\.talkmate-install"
+      Abort
+    ${EndIf}
   ${EndIf}
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 
@@ -355,7 +363,7 @@ Function PageLeaveReinstall
 
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-    ${OrIf} ${FileExists} "$INSTDIR\versions\*.*"
+    ${OrIf} ${FileExists} "$INSTDIR\versions\selected"
       ; User cancelled wix uninstaller? return to select un/reinstall page
       ${If} $WixMode = 1
       ${AndIf} $0 = 1602
@@ -661,7 +669,9 @@ SectionEnd
   StrCpy $1 ""
   FindFirst $5 $6 "$INSTDIR\versions\*"
   ${DoWhile} $6 != ""
-    ${If} $1 != 0
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
+    ${AndIf} $1 != 0
     ${AndIf} ${FileExists} "$INSTDIR\versions\$6\talkmate-server.exe"
       nsExec::Exec '"$INSTDIR\versions\$6\talkmate-server.exe" stop --home "$APPDATA\${BUNDLEID}\server"'
       Pop $1
@@ -743,7 +753,9 @@ SectionEnd
   StrCpy $1 0
   FindFirst $5 $6 "$INSTDIR\versions\*"
   ${DoWhile} $6 != ""
-    ${If} ${FileExists} "$INSTDIR\versions\$6\talkmate-server.exe"
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
+    ${AndIf} ${FileExists} "$INSTDIR\versions\$6\talkmate-server.exe"
       ClearErrors
       FileOpen $7 "$INSTDIR\versions\$6\talkmate-server.exe" a
       ${If} ${Errors}
@@ -778,30 +790,78 @@ SectionEnd
 ; template installs are touched: the install folder can hold other things,
 ; and user data lives in %APPDATA%.
 !macro RemoveFlatAppFiles
-  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
-  {{#each resources}}
-    Delete "$INSTDIR\\{{this.[1]}}"
-  {{/each}}
-  {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
-  {{/each}}
-  {{#each resources_ancestors}}
-  RMDir "$INSTDIR\\{{this}}"
-  {{/each}}
-  ; Earlier versions shipped resources this template no longer lists. The
-  ; folder only ever held app files. Keep the name literal: the template's
-  ; resource folder list has an empty entry, which would be $INSTDIR itself.
-  RMDir /r "$INSTDIR\resources"
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+    {{#each resources}}
+      Delete "$INSTDIR\\{{this.[1]}}"
+    {{/each}}
+    {{#each binaries}}
+      Delete "$INSTDIR\\{{this}}"
+    {{/each}}
+    {{#each resources_ancestors}}
+      RMDir "$INSTDIR\\{{this}}"
+    {{/each}}
+    ; Unlisted files may belong to the user, even in an old flat install.
+  ${EndIf}
 !macroend
 
-; Removes every version folder except this one whose app is not running. The
+; The parent can be shared with other apps. Only claim our own folders,
+; including pre-marker installs with both TalkMate binaries. Never follow
+; junctions. Sets $7 to 1 for an owned folder, 0 otherwise. Uses $R7-$R9.
+!macro CheckVersionFolder folder
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\versions\${folder}") i .r7'
+  IntOp $7 $7 & 0x410 ; DIRECTORY | REPARSE_POINT
+  ${If} $7 = 0x10
+  ${AndIf} "${folder}" != "."
+  ${AndIf} "${folder}" != ".."
+    StrCpy $7 0
+    ${If} "${folder}" == "current"
+      ${If} ${FileExists} "$INSTDIR\versions\current\.talkmate-version"
+        StrCpy $7 1
+      ${EndIf}
+    ${ElseIf} ${FileExists} "$INSTDIR\versions\${folder}\.talkmate-install"
+      StrCpy $7 1
+    ${ElseIf} ${FileExists} "$INSTDIR\versions\${folder}\${MAINBINARYNAME}.exe"
+    ${AndIf} ${FileExists} "$INSTDIR\versions\${folder}\talkmate-server.exe"
+      StrCpy $7 1
+    ${EndIf}
+    ; A backup can contain both binaries and even the install marker.
+    ; Releases use three plain numbers (scripts/release/channels.ts).
+    ${If} $7 = 1
+    ${AndIf} "${folder}" != "current"
+      ${WordFind} "${folder}" "." "+1" $R7
+      ${WordFind} "${folder}" "." "+2" $R8
+      ${WordFind} "${folder}" "." "+3" $R9
+      IntFmt $R7 "%u" $R7
+      IntFmt $R8 "%u" $R8
+      IntFmt $R9 "%u" $R9
+      ${If} "${folder}" != "$R7.$R8.$R9"
+        StrCpy $7 0
+      ${EndIf}
+    ${EndIf}
+  ${Else}
+    StrCpy $7 0
+  ${EndIf}
+!macroend
+
+!macro CheckVersionsDirectory
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\versions") i .r7'
+  ${If} $7 != -1
+    IntOp $7 $7 & 0x400
+    ${If} $7 != 0
+      Abort
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Removes every owned version except this one whose app is not running. The
 ; app that staged this update keeps its folder until it has restarted; the new
-; version then removes it (see staged_update.rs). Clobbers $0-$6 and $R0.
+; version then removes it (see staged_update.rs). Clobbers $0-$7 and $R0.
 !macro RemoveIdleVersions
   FindFirst $5 $6 "$INSTDIR\versions\*"
   ${DoWhile} $6 != ""
-    ${If} $6 != "."
-    ${AndIf} $6 != ".."
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
     ${AndIf} $6 != "${VERSION}"
     ${AndIf} $6 != "current"
       !insertmacro IsAppRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
@@ -873,6 +933,28 @@ Section Install
   ; --- VERSION FOLDERS ---
   StrCpy $AppDir "$INSTDIR\versions\${VERSION}"
   SetOutPath $INSTDIR
+  !insertmacro CheckVersionsDirectory
+  ; Refuse a collision before stopping anything or changing the installation.
+  ${If} ${FileExists} "$AppDir\*.*"
+    !insertmacro CheckVersionFolder "${VERSION}"
+    ${If} $7 != 1
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ; A remembered directory survives uninstall. Only a registered version
+  ; still present here can own an existing selector or activation lock.
+  ${If} ${FileExists} "$INSTDIR\versions\selected"
+  ${OrIf} ${FileExists} "$INSTDIR\versions\.activate"
+    ReadRegStr $8 SHCTX "${UNINSTKEY}" "UninstallString"
+    ${If} $8 != '$\"$INSTDIR\uninstall.exe$\"'
+      Abort
+    ${EndIf}
+    ReadRegStr $8 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    !insertmacro CheckVersionFolder "$8"
+    ${If} $7 != 1
+      Abort
+    ${EndIf}
+  ${EndIf}
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
@@ -889,7 +971,9 @@ Section Install
   ${If} $UpdateMode <> 1
     FindFirst $5 $6 "$INSTDIR\versions\*"
     ${DoWhile} $6 != ""
-      ${If} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
+      !insertmacro CheckVersionFolder "$6"
+      ${If} $7 = 1
+      ${AndIf} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
         !insertmacro CheckIfAppIsRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
       ${EndIf}
       FindNext $5 $6
@@ -907,8 +991,19 @@ Section Install
   ${EndIf}
 
   ; Start clean, e.g. after an interrupted update or a reinstall
-  RMDir /r "$AppDir"
+  !insertmacro CheckVersionFolder "${VERSION}"
+  ${If} $7 = 1
+    RMDir /r "$AppDir"
+  ${EndIf}
+  ClearErrors
   SetOutPath $AppDir
+  ; Even a partial extraction can be recognized on the next attempt.
+  FileOpen $0 "$AppDir\.talkmate-install" w
+  FileWrite $0 "${VERSION}"
+  FileClose $0
+  ${If} ${Errors}
+    Abort
+  ${EndIf}
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -1017,7 +1112,10 @@ Section Install
   ; Never touch the running app during staging. A manual installation has
   ; stopped it and must invalidate even a same-version reinstall.
   ${If} $UpdateMode <> 1
-    RMDir /r "$INSTDIR\versions\current"
+    !insertmacro CheckVersionFolder "current"
+    ${If} $7 = 1
+      RMDir /r "$INSTDIR\versions\current"
+    ${EndIf}
   ${EndIf}
   ; A shortcut pinned to the running program also follows staged updates.
   ClearErrors
@@ -1087,16 +1185,18 @@ Function un.onInit
 FunctionEnd
 
 Section Uninstall
+  !insertmacro CheckVersionsDirectory
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  ; --- VERSION FOLDERS --- Close any running version, then delete every
-  ; version folder and any files left from the flat layout.
+  ; --- VERSION FOLDERS --- Close running versions before removing their folders.
   FindFirst $5 $6 "$INSTDIR\versions\*"
   ${DoWhile} $6 != ""
-    ${If} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
+    ${AndIf} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
       !insertmacro CheckIfAppIsRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
     ${EndIf}
     FindNext $5 $6
@@ -1110,8 +1210,18 @@ Section Uninstall
     !insertmacro StopServer
   ${EndIf}
 
-  RMDir /r "$INSTDIR\versions"
-  !insertmacro RemoveFlatAppFiles
+  FindFirst $5 $6 "$INSTDIR\versions\*"
+  ${DoWhile} $6 != ""
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
+      RMDir /r "$INSTDIR\versions\$6"
+    ${EndIf}
+    FindNext $5 $6
+  ${Loop}
+  FindClose $5
+  Delete "$INSTDIR\versions\selected"
+  Delete "$INSTDIR\versions\.activate"
+  RMDir "$INSTDIR\versions"
 
   ; Delete app associations
   {{#each file_associations as |association| ~}}
@@ -1132,9 +1242,6 @@ Section Uninstall
   ; Delete uninstaller
   Delete "$INSTDIR\uninstall.exe"
 
-  {{#each resources_ancestors}}
-  RMDir /REBOOTOK "$INSTDIR\\{{this}}"
-  {{/each}}
   RMDir "$INSTDIR"
 
   ; Remove shortcuts if not updating

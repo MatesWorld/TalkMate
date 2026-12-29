@@ -47,7 +47,8 @@ struct KeyboardRetranscriptionTests {
             try restored.append([0.25])
             try restored.finalize()
             await KeyboardDictation.resume(recordings.waiting(), recordings: recordings, store: store, begin: { _ in true }) { entry, file, _ in
-                #expect(try file.readAllSamples() == [0.25])
+                let samples = try file.readAllSamples()
+                #expect(samples == [0.25])
                 recordings.textSaved(entry.id)
             }
             #expect(!recordings.isWaiting(unreadable))

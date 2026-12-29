@@ -760,6 +760,7 @@
       "retires": "將於 {{day}} 停用，之後會改用較新的模型。",
       "moreModels": "更多模型",
       "moreModelsDetails": "瀏覽所有可用的模型。",
+      "pairedCleanup": "無法透過已配對電腦的 API 整理文字。若已安裝本機模型，TalkMate 會使用該模型。",
       "onThisComputer": "這台電腦上",
       "fromYourSubscription": "來自你的訂閱",
       "off": "關閉",

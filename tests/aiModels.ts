@@ -504,13 +504,17 @@ export function installAiModels(status: AiModelsFixture) {
         if ((status as any).cloud?.speech === args.provider)
           (status as any).cloud.speech = "local";
       } else if (command === "change_cloud_speech") {
-        if ((status as any).cloud)
-          (status as any).cloud.speech = args.provider ?? "local";
-        if (args.provider && !provider(args.provider)?.ready)
+        if (
+          args.provider &&
+          (!provider(args.provider)?.ready ||
+            (status.linked && args.provider !== "codex"))
+        )
           throw {
             problem: "not_available",
             message: "Speech provider is not ready",
           };
+        if (!status.linked && (status as any).cloud)
+          (status as any).cloud.speech = args.provider ?? "local";
       } else if (command === "sign_out_chatgpt") {
         const chatgpt = provider("chatgpt");
         if (chatgpt) {

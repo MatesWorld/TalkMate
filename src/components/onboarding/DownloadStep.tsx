@@ -10,15 +10,19 @@ import type { SetupModels } from "./useSetupModels";
  */
 export function DownloadStep({
   models,
+  retryFinish,
   onDone,
   onBack,
 }: {
   models: SetupModels;
+  retryFinish: (() => void) | null;
   onDone: () => void;
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const { ready, failed, progress } = models;
+  const { progress } = models;
+  const ready = models.ready && !retryFinish;
+  const failed = models.failed || !!retryFinish;
 
   // A short "ready" beat, so the next screen does not arrive out of nowhere.
   useEffect(() => {
@@ -32,14 +36,16 @@ export function DownloadStep({
       <Copy data-state={ready ? "ready" : failed ? "paused" : "preparing"}>
         <Heading
           i18nKey={
-            ready
-              ? "onboarding.setup.download.ready"
-              : failed
-                ? "onboarding.setup.download.paused"
-                : "onboarding.setup.download.downloading"
+            retryFinish
+              ? "settings.aiModels.problems.failed"
+              : ready
+                ? "onboarding.setup.download.ready"
+                : failed
+                  ? "onboarding.setup.download.paused"
+                  : "onboarding.setup.download.downloading"
           }
         />
-        {failed && (
+        {failed && !retryFinish && (
           <p className="setup-text">
             {t("onboarding.setup.download.checkConnection")}
           </p>
@@ -59,7 +65,7 @@ export function DownloadStep({
             <button
               type="button"
               className="setup-button"
-              onClick={models.retry}
+              onClick={retryFinish ?? models.retry}
             >
               {t("onboarding.setup.download.retry")}
             </button>

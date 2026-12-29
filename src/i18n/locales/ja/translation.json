@@ -760,6 +760,7 @@
       "retires": "{{day}} に提供終了。以降は新しいモデルに切り替わります。",
       "moreModels": "その他のモデル",
       "moreModelsDetails": "利用できるすべてのモデルを見る。",
+      "pairedCleanup": "ペアリングしたパソコンの API では文章を整えられません。ローカルモデルがインストールされていれば、TalkMate はそれを使用します。",
       "onThisComputer": "このコンピュータ上",
       "fromYourSubscription": "サブスクリプションから",
       "off": "オフ",

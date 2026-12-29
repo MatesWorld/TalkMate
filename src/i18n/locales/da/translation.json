@@ -760,6 +760,7 @@
       "retires": "Udgår den {{day}}. Derefter skifter du til en nyere model.",
       "moreModels": "Flere modeller",
       "moreModelsDetails": "Se alle tilgængelige modeller.",
+      "pairedCleanup": "Tekstrettelse via den parrede computers API er ikke tilgængelig. TalkMate bruger en lokal model, hvis der er en installeret.",
       "onThisComputer": "På denne computer",
       "fromYourSubscription": "Fra dit abonnement",
       "off": "Fra",

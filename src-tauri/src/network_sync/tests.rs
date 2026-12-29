@@ -13,6 +13,105 @@ use super::*;
 use crate::server_pin::KeyPin;
 use talkmate_core::sync::peer::{Keeper, Ledger};
 
+#[derive(Default)]
+struct TestVault {
+    inner: MemoryVault,
+    fail_read: AtomicBool,
+    fail_clear: AtomicBool,
+}
+
+impl Vault for TestVault {
+    fn load(&self, name: &str) -> anyhow::Result<Option<String>> {
+        anyhow::ensure!(!self.fail_read.load(Ordering::Relaxed), "unavailable");
+        self.inner.load(name)
+    }
+
+    fn store(&self, name: &str, value: &str) -> anyhow::Result<()> {
+        self.inner.store(name, value)
+    }
+
+    fn clear(&self, name: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.fail_clear.load(Ordering::Relaxed), "unavailable");
+        self.inner.clear(name)
+    }
+}
+
+fn paired_device() -> PairedDevice {
+    PairedDevice {
+        id: "peer".into(),
+        name: "Desk".into(),
+        system: "Windows".into(),
+        kind: PeerKind::Computer,
+        fingerprint: Some(Fingerprint([1; 32])),
+        port: 1,
+        hosts: Vec::new(),
+        removed_there: false,
+        last_synced: Some(123),
+    }
+}
+
+#[tokio::test]
+async fn failed_pairing_changes_keep_the_old_record_and_key_across_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(TestVault::default());
+    let open = || NetworkSync::open(dir.path(), vault.clone(), "Laptop".into(), &[]);
+    let sync = open();
+    let slot = config::device_key("peer");
+    let blocked = Config::file(dir.path()).with_extension("json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(sync.add(paired_device(), "first").await.is_err());
+    assert!(sync.config().devices.is_empty());
+    assert!(sync.key("peer").unwrap().is_none());
+    assert!(vault.load(&slot).unwrap().is_none());
+    std::fs::remove_dir(&blocked).unwrap();
+    sync.add(paired_device(), "old").await.unwrap();
+
+    std::fs::create_dir(&blocked).unwrap();
+    let mut replacement = paired_device();
+    replacement.name = "Replacement".into();
+    assert!(sync.add(replacement, "new").await.is_err());
+    assert_eq!(vault.load(&slot).unwrap().as_deref(), Some("old"));
+    assert!(sync.remove("peer").await.is_err());
+    std::fs::remove_dir(&blocked).unwrap();
+    vault.fail_clear.store(true, Ordering::Relaxed);
+    assert!(sync.remove("peer").await.is_err());
+    assert_eq!(sync.config().devices, [paired_device()]);
+    assert!(sync.authenticate(Some("peer"), Some("old")).is_ok());
+    let restarted = open();
+    assert_eq!(restarted.config().devices, [paired_device()]);
+    assert!(restarted.authenticate(Some("peer"), Some("old")).is_ok());
+    vault.fail_clear.store(false, Ordering::Relaxed);
+    restarted.remove("peer").await.unwrap();
+    assert!(open().config().devices.is_empty());
+    assert!(vault.load(&slot).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_missing_or_unreadable_key_overrides_the_last_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(TestVault::default());
+    let open = || NetworkSync::open(dir.path(), vault.clone(), "Laptop".into(), &[]);
+    let sync = open();
+    sync.change(|config| config.enabled = true).unwrap();
+    sync.add(paired_device(), "old").await.unwrap();
+    let restarted = open();
+    let data = Memory::default();
+    vault.fail_read.store(true, Ordering::Relaxed);
+    assert!(matches!(
+        restarted.sync_with(&data, "peer").await,
+        Err(Failure::Failed(_))
+    ));
+    assert_eq!(restarted.status().devices[0].state, DeviceState::Offline);
+    vault.fail_read.store(false, Ordering::Relaxed);
+    vault.clear(&config::device_key("peer")).unwrap();
+    assert!(matches!(
+        restarted.sync_with(&data, "peer").await,
+        Err(Failure::Removed)
+    ));
+    assert_eq!(restarted.status().devices[0].state, DeviceState::Removed);
+    assert_eq!(restarted.config().devices[0].last_synced, Some(123));
+}
+
 /// One computer with Network access on, answering on this computer only.
 struct Node {
     sync: Arc<NetworkSync>,
@@ -29,7 +128,7 @@ impl Node {
             dir.path(),
             Arc::new(MemoryVault::default()),
             name.into(),
-            true,
+            &[],
         ));
         sync.set_enabled(true).unwrap();
         let data = Memory::default();
@@ -113,6 +212,38 @@ async fn two_computers_pair_with_the_digits_and_sync_both_ways() {
     let status = laptop.sync.status();
     assert_eq!(status.devices[0].state, DeviceState::UpToDate);
     assert!(status.devices[0].last_synced.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_list_recovery_survives_an_edit_and_another_restart() {
+    let (desk, laptop) = (Node::new("Desk").await, Node::new("Laptop").await);
+    laptop.pair_with(&desk).await.unwrap();
+    desk.data.set(Kind::Shortcut, "a", "original");
+    laptop.sync_with(&desk).await.unwrap();
+    assert_eq!(laptop.data.all(Kind::Shortcut), ["a=original"]);
+    laptop.sync.set_enabled(false).unwrap();
+
+    let open = |missing: &[Kind]| {
+        NetworkSync::open(
+            laptop._dir.path(),
+            Arc::clone(&laptop.sync.vault),
+            "Laptop".into(),
+            missing,
+        )
+    };
+    laptop.data.delete(Kind::Shortcut, "a");
+    let offline = open(&[Kind::Shortcut]);
+    assert!(!offline.enabled());
+    // The new item recreates the missing file. No exchange or refresh
+    // takes place before the next launch.
+    laptop.data.set(Kind::Shortcut, "b", "offline");
+    drop(offline);
+    let restarted = open(&[]);
+    restarted.set_enabled(true).unwrap();
+    restarted.sync_with(&laptop.data, &desk.id()).await.unwrap();
+    for node in [&desk, &laptop] {
+        assert_eq!(node.data.all(Kind::Shortcut), ["a=original", "b=offline"]);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -237,7 +368,7 @@ async fn a_device_an_older_version_switched_off_is_removed_on_both_sides() {
             desk._dir.path(),
             Arc::clone(&desk.sync.vault),
             "Desk".into(),
-            true,
+            &[],
         )
     };
     let updated = start();

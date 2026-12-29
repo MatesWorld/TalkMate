@@ -104,6 +104,7 @@ pub struct AddedMisspelling {
 pub struct PersonalVocabularyStore {
     entries: Vec<PersonalVocabularyEntry>,
     file_path: PathBuf,
+    pub(super) load: json_file::Load,
 }
 
 impl PersonalVocabularyStore {
@@ -116,9 +117,13 @@ impl PersonalVocabularyStore {
     /// Loads from an explicit file path. A missing or unreadable file is an
     /// empty vocabulary, never an error.
     pub fn load_file(file_path: PathBuf) -> Self {
-        let mut entries: Vec<PersonalVocabularyEntry> = json_file::load_or(&file_path, Vec::new());
+        let (mut entries, load) = json_file::load_list::<PersonalVocabularyEntry>(&file_path);
         entries.sort_by(|left, right| left.created_at.cmp(&right.created_at));
-        Self { entries, file_path }
+        Self {
+            entries,
+            file_path,
+            load,
+        }
     }
 
     pub fn entries(&self) -> &[PersonalVocabularyEntry] {
@@ -142,9 +147,9 @@ impl PersonalVocabularyStore {
     ) -> anyhow::Result<()> {
         let normalized = self.validated_term(term, None)?;
         let aliases = self.validated_aliases(aliases, &normalized, None)?;
-        self.entries
-            .push(new_entry(normalized, aliases, added_from_suggestion));
-        self.save()
+        let mut entries = self.entries.clone();
+        entries.push(new_entry(normalized, aliases, added_from_suggestion));
+        self.save(entries)
     }
 
     /// Save a group of spelling hints together, without making any spelling
@@ -159,7 +164,7 @@ impl PersonalVocabularyStore {
             }
         }
         if !added.is_empty() {
-            if let Err(error) = self.save() {
+            if let Err(error) = self.save(self.entries.clone()) {
                 self.entries.retain(|e| !added.contains(e));
                 return Err(error);
             }
@@ -170,7 +175,8 @@ impl PersonalVocabularyStore {
     /// Never undo an edit, a manual word, or a later entry with the same name.
     pub fn undo_learning(&mut self, ids: &[String]) -> anyhow::Result<Vec<String>> {
         let mut removed = Vec::new();
-        self.entries.retain(|entry| {
+        let mut entries = self.entries.clone();
+        entries.retain(|entry| {
             if ids.contains(&entry.id)
                 && entry.added_from_suggestion
                 && entry.created_at == entry.updated_at
@@ -183,11 +189,7 @@ impl PersonalVocabularyStore {
             }
         });
         if !removed.is_empty() {
-            if let Err(error) = self.save() {
-                self.entries.extend(removed);
-                self.entries.sort_by(|a, b| a.created_at.cmp(&b.created_at));
-                return Err(error);
-            }
+            self.save(entries)?;
         }
         Ok(removed.into_iter().map(|e| e.term).collect())
     }
@@ -205,8 +207,8 @@ impl PersonalVocabularyStore {
             return Ok(None);
         }
         let target = term.to_lowercase();
-        let Some(entry) = self
-            .entries
+        let mut entries = self.entries.clone();
+        let Some(entry) = entries
             .iter_mut()
             .find(|entry| entry.term.to_lowercase() == target)
         else {
@@ -215,7 +217,6 @@ impl PersonalVocabularyStore {
         let Some(misspelling) = normalized_aliases(&[heard], &entry.term).pop() else {
             return Ok(None);
         };
-        let before = entry.clone();
         entry.aliases.push(misspelling.clone());
         entry.updated_at = now_iso8601();
         let added = AddedMisspelling {
@@ -223,7 +224,7 @@ impl PersonalVocabularyStore {
             misspelling,
             term: entry.term.clone(),
         };
-        self.save_or_restore(before)?;
+        self.save(entries)?;
         Ok(Some(added))
     }
 
@@ -232,27 +233,20 @@ impl PersonalVocabularyStore {
     /// stays gone. The entry counts as changed now, so sync takes the
     /// misspelling back on the user's other devices too.
     pub fn undo_alias(&mut self, id: &str, misspelling: &str) -> anyhow::Result<()> {
-        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+        self.undo_alias_at(id, misspelling, now_iso8601())
+    }
+
+    fn undo_alias_at(&mut self, id: &str, misspelling: &str, now: String) -> anyhow::Result<()> {
+        let mut entries = self.entries.clone();
+        let Some(entry) = entries.iter_mut().find(|entry| entry.id == id) else {
             return Ok(());
         };
         if !entry.aliases.iter().any(|alias| alias == misspelling) {
             return Ok(());
         }
-        let before = entry.clone();
         entry.aliases.retain(|alias| alias != misspelling);
-        entry.updated_at = now_iso8601();
-        self.save_or_restore(before)
-    }
-
-    /// Saves one changed entry; when that fails, it is `before` again.
-    fn save_or_restore(&mut self, before: PersonalVocabularyEntry) -> anyhow::Result<()> {
-        let saved = self.save();
-        if saved.is_err() {
-            if let Some(entry) = self.entries.iter_mut().find(|e| e.id == before.id) {
-                *entry = before;
-            }
-        }
-        saved
+        entry.updated_at = now;
+        self.save(entries)
     }
 
     /// Rewrites the term and misspellings of the entry with `id`. The term
@@ -261,22 +255,24 @@ impl PersonalVocabularyStore {
     pub fn update(&mut self, id: &str, term: &str, aliases: &[String]) -> anyhow::Result<()> {
         let normalized = self.validated_term(term, Some(id))?;
         let aliases = self.validated_aliases(aliases, &normalized, Some(id))?;
-        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+        let mut entries = self.entries.clone();
+        let Some(entry) = entries.iter_mut().find(|entry| entry.id == id) else {
             return Ok(());
         };
         entry.term = normalized;
         entry.aliases = aliases;
         entry.updated_at = now_iso8601();
-        self.save()
+        self.save(entries)
     }
 
     pub fn remove(&mut self, id: &str) -> anyhow::Result<()> {
-        let count_before = self.entries.len();
-        self.entries.retain(|entry| entry.id != id);
-        if self.entries.len() == count_before {
+        let mut entries = self.entries.clone();
+        let count_before = entries.len();
+        entries.retain(|entry| entry.id != id);
+        if entries.len() == count_before {
             return Ok(());
         }
-        self.save()
+        self.save(entries)
     }
 
     fn validated_term(
@@ -365,28 +361,31 @@ impl PersonalVocabularyStore {
         incoming: Vec<PersonalVocabularyEntry>,
         removed: &[String],
     ) -> anyhow::Result<Vec<String>> {
-        self.entries.retain(|entry| !removed.contains(&entry.id));
-        let merged = deduplicate(incoming, &self.entries, |entry| &entry.id, vocabulary_name);
-        self.entries.retain(|entry| {
+        let mut entries = self.entries.clone();
+        entries.retain(|entry| !removed.contains(&entry.id));
+        let merged = deduplicate(incoming, &entries, |entry| &entry.id, vocabulary_name);
+        entries.retain(|entry| {
             !merged.losers.contains(&entry.id)
                 && !merged.keep.iter().any(|kept| kept.id == entry.id)
         });
-        self.entries.extend(merged.keep);
-        self.write()?;
+        entries.extend(merged.keep);
+        self.write(entries)?;
         Ok(merged.losers)
     }
 
     /// Saves the user's own change and tells sync about it.
-    fn save(&mut self) -> anyhow::Result<()> {
-        self.write()?;
+    fn save(&mut self, entries: Vec<PersonalVocabularyEntry>) -> anyhow::Result<()> {
+        self.write(entries)?;
         crate::network_sync::changed();
         Ok(())
     }
 
-    fn write(&mut self) -> anyhow::Result<()> {
-        self.entries
-            .sort_by(|left, right| left.created_at.cmp(&right.created_at));
-        json_file::save(&self.entries, &self.file_path)
+    fn write(&mut self, mut entries: Vec<PersonalVocabularyEntry>) -> anyhow::Result<()> {
+        self.load.check()?;
+        entries.sort_by(|left, right| left.created_at.cmp(&right.created_at));
+        json_file::save(&entries, &self.file_path)?;
+        self.entries = entries;
+        Ok(())
     }
 }
 
@@ -513,11 +512,17 @@ mod tests {
         assert_eq!(added.misspelling, "surf mate");
         assert_eq!(added.term, "ServeMate");
 
-        store.undo_alias(&added.id, &added.misspelling).unwrap();
-        let after = &PersonalVocabularyStore::load(dir.path()).entries()[0].clone();
+        let added_at = store.entries()[0].updated_at.clone();
+        let later =
+            chrono::DateTime::parse_from_rfc3339(&added_at).unwrap() + chrono::Duration::seconds(1);
+        let undone_at = later.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        store
+            .undo_alias_at(&added.id, &added.misspelling, undone_at.clone())
+            .unwrap();
+        let after = PersonalVocabularyStore::load(dir.path()).entries()[0].clone();
         assert_eq!(after.aliases, before.aliases);
-        // Later than the change it takes back, so sync carries it.
-        assert!(after.updated_at >= before.updated_at);
+        assert!(after.updated_at > added_at);
+        assert_eq!(after.updated_at, undone_at);
 
         // Edited since: the edit stays.
         let added = store.add_alias("surf mate", "ServeMate").unwrap().unwrap();

@@ -198,6 +198,41 @@ struct StatsCache {
 }
 
 impl StatsCache {
+    fn load(conn: &Connection, clock: StatsClock) -> Result<Self> {
+        let cutoff = clock
+            .today
+            .checked_sub_days(Days::new(71))
+            .and_then(|day| day.and_hms_opt(0, 0, 0))
+            .and_then(|naive| naive.and_local_timezone(Local).single())
+            .map(|dt| dt.timestamp())
+            .unwrap_or(0);
+        let mut days: HashMap<NaiveDate, (u32, u32)> = HashMap::new();
+        let mut stmt = conn.prepare(
+            "SELECT timestamp FROM transcription_history WHERE transcription_text != ''",
+        )?;
+        for timestamp in stmt.query_map([], |row| row.get::<_, i64>(0))? {
+            if let Some(day) = local_day(timestamp?) {
+                days.entry(day).or_default().1 += 1;
+            }
+        }
+        let mut stmt = conn.prepare(
+            "SELECT timestamp, transcription_text FROM transcription_history WHERE timestamp >= ?1",
+        )?;
+        for row in stmt.query_map(params![cutoff], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })? {
+            let (timestamp, text) = row?;
+            if let Some(day) = local_day(timestamp) {
+                days.entry(day).or_default().0 += text.split_whitespace().count() as u32;
+            }
+        }
+        Ok(Self {
+            clock,
+            word_cutoff: cutoff,
+            days,
+        })
+    }
+
     fn apply(&mut self, timestamp: i64, words: u32, added: bool) {
         let Some(day) = local_day(timestamp) else {
             return;
@@ -225,6 +260,8 @@ impl StatsCache {
 struct PendingSaves {
     count: Mutex<usize>,
     finished: Condvar,
+    #[cfg(test)]
+    waiting: Option<std::sync::mpsc::Sender<usize>>,
 }
 
 impl PendingSaves {
@@ -251,7 +288,13 @@ impl PendingSaves {
         let count = self.count.lock().unwrap_or_else(|e| e.into_inner());
         drop(
             self.finished
-                .wait_while(count, |count| *count != 0)
+                .wait_while(count, |count| {
+                    #[cfg(test)]
+                    if let Some(sender) = &self.waiting {
+                        sender.send(*count).unwrap();
+                    }
+                    *count != 0
+                })
                 .unwrap_or_else(|e| e.into_inner()),
         );
     }
@@ -295,7 +338,7 @@ impl HistoryManager {
 
         // Handle migration from tauri-plugin-sql to rusqlite_migration
         // tauri-plugin-sql used _sqlx_migrations table, rusqlite_migration uses user_version pragma
-        self.migrate_from_tauri_plugin_sql(&conn)?;
+        Self::migrate_from_tauri_plugin_sql(&conn)?;
 
         // Validate migrations in debug builds
         #[cfg(debug_assertions)]
@@ -329,15 +372,13 @@ impl HistoryManager {
     /// tauri-plugin-sql used a _sqlx_migrations table, while rusqlite_migration uses
     /// SQLite's user_version pragma. This function checks if the old system was in use
     /// and sets the user_version accordingly so migrations don't re-run.
-    fn migrate_from_tauri_plugin_sql(&self, conn: &Connection) -> Result<()> {
+    fn migrate_from_tauri_plugin_sql(conn: &Connection) -> Result<()> {
         // Check if the old _sqlx_migrations table exists
-        let has_sqlx_migrations: bool = conn
-            .query_row(
-                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(false);
+        let has_sqlx_migrations: bool = conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'",
+            [],
+            |row| row.get(0),
+        )?;
 
         if !has_sqlx_migrations {
             return Ok(());
@@ -353,13 +394,11 @@ impl HistoryManager {
         }
 
         // Get the highest version from the old migrations table
-        let old_version: i32 = conn
-            .query_row(
-                "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
+        let old_version: i32 = conn.query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
+            [],
+            |row| row.get(0),
+        )?;
 
         if old_version > 0 {
             info!(
@@ -890,36 +929,7 @@ impl HistoryManager {
         let mut stats = self.stats.lock().unwrap_or_else(|error| error.into_inner());
         if stats.as_ref().is_none_or(|cache| cache.clock != clock) {
             let conn = self.get_connection()?;
-            let cutoff = clock
-                .today
-                .checked_sub_days(Days::new(71))
-                .and_then(|day| day.and_hms_opt(0, 0, 0))
-                .and_then(|naive| naive.and_local_timezone(Local).single())
-                .map(|dt| dt.timestamp())
-                .unwrap_or(0);
-            let mut days: HashMap<NaiveDate, (u32, u32)> = HashMap::new();
-            let mut stmt = conn.prepare(
-                "SELECT timestamp FROM transcription_history WHERE transcription_text != ''",
-            )?;
-            for timestamp in stmt.query_map([], |row| row.get::<_, i64>(0))? {
-                if let Some(day) = local_day(timestamp?) {
-                    days.entry(day).or_default().1 += 1;
-                }
-            }
-            let mut stmt = conn.prepare("SELECT timestamp, transcription_text FROM transcription_history WHERE timestamp >= ?1")?;
-            for row in stmt.query_map(params![cutoff], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })? {
-                let (timestamp, text) = row?;
-                if let Some(day) = local_day(timestamp) {
-                    days.entry(day).or_default().0 += text.split_whitespace().count() as u32;
-                }
-            }
-            *stats = Some(StatsCache {
-                clock,
-                word_cutoff: cutoff,
-                days,
-            });
+            *stats = Some(StatsCache::load(&conn, clock)?);
         }
         let cache = stats.as_ref().expect("stats initialized");
         Ok(stats_from_days(&cache.days, cache.clock.today))
@@ -1240,26 +1250,6 @@ fn local_day(timestamp: i64) -> Option<NaiveDate> {
     DateTime::from_timestamp(timestamp, 0).map(|utc| utc.with_timezone(&Local).date_naive())
 }
 
-#[cfg(test)]
-fn compute_dictation_stats(
-    recent: &[(i64, String)],
-    all_timestamps: &[i64],
-    today: NaiveDate,
-) -> DictationStats {
-    let mut days: HashMap<NaiveDate, (u32, u32)> = HashMap::new();
-    for timestamp in all_timestamps {
-        if let Some(day) = local_day(*timestamp) {
-            days.entry(day).or_default().1 += 1;
-        }
-    }
-    for (timestamp, text) in recent {
-        if let Some(day) = local_day(*timestamp) {
-            days.entry(day).or_default().0 += text.split_whitespace().count() as u32;
-        }
-    }
-    stats_from_days(&days, today)
-}
-
 /// Render cached daily totals without rereading or recounting transcripts.
 fn stats_from_days(per_day: &HashMap<NaiveDate, (u32, u32)>, today: NaiveDate) -> DictationStats {
     let active_days: std::collections::HashSet<NaiveDate> = per_day
@@ -1345,7 +1335,11 @@ mod tests {
 
     #[test]
     fn orderly_shutdown_waits_for_all_queued_saves() {
-        let pending = Arc::new(PendingSaves::default());
+        let (sender, entered) = std::sync::mpsc::channel();
+        let pending = Arc::new(PendingSaves {
+            waiting: Some(sender),
+            ..Default::default()
+        });
         let first = pending.begin();
         let second = pending.begin();
         let waiting = Arc::clone(&pending);
@@ -1354,9 +1348,21 @@ mod tests {
             waiting.wait();
             done.send(()).unwrap();
         });
+        let timeout = std::time::Duration::from_secs(2);
+        assert_eq!(entered.recv_timeout(timeout).unwrap(), 2);
         drop(first);
+        // A spurious wakeup may have checked the count again before the drop.
+        loop {
+            match entered.recv_timeout(timeout).unwrap() {
+                2 => continue,
+                1 => break,
+                count => panic!("unexpected pending save count: {count}"),
+            }
+        }
         assert!(pending.is_pending());
-        assert!(completion.try_recv().is_err());
+        assert!(completion
+            .recv_timeout(std::time::Duration::from_millis(50))
+            .is_err());
         drop(second);
         completion
             .recv_timeout(std::time::Duration::from_secs(2))
@@ -1440,6 +1446,26 @@ mod tests {
             ],
         )
         .expect("insert history entry");
+    }
+
+    #[test]
+    fn migration_distinguishes_an_absent_table_from_an_unreadable_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        HistoryManager::migrate_from_tauri_plugin_sql(&conn).unwrap();
+        conn.execute("CREATE TABLE _sqlx_migrations (version INTEGER)", [])
+            .unwrap();
+        assert!(HistoryManager::migrate_from_tauri_plugin_sql(&conn).is_err());
+        conn.execute_batch(
+            "ALTER TABLE _sqlx_migrations ADD success INTEGER;
+            INSERT INTO _sqlx_migrations VALUES (2, 1), (3, 0);",
+        )
+        .unwrap();
+        HistoryManager::migrate_from_tauri_plugin_sql(&conn).unwrap();
+        assert_eq!(
+            conn.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            2
+        );
     }
 
     #[test]
@@ -1622,18 +1648,30 @@ mod tests {
                 .timestamp()
         };
 
-        let rows = vec![
-            (ts(day(0)), "one two three".to_string()),
-            (ts(day(0)), "four".to_string()),
-            (ts(day(1)), "hello world".to_string()),
+        let conn = setup_conn();
+        let rows = [
+            (ts(day(0)), "one two three"),
+            (ts(day(0)) + 1, "four"),
+            (ts(day(0)) + 2, ""),
+            (ts(day(1)), "hello world"),
             // Gap at day(2) breaks the current streak.
-            (ts(day(3)), "a b c".to_string()),
-            (ts(day(4)), "d".to_string()),
-            (ts(day(5)), "e".to_string()),
+            (ts(day(3)), "a b c"),
+            (ts(day(4)), "d"),
+            (ts(day(5)), "e"),
         ];
 
-        let all: Vec<i64> = rows.iter().map(|(ts, _)| *ts).collect();
-        let stats = compute_dictation_stats(&rows, &all, today);
+        for (timestamp, text) in rows {
+            insert_entry(&conn, timestamp, text, None);
+        }
+        let cache = StatsCache::load(
+            &conn,
+            StatsClock {
+                today,
+                ..StatsClock::now()
+            },
+        )
+        .unwrap();
+        let stats = stats_from_days(&cache.days, today);
         assert_eq!(stats.today_words, 4);
         assert_eq!(stats.today_dictations, 2);
         assert_eq!(stats.week_words, 11);
@@ -1659,15 +1697,30 @@ mod tests {
                 .timestamp()
         };
 
-        // Only today is inside the word-count window.
-        let recent = vec![(ts(day(0)), "one two".to_string())];
-        // A 4-day run 100+ days ago is the all-time best streak.
-        let all: Vec<i64> = vec![day(0), day(100), day(101), day(102), day(103)]
-            .into_iter()
-            .map(ts)
-            .collect();
-
-        let stats = compute_dictation_stats(&recent, &all, today);
+        let conn = setup_conn();
+        insert_entry(&conn, ts(today), "one two", None);
+        for n in 100..=103 {
+            insert_entry(&conn, ts(day(n)), "old words", None);
+        }
+        let cutoff = day(71)
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .unwrap()
+            .timestamp();
+        insert_entry(&conn, cutoff - 1, "outside", None);
+        insert_entry(&conn, cutoff, "inside", None);
+        let cache = StatsCache::load(
+            &conn,
+            StatsClock {
+                today,
+                ..StatsClock::now()
+            },
+        )
+        .unwrap();
+        assert_eq!(cache.days[&day(72)], (0, 1));
+        assert_eq!(cache.days[&day(71)], (1, 1));
+        let stats = stats_from_days(&cache.days, today);
         assert_eq!(stats.today_words, 2);
         assert_eq!(stats.current_streak, 1);
         assert_eq!(stats.best_streak, 4);

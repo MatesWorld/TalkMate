@@ -8,8 +8,7 @@ import { verifyUpdate } from "./updater";
 
 const PREVIEW = "releases/preview.json";
 const LATEST = "releases/latest.json";
-/** What latest.json said before the last promotion. The website serves nothing
- * outside releases/. */
+/** Private rollback targets. The website serves nothing outside releases/. */
 const PREVIOUS = "manifests/previous.json";
 const JSON_TYPE = "application/json";
 const RECENT_DAYS = 3;
@@ -38,7 +37,7 @@ export interface ReleaseFile {
   sha256: string;
 }
 
-const parse = ({ data }: Stored) =>
+const parse = ({ data }: Pick<Stored, "data">) =>
   JSON.parse(new TextDecoder().decode(data)) as Manifest;
 
 export function compareVersions(left: string, right: string) {
@@ -179,6 +178,16 @@ async function fetchFiles(
   return [...files.values()];
 }
 
+// Keep the rollback for both sides of a promotion. The conditional write of
+// latest.json alone selects which one is active, even if the job stops there.
+function rollbackTarget(latest: Stored, previous: Stored | null) {
+  if (!previous) return null;
+  const record = JSON.parse(new TextDecoder().decode(previous.data));
+  if (record.version) return previous.data; // Original single-manifest format.
+  const target = record[sha256(latest.data)];
+  return target ? Buffer.from(target, "base64") : null;
+}
+
 /** Offers the tested preview to everyone, and returns it with its files. */
 export async function promote(
   storage: Storage,
@@ -186,6 +195,8 @@ export async function promote(
   verifyBuild: (files: ReleaseFile[], commit: string) => void | Promise<void>,
   pubkey?: string,
 ) {
+  // Read this first so a concurrent promotion also invalidates our write.
+  const previous = await storage.get(PREVIOUS);
   const latest = await readChannel(storage, LATEST);
   const preview = await readChannel(storage, PREVIEW);
   // A repeated run finds the version live, and only returns its files.
@@ -202,8 +213,17 @@ export async function promote(
   const files = await fetchFiles(storage, manifest, pubkey);
   await verifyBuild(files, manifest.commit);
   if (!live) {
-    const previous = await storage.get(PREVIOUS);
-    await storage.put(PREVIOUS, latest.data, JSON_TYPE, previous ?? "nothing");
+    const prior = rollbackTarget(latest, previous);
+    const targets = {
+      [sha256(latest.data)]: prior && Buffer.from(prior).toString("base64"),
+      [sha256(source.data)]: Buffer.from(latest.data).toString("base64"),
+    };
+    await storage.put(
+      PREVIOUS,
+      Buffer.from(JSON.stringify(targets)),
+      JSON_TYPE,
+      previous ?? "nothing",
+    );
     await storage.put(LATEST, source.data, JSON_TYPE, latest);
   }
   return { manifest, files };
@@ -218,13 +238,20 @@ export async function rollBack(
 ) {
   const latest = await readChannel(storage, LATEST);
   if (latest.manifest.version === version) return;
-  const previous = await readChannel(storage, PREVIOUS);
-  if (previous.manifest.version !== version)
+  const targets = await storage.get(PREVIOUS);
+  const data = rollbackTarget(latest, targets);
+  if (!targets || !data)
+    throw new Error("No previous release can be restored.");
+  const previous = parse({ data });
+  if (previous.version !== version)
     throw new Error(
-      `Only ${previous.manifest.version} can be restored, not ${version}.`,
+      `Only ${previous.version} can be restored, not ${version}.`,
     );
-  await fetchFiles(storage, previous.manifest, pubkey);
-  await storage.put(LATEST, previous.data, JSON_TYPE, latest);
+  await fetchFiles(storage, previous, pubkey);
+  // Retire the older target before restoring its release. Retrying this
+  // rollback is safe, but a second rollback cannot go back another version.
+  await storage.put(PREVIOUS, data, JSON_TYPE, targets);
+  await storage.put(LATEST, data, JSON_TYPE, latest);
 }
 
 export interface GitHubRelease {
@@ -305,7 +332,12 @@ export async function pruneStorage(
   const channels = [LATEST, PREVIEW, PREVIOUS];
   const read = () => Promise.all(channels.map((key) => storage.get(key)));
   const before = await read();
-  const live = before.filter((stored) => stored !== null).map(parse);
+  const [latest, preview, previous] = before;
+  if (!latest) throw new Error(`${LATEST} is missing.`);
+  const live = [parse(latest)];
+  if (preview) live.push(parse(preview));
+  const target = rollbackTarget(latest, previous);
+  if (target) live.push(parse({ data: target }));
   const old = oldFiles(releases, await storage.list("releases/"), live, now);
   // Stop if a channel moved while the files were being listed.
   const after = await read();

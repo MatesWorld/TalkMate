@@ -22,6 +22,7 @@ pub use vocabulary::{
 use std::path::Path;
 use std::sync::Mutex;
 use suggestion_policy::{SuggestionOutcome, VocabularySuggestionPolicy};
+use talkmate_core::sync::merge::Kind;
 use talkmate_core::vocabulary::learning::ProposedCorrection;
 
 /// Process-wide access to the small JSON stores. Callers take snapshots,
@@ -52,11 +53,51 @@ impl TalkMateStores {
             .to_vec()
     }
 
-    pub fn clipboard_loaded(&self) -> bool {
-        self.clipboard
+    /// When a whole file is missing at startup, ask peers for another copy.
+    pub fn missing_lists(&self, notes: &notes::NoteStore) -> Vec<Kind> {
+        let mut missing = Vec::new();
+        if !self
+            .clipboard
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|e| e.into_inner())
             .loaded()
+        {
+            missing.push(Kind::Clipboard);
+        }
+        if self
+            .shortcuts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load
+            == json_file::Load::Missing
+        {
+            missing.push(Kind::Shortcut);
+        }
+        if self
+            .vocabulary
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load
+            == json_file::Load::Missing
+        {
+            missing.push(Kind::Vocabulary);
+        }
+        if notes.load == json_file::Load::Missing {
+            missing.push(Kind::Note);
+        }
+        missing
+    }
+
+    pub fn sync_vocabulary(&self) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
+        let store = self.vocabulary.lock().unwrap_or_else(|e| e.into_inner());
+        store.load.check()?;
+        Ok(store.entries().to_vec())
+    }
+
+    pub fn sync_shortcuts(&self) -> anyhow::Result<Vec<VoiceShortcut>> {
+        let store = self.shortcuts.lock().unwrap_or_else(|e| e.into_inner());
+        store.load.check()?;
+        Ok(store.shortcuts().to_vec())
     }
 
     pub fn latest_clipboard_text(&self) -> Option<String> {
@@ -351,6 +392,90 @@ pub(crate) fn now_iso8601() -> String {
 #[cfg(test)]
 mod learning_tests {
     use super::*;
+
+    #[test]
+    fn sync_distinguishes_a_missing_list_a_bad_read_and_a_saved_deletion() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let notes = notes::NoteStore::load(path);
+        let stores = TalkMateStores::load(path);
+        assert!(stores.missing_lists(&notes).contains(&Kind::Shortcut));
+        assert!(stores.missing_lists(&notes).contains(&Kind::Vocabulary));
+        let shortcut = stores.add_voice_shortcut("hello", "hi", &[], None).unwrap();
+        let words = stores.add_vocabulary("Figma", &[], false).unwrap();
+        stores.remove_voice_shortcut(&shortcut[0].id).unwrap();
+        stores.remove_vocabulary(&words[0].id).unwrap();
+        let stores = TalkMateStores::load(path);
+        assert!(!stores.missing_lists(&notes).contains(&Kind::Shortcut));
+        assert!(!stores.missing_lists(&notes).contains(&Kind::Vocabulary));
+        assert!(stores.sync_shortcuts().unwrap().is_empty());
+        assert!(stores.sync_vocabulary().unwrap().is_empty());
+
+        std::fs::write(path.join("voice-shortcuts.json"), "[").unwrap();
+        std::fs::write(path.join("personal-vocabulary.json"), "null").unwrap();
+        let stores = TalkMateStores::load(path);
+        assert!(stores.sync_shortcuts().is_err());
+        assert!(stores.sync_vocabulary().is_err());
+        assert!(stores.apply_synced_shortcuts(shortcut, &[]).is_err());
+        assert!(stores.apply_synced_vocabulary(words, &[]).is_err());
+        assert_eq!(
+            std::fs::read(path.join("voice-shortcuts.json")).unwrap(),
+            b"["
+        );
+        assert_eq!(
+            std::fs::read(path.join("personal-vocabulary.json")).unwrap(),
+            b"null"
+        );
+    }
+
+    #[test]
+    fn failed_edits_and_merges_never_reach_sync_or_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let stores = TalkMateStores::load(path);
+        let shortcuts = stores.add_voice_shortcut("hello", "hi", &[], None).unwrap();
+        let words = stores.add_vocabulary("Figma", &[], false).unwrap();
+        let s = &shortcuts[0].id;
+        let w = &words[0].id;
+        let files = ["voice-shortcuts.json.tmp", "personal-vocabulary.json.tmp"];
+        for file in files {
+            std::fs::create_dir(path.join(file)).unwrap();
+        }
+        assert!(stores
+            .add_voice_shortcut("later", "bye", &[], None)
+            .is_err());
+        assert!(stores.add_vocabulary("TalkMate", &[], false).is_err());
+        assert!(stores
+            .update_voice_shortcut(s, "cheers", "thanks", &[], None)
+            .is_err());
+        assert!(stores.update_vocabulary(w, "Sketch", &[]).is_err());
+        assert!(stores.remove_voice_shortcut(s).is_err());
+        assert!(stores.remove_vocabulary(w).is_err());
+        assert!(stores
+            .apply_synced_shortcuts(
+                vec![shortcuts::new_shortcut("remote", "text")],
+                std::slice::from_ref(s)
+            )
+            .is_err());
+        assert!(stores
+            .apply_synced_vocabulary(
+                vec![vocabulary::new_entry("Remote", vec![], false)],
+                std::slice::from_ref(w)
+            )
+            .is_err());
+        assert_eq!(stores.sync_shortcuts().unwrap(), shortcuts);
+        assert_eq!(stores.sync_vocabulary().unwrap(), words);
+        for file in files {
+            std::fs::remove_dir(path.join(file)).unwrap();
+        }
+        stores
+            .add_voice_shortcut("later", "bye", &[], None)
+            .unwrap();
+        stores.add_vocabulary("TalkMate", &[], false).unwrap();
+        let reloaded = TalkMateStores::load(path);
+        assert_eq!(reloaded.sync_shortcuts().unwrap()[0], shortcuts[0]);
+        assert_eq!(reloaded.sync_vocabulary().unwrap()[0], words[0]);
+    }
 
     #[test]
     fn undo_keeps_manual_and_edited_words_and_survives_restart() {

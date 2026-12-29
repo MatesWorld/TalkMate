@@ -25,6 +25,7 @@ import {
   type BarLayout,
   type ClipboardEntry,
   type HistoryEntry,
+  events,
   type Screenshot,
   type VoiceShortcut,
 } from "@/bindings";
@@ -41,6 +42,7 @@ import { microphoneNames } from "@/lib/microphoneName";
 import { primaryShortcut } from "@/lib/shortcuts";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { useOsType } from "@/hooks/useOsType";
+import { unwrapCommand } from "@/lib/commandResult";
 import { deleteKey } from "@/lib/undoDelete";
 
 type Menu = "mic" | "recent" | "clipboard" | "shortcuts";
@@ -183,8 +185,7 @@ export const TalkMateBar: React.FC<{
     return () => hovered?.removeAttribute("data-hover");
   }, [hovered]);
 
-  // Read at rest and again on every open, for the hint's shortcut and the
-  // chosen microphone.
+  // Read at rest and again on every open for the hint’s shortcut.
   const open = layout !== "idle";
   useEffect(() => {
     void commands.getAppSettings().then((result) => {
@@ -239,7 +240,6 @@ export const TalkMateBar: React.FC<{
       <MicrophoneMenu
         shown={menu === "mic"}
         os={os}
-        stored={settings?.selected_microphone ?? null}
         onPicked={() => closeMenu("mic")}
       />
       <RecentDictationsMenu
@@ -319,39 +319,42 @@ const hint = (
 const MicrophoneMenu: React.FC<{
   shown: boolean;
   os: OSType;
-  stored: string | null;
   onPicked: () => void;
-}> = ({ shown, os, stored, onPicked }) => {
+}> = ({ shown, os, onPicked }) => {
   const { t } = useTranslation();
   const [devices, setDevices] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
 
-  // Fresh on every open: microphones come and go. A pick made since the
-  // bar opened stays checked, as settings are only read on open.
+  // Settings can switch the microphone while the Bar stays mounted.
   useEffect(() => {
     if (!shown) return;
+    let current = true;
+    void commands.getAppSettings().then((result) => {
+      if (current && result.status === "ok")
+        setChosen(result.data.selected_microphone ?? null);
+    });
     void commands.getAvailableMicrophones().then((result) => {
-      if (result.status === "ok")
+      if (current && result.status === "ok")
         setDevices(
           result.data
             .filter((device) => !device.is_default)
             .map((device) => device.name),
         );
     });
+    return () => {
+      current = false;
+    };
   }, [shown]);
 
   // The backend's system-default sentinel, like MicrophoneSelector.
-  const chosen = picked ?? stored;
   const selected =
     chosen && chosen.toLowerCase() !== "default" && devices.includes(chosen)
       ? chosen
       : "default";
   const names = microphoneNames(devices, os);
   const pick = async (value: string) => {
-    setPicked(value);
     const result = await commands.setSelectedMicrophone(value);
     if (result.status === "ok") onPicked();
-    else setPicked(null);
   };
 
   return (
@@ -411,10 +414,21 @@ const RecentDictationsMenu: React.FC<{
   // Fresh on every open. A few extra, as an empty dictation has no text.
   useEffect(() => {
     if (!shown) return;
+    const removed = new Set<number>();
+    const unlisten = events.historyUpdatePayload.listen(({ payload }) => {
+      if (payload.action !== "deleted") return;
+      removed.add(payload.id);
+      setEntries(
+        (list) => list?.filter((entry) => entry.id !== payload.id) ?? null,
+      );
+    });
+    let current = true;
     void commands.getHistoryEntries(null, RECENT_COUNT + 5).then((result) => {
+      if (!current) return;
       setEntries(
         result.status === "ok"
           ? result.data.entries
+              .filter((entry) => !removed.has(entry.id))
               .filter(
                 (entry) => finalText(entry).trim() || entry.screenshots?.length,
               )
@@ -422,6 +436,10 @@ const RecentDictationsMenu: React.FC<{
           : [],
       );
     });
+    return () => {
+      current = false;
+      void unlisten.then((stop) => stop());
+    };
   }, [shown]);
 
   return (
@@ -459,17 +477,16 @@ const RecentDictationsMenu: React.FC<{
               }
               shown={shown}
               copied={copied === String(entry.id)}
-              onPaste={() => {
-                // Pastes the screenshots, then the text, never sending.
-                // Shows the Copy Fallback Modal if it can't.
-                void commands.insertHistoryEntry(entry.id);
-                onDone();
-              }}
+              onPaste={() =>
+                commands
+                  .insertHistoryEntry(entry.id)
+                  .then(unwrapCommand)
+                  .then(onDone)
+              }
               onCopy={() =>
-                void copyDictation(
-                  finalText(entry),
-                  entry.screenshots ?? [],
-                ).then(() => markCopied(String(entry.id)))
+                copyDictation(finalText(entry), entry.screenshots ?? []).then(
+                  () => markCopied(String(entry.id)),
+                )
               }
               onDelete={() =>
                 deleteWithToast({
@@ -545,12 +562,14 @@ const ClipboardMenu: React.FC<{
               detail={timeAgo(entry.copiedAt, i18n.language)}
               shown={shown}
               copied={copied === entry.id}
-              onPaste={() => {
-                void commands.insertClipboardEntry(entry.id);
-                onDone();
-              }}
+              onPaste={() =>
+                commands
+                  .insertClipboardEntry(entry.id)
+                  .then(unwrapCommand)
+                  .then(onDone)
+              }
               onCopy={() =>
-                void writeText(entry.text).then(() => markCopied(entry.id))
+                writeText(entry.text).then(() => markCopied(entry.id))
               }
               onDelete={() =>
                 deleteWithToast({
@@ -649,8 +668,8 @@ const TextRow: React.FC<{
   detail: React.ReactNode;
   shown: boolean;
   copied: boolean;
-  onPaste: () => void;
-  onCopy: () => void;
+  onPaste: () => Promise<void>;
+  onCopy: () => Promise<void>;
   onDelete: () => void;
 }> = ({ rowKey, text, detail, shown, copied, onPaste, onCopy, onDelete }) => {
   const { t } = useTranslation();
@@ -665,7 +684,9 @@ const TextRow: React.FC<{
         role="menuitem"
         tabIndex={shown ? 0 : -1}
         className="bar-menu-paste"
-        onClick={onPaste}
+        onClick={() =>
+          void onPaste().catch(() => emit("bar-action-failed", "paste"))
+        }
       >
         <span className="bar-menu-label" dir="auto">
           {text}
@@ -677,7 +698,9 @@ const TextRow: React.FC<{
         tabIndex={shown ? 0 : -1}
         className="bar-menu-icon"
         aria-label={t("talkmateUi.common.copy")}
-        onClick={onCopy}
+        onClick={() =>
+          void onCopy().catch(() => emit("bar-action-failed", "copy"))
+        }
       >
         {copied ? <CheckmarkIcon size={14} /> : <DocOnDocIcon size={14} />}
       </button>
@@ -818,16 +841,37 @@ const VoiceShortcutsMenu: React.FC<{ shown: boolean; onDone: () => void }> = ({
 
   useEffect(() => {
     if (!shown) return;
+    const removed = new Set<string>();
+    let current = true;
+    const unlisten = listen<string>(
+      "voice-shortcut-removed",
+      ({ payload: id }) => {
+        removed.add(id);
+        setShortcuts(
+          (list) => list?.filter((shortcut) => shortcut.id !== id) ?? null,
+        );
+      },
+    );
     void commands
       .getVoiceShortcuts()
-      .then((list) =>
-        setShortcuts(
-          [...list].sort((left, right) =>
-            right.createdAt.localeCompare(left.createdAt),
+      .then(
+        (list) =>
+          current &&
+          setShortcuts(
+            list
+              .filter((shortcut) => !removed.has(shortcut.id))
+              .sort((left, right) =>
+                right.createdAt.localeCompare(left.createdAt),
+              ),
           ),
-        ),
       )
-      .catch(() => setShortcuts([]));
+      .catch(() => {
+        if (current) setShortcuts([]);
+      });
+    return () => {
+      current = false;
+      void unlisten.then((stop) => stop());
+    };
   }, [shown]);
 
   return (
@@ -849,12 +893,14 @@ const VoiceShortcutsMenu: React.FC<{ shown: boolean; onDone: () => void }> = ({
             }
             shown={shown}
             copied={copied === shortcut.id}
-            onPaste={() => {
-              void commands.insertVoiceShortcut(shortcut.id);
-              onDone();
-            }}
+            onPaste={() =>
+              commands
+                .insertVoiceShortcut(shortcut.id)
+                .then(unwrapCommand)
+                .then(onDone)
+            }
             onCopy={() =>
-              void writeText(shortcut.replacement).then(() =>
+              writeText(shortcut.replacement).then(() =>
                 markCopied(shortcut.id),
               )
             }

@@ -4,6 +4,21 @@ import TalkMateStorage
 import Testing
 import UIKit
 
+@Test func cancelledProviderRequestsLeaveTheSettingsErrorAlone() async {
+    let previous = PersonalAPI.lastFailure
+    await #expect(throws: CancellationError.self) {
+        try await PersonalAPI.noting { () async throws -> String in throw URLError(.cancelled) }
+    }
+    let cleanup = Task {
+        try await PersonalAPI.noting { () async throws -> String in
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw APIFailure.failed
+        }
+    }
+    await #expect(throws: CancellationError.self) { try await cleanup.value }
+    #expect(PersonalAPI.lastFailure == previous)
+}
+
 @MainActor
 struct KeyboardRetranscriptionTests {
     private let original = HistoryEntry(id: UUID(), createdAt: Date(), rawText: "old words", finalText: "Old words.", outcome: .cleaned)

@@ -35,6 +35,19 @@ enum RecordingsHarness {
         log("before TalkMate opens: shared cleanup \(SharedModels.cleanup?.rawValue ?? "none"), \(cleanupFiles(.precise))")
         let gpu = KeyboardGPUEngine()
         gpu.log = { WebGPUBenchmark.appendLog(logName, $0) }
+        check("a missing model manifest entry is never installed", !ModelInstaller.installed([], in: FileManager.default.temporaryDirectory))
+        // Exercise a coordinator whose storage never opened, without touching shared data.
+        let unopened = DictationCoordinator(gpu: gpu)
+        if let draft = unopened.saveNote(html: "<p>Draft</p>") {
+            let deleted = await unopened.deleteNote(draft.id)
+            check("a draft stays when deletion cannot reach storage", !deleted && unopened.notes == [draft])
+        } else { check("a draft is available before storage opens", false) }
+        let original = unopened.settings
+        do {
+            try await unopened.saveSettings { $0.fullStop.toggle() }
+            check("settings require storage", false)
+        } catch { check("settings stay unchanged when saving fails", unopened.settings == original) }
+
         let coordinator = DictationCoordinator(gpu: gpu)
         coordinator.syncs = false
         await coordinator.prepare()
@@ -146,7 +159,9 @@ enum RecordingsHarness {
             recordings.textSaved(old)
             try await store.saveHistory(HistoryEntry(id: old, createdAt: Date(), rawText: "old", finalText: "old", outcome: .raw))
             age(old, by: RecordingRetention.current.maxAge + 60)
+            let revision = coordinator.historyRevision
             await coordinator.pruneRecordings()
+            check("Home learns that recordings expired", coordinator.historyRevision > revision && !coordinator.recordingIDs().contains(old))
             check("a recording whose dictation left History goes", !recordings.contains(gone))
             check("a recording waiting for its text stays", recordings.contains(waiting))
             check("a recording older than Keep recordings goes", !recordings.contains(old))

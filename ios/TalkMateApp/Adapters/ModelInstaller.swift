@@ -93,7 +93,13 @@ actor ModelInstaller {
     /// The models whose every file is installed.
     func installed() -> Set<LocalModel> {
         let all = SpeechModel.allCases.map(LocalModel.speech) + CleanupModel.allCases.map(LocalModel.cleanup)
-        return Set(all.filter { model in files(for: [model]).allSatisfy { ModelTransfers.landed($0, in: root) } })
+        return Set(all.filter { model in
+            Self.installed(files(for: [model]), in: root)
+        })
+    }
+
+    static func installed(_ files: [ModelArtifact], in root: URL) -> Bool {
+        !files.isEmpty && files.allSatisfy { ModelTransfers.landed($0, in: root) }
     }
 
     /// Whether models were installed before, even if an update has since changed which are needed.
@@ -113,6 +119,7 @@ actor ModelInstaller {
     /// Downloads whatever `models` still miss.
     func install(_ models: [LocalModel], progress: @escaping @Sendable (Double) async -> Void) async throws {
         let fm = FileManager.default
+        guard models.allSatisfy({ !files(for: [$0]).isEmpty }) else { throw InstallError.manifest }
         let parent = root.deletingLastPathComponent()
         // Staging folders from before downloads could resume.
         for item in (try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)) ?? []
@@ -393,7 +400,7 @@ extension ModelInstaller {
                   info.id == folder.lastPathComponent, let model = info.model else { return nil }
             switch model {
             case .speech:
-                guard speechFiles.allSatisfy({ fm.fileExists(atPath: folder.appendingPathComponent($0).path) }) else { return nil }
+                guard !speechFiles.isEmpty, speechFiles.allSatisfy({ fm.fileExists(atPath: folder.appendingPathComponent($0).path) }) else { return nil }
             case .cleanup:
                 let size = try? folder.appendingPathComponent("model.gguf").resourceValues(forKeys: [.fileSizeKey]).fileSize
                 guard size == Int(info.bytes) else { return nil }
@@ -531,14 +538,7 @@ extension ModelInstaller {
         let receipt = ImportedModel(id: id, name: name, bytes: total, prefix: template?.0, suffix: template?.1)
         guard receipt.model != nil else { throw InstallError.manifest }
         try Task.checkCancellation()
-        let dest = importedFolder.appendingPathComponent(id)
-        let data = try JSONEncoder().encode(receipt)
-        if fm.fileExists(atPath: dest.path) {
-            try data.write(to: dest.appendingPathComponent("model.json"), options: .atomic)
-        } else {
-            try data.write(to: stage.appendingPathComponent("model.json"))
-            try fm.moveItem(at: stage, to: dest)
-        }
+        try receipt.install(from: stage)
         return []
     }
 }

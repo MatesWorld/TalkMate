@@ -14,9 +14,7 @@ final class VocabularyHandler {
         /// The words without those that wait to be deleted.
         let terms = { coordinator.settings.vocabulary.filter { !deletes.hidden.contains(.init(.word, $0.id)) } }
         let feed = ChangeFeed(.vocabularyChanged, app) {
-            Wire.Vocabulary(terms: terms().map {
-                Wire.VocabularyTerm(id: $0.id, term: $0.term, aliases: $0.aliases, addedFromSuggestion: $0.addedFromSuggestion)
-            })
+            Wire.Vocabulary(terms: terms().map(Self.wire))
         }
         feed.follow(coordinator.$settings)
         feed.follow(deletes.$hidden)
@@ -28,6 +26,7 @@ final class VocabularyHandler {
                 guard let term = terms().first(where: { $0.id == id }) else { throw BridgeError.notFound }
                 return term
             }
+            if let shown = save.original, original.map(Self.wire) != shown { throw BridgeError.notFound }
             let checked: (term: String, aliases: [String])
             do {
                 checked = try Vocabulary.validate(save.term, misspellings: save.misspellings, existing: terms().filter { $0.id != original?.id })
@@ -37,13 +36,16 @@ final class VocabularyHandler {
             // A word that waits to be deleted goes first, so its spellings are free. Not when the
             // edit leaves them as they were.
             if original?.term != checked.term || original?.aliases != checked.aliases { await deletes.finish(.word) }
-            if let original, let index = coordinator.settings.vocabulary.firstIndex(where: { $0.id == original.id }) {
-                coordinator.settings.vocabulary[index] = original.edited(term: checked.term, aliases: checked.aliases)
-            } else {
-                coordinator.settings.vocabulary.append(VocabularyTerm(checked.term, aliases: checked.aliases))
-            }
+            let word = original?.edited(term: checked.term, aliases: checked.aliases)
+                ?? VocabularyTerm(checked.term, aliases: checked.aliases)
+            do { try await coordinator.saveSettings { try $0.save(word, replacing: original) } }
+            catch is StaleEdit { throw BridgeError.notFound }
             return Wire.VocabularySaved(error: nil)
         }
+    }
+
+    private nonisolated static func wire(_ item: VocabularyTerm) -> Wire.VocabularyTerm {
+        Wire.VocabularyTerm(id: item.id, term: item.term, aliases: item.aliases, addedFromSuggestion: item.addedFromSuggestion)
     }
 
     private static func problem(_ error: any Error) -> Wire.VocabularyProblem {

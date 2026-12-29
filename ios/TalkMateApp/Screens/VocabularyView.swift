@@ -99,23 +99,17 @@ struct VocabularyView: View {
 
     private func delete(_ term: VocabularyTerm) {
         deletes.delete(.init(.word, term.id), text: "Deleted “\(term.term)”") {
-            coordinator.settings.vocabulary.removeAll { $0.id == term.id }
-            return nil
+            await coordinator.deleteWord(term)
         }
     }
 
     /// Replaces the edited term in place, or adds a new one at the end (newest). A word that waits
     /// to be deleted goes first, so its spellings are free. Not when the edit leaves them as they were.
-    private func save(_ editing: Editing, term: String) {
-        Task {
-            let original = editing.original
-            if original?.term != term || original?.aliases != editing.aliases { await deletes.finish(.word) }
-            if let original, let index = coordinator.settings.vocabulary.firstIndex(where: { $0.id == original.id }) {
-                coordinator.settings.vocabulary[index] = original.edited(term: term, aliases: editing.aliases)
-            } else {
-                coordinator.settings.vocabulary.append(VocabularyTerm(term, aliases: editing.aliases))
-            }
-        }
+    private func save(_ editing: Editing, term: String) async throws {
+        let original = editing.original
+        if original?.term != term || original?.aliases != editing.aliases { await deletes.finish(.word) }
+        let word = original?.edited(term: term, aliases: editing.aliases) ?? VocabularyTerm(term, aliases: editing.aliases)
+        try await coordinator.saveSettings { try $0.save(word, replacing: original) }
     }
 }
 
@@ -156,9 +150,9 @@ private struct VocabularyEditor: View {
     @State private var detent: PresentationDetent
     @FocusState private var focus: Field?
     let existing: [VocabularyTerm]
-    let save: (VocabularyView.Editing, String) -> Void
+    let save: (VocabularyView.Editing, String) async throws -> Void
 
-    init(editing: VocabularyView.Editing, existing: [VocabularyTerm], save: @escaping (VocabularyView.Editing, String) -> Void) {
+    init(editing: VocabularyView.Editing, existing: [VocabularyTerm], save: @escaping (VocabularyView.Editing, String) async throws -> Void) {
         _editing = State(initialValue: editing)
         _correcting = State(initialValue: !editing.aliases.isEmpty)
         _boxes = State(initialValue: MisspellingBox.boxes(for: editing.aliases))
@@ -190,16 +184,19 @@ private struct VocabularyEditor: View {
     private var typed: [String] { [editing.term] + boxes.map(\.text) }
 
     /// Saves what is typed, or says the first problem with it, so nothing is silently dropped.
-    private func submit() -> Bool {
+    private func submit() async -> Bool {
         let others = existing.filter { $0.id != editing.original?.id }
         do {
             let checked = try Vocabulary.validate(editing.term, misspellings: correcting ? boxes.map(\.text) : nil, existing: others)
             var edited = editing
             edited.aliases = checked.aliases
-            save(edited, checked.term)
+            try await save(edited, checked.term)
             return true
+        } catch is StaleEdit {
+            self.error = "This word changed. Reopen it to see the latest version."
+            return false
         } catch {
-            self.error = Self.message(for: error)
+            self.error = error is TextValidationError ? Self.message(for: error) : "Could not save this word. Try again."
             return false
         }
     }

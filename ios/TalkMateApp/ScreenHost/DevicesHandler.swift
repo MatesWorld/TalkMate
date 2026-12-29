@@ -3,7 +3,6 @@ import Combine
 import Foundation
 import TalkMateCore
 import TalkMateScreenContract
-import VisionKit
 
 /// `devices.*`: the computers this device syncs with directly, as Settings › Devices shows them.
 /// A computer is paired only by a scan made here, in Swift: the code is read, used and dropped
@@ -36,7 +35,7 @@ final class DevicesHandler {
             await network.remove(request.id)
         }
         handlers.answer(.devicesPair) {
-            guard DataScannerViewController.isSupported else { throw BridgeError.failed }
+            guard CodeScanner.canScan else { throw BridgeError.failed }
             guard await AVCaptureDevice.requestAccess(for: .video) else { return Wire.DevicePairing(.cameraDenied) }
             guard let text = await app.presenter.scanCode(accepts: { SyncPairingLink($0) != nil }) else {
                 return Wire.DevicePairing(.cancelled)

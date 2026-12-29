@@ -356,16 +356,46 @@ private struct ComputerModelsView: View {
 /// The camera, reporting the first code from a computer's TalkMate that it sees, as its text.
 /// `accepts` says which codes count: by default, a Connected Computer's, outdated ones included, so
 /// the user is told to show a new one.
-struct CodeScanner: UIViewControllerRepresentable {
+struct CodeScanner: View {
     var accepts: (String) -> Bool = { PairingLink($0) != nil || PairingLink.isOutdated($0) }
     let found: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(accepts: accepts, found: found) }
+    @Environment(\.dismiss) private var dismiss
+    @State private var failed = false
+
+    // Availability may be false before the first camera permission prompt.
+    static var canScan: Bool {
+        DataScannerViewController.isSupported &&
+            (AVCaptureDevice.authorizationStatus(for: .video) != .authorized || DataScannerViewController.isAvailable)
+    }
+
+    var body: some View {
+        if failed || !DataScannerViewController.isAvailable {
+            ContentUnavailableView {
+                Label("Camera unavailable", systemImage: "camera")
+            } description: {
+                Text("Close the scanner and try again.")
+            } actions: {
+                Button("Close") { dismiss() }
+            }
+        } else {
+            ScannerCamera(accepts: accepts, found: found, failed: { failed = true })
+        }
+    }
+}
+
+private struct ScannerCamera: UIViewControllerRepresentable {
+    let accepts: (String) -> Bool
+    let found: (String) -> Void
+    let failed: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(accepts: accepts, found: found, failed: failed) }
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
-        try? scanner.startScanning()
+        do { try scanner.startScanning() }
+        catch { Task { @MainActor [coordinator = context.coordinator] in coordinator.unavailable() } }
         return scanner
     }
 
@@ -374,10 +404,22 @@ struct CodeScanner: UIViewControllerRepresentable {
     @MainActor final class Coordinator: DataScannerViewControllerDelegate {
         private let accepts: (String) -> Bool
         private let found: (String) -> Void
+        private let failed: () -> Void
         private var done = false
-        init(accepts: @escaping (String) -> Bool, found: @escaping (String) -> Void) {
+        init(accepts: @escaping (String) -> Bool, found: @escaping (String) -> Void, failed: @escaping () -> Void) {
             self.accepts = accepts
             self.found = found
+            self.failed = failed
+        }
+
+        func unavailable() {
+            guard !done else { return }
+            done = true
+            failed()
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            unavailable()
         }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {

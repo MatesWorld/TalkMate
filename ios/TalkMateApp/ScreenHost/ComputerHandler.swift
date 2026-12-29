@@ -57,6 +57,7 @@ final class ComputerHandler {
             let text: String
             switch request.from {
             case .scan:
+                guard CodeScanner.canScan else { throw BridgeError.failed }
                 guard await AVCaptureDevice.requestAccess(for: .video) else { return Wire.ComputerPairing(.cameraDenied) }
                 guard let scanned = await app.presenter.scanCode(accepts: { PairingLink($0) != nil || PairingLink.isOutdated($0) }) else {
                     return Wire.ComputerPairing(.cancelled)

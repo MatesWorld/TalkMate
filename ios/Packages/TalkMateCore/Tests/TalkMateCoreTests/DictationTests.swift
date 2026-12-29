@@ -177,10 +177,88 @@ import Testing
     #expect(SpeechModel.allCases.allSatisfy { $0.fitsKeyboard(limit: nil, started: 0) })
 }
 
+@Test func setupAcceptsNewlyDeliveredRecordingsDatedBeforeTheFirstPoll() {
+    let entered = Date(), before = UUID(), id = UUID()
+    let start = entered.addingTimeInterval(0.1)
+    let entry = HistoryEntry(id: id, createdAt: start, rawText: "Hello", finalText: "Hello", outcome: .raw)
+    #expect(entry.delivered(insertion: id, previous: nil, entered: entered))
+    #expect(entry.delivered(insertion: id, previous: before, entered: entered))
+    #expect(!entry.delivered(insertion: id, previous: id, entered: entered))
+    #expect(!entry.delivered(insertion: before, previous: nil, entered: entered))
+    #expect(!entry.delivered(insertion: id, previous: nil, entered: entered.addingTimeInterval(0.25)))
+    #expect(!HistoryEntry.noTranscript(id: id, createdAt: start).delivered(insertion: id, previous: nil, entered: entered))
+}
+
+@Test func staleEditsCannotReplaceLearnedAliasesOrSyncedShortcutText() throws {
+    var settings = DictationSettings()
+    let word = VocabularyTerm("TalkMate")
+    let shortcut = VoiceShortcut(phrase: "sign off", replacement: "Thanks")
+    try settings.save(word, replacing: nil)
+    try settings.save(shortcut, replacing: nil)
+    settings.vocabulary = VocabularyLearning.adding(heard: "talk mate", term: word.term, to: settings.vocabulary)
+    let synced = shortcut.edited(phrase: shortcut.phrase, replacement: "Regards", aliases: [], typedVersion: nil)
+    try settings.save(synced, replacing: shortcut)
+    #expect(throws: StaleEdit.self) {
+        try settings.save(word.edited(term: "TalkMate Pro", aliases: []), replacing: word)
+    }
+    #expect(throws: StaleEdit.self) {
+        try settings.save(shortcut.edited(phrase: "bye", replacement: "Thanks", aliases: [], typedVersion: nil), replacing: shortcut)
+    }
+    #expect(settings.vocabulary.first?.aliases == ["talk mate"])
+    #expect(settings.shortcuts == [synced])
+    settings.shortcuts = []
+    #expect(throws: StaleEdit.self) { try settings.save(shortcut, replacing: synced) }
+    #expect(settings.shortcuts.isEmpty)
+}
+
+@Test func savedListsOnlyMigrateMissingFields() throws {
+    let decoder = JSONDecoder()
+    let legacy = Data(#"{"vocabulary":[{"term":"Hello"}],"shortcuts":[{"phrase":"Hi","replacement":"Hello"}]}"#.utf8)
+    let settings = try decoder.decode(DictationSettings.self, from: legacy)
+    #expect(settings.vocabulary.first?.aliases == [])
+    #expect(settings.shortcuts.first?.aliases == [])
+    #expect(try decoder.decode(DictationSettings.self, from: JSONEncoder().encode(settings)) == settings)
+    for (list, fields) in [("vocabulary", #""term":"Hello""#), ("shortcuts", #""phrase":"Hi","replacement":"Hello""#)] {
+        for value in ["null", "false"] {
+            let bad = Data(#"{"\#(list)":\#(value)}"#.utf8)
+            #expect(throws: DecodingError.self) { try decoder.decode(DictationSettings.self, from: bad) }
+            for key in ["aliases", "id", "createdAt", "updatedAt"] {
+                let entry = Data(#"{"\#(list)":[{\#(fields),"\#(key)":\#(value)}]}"#.utf8)
+                #expect(throws: DecodingError.self) { try decoder.decode(DictationSettings.self, from: entry) }
+            }
+        }
+    }
+}
+
 @Test func aSpeechModelIsFoundByItsFolder() {
+    // Existing destinations in Resources/model-manifest.json.
+    #expect(SpeechModel.cohereNano.folder == "cohere-transcribe-2.0-nano")
+    #expect(SpeechModel.cohere.folder == "cohere-transcribe-2.0")
+    #expect(SpeechModel.balanced.folder == "fluid-speech-pro/parakeet-tdt-0.6b-v3")
     let root = URL(fileURLWithPath: "/Models")
     for model in SpeechModel.allCases {
         #expect(SpeechModel.installed(in: root.appendingPathComponent(model.folder)) == model)
+    }
+}
+
+@Test func reimportRepairsMissingAndDamagedModelFiles() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = "custom-text-" + String(repeating: "a", count: 64)
+    let folder = root.appendingPathComponent(id)
+    let installed = folder.appendingPathComponent("model.gguf")
+    let verified = Data("good".utf8)
+    for name in ["first", "missing", "corrupt"] {
+        if name == "missing" { try FileManager.default.removeItem(at: installed) }
+        if name == "corrupt" { try Data("oops".utf8).write(to: installed) }
+        let stage = root.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+        try verified.write(to: stage.appendingPathComponent("model.gguf"))
+        let receipt = ImportedModel(id: id, name: name, bytes: 4, prefix: "", suffix: "")
+        try receipt.install(from: stage)
+        #expect(try Data(contentsOf: installed) == verified)
+        let saved = try Data(contentsOf: folder.appendingPathComponent("model.json"))
+        #expect(try JSONDecoder().decode(ImportedModel.self, from: saved) == receipt)
     }
 }
 

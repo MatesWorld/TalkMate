@@ -1,7 +1,6 @@
 import Foundation
 import TalkMateScreenContract
 import UIKit
-import VisionKit
 import os
 
 /// `app.*`: what the host is, what the surfaces report, and the two ways out of TalkMate.
@@ -20,7 +19,7 @@ final class AppHandler {
                               build: info?["CFBundleVersion"] as? String ?? "",
                               idiom: UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone,
                               device: UIDevice.current.model,
-                              canScanCodes: DataScannerViewController.isSupported,
+                              canScanCodes: CodeScanner.canScan,
                               debug: debug)
         }
         handlers.run(.appReady) { (report: Wire.Ready) in

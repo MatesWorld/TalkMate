@@ -340,6 +340,7 @@ public enum Wire {
 
     public struct VocabularySave: Value {
         public var originalId: String?
+        public var original: VocabularyTerm?
         public var term: String
         public var misspellings: [String]?
     }
@@ -380,6 +381,7 @@ public enum Wire {
 
     public struct ShortcutSave: Value {
         public var originalId: String?
+        public var original: VoiceShortcut?
         public var phrase: String
         public var replacement: String
         public var typedVersion: String?

@@ -478,8 +478,8 @@ public enum ComputerTakeover {
 
         public var message: String {
             switch self {
-            case .away: "Can't reach your computer - Using this iPhone instead"
-            case .broken: "Error on connected TalkMate setup on Computer - Using this iPhone instead"
+            case .away: "Can't reach your computer - Using this device instead"
+            case .broken: "Error on connected TalkMate setup on Computer - Using this device instead"
             }
         }
     }

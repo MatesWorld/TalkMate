@@ -223,9 +223,9 @@ mod tests {
             )
             .ok()
         };
-        let row = || CloudUsage::speech(CloudSpeech::GeminiApi, true, true, 24000, counted());
-        row().save(&db).unwrap();
-        row().save(&db).unwrap();
+        let row = CloudUsage::speech(CloudSpeech::GeminiApi, true, true, 24000, counted());
+        row.save(&db).unwrap();
+        row.save(&db).unwrap();
         let rows = recent(&db).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].requests, 2);

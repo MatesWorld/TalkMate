@@ -35,6 +35,14 @@ pub const SERVER_CONFIRMS: &[u8] = b"talkmate server confirms";
 const MOST_HOSTS: usize = 8;
 const PAIRING_FILE: &str = "paired-computer.json";
 
+/// Removing a pairing here succeeds even if the other computer refuses
+/// the notification. Report that refusal just like a network failure.
+pub async fn notify_removal(request: reqwest::RequestBuilder) -> anyhow::Result<()> {
+    let status = request.send().await?.status();
+    anyhow::ensure!(status.is_success(), "removal refused ({status})");
+    Ok(())
+}
+
 /// What this computer keeps of its pairing with another computer's server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pairing {
@@ -231,6 +239,27 @@ pub fn this_system() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn removal_requires_an_acknowledgement() {
+        for (reply, delivered) in [
+            ("HTTP/1.1 204 No Content\r\n\r\n", true),
+            ("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", false),
+            (
+                "HTTP/1.1 500 Server Error\r\nContent-Length: 0\r\n\r\n",
+                false,
+            ),
+        ] {
+            let (address, key, mut heard) = crate::server_pin::tests::tls_server(reply).await;
+            let client = crate::server_pin::KeyPin::new(Some(key)).client().unwrap();
+            let result = notify_removal(client.delete(format!("{address}/v1/devices/test"))).await;
+            assert!(heard
+                .try_recv()
+                .unwrap()
+                .starts_with(b"DELETE /v1/devices/test "));
+            assert_eq!(result.is_ok(), delivered);
+        }
+    }
 
     fn pairing() -> Pairing {
         Pairing {

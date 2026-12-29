@@ -229,6 +229,11 @@ test("showing a code offers a QR code for a phone and six digits for a computer,
   await addSyncDevice(page);
   await page.getByRole("button", { name: /Show a code/ }).click();
   await expect(page.getByText("Scan in the TalkMate app")).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog")
+      .locator('svg[role="img"]:has(path[fill="#111111"])'),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Computer" }).click();
   await expect(page.getByLabel("4 8 2 9 1 3")).toBeVisible();
   await expect(page.getByText("192.168.1.7:47821")).toBeVisible();

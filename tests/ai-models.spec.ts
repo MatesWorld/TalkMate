@@ -1753,6 +1753,9 @@ test("Cleanup shows unified Speed, Lists, and Writing style across local models,
 
   // Unknown chat provider shows "Varies" for Speed, Lists Yes, Writing style from provider.writing_style.
   await list.getByRole("option", { name: "Custom Plan", exact: true }).hover();
+  await expect(
+    details.getByRole("heading", { name: "Custom Plan", exact: true }),
+  ).toBeVisible();
   await expect(details.getByText("Varies", { exact: true })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(1);
   await expect(details.getByLabel("No", { exact: true })).toHaveCount(1);
@@ -1996,7 +1999,9 @@ test(
     const connect = page.getByRole("dialog", { name: "Connect a device" });
     // A phone scans the code; a computer types the same code.
     await expect(connect.getByText("Scan in the TalkMate app")).toBeVisible();
-    await expect(connect.locator("svg[viewBox]").first()).toBeVisible();
+    await expect(
+      connect.locator('svg[role="img"]:has(path[fill="#111111"])'),
+    ).toBeVisible();
     await connect.getByRole("tab", { name: "Computer" }).click();
     await expect(connect.getByText("482 913")).toBeVisible();
     await page.clock.runFor(6000);
@@ -2203,6 +2208,15 @@ test("a download nobody picked in Settings leaves a paired computer on its APIs"
   ).toHaveText("ChatGPT");
   expect(await settingsCalls(page)).toEqual([]);
 
+  // Only speech uses the owner's API. Separate cleanup stays on this computer.
+  await expect(
+    page.getByRole("combobox", { name: "Cleanup", exact: true }),
+  ).toHaveText("On this computer");
+  await expect(
+    page.getByText(
+      "Paired API cleanup is unavailable. TalkMate uses a local model if installed.",
+    ),
+  ).toBeVisible();
   // Picking one does change it.
   const list = await openModels(page, "Cleanup");
   await list.getByRole("option", { name: /Emberon-2/ }).click();
@@ -2227,6 +2241,27 @@ test("leaving this computer's Codex speech leaves the paired computer's API alon
       'settings:{"speech_model":"fluid_speech_pro"}',
       "change_cloud_speech:null",
     ]);
+  await expect(
+    page.getByRole("combobox", { name: "Speech", exact: true }),
+  ).toHaveText("ChatGPT");
+  expect(
+    await page.evaluate(() => (window as any).aiModels.status.cloud.speech),
+  ).toBe("openai_api");
+});
+
+test("a rejected speech provider leaves the current route in use", async ({
+  page,
+}) => {
+  const status = { ...pairedWithApis("openai_api"), linked: false };
+  status.text.find((p) => p.id === "gemini_api")!.ready = false;
+  await mountAiModels(page, status);
+  const result = await page.evaluate(async () => {
+    const path = "/src/stores/aiModelsStore.ts";
+    const { setCloudSpeech } = await import(path);
+    const error = await setCloudSpeech("gemini_api");
+    return [error?.problem, (window as any).aiModels.status.cloud.speech];
+  });
+  expect(result).toEqual(["not_available", "openai_api"]);
 });
 
 function cloudFixture() {

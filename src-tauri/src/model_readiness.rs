@@ -67,6 +67,37 @@ const MODELS_WAIT_STEP: Duration = Duration::from_millis(50);
 /// never settles, fails the dictation with its recording kept for Retry.
 const MODELS_WAIT_LIMIT: Duration = Duration::from_secs(120);
 
+/// While paired, only the old cleanup and style can move. Language and
+/// speech choices need the local server's own status first.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+enum Migration {
+    #[default]
+    Pending,
+    Copying,
+    AwaitingLocal,
+    Failed,
+    Settled,
+}
+
+impl Migration {
+    fn begin(&mut self, local: bool) -> bool {
+        if matches!(self, Self::Copying | Self::Settled) || (!local && *self == Self::AwaitingLocal)
+        {
+            return false;
+        }
+        *self = Self::Copying;
+        true
+    }
+
+    fn finish(&mut self, local: bool, success: bool) {
+        *self = match (local, success) {
+            (_, false) => Self::Failed,
+            (false, true) => Self::AwaitingLocal,
+            (true, true) => Self::Settled,
+        };
+    }
+}
+
 /// What the app knows of the server in use, since it last began to answer.
 #[derive(Default)]
 struct PreparationState {
@@ -83,11 +114,7 @@ struct PreparationState {
     /// Counts the times the server stopped answering or TalkMate paused, so a
     /// load that began before one does not count after it.
     stretch: u64,
-    /// Whether the user's earlier choices are on their way to the app's own
-    /// server.
-    copying_choices: bool,
-    /// Whether they are there. Until then its status is not the user's yet.
-    choices_on_server: bool,
+    migration: Migration,
     published: Option<DictationReadiness>,
 }
 
@@ -104,8 +131,12 @@ impl PreparationState {
             };
         };
         // The app's own server does not have the user's choices yet.
-        if !server.linked && !self.choices_on_server {
-            return DictationReadiness::Preparing;
+        if !server.linked && self.migration != Migration::Settled {
+            return if self.migration == Migration::Failed {
+                DictationReadiness::Failed
+            } else {
+                DictationReadiness::Preparing
+            };
         }
         match installed_speech_model(server) {
             // Nothing to load: the model has to be downloaded first.
@@ -196,13 +227,13 @@ fn installed_speech_model(server: &AiModelsStatus) -> Option<SpeechModel> {
 /// own server shows nothing until it has the choices the user made before
 /// it kept them, so no window takes a model for missing meanwhile.
 pub fn status_is_settled(app: &AppHandle, server: &AiModelsStatus) -> bool {
-    server.linked || app.state::<Arc<ModelReadiness>>().state().choices_on_server
+    server.linked || app.state::<Arc<ModelReadiness>>().state().migration == Migration::Settled
 }
 
 /// Whether nothing is left to download on `server` before it transcribes: it
-/// has the speech model it uses, or is a paired computer that uses an API.
+/// has the speech model it uses, a ready cloud route, or a paired API.
 fn has_speech(server: &AiModelsStatus) -> bool {
-    server.cloud().paired || installed_speech_model(server).is_some()
+    server.cloud().paired || cloud_speech_ready(server) || installed_speech_model(server).is_some()
 }
 
 /// [`has_speech`] of the server in use, so dictation is ready or soon will be.
@@ -221,14 +252,31 @@ impl ModelReadiness {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A retry can find the changes already applied after a lost reply.
+    /// No further server event will tell setup it can use this status.
+    fn remaining_choices(
+        &self,
+        settings: &crate::settings::AppSettings,
+        own: Option<&AiModelsStatus>,
+        settled: impl FnOnce(),
+    ) -> Option<serde_json::Value> {
+        let choices = choices_to_copy(settings, own);
+        if choices.is_none() {
+            self.state().migration.finish(own.is_some(), true);
+            if own.is_some() {
+                settled();
+            }
+        }
+        choices
+    }
+
     /// Uses what the app already knows, so it never waits for the server.
     pub fn status(&self, app: &AppHandle) -> DictationReadiness {
         let server = app.state::<Arc<ServerLink>>().status();
         let state = self.state();
-        if server
-            .as_ref()
-            .is_some_and(|s| (s.linked || state.choices_on_server) && cloud_speech_ready(s))
-        {
+        if server.as_ref().is_some_and(|s| {
+            (s.linked || state.migration == Migration::Settled) && cloud_speech_ready(s)
+        }) {
             return DictationReadiness::Ready;
         }
         state.status(server.as_ref())
@@ -339,6 +387,7 @@ pub fn server_changed(app: &AppHandle) {
 /// press of the shortcut and Retry call this, and a load that failed is
 /// tried again.
 pub fn prepare(app: &AppHandle) {
+    copy_choices_once(app);
     get_ready(app, true);
     publish_status(app);
 }
@@ -446,28 +495,28 @@ fn copy_choices_once(app: &AppHandle) {
         return;
     };
     let readiness = Arc::clone(&app.state::<Arc<ModelReadiness>>());
-    {
-        let mut state = readiness.state();
-        if state.choices_on_server || state.copying_choices {
-            return;
-        }
-        state.copying_choices = true;
+    let Some(current) = link.status() else {
+        return;
+    };
+    let own_status = (!current.linked).then_some(current);
+    let local = own_status.is_some();
+    if !readiness.state().migration.begin(local) {
+        return;
     }
-    // The own server's status, while it is the one in use.
-    let own_status = link.status().filter(|status| !status.linked);
     let mut settings = get_settings(app);
     // The languages are settled once the own server's status is known: copied,
     // or left out for a choice made on the page (see `choices_to_copy`). Then
     // the default goes back in settings, so they are never copied again.
-    let languages_settled = own_status.is_some();
-    let Some(choices) = choices_to_copy(&settings, own_status.as_ref()) else {
-        if languages_settled && settings.dictation_languages != default_dictation_languages() {
+    let Some(choices) = readiness.remaining_choices(&settings, own_status.as_ref(), || {
+        publish_choices(app);
+    }) else {
+        if local && settings.dictation_languages != default_dictation_languages() {
             settings.dictation_languages = default_dictation_languages();
             write_settings(app, settings);
         }
-        let mut state = readiness.state();
-        state.copying_choices = false;
-        state.choices_on_server = true;
+        if !local && link.status().is_some_and(|s| !s.linked) {
+            copy_choices_once(app);
+        }
         return;
     };
     let app = app.clone();
@@ -477,24 +526,40 @@ fn copy_choices_once(app: &AppHandle) {
             Ok(()) => {
                 let mut settings = get_settings(&app);
                 settings.server_has_choices = true;
-                if languages_settled {
+                if local {
                     settings.dictation_languages = default_dictation_languages();
                 }
                 write_settings(&app, settings);
                 log::info!("Copied the model choices to ServeMate: {choices}");
             }
-            // Tried again when the server's status next changes.
+            // Retried on a status change, on Retry, or after a short delay.
             Err(error) => log::warn!("The model choices were not copied to the server: {error}"),
         }
-        {
-            let mut state = readiness.state();
-            state.copying_choices = false;
-            state.choices_on_server = copied.is_ok();
+        readiness.state().migration.finish(local, copied.is_ok());
+        // A switch to this computer while copying may already have delivered
+        // the only status that lets us check the language and speech choices.
+        if !local && link.status().is_some_and(|s| !s.linked) {
+            copy_choices_once(&app);
+        }
+        // Setup may still be waiting for its first status, with no Retry
+        // button yet. Retry transient failures even if the stream stays quiet.
+        if copied.is_err() && local {
+            let retry = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                if retry.state::<Arc<ModelReadiness>>().state().migration == Migration::Failed {
+                    copy_choices_once(&retry);
+                }
+            });
         }
         // The status with these choices may have come just before.
-        publish_status(&app);
-        crate::commands::ai_models::show_status(&app);
+        publish_choices(&app);
     });
+}
+
+fn publish_choices(app: &AppHandle) {
+    publish_status(app);
+    crate::commands::ai_models::show_status(app);
 }
 
 /// What `settings` still has to copy to the app's own server, whose status is
@@ -589,7 +654,7 @@ pub fn retry(app: &AppHandle) {
     let models_installed = app
         .state::<Arc<ServerLink>>()
         .status()
-        .is_none_or(|server| has_speech(&server));
+        .is_none_or(|server| !status_is_settled(app, &server) || has_speech(&server));
     match Retry::next(models_installed, setup_is_active(app), onboarded) {
         Retry::Prepare => return prepare(app),
         Retry::StartSetup => setup(app),
@@ -644,6 +709,10 @@ mod tests {
             "text": [{"id":"openai_api","kind":"chat","name":"ChatGPT","ready":true}]
         }));
         assert!(cloud_speech_ready(&offered));
+        assert!(has_speech(&offered));
+        offered.text[0].ready = false;
+        assert!(!has_speech(&offered));
+        offered.text[0].ready = true;
         // A paired computer's API too.
         offered.linked = true;
         assert!(cloud_speech_ready(&offered));
@@ -676,7 +745,7 @@ mod tests {
         let with_pro = server(Some("fluid_speech_pro"), &["fluid_speech_pro"]);
         let mut state = PreparationState {
             silent_since: Some(Instant::now()),
-            choices_on_server: true,
+            migration: Migration::Settled,
             ..Default::default()
         };
         // The server is starting.
@@ -700,7 +769,7 @@ mod tests {
         let pro = speech_model("fluid_speech_pro");
         let with_pro = server(Some("fluid_speech_pro"), &["fluid_speech_pro"]);
         let mut state = PreparationState {
-            choices_on_server: true,
+            migration: Migration::Settled,
             ready: Some(pro.clone()),
             warmed_cleanup: Some(("local".into(), Some("s1_mini".into()))),
             ..Default::default()
@@ -721,7 +790,9 @@ mod tests {
         let mut state = PreparationState::default();
         // The app's own server does not have the user's earlier choices yet.
         assert_eq!(state.status(Some(&server(None, &[]))), Preparing);
-        state.choices_on_server = true;
+        state.migration = Migration::Failed;
+        assert_eq!(state.status(Some(&server(None, &[]))), Failed);
+        state.migration = Migration::Settled;
         // Nothing chosen, a model this app does not know, or not downloaded.
         assert_eq!(state.status(Some(&server(None, &[]))), Failed);
         assert_eq!(
@@ -798,7 +869,7 @@ mod tests {
         let with_pro = server(Some("fluid_speech_pro"), &["fluid_speech_pro", "qwen3_asr"]);
         let with_qwen = server(Some("qwen3_asr"), &["fluid_speech_pro", "qwen3_asr"]);
         let mut state = PreparationState {
-            choices_on_server: true,
+            migration: Migration::Settled,
             ready: Some(pro.clone()),
             ..Default::default()
         };
@@ -860,6 +931,60 @@ mod tests {
         own.cloud = Some(Default::default());
         settings.cloud_speech = Some(crate::settings::CloudSpeech::OpenaiApi);
         assert_eq!(choices_to_copy(&settings, Some(&own)), None);
+    }
+
+    #[test]
+    fn a_paired_start_leaves_local_choices_pending_and_failed_copies_can_retry() {
+        let mut migration = Migration::default();
+        assert!(migration.begin(false));
+        assert!(!migration.begin(true));
+        migration.finish(false, true);
+        assert!(!migration.begin(false));
+        assert!(migration.begin(true));
+        migration.finish(true, false);
+        assert_eq!(migration, Migration::Failed);
+        assert!(migration.begin(true));
+        migration.finish(true, true);
+        assert_eq!(migration, Migration::Settled);
+        assert!(!migration.begin(true));
+    }
+
+    #[test]
+    fn retry_publishes_an_already_applied_language_without_another_server_event() {
+        let readiness = ModelReadiness::default();
+        let settings = crate::settings::AppSettings {
+            server_has_choices: true,
+            dictation_languages: vec![crate::asr::DictationLanguage::Fr],
+            ..Default::default()
+        };
+        let mut own = server(Some("fluid_speech_pro"), &["fluid_speech_pro"]);
+        readiness.state().ready = Some(speech_model("fluid_speech_pro"));
+        assert!(readiness.state().migration.begin(true));
+        let request =
+            readiness.remaining_choices(&settings, Some(&own), || panic!("still copying"));
+        assert_eq!(
+            request.unwrap()["dictation_languages"],
+            serde_json::json!(["fr"])
+        );
+
+        // The stream reflected the write while the request was in flight,
+        // but its HTTP reply was lost. This status is the last one we get.
+        own.dictation_languages = vec!["fr".into()];
+        readiness.state().migration.finish(true, false);
+        assert_eq!(
+            readiness.state().status(Some(&own)),
+            DictationReadiness::Failed
+        );
+        assert!(readiness.state().migration.begin(true));
+        let mut shown = None;
+        let request = readiness.remaining_choices(&settings, Some(&own), || {
+            shown = Some((
+                readiness.state().status(Some(&own)),
+                own.dictation_languages.clone(),
+            ));
+        });
+        assert!(request.is_none());
+        assert_eq!(shown, Some((DictationReadiness::Ready, vec!["fr".into()])));
     }
 
     #[test]

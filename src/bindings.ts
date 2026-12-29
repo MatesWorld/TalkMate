@@ -681,13 +681,11 @@ async armFailureToastShortcut() : Promise<void> {
 },
 /**
  * Downloads and verifies the update behind the updater plugin resource `rid`
- * and keeps it for `restart_to_update` or the next quit. A Windows
- * side-by-side install with automatic updates on installs it beside the
- * running version at once.
+ * using the preview code from the original check to decide when to install.
  */
-async stageUpdate(rid: number) : Promise<Result<null, StageError>> {
+async stageUpdate(rid: number, previewCode: string | null) : Promise<Result<null, StageError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("stage_update", { rid }) };
+    return { status: "ok", data: await TAURI_INVOKE("stage_update", { rid, previewCode }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

@@ -86,6 +86,7 @@ const UpdateNotifier: React.FC = () => {
   /** A check by hand waits for the check under way to end. */
   const queuedRef = useRef(false);
   const preparingRef = useRef(false);
+  const downloadDismissedRef = useRef(false);
   const preparedRef = useRef<PreparedUpdate | null>(null);
   const applyingRef = useRef(false);
   const [modal, setModal] = useState<ModalState | null>(null);
@@ -135,22 +136,27 @@ const UpdateNotifier: React.FC = () => {
   const offer = useCallback((asked: boolean) => {
     window.clearTimeout(waitingRef.current);
     waitingRef.current = undefined;
-    const show = () => {
-      const ready = preparedRef.current;
-      if (ready) setModal({ kind: "ready", version: ready.version });
-    };
+    const ready = preparedRef.current;
+    if (!ready) return;
+    const show = () => setModal({ kind: "ready", version: ready.version });
     if (asked) return show();
     const attempt = async () => {
       waitingRef.current = undefined;
-      const ready = preparedRef.current;
       // This dialog may be showing a manual check's result meanwhile. With
       // automatic updates off the prompt never comes by itself.
-      if (!ready || modalRef.current || !automaticRef.current) return;
+      if (modalRef.current || !automaticRef.current) return;
       if (isUpdateSnoozed(ready.version, ready.urgent, Date.now())) return;
       const busy = await isBusy();
-      if (waitingRef.current !== undefined || modalRef.current) return;
+      if (
+        waitingRef.current !== undefined ||
+        modalRef.current ||
+        preparingRef.current ||
+        preparedRef.current !== ready ||
+        !automaticRef.current
+      )
+        return;
       if (busy) waitingRef.current = window.setTimeout(attempt, QUIET_CHECK_MS);
-      else if (preparedRef.current === ready) show();
+      else show();
     };
     void attempt();
   }, []);
@@ -171,11 +177,15 @@ const UpdateNotifier: React.FC = () => {
   const prepare = useCallback(
     async (update: Update, source: CheckSource, code: string | null) => {
       const manual = source === "dialog";
+      // A prompt waiting for quiet belongs to the previous download.
+      window.clearTimeout(waitingRef.current);
+      waitingRef.current = undefined;
       preparingRef.current = true;
+      downloadDismissedRef.current = false;
       setUpdateStatus({ kind: "downloading" });
       if (manual) setModal({ kind: "downloading" });
       try {
-        const prepared = await prepareUpdate(update);
+        const prepared = await prepareUpdate(update, code);
         if (isStale(code)) {
           prepared.discard();
           setUpdateStatus({ kind: "idle", upToDate: false });
@@ -185,6 +195,7 @@ const UpdateNotifier: React.FC = () => {
         // The backend keeps one download: this one took the last one's place.
         preparedRef.current = prepared;
         setUpdateStatus({ kind: "ready", version: prepared.version });
+        if (downloadDismissedRef.current) return;
         // A newer version than the one declined asks at once. So does one
         // the dialog is waiting for (a check by hand during this download),
         // or whose older version's prompt is open.
@@ -217,6 +228,7 @@ const UpdateNotifier: React.FC = () => {
 
   const runCheck = useCallback(
     async (source: CheckSource) => {
+      if (source === "automatic" && !automaticRef.current) return;
       if (busyRef.current) {
         // A check by hand is never dropped: it shows it is checking, and
         // runs once the check under way has ended.
@@ -229,6 +241,7 @@ const UpdateNotifier: React.FC = () => {
       busyRef.current = true;
       dismissedRef.current = false;
       const manual = source === "dialog";
+      const duringDownload = preparingRef.current;
       const idle = () => useUpdateStatus.getState().status.kind === "idle";
       if (idle()) setUpdateStatus({ kind: "checking" });
       if (manual) setModal({ kind: "checking" });
@@ -261,11 +274,21 @@ const UpdateNotifier: React.FC = () => {
         }
         if (preparedRef.current?.version === update.version) {
           release(update);
+          // An overlapping check may finish after the dismissed download.
+          if (
+            source === "automatic" &&
+            duringDownload &&
+            downloadDismissedRef.current
+          )
+            return;
           offer(source !== "automatic");
         } else if (preparingRef.current) {
           release(update);
           setUpdateStatus({ kind: "downloading" });
-          if (manual) setModal({ kind: "downloading" });
+          if (manual) {
+            downloadDismissedRef.current = false;
+            setModal({ kind: "downloading" });
+          }
         } else {
           void prepare(update, source, code);
         }
@@ -392,7 +415,10 @@ const UpdateNotifier: React.FC = () => {
       <UpdateDialog
         kind="downloading"
         currentVersion={currentVersion}
-        onDismiss={dismiss}
+        onDismiss={() => {
+          downloadDismissedRef.current = true;
+          dismiss();
+        }}
       />
     );
   }

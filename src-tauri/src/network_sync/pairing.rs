@@ -222,8 +222,8 @@ mod tests {
         assert_eq!(theirs, ours);
         let fingerprint = Fingerprint([9; 32]);
         assert_eq!(
-            device_key(&theirs, &fingerprint),
-            device_key(&ours, &fingerprint)
+            device_key(&[7; 32], &fingerprint),
+            "29TC5R7ZoCBCTCNqsi8EcfpfE8wu0dTMrYIdYo_4-c4"
         );
         // A confirmation made with another key, or for another TLS key, fails.
         let proof = confirmation(&theirs, CLIENT_CONFIRMS, &fingerprint);

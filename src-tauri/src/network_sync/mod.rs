@@ -243,14 +243,21 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl NetworkSync {
     /// Loads what this computer keeps in `dir`, its app data folder.
-    pub fn open(dir: &Path, vault: Arc<dyn Vault>, name: String, clipboard_loaded: bool) -> Self {
+    pub fn open(dir: &Path, vault: Arc<dyn Vault>, name: String, missing_lists: &[Kind]) -> Self {
         let config = Config::load(&Config::file(dir));
-        let mut ledger: Ledger = crate::stores::json_file::load_or(&dir.join(LEDGER_FILE), None)
-            .filter(|ledger: &Ledger| ledger.device() == config.device)
-            .unwrap_or_else(|| Ledger::new(config.device.clone(), random_id()));
-        if !clipboard_loaded {
-            ledger.recover_clipboard();
+        let mut saved = crate::stores::json_file::load_or(&dir.join(LEDGER_FILE), None)
+            .filter(|ledger: &Ledger| ledger.device() == config.device);
+        if let Some(ledger) = &mut saved {
+            for &kind in missing_lists {
+                ledger.recover_missing(kind);
+            }
+            // An offline edit can recreate the file before the next sync.
+            // A restart must still know to fetch the older items from peers.
+            if let Err(error) = Self::save_ledger(dir, ledger) {
+                log::warn!("Network sync could not save list recovery: {error:#}");
+            }
         }
+        let ledger = saved.unwrap_or_else(|| Ledger::new(config.device.clone(), random_id()));
         let sync = Self {
             dir: dir.to_path_buf(),
             vault,
@@ -435,57 +442,75 @@ impl NetworkSync {
     }
 
     fn key(&self, id: &str) -> anyhow::Result<Option<String>> {
-        if let Some(key) = lock(&self.keys).get(id) {
+        let mut keys = lock(&self.keys);
+        if let Some(key) = keys.get(id) {
             return Ok(Some(key.clone()));
         }
         let key = self.vault.load(&config::device_key(id))?;
         if let Some(key) = &key {
-            lock(&self.keys).insert(id.to_string(), key.clone());
+            keys.insert(id.to_string(), key.clone());
         }
         Ok(key)
     }
 
-    /// Keeps a new pairing: its device, and its key in the vault. A device
-    /// paired before is replaced, and syncs again from the start.
-    async fn add(&self, device: PairedDevice, key: &str) -> anyhow::Result<()> {
-        self.vault.store(&config::device_key(&device.id), key)?;
-        lock(&self.keys).insert(device.id.clone(), key.to_string());
-        let id = device.id.clone();
-        self.change(|config| {
-            config.devices.retain(|kept| kept.id != device.id);
-            config.devices.push(device);
-        })?;
-        lock(&self.states).remove(&id);
-        {
-            let mut ledger = self.ledger.lock().await;
-            ledger.forget_peer(&id);
-            self.save_ledger(&mut ledger)?;
+    /// Reset progress first: replaying a page is safe, keeping a new key
+    /// with an old device record is not. Serialize with incoming exchanges.
+    async fn replace_pairing(
+        &self,
+        id: &str,
+        pairing: Option<(PairedDevice, &str)>,
+    ) -> anyhow::Result<Option<(PairedDevice, Option<String>)>> {
+        let mut ledger = self.ledger.lock().await;
+        let mut config = lock(&self.config);
+        let mut keys = lock(&self.keys);
+        let slot = config::device_key(id);
+        let previous = self.vault.load(&slot)?;
+        let mut next = config.clone();
+        let old = next.device(id).cloned();
+        next.devices.retain(|device| device.id != id);
+        let key = pairing.map(|(device, key)| {
+            next.devices.push(device);
+            key
+        });
+
+        ledger.forget_peer(id);
+        Self::save_ledger(&self.dir, &mut ledger)?;
+        let write_key = |key: Option<&str>| match key {
+            Some(key) => self.vault.store(&slot, key),
+            None => self.vault.clear(&slot),
+        };
+        write_key(key)?;
+        if let Err(error) = next.save(&Config::file(&self.dir)) {
+            if let Err(restore) = write_key(previous.as_deref()) {
+                keys.remove(id);
+                anyhow::bail!("{error:#}. Could not restore the device key: {restore:#}");
+            }
+            return Err(error);
         }
+        *config = next;
+        keys.remove(id);
+        if let Some(key) = key {
+            keys.insert(id.to_string(), key.to_string());
+        }
+        self.permissions.send_replace(());
+        lock(&self.states).remove(id);
+        Ok(old.map(|device| (device, previous)))
+    }
+
+    /// Keeps a new pairing, replacing one made before.
+    async fn add(&self, device: PairedDevice, key: &str) -> anyhow::Result<()> {
+        let id = device.id.clone();
+        self.replace_pairing(&id, Some((device, key))).await?;
         self.notify();
         changed();
         Ok(())
     }
 
-    /// Forgets a paired device here: its key, and what sync knew of it.
-    /// Returns it, to tell it.
+    /// Forgets a paired device here and returns it, to tell it.
     pub async fn remove(&self, id: &str) -> anyhow::Result<Option<(PairedDevice, Option<String>)>> {
-        let key = self.key(id).ok().flatten();
-        let removed = self.change(|config| {
-            let found = config.device(id).cloned();
-            config.devices.retain(|device| device.id != id);
-            found
-        })?;
-        self.permissions.send_replace(());
-        self.vault.clear(&config::device_key(id))?;
-        lock(&self.keys).remove(id);
-        lock(&self.states).remove(id);
-        {
-            let mut ledger = self.ledger.lock().await;
-            ledger.forget_peer(id);
-            self.save_ledger(&mut ledger)?;
-        }
+        let removed = self.replace_pairing(id, None).await?;
         self.notify();
-        Ok(removed.map(|device| (device, key)))
+        Ok(removed)
     }
 
     /// Forgets the devices an older version kept paired but switched off,
@@ -508,9 +533,9 @@ impl NetworkSync {
         }
     }
 
-    fn save_ledger(&self, ledger: &mut Ledger) -> anyhow::Result<()> {
+    fn save_ledger(dir: &Path, ledger: &mut Ledger) -> anyhow::Result<()> {
         if ledger.changed() {
-            crate::stores::json_file::save(&*ledger, &self.dir.join(LEDGER_FILE))?;
+            crate::stores::json_file::save(&*ledger, &dir.join(LEDGER_FILE))?;
             ledger.saved();
         }
         Ok(())
@@ -741,7 +766,7 @@ impl NetworkSync {
                 .answer(&Local(data), &device.id, body.request, &kinds, now_ms())
                 .await
                 .map_err(Refused::failed)?;
-            self.save_ledger(&mut ledger).map_err(Refused::failed)?;
+            Self::save_ledger(&self.dir, &mut ledger).map_err(Refused::failed)?;
             answered
         };
         drop(ledger);
@@ -879,10 +904,17 @@ impl NetworkSync {
         if device.removed_there || device.kind != PeerKind::Computer {
             return Ok(());
         }
-        let key = self
-            .key(id)
-            .map_err(|error| client::Failure::Failed(error.to_string()))?
-            .ok_or(client::Failure::Removed)?;
+        let key = match self.key(id) {
+            Ok(Some(key)) => key,
+            Ok(None) => {
+                self.set_state(id, DeviceState::Removed);
+                return Err(client::Failure::Removed);
+            }
+            Err(error) => {
+                self.set_state(id, DeviceState::Offline);
+                return Err(client::Failure::Failed(error.to_string()));
+            }
+        };
         self.set_state(id, DeviceState::Syncing);
         let me = self.hello();
         let kinds = lock(&self.config).synced();
@@ -1019,7 +1051,7 @@ impl<'a> peer::Keeper for Keeper<'a> {
     }
 
     async fn save(&self, ledger: &mut Ledger) -> anyhow::Result<()> {
-        self.0.save_ledger(ledger)
+        NetworkSync::save_ledger(&self.0.dir, ledger)
     }
 }
 
@@ -1093,7 +1125,7 @@ pub async fn run<D: Data>(sync: Arc<NetworkSync>, data: D) {
                 let update = ledger
                     .refresh(&Local(&data), now_ms())
                     .await
-                    .and_then(|()| sync.save_ledger(&mut ledger));
+                    .and_then(|()| NetworkSync::save_ledger(&sync.dir, &mut ledger));
                 if let Err(error) = update {
                     log::warn!("Network sync could not record changes: {error:#}");
                 }

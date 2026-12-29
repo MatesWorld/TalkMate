@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{json_file, new_id};
+use super::{json_file, json_file::Load, new_id};
 
 const DIR_NAME: &str = "notes";
 /// Versions kept per note; the oldest drop off first.
@@ -64,21 +64,42 @@ impl From<&StoredNote> for Note {
 pub struct NoteStore {
     notes: Vec<StoredNote>,
     dir: PathBuf,
+    pub(super) load: Load,
 }
 
 impl NoteStore {
     /// Loads every note under `base_dir/notes`. Unreadable files are skipped.
     pub fn load(base_dir: &Path) -> Self {
         let dir = base_dir.join(DIR_NAME);
-        let notes = fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-            .filter_map(|path| json_file::load_or::<Option<StoredNote>>(&path, None))
-            .collect();
-        Self { notes, dir }
+        let mut notes = Vec::new();
+        let mut load = Load::Complete;
+        match fs::read_dir(&dir) {
+            Ok(files) => {
+                for entry in files {
+                    let Ok(entry) = entry else {
+                        load = Load::Failed;
+                        continue;
+                    };
+                    let path = entry.path();
+                    if path.extension().is_some_and(|ext| ext == "json") {
+                        match json_file::load_or::<Option<StoredNote>>(&path, None) {
+                            Some(note) if path.file_stem() == Some(note.id.as_ref()) => {
+                                notes.push(note)
+                            }
+                            _ => load = Load::Failed,
+                        }
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => load = Load::Missing,
+            Err(_) => load = Load::Failed,
+        }
+        Self { notes, dir, load }
+    }
+
+    pub fn sync_notes(&self) -> anyhow::Result<Vec<Note>> {
+        self.load.check()?;
+        Ok(self.notes())
     }
 
     /// Notes, most recently edited first.

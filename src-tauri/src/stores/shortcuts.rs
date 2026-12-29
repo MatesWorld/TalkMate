@@ -91,6 +91,7 @@ impl std::error::Error for VoiceShortcutValidationError {}
 pub struct VoiceShortcutStore {
     shortcuts: Vec<VoiceShortcut>,
     file_path: PathBuf,
+    pub(super) load: json_file::Load,
 }
 
 impl VoiceShortcutStore {
@@ -103,11 +104,12 @@ impl VoiceShortcutStore {
     /// Loads from an explicit file path. A missing or unreadable file is an
     /// empty list, never an error.
     pub fn load_file(file_path: PathBuf) -> Self {
-        let mut shortcuts: Vec<VoiceShortcut> = json_file::load_or(&file_path, Vec::new());
+        let (mut shortcuts, load) = json_file::load_list::<VoiceShortcut>(&file_path);
         shortcuts.sort_by(|left, right| left.created_at.cmp(&right.created_at));
         Self {
             shortcuts,
             file_path,
+            load,
         }
     }
 
@@ -129,8 +131,9 @@ impl VoiceShortcutStore {
         let mut shortcut = new_shortcut(trimmed, replacement);
         shortcut.aliases = aliases;
         shortcut.typed_version = typed_version;
-        self.shortcuts.push(shortcut);
-        self.save()
+        let mut shortcuts = self.shortcuts.clone();
+        shortcuts.push(shortcut);
+        self.save(shortcuts)
     }
 
     pub fn update(
@@ -144,7 +147,8 @@ impl VoiceShortcutStore {
         let trimmed = self.validated(abbreviation, replacement, Some(id))?;
         let aliases = self.validated_aliases(aliases, &trimmed, Some(id))?;
         let typed_version = self.validated_type(&trimmed, typed_version, Some(id))?;
-        let Some(shortcut) = self.shortcuts.iter_mut().find(|shortcut| shortcut.id == id) else {
+        let mut shortcuts = self.shortcuts.clone();
+        let Some(shortcut) = shortcuts.iter_mut().find(|shortcut| shortcut.id == id) else {
             return Ok(());
         };
         shortcut.abbreviation = trimmed;
@@ -152,16 +156,17 @@ impl VoiceShortcutStore {
         shortcut.aliases = aliases;
         shortcut.typed_version = typed_version;
         shortcut.updated_at = now_iso8601();
-        self.save()
+        self.save(shortcuts)
     }
 
     pub fn remove(&mut self, id: &str) -> anyhow::Result<()> {
-        let count_before = self.shortcuts.len();
-        self.shortcuts.retain(|shortcut| shortcut.id != id);
-        if self.shortcuts.len() == count_before {
+        let mut shortcuts = self.shortcuts.clone();
+        let count_before = shortcuts.len();
+        shortcuts.retain(|shortcut| shortcut.id != id);
+        if shortcuts.len() == count_before {
             return Ok(());
         }
-        self.save()
+        self.save(shortcuts)
     }
 
     fn validated_type(
@@ -271,35 +276,36 @@ impl VoiceShortcutStore {
         incoming: Vec<VoiceShortcut>,
         removed: &[String],
     ) -> anyhow::Result<Vec<String>> {
-        self.shortcuts
-            .retain(|shortcut| !removed.contains(&shortcut.id));
+        let mut shortcuts = self.shortcuts.clone();
+        shortcuts.retain(|shortcut| !removed.contains(&shortcut.id));
         let merged = deduplicate_shortcuts(
             incoming,
-            &self.shortcuts,
+            &shortcuts,
             |shortcut| &shortcut.id,
             shortcut_name,
             |s| s.typed_phrase().to_lowercase(),
         );
-        self.shortcuts.retain(|shortcut| {
+        shortcuts.retain(|shortcut| {
             !merged.losers.contains(&shortcut.id)
                 && !merged.keep.iter().any(|kept| kept.id == shortcut.id)
         });
-        self.shortcuts.extend(merged.keep);
-        self.write()?;
+        shortcuts.extend(merged.keep);
+        self.write(shortcuts)?;
         Ok(merged.losers)
     }
 
     /// Saves the user's own change and tells sync about it.
-    fn save(&mut self) -> anyhow::Result<()> {
-        self.write()?;
+    fn save(&mut self, shortcuts: Vec<VoiceShortcut>) -> anyhow::Result<()> {
+        self.write(shortcuts)?;
         crate::network_sync::changed();
         Ok(())
     }
 
-    fn write(&mut self) -> anyhow::Result<()> {
-        self.shortcuts
-            .sort_by(|left, right| left.created_at.cmp(&right.created_at));
-        json_file::save(&self.shortcuts, &self.file_path)?;
+    fn write(&mut self, mut shortcuts: Vec<VoiceShortcut>) -> anyhow::Result<()> {
+        self.load.check()?;
+        shortcuts.sort_by(|left, right| left.created_at.cmp(&right.created_at));
+        json_file::save(&shortcuts, &self.file_path)?;
+        self.shortcuts = shortcuts;
         crate::typed_shortcuts::set_rules(&self.shortcuts);
         Ok(())
     }

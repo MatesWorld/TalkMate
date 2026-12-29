@@ -219,10 +219,9 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     history_manager.start_recording_cleanup();
     app_handle.manage(talkmate_stores.clone());
     typed_shortcuts::start(app_handle, talkmate_stores.voice_shortcuts());
-    clipboard_watch::start(app_handle);
-    app_handle.manage(std::sync::Mutex::new(stores::notes::NoteStore::load(
-        &app_data_dir,
-    )));
+    let notes = stores::notes::NoteStore::load(&app_data_dir);
+    let missing_lists = talkmate_stores.missing_lists(&notes);
+    app_handle.manage(std::sync::Mutex::new(notes));
     app_handle.manage(licensing_store);
     app_handle.manage(installation::Installation::load(&app_data_dir));
     app_handle.manage(Arc::new(cloud_prices::CloudPrices::new(&app_data_dir)));
@@ -235,8 +234,9 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             &app_handle.config().identifier,
         )),
         paired_computer::this_computer(),
-        talkmate_stores.clipboard_loaded(),
+        &missing_lists,
     )));
+    clipboard_watch::start(app_handle);
     app_handle.manage(commands::network_sync::FoundSyncComputers::default());
     app_handle.manage(Arc::new(DictationSessionStore::default()));
     app_handle.manage(Arc::new(RecoverableDictationStore::default()));

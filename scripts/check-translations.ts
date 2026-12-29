@@ -40,23 +40,27 @@ function colorize(text: string, color: string): string {
   return `${colors[color]}${text}${colors.reset}`;
 }
 
-function getAllKeyPaths(
-  obj: TranslationData,
+export function getAllKeyPaths(
+  obj: unknown,
+  reference?: TranslationData,
   prefix: string[] = [],
 ): string[][] {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj))
+    throw new Error("Expected a translation object");
   let paths: string[][] = [];
-  for (const key in obj) {
-    if (!Object.hasOwn(obj, key)) continue;
-
+  for (const [key, value] of Object.entries(obj)) {
     const currentPath = prefix.concat([key]);
-    const value = obj[key];
-
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      paths = paths.concat(
-        getAllKeyPaths(value as TranslationData, currentPath),
-      );
-    } else {
+    if (typeof value === "string") {
       paths.push(currentPath);
+    } else if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      !(reference && hasTranslation(reference, currentPath))
+    ) {
+      paths = paths.concat(getAllKeyPaths(value, reference, currentPath));
+    } else {
+      throw new Error(`Expected a string at ${currentPath.join(".")}`);
     }
   }
   return paths;
@@ -68,21 +72,33 @@ function hasKeyPath(obj: TranslationData, keyPath: string[]): boolean {
     if (
       typeof current !== "object" ||
       current === null ||
-      (current as Record<string, unknown>)[key] === undefined
+      !Object.hasOwn(current, key)
     ) {
       return false;
     }
     current = (current as Record<string, unknown>)[key];
   }
-  return true;
+  return typeof current === "string";
 }
 
-function loadTranslationFile(lang: string): TranslationData | null {
+// A plural form English lacks, such as Polish "few", is not extra.
+export function hasTranslation(reference: TranslationData, path: string[]) {
+  return (
+    hasKeyPath(reference, path) ||
+    hasKeyPath(reference, [
+      ...path.slice(0, -1),
+      path[path.length - 1].replace(/_(zero|two|few|many)$/, "_other"),
+    ])
+  );
+}
+
+function loadTranslationFile(lang: string, reference?: TranslationData) {
   const filePath = path.join(LOCALES_DIR, lang, "translation.json");
 
   try {
     const content = fs.readFileSync(filePath, "utf8");
-    return JSON.parse(content) as TranslationData;
+    const data = JSON.parse(content) as TranslationData;
+    return { data, paths: getAllKeyPaths(data, reference) };
   } catch (error) {
     console.error(colorize(`✗ Error loading ${lang}/translation.json:`, "red"));
     console.error(`  ${(error as Error).message}`);
@@ -105,7 +121,7 @@ function validateTranslations(): void {
   }
 
   // Get all key paths from reference
-  const referenceKeyPaths = getAllKeyPaths(referenceData);
+  const referenceKeyPaths = referenceData.paths;
   console.log(`Reference has ${referenceKeyPaths.length} keys\n`);
 
   // Missing entries are safe because the app falls back to English. Broken
@@ -116,7 +132,7 @@ function validateTranslations(): void {
 
   // Validate each language
   for (const lang of LANGUAGES) {
-    const langData = loadTranslationFile(lang);
+    const langData = loadTranslationFile(lang, referenceData.data);
 
     if (!langData) {
       hasFileErrors = true;
@@ -131,22 +147,12 @@ function validateTranslations(): void {
 
     // Find missing keys
     const missing = referenceKeyPaths.filter(
-      (keyPath) => !hasKeyPath(langData, keyPath),
+      (keyPath) => !hasKeyPath(langData.data, keyPath),
     );
 
     // Find extra keys (keys in language but not in reference)
-    const langKeyPaths = getAllKeyPaths(langData);
-    // A plural form English lacks, such as Polish "few", is not extra.
-    const extra = langKeyPaths.filter(
-      (keyPath) =>
-        !hasKeyPath(referenceData, keyPath) &&
-        !hasKeyPath(referenceData, [
-          ...keyPath.slice(0, -1),
-          keyPath[keyPath.length - 1].replace(
-            /_(zero|two|few|many)$/,
-            "_other",
-          ),
-        ]),
+    const extra = langData.paths.filter(
+      (keyPath) => !hasTranslation(referenceData.data, keyPath),
     );
 
     results[lang] = {
@@ -234,7 +240,7 @@ function validateTranslations(): void {
   if (hasFileErrors) {
     console.log(
       colorize(
-        "\n✗ Validation failed: one or more translation files could not be read",
+        "\n✗ Validation failed: one or more translation files are invalid",
         "red",
       ),
     );
@@ -260,4 +266,4 @@ function validateTranslations(): void {
 }
 
 // Run validation
-validateTranslations();
+if (import.meta.main) validateTranslations();

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-/** Mounts Settings on General with both settings off, and records the
+/** Mounts Settings on General with no spoken formatting preference, and records the
     commands it sends. */
 async function openSettings(page: Page) {
   await page.addInitScript(() => {
@@ -32,7 +32,7 @@ async function openSettings(page: Page) {
       await import('/src/App.css');
       await import('/src/i18n/index.ts');
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
-      useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', spoken_formatting: false, stop_phrase_enabled: false, stop_phrase: 'over and out' } });
+      useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', stop_phrase_enabled: false, stop_phrase: 'over and out' } });
       const { SettingsModal } = await import('/src/components/settings/SettingsModal.tsx');
       const Harness = () => {
         const [category, setCategory] = React.useState('general');

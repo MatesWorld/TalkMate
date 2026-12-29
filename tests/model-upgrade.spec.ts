@@ -22,11 +22,13 @@ async function desktop(
   cleanupOff = false,
   {
     holdModels = false,
+    failOnce = [],
     permissions = "granted",
     bindings = {},
   }: {
     /** The bridge answers `get_ai_models` only once released. */
     holdModels?: boolean;
+    failOnce?: string[];
     /** What the startup permission checks find, or that they fail.
         Windows alone can answer "unknown". */
     permissions?: "granted" | "denied" | "unknown" | "error";
@@ -113,6 +115,10 @@ async function desktop(
     async ({ page }, command: string, args: any) => {
       const label = page === setup ? "setup" : "main";
       calls.push({ label, command, args });
+      if (failOnce.includes(command)) {
+        failOnce.splice(failOnce.indexOf(command), 1);
+        return { nativeFailure: command };
+      }
       if (command === "get_window_presentation") return request;
       if (command === "complete_window_startup") {
         if (request.id === 0)
@@ -253,10 +259,12 @@ async function desktop(
             ]);
             return args.handler;
           }
-          return (window as any).nativeInvoke(
+          const result = await (window as any).nativeInvoke(
             command,
             JSON.parse(JSON.stringify(args ?? {})),
           );
+          if (result?.nativeFailure) throw result.nativeFailure;
+          return result;
         },
       },
     });
@@ -314,6 +322,86 @@ async function desktop(
     request: () => request,
   };
 }
+
+test("main retries failed input and window reveal without restarting working shortcuts", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(
+    context,
+    page,
+    "windows",
+    true,
+    true,
+    false,
+    false,
+    false,
+    {
+      failOnce: ["initialize_enigo", "window_content_ready"],
+    },
+  );
+  await expect.poll(() => app.visible.main).toBe(true);
+  const count = (name: string) =>
+    app.calls.filter(
+      ({ label, command }) => label === "main" && command === name,
+    ).length;
+  await expect.poll(() => count("initialize_enigo")).toBe(2);
+  expect(count("initialize_shortcuts")).toBe(1);
+  expect(count("window_content_ready")).toBe(2);
+  expect(app.errors).toEqual([]);
+});
+
+test("first launch retries a failed Setup reveal", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(
+    context,
+    page,
+    "windows",
+    false,
+    true,
+    false,
+    false,
+    false,
+    { failOnce: ["window_content_ready"] },
+  );
+  await expect.poll(() => app.visible.setup).toBe(true);
+  expect(app.visible.main).toBe(false);
+  expect(
+    app.calls.filter(
+      ({ label, command }) =>
+        label === "setup" && command === "window_content_ready",
+    ),
+  ).toHaveLength(2);
+  expect(app.errors).toEqual([]);
+});
+
+test("failed startup requests recover instead of leaving both windows hidden", async ({
+  context,
+  page,
+}) => {
+  const app = await desktop(
+    context,
+    page,
+    "windows",
+    true,
+    true,
+    false,
+    false,
+    false,
+    {
+      failOnce: ["complete_window_startup"],
+    },
+  );
+  await expect.poll(() => app.visible.main).toBe(true);
+  expect(
+    app.calls
+      .filter(({ command }) => command === "complete_window_startup")
+      .map((call) => call.args.recovery),
+  ).toEqual([false, true]);
+  expect(app.errors).toEqual([]);
+});
 
 for (const os of ["macos", "windows", "linux"]) {
   test(`${os} returning-user startup enables shortcuts while installed models are still loading`, async ({
@@ -427,7 +515,7 @@ for (const os of ["macos", "windows", "linux"]) {
           command === "set_onboarding_practice" && args.round,
       ),
     ).toBe(false);
-    // Input started once, though React ran the startup twice.
+    // Input started once, even across the switch from setup to Home.
     expect(mainCalls("initialize_shortcuts")).toHaveLength(1);
     expect(mainCalls("initialize_enigo")).toHaveLength(1);
     expect(app.errors).toEqual([]);

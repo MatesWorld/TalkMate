@@ -26,15 +26,20 @@ const SIDE_LIMIT: i32 = 16_384;
 
 /// The lines of text `window` shows, top to bottom. None when it is no
 /// longer in front, or when its picture or its text cannot be read in time.
-pub(super) fn read(window: HWND, picture: &Picture) -> Option<Vec<String>> {
+pub(super) fn read(
+    window: HWND,
+    picture: &Picture,
+    same_focus: impl Fn() -> bool,
+) -> Option<Vec<String>> {
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
     let largest = OcrEngine::MaxImageDimension().ok()?.max(1) as i32;
-    if !picture.wanted() || !in_front(window) {
-        return None;
-    }
-    let (pixels, width, height) = unsafe { take(window, largest)? };
-    // The window must not have changed while it was drawn.
-    if !picture.wanted() || !in_front(window) {
+    let (pixels, width, height) = unsafe {
+        take(window, largest, || {
+            picture.wanted() && in_front(window) && same_focus()
+        })?
+    };
+    // The window, field and page must not have changed while it was drawn.
+    if !picture.wanted() || !in_front(window) || !same_focus() {
         return None;
     }
     recognize(engine, pixels, width, height)
@@ -64,12 +69,24 @@ fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Opt
 
 /// The window's pixels, blue-green-red-alpha, top row first, no side longer
 /// than `largest`.
-unsafe fn take(window: HWND, largest: i32) -> Option<(Vec<u8>, i32, i32)> {
-    // Some classic Windows controls report success for FULL_CONTENT but
-    // draw a solid black image. Ask that same window for its normal drawing.
+unsafe fn take(
+    window: HWND,
+    largest: i32,
+    can_capture: impl Fn() -> bool,
+) -> Option<(Vec<u8>, i32, i32)> {
+    // Some classic controls draw a black image with FULL_CONTENT. Check
+    // the field again before asking for the normal drawing as a fallback.
+    if !can_capture() {
+        return None;
+    }
     draw(window, largest, FULL_CONTENT)
         .filter(|(pixels, _, _)| pixels.chunks_exact(4).any(|pixel| pixel[..3] != [0; 3]))
-        .or_else(|| draw(window, largest, PRINT_WINDOW_FLAGS(0)))
+        .or_else(|| {
+            if !can_capture() {
+                return None;
+            }
+            draw(window, largest, PRINT_WINDOW_FLAGS(0))
+        })
 }
 
 unsafe fn draw(
@@ -261,7 +278,7 @@ fn reads_synthetic_chat_in_memory() {
             Some(WPARAM(font.0 as usize)),
             Some(LPARAM(1)),
         );
-        let result = take(window, 1024);
+        let result = take(window, 1024, || true);
         DestroyWindow(window).unwrap();
         let _ = DeleteObject(font.into());
         result.unwrap()

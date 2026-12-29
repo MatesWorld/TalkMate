@@ -8,7 +8,7 @@ mod candidates;
 pub mod learning;
 pub mod screen;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -38,10 +38,10 @@ pub fn apply(base: &str, vocabulary: &[RecognitionTerm]) -> String {
             .filter(|term| term.shortcut)
             .map(|term| term.text.as_str()),
     );
-    let shown: Vec<&str> = vocabulary
+    let shown: HashMap<&str, bool> = vocabulary
         .iter()
         .filter(|term| term.shown)
-        .map(|term| term.text.as_str())
+        .map(|term| (term.text.as_str(), term.code))
         .collect();
     let mut accepted = Vec::new();
     for candidate in found.candidates {
@@ -56,15 +56,9 @@ pub fn apply(base: &str, vocabulary: &[RecognitionTerm]) -> String {
                 .iter()
                 .any(|exact| overlaps(exact) && !extends(exact))
             || keeps_heard_words(&candidate, base)
-            // A term the window shows corrects a misspelling and nothing
-            // else. Its capitals and its joined words stay the window's own:
-            // "retry" is not the button "Retry", "to do" is not the note
-            // "TODO", and "timeout" is not the "setTimeout" it is part of.
-            // Nor does it replace common words, even ones the speech model
-            // capitalized: "Sigma" stays beside the window's "Figma".
-            || (shown.contains(&candidate.canonical.as_str())
-                && (is_common_phrase(&candidate.original)
-                    || letters(&candidate.canonical).contains(&letters(&candidate.original))))
+            || shown
+                .get(candidate.canonical.as_str())
+                .is_some_and(|&code| keeps_screen_words(&candidate, code))
         {
             continue;
         }
@@ -81,6 +75,18 @@ pub fn apply(base: &str, vocabulary: &[RecognitionTerm]) -> String {
         accepted.push((candidate, score));
     }
     candidates::apply(base, accepted)
+}
+
+/// Only a non-code compound brand can join or recase the same letters. Keep
+/// code symbols ("FastPath" from a struct), ordinary words ("Sigma" beside
+/// "Figma") and fragments ("timeout" inside "setTimeout") untouched.
+fn keeps_screen_words(candidate: &candidates::Candidate, code: bool) -> bool {
+    let heard = letters(&candidate.original);
+    let shown = letters(&candidate.canonical);
+    if heard == shown {
+        return code || !screen::compound_brand(&candidate.canonical);
+    }
+    is_common_phrase(&candidate.original) || shown.contains(&heard)
 }
 
 /// Whether heard words that are all common must stay as heard. A spelling
@@ -187,7 +193,33 @@ mod tests {
 
     // Screen Vocabulary: what the window shows is not what the user saved.
     #[test]
-    fn a_term_the_window_shows_corrects_a_spelling_and_nothing_else() {
+    fn screen_brands_join_and_recase_only_matching_letters() {
+        for (brand, split) in [
+            ("TalkMate", "talk mate"),
+            ("GitHub", "git hub"),
+            ("FluidVoice", "fluid voice"),
+            ("ServeMate", "serve mate"),
+            ("OpenAI", "open ai"),
+            ("FastMail", "fast mail"),
+        ] {
+            let window = screen::context_terms("", brand, &[]);
+            assert_eq!(apply(split, &window), brand);
+            assert_eq!(apply(&brand.to_lowercase(), &window), brand);
+        }
+        let window = screen::context_terms("", "TalkMate", &[]);
+        assert_eq!(apply("talk late", &window), "talk late");
+        assert_eq!(
+            apply("talk mate", &[window[0].clone(), shortcut("talk mate")]),
+            "talk mate"
+        );
+        // A PascalCase symbol seen only in code never joins ordinary speech.
+        let code = screen::context_terms("", "pub struct FastPath {\nstruct UserProfile {", &[]);
+        assert_eq!(apply("take the fast path", &code), "take the fast path");
+        assert_eq!(apply("open user profile", &code), "open user profile");
+    }
+
+    #[test]
+    fn screen_terms_leave_ordinary_words_identifiers_and_labels_alone() {
         let shown = |text: &str| RecognitionTerm {
             shown: true,
             ..RecognitionTerm::new(text)
@@ -195,13 +227,35 @@ mod tests {
         let window = [
             shown("Retry"),
             shown("TODO"),
+            shown("ToDo"),
+            shown("UserProfile"),
+            shown("UserSettings"),
+            shown("AppSettings"),
+            shown("PullRequest"),
+            shown("MainWindow"),
+            shown("DarkMode"),
+            shown("SignIn"),
+            shown("ONboarding"),
+            shown("HeLlo"),
+            shown("HomePage"),
             shown("setTimeout"),
             shown("Kubernetes"),
         ];
         for heard in [
             "I'll retry later",
             "a lot to do today",
+            "timeout",
             "set timeout to five seconds",
+            "user profile",
+            "user settings",
+            "app settings",
+            "pull request",
+            "main window",
+            "dark mode",
+            "sign in",
+            "onboarding",
+            "hello",
+            "home page",
             "ask about kubernetes",
         ] {
             assert_eq!(apply(heard, &window), heard);

@@ -53,7 +53,12 @@ unsafe impl Send for Sent<CFRetained<CGImage>> {}
 /// The lines of text `window` of app `pid` shows, top to bottom. None when
 /// the app is no longer in front, or when the picture or its text cannot be
 /// read in time.
-pub(super) fn read(pid: i32, window: &AXUIElement, picture: &Picture) -> Option<Vec<String>> {
+pub(super) fn read(
+    pid: i32,
+    window: &AXUIElement,
+    picture: &Picture,
+    same_focus: impl Fn() -> bool,
+) -> Option<Vec<String>> {
     if !unsafe { CGPreflightScreenCaptureAccess() } || !picture.wanted() || !in_front(pid) {
         return None;
     }
@@ -69,12 +74,12 @@ pub(super) fn read(pid: i32, window: &AXUIElement, picture: &Picture) -> Option<
                 .owningApplication()
                 .is_some_and(|owner| owner.processID() == pid)
     })?;
-    if !picture.wanted() || !in_front(pid) {
+    if !picture.wanted() || !in_front(pid) || !same_focus() {
         return None;
     }
     let image = take(&window, picture.left())?;
-    // The app must not have left the front while it was taken.
-    if !picture.wanted() || !in_front(pid) {
+    // The app, window, field and page must not have changed while it was taken.
+    if !picture.wanted() || !in_front(pid) || !same_focus() {
         return None;
     }
     recognize(&image)

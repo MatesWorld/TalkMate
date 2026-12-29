@@ -4,8 +4,8 @@
 //!
 //! Two reads:
 //! - Accessibility text, fast: what the focused field holds and what the
-//!   window shows, the conversation before the interface's labels. A
-//!   dictation waits for it no longer than `PATIENCE`.
+//!   window shows. Live recognition takes an early snapshot and final
+//!   recognition gets any more that arrived during recording.
 //! - Screen text, when asked for: a picture of that one window, read with
 //!   the system's own text recognition, in memory. It arrives later, while
 //!   the user speaks. Neither the picture nor its pixels leave this module;
@@ -13,7 +13,7 @@
 //!
 //! Nothing is read from TalkMate, a password field, a banking, payment or
 //! password app or website, or a line that is mostly numbers or an address.
-//! No picture is taken of a window that shows a password field, a website
+//! No picture is taken if a password field was detected, on a website
 //! whose name is unknown, or a window that is no longer in front.
 
 #![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
@@ -28,10 +28,10 @@ use talkmate_core::recognition::RecognitionTerm;
 use talkmate_core::styling::Destination;
 use talkmate_core::vocabulary::screen::{context_terms, conversation_excerpt};
 
-/// How long a dictation gives the window to show its text, from the moment
-/// the read starts. The read runs beside the rest of the start, and what a
-/// slower window showed by then is what the dictation takes.
-const PATIENCE: Duration = Duration::from_millis(150);
+/// Live recognition gets a head start without waiting for a slow window.
+const START_WAIT: Duration = Duration::from_millis(150);
+/// The accessibility reader can keep working while the user speaks.
+const READ_BUDGET: Duration = Duration::from_millis(500);
 /// How long the screen text may take, from the moment the read starts. Text
 /// that comes later is dropped.
 const PICTURE_PATIENCE: Duration = Duration::from_secs(5);
@@ -51,11 +51,35 @@ pub struct WindowText {
     shown: Shown,
     done: mpsc::Receiver<()>,
     until: Instant,
-    picture: Option<(mpsc::Sender<String>, OcrRead)>,
+    picture: Option<(mpsc::Sender<Permission>, OcrRead)>,
 }
 
 /// The screen text of the window in front, while it is read.
-pub struct OcrRead(Arc<PictureSlot>);
+struct OcrRead(Arc<PictureSlot>);
+
+struct Permission {
+    target: FocusedTextTargetIdentifier,
+    draft: String,
+}
+
+/// Kept with the recording until release or cancellation.
+pub struct PendingRead {
+    accessibility: Option<Shown>,
+    ocr: Option<OcrRead>,
+}
+
+impl PendingRead {
+    /// Return the complete window only if more lines arrived. Never wait
+    /// for either reader after release.
+    pub fn try_text(&self, target: &FocusedTextTargetIdentifier) -> Option<String> {
+        let lines = self.accessibility.as_ref()?.0.try_lock().ok()?;
+        (lines.changed && lines.target.as_ref() == Some(target)).then(|| lines.text())
+    }
+
+    pub fn try_ocr(self) -> Option<Recognized> {
+        self.ocr?.try_take()
+    }
+}
 
 #[derive(Default)]
 struct PictureSlot {
@@ -89,7 +113,7 @@ fn start_with(screenshot: bool, read: impl FnOnce(Job) + Send + 'static) -> Opti
     }
     let reading = Flag(&READING);
     let started = Instant::now();
-    let until = started + PATIENCE;
+    let until = started + START_WAIT;
     let shown = Shown::default();
     let (finished, done) = mpsc::sync_channel(1);
     let picture = (screenshot && !PICTURING.swap(true, Ordering::AcqRel)).then(|| {
@@ -105,9 +129,9 @@ fn start_with(screenshot: bool, read: impl FnOnce(Job) + Send + 'static) -> Opti
     });
     let (picture, picture_job) = picture.unzip();
     let job = Job {
-        until,
+        until: started + READ_BUDGET,
         shown: shown.clone(),
-        finished: Some((finished, reading)),
+        finished: Some((reading, finished)),
         picture: picture_job,
     };
     std::thread::Builder::new()
@@ -124,34 +148,51 @@ fn start_with(screenshot: bool, read: impl FnOnce(Job) + Send + 'static) -> Opti
 
 impl WindowText {
     pub fn finish_for(
-        mut self,
+        self,
         target: &FocusedTextTargetIdentifier,
         draft: &str,
-    ) -> Option<(String, Option<OcrRead>)> {
-        self.wait();
-        if self.shown.0.lock().ok()?.target.as_ref() != Some(target) {
-            return None;
-        }
-        // Only the recording that validated this exact field can start
-        // a screenshot. Dropping WindowText instead closes the channel.
-        let ocr = self
-            .picture
-            .take()
-            .and_then(|(authorize, read)| authorize.send(draft.to_owned()).ok().map(|_| read));
-        Some((self.shown.take(), ocr))
+    ) -> Option<(String, PendingRead)> {
+        let pending = self.wait();
+        let mut lines = self.shown.0.lock().ok()?;
+        let text = match &lines.target {
+            Some(found) if found == target => lines.text(),
+            None if pending => String::new(), // The worker must still verify this field.
+            _ => return None,
+        };
+        lines.changed = false;
+        drop(lines);
+        let ocr = self.picture.and_then(|(authorize, read)| {
+            authorize
+                .send(Permission {
+                    target: target.clone(),
+                    draft: draft.to_owned(),
+                })
+                .ok()?;
+            Some(read)
+        });
+        Some((
+            text,
+            PendingRead {
+                accessibility: pending.then_some(self.shown),
+                ocr,
+            },
+        ))
     }
 
-    fn wait(&self) {
-        let _ = self
-            .done
-            .recv_timeout(self.until.saturating_duration_since(Instant::now()));
+    /// True if the worker is still reading at the start deadline.
+    fn wait(&self) -> bool {
+        matches!(
+            self.done
+                .recv_timeout(self.until.saturating_duration_since(Instant::now())),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        )
     }
 
     /// What the window showed, waiting no longer than the read's patience.
     #[cfg(test)]
     pub fn finish(self) -> Option<String> {
         self.wait();
-        let text = self.shown.take();
+        let text = self.shown.0.lock().ok()?.text();
         (!text.is_empty()).then_some(text)
     }
 }
@@ -188,22 +229,31 @@ impl Drop for Flag {
 pub(super) struct Job {
     pub(super) until: Instant,
     pub(super) shown: Shown,
-    finished: Option<(mpsc::SyncSender<()>, Flag)>,
-    picture: Option<(mpsc::Receiver<String>, Picture)>,
+    /// `Flag` comes first so an early drop clears `READING` before waking `done`.
+    finished: Option<(Flag, mpsc::SyncSender<()>)>,
+    picture: Option<(mpsc::Receiver<Permission>, Picture)>,
 }
 
 impl Job {
     /// The accessibility text is read: the dictation stops waiting for it,
     /// and the next dictation may read again. Returns the picture to take,
     /// when one was asked for.
-    pub(super) fn text_read(&mut self) -> Option<Picture> {
-        if let Some((finished, _reading)) = self.finished.take() {
+    pub(super) fn text_read(&mut self, password_shown: bool) -> Option<Picture> {
+        if let Some((reading, finished)) = self.finished.take() {
+            drop(reading);
             let _ = finished.send(());
+        }
+        if password_shown {
+            return None;
         }
         // Only the background reader waits. The caller can already use
         // the accessibility text and never waits for OCR.
         let (permission, mut picture) = self.picture.take()?;
-        picture.draft = permission.recv_timeout(picture.left()).ok()?;
+        let permission = permission.recv_timeout(picture.left()).ok()?;
+        if self.shown.0.lock().ok()?.target.as_ref() != Some(&permission.target) {
+            return None;
+        }
+        picture.draft = permission.draft;
         picture.wanted().then_some(picture)
     }
 }
@@ -260,6 +310,7 @@ pub(super) struct Shown(Arc<Mutex<Lines>>);
 
 #[derive(Default)]
 struct Lines {
+    changed: bool,
     target: Option<FocusedTextTargetIdentifier>,
     content: String,
     labels: String,
@@ -295,22 +346,21 @@ impl Shown {
             (&mut lines.content, TEXT_LIMIT)
         };
         for line in part.lines().map(str::trim).filter(|line| kept(line)) {
-            if lines.seen.insert(line.to_string()) && !add(text, line, limit) {
-                return false;
+            if lines.seen.insert(line.to_string()) {
+                lines.changed = true;
+                if !add(text, line, limit) {
+                    return false;
+                }
             }
         }
         text.len() + 1 < limit
     }
+}
 
-    fn take(&self) -> String {
-        let lines = std::mem::take(
-            &mut *self
-                .0
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
-        let mut text = lines.content;
-        for label in lines.labels.lines() {
+impl Lines {
+    fn text(&self) -> String {
+        let mut text = self.content.clone();
+        for label in self.labels.lines() {
             if !add(&mut text, label, TEXT_LIMIT) {
                 break;
             }
@@ -480,6 +530,43 @@ fn add(text: &mut String, part: &str, limit: usize) -> bool {
     text.len() + 1 < limit
 }
 
+/// A window whose reader is still active when the initial wait ends.
+#[cfg(test)]
+pub(crate) fn unfinished(target: FocusedTextTargetIdentifier) -> (WindowText, impl Fn(&str)) {
+    let shown = Shown::default();
+    shown.bind(target);
+    let (sender, done) = mpsc::channel();
+    let read = WindowText {
+        shown: shown.clone(),
+        done,
+        until: Instant::now(),
+        picture: None,
+    };
+    (read, move |line| {
+        let _keep_open = &sender;
+        shown.add(line);
+    })
+}
+
+/// A slow window whose reader has not yet bound its target when the start
+/// wait expires. Returns callbacks to bind the target and add lines later.
+#[cfg(test)]
+pub(crate) fn unfinished_unbound() -> (WindowText, impl Fn(FocusedTextTargetIdentifier, &str)) {
+    let shown = Shown::default();
+    let (sender, done) = mpsc::channel();
+    let read = WindowText {
+        shown: shown.clone(),
+        done,
+        until: Instant::now(),
+        picture: None,
+    };
+    (read, move |target, line| {
+        let _keep_open = &sender;
+        shown.bind(target);
+        shown.add(line);
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -529,7 +616,10 @@ mod tests {
         shown.add("Priyanka: see you at Okta\nPriyanka: see you at Okta");
         shown.add_label("Send");
         shown.add("4111 1111 1111 1111");
-        assert_eq!(shown.take(), "Priyanka: see you at Okta\nSend\n");
+        assert_eq!(
+            shown.0.lock().unwrap().text(),
+            "Priyanka: see you at Okta\nSend\n"
+        );
     }
 
     #[test]
@@ -618,7 +708,7 @@ mod tests {
         assert!(start_with(false, |_| {}).is_none());
         assert_eq!(slow.finish().as_deref(), Some("Priyanka\n"));
         // Well short of the 5 s the window holds, with room for a busy machine.
-        assert!(started.elapsed() < PATIENCE + Duration::from_secs(1));
+        assert!(started.elapsed() < START_WAIT + Duration::from_secs(1));
         release.send(()).unwrap();
         // Once it answers, the next window is read, and at once.
         let next = loop {
@@ -652,7 +742,7 @@ mod tests {
         let pictured = start_with(true, move |mut job| {
             job.shown.bind(target());
             job.shown.add("Priyanka");
-            let picture = job.text_read().unwrap();
+            let picture = job.text_read(false).unwrap();
             let _ = held.recv_timeout(Duration::from_secs(5));
             picture.deliver([
                 "Okta standup",
@@ -662,9 +752,9 @@ mod tests {
             ]);
         })
         .unwrap();
-        let (shown, ocr) = pictured.finish_for(&target(), "My own draft").unwrap();
+        let (shown, pending) = pictured.finish_for(&target(), "My own draft").unwrap();
         assert_eq!(shown, "Priyanka\n");
-        let ocr = ocr.unwrap();
+        let ocr = pending.ocr.unwrap();
         assert!(ocr.0.result.try_lock().unwrap().is_none());
         let next = loop {
             if let Some(next) = start_with(true, |_| {}) {
@@ -675,10 +765,48 @@ mod tests {
         assert!(next.picture.is_none(), "one picture at a time");
         next.finish();
         release.send(()).unwrap();
-        while PICTURING.load(Ordering::Acquire) {
+        while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
             std::thread::yield_now();
         }
         assert_eq!(ocr.try_take().unwrap().excerpt, "Okta standup");
+
+        // The start deadline can pass before even the field is known.
+        // Only the matching field can supply late text or authorize OCR.
+        for (enabled, matches, password) in [
+            (false, true, false),
+            (true, false, false),
+            (true, true, true),
+            (true, true, false),
+        ] {
+            let (release, held) = mpsc::channel();
+            let (sent, result) = mpsc::channel();
+            let mut read = start_with(enabled, move |mut job| {
+                held.recv_timeout(Duration::from_secs(5)).unwrap();
+                let mut actual = target();
+                if !matches {
+                    actual.element_identifier = vec![99];
+                }
+                job.shown.bind(actual);
+                job.shown.add("TalkMate");
+                let authorized = job.text_read(password).is_some();
+                drop(job);
+                sent.send(authorized).unwrap();
+            })
+            .unwrap();
+            read.until = Instant::now();
+            let (early, pending) = read.finish_for(&target(), "").unwrap();
+            assert!(early.is_empty());
+            assert!(pending.try_text(&target()).is_none());
+            release.send(()).unwrap();
+            assert_eq!(
+                result.recv_timeout(Duration::from_secs(1)).unwrap(),
+                enabled && matches && !password
+            );
+            assert_eq!(
+                pending.try_text(&target()).as_deref(),
+                matches.then_some("TalkMate\n")
+            );
+        }
 
         // An unstarted recording and a changed focus must not even
         // begin taking the picture, regardless of how fast the worker is.
@@ -686,7 +814,7 @@ mod tests {
             let (sent, delivered) = mpsc::channel();
             let read = start_with(true, move |mut job| {
                 job.shown.bind(target());
-                let authorized = job.text_read().is_some();
+                let authorized = job.text_read(false).is_some();
                 sent.send(authorized).unwrap();
             })
             .unwrap();

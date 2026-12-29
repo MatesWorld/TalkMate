@@ -6,8 +6,8 @@
 
 use std::time::Instant;
 
-use windows::core::Interface;
-use windows::Win32::Foundation::HWND;
+use windows::core::{Interface, HRESULT};
+use windows::Win32::Foundation::{ERROR_TIMEOUT, HWND};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
@@ -18,7 +18,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_DataItemControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
     UIA_HyperlinkControlTypeId, UIA_IsOffscreenPropertyId, UIA_IsPasswordPropertyId,
     UIA_ListItemControlTypeId, UIA_NamePropertyId, UIA_TextControlTypeId, UIA_TextPatternId,
-    UIA_TreeItemControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_TreeItemControlTypeId, UIA_CONTROLTYPE_ID, UIA_E_TIMEOUT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -94,19 +94,25 @@ unsafe fn read_window(foreground: &Foreground, job: &mut Job) -> Option<()> {
     }
     job.shown.bind(target.clone());
     limit_questions(until.saturating_duration_since(Instant::now()));
-    add_written(&focused, &job.shown);
-    limit_questions(until.saturating_duration_since(Instant::now()));
-    let password_shown = add_visible(&automation, &root, &job.shown).unwrap_or(true);
-
-    let picture = job.text_read()?;
-    limit_questions(picture.left().min(std::time::Duration::from_millis(100)));
-    if password_shown
-        || !picture.wanted()
-        || super::target_identifier(&automation.GetFocusedElement().ok()?).ok()? != target
-    {
-        return None;
+    if Instant::now() < until {
+        add_written(&focused, &job.shown);
     }
-    let lines = picture::read(window, &picture)?;
+    limit_questions(until.saturating_duration_since(Instant::now()));
+    let password_shown = add_visible(&automation, &root, &job.shown, until)?;
+
+    let picture = job.text_read(password_shown)?;
+    limit_questions(picture.left().min(std::time::Duration::from_millis(100)));
+    let same_focus = || {
+        let Ok(current) = automation.GetFocusedElement() else {
+            return false;
+        };
+        current
+            .CurrentIsPassword()
+            .is_ok_and(|secure| !secure.as_bool())
+            && super::target_identifier(&current).ok().as_ref() == Some(&target)
+            && super::destination::read(&automation, &current, foreground.process) == destination
+    };
+    let lines = picture::read(window, &picture, same_focus)?;
     picture.deliver(lines.iter().map(String::as_str));
     Some(())
 }
@@ -131,7 +137,11 @@ unsafe fn add_visible(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
     shown: &Shown,
+    until: Instant,
 ) -> Option<bool> {
+    if Instant::now() >= until {
+        return Some(false);
+    }
     let request = automation.CreateCacheRequest().ok()?;
     request.AddProperty(UIA_NamePropertyId).ok()?;
     request.AddProperty(UIA_IsPasswordPropertyId).ok()?;
@@ -139,9 +149,13 @@ unsafe fn add_visible(
     let visible = automation
         .CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false))
         .ok()?;
-    let elements = root
-        .FindAllBuildCache(TreeScope_Subtree, &visible, &request)
-        .ok()?;
+    let elements = match root.FindAllBuildCache(TreeScope_Subtree, &visible, &request) {
+        Ok(elements) => elements,
+        // A large subtree can exceed the UIA transaction budget. The
+        // foreground window, focused field and destination were verified.
+        Err(error) if timed_out(error.code()) => return Some(false),
+        Err(_) => return None,
+    };
     let mut password_shown = false;
     let (mut content_full, mut labels_full) = (false, false);
     for index in 0..elements.Length().ok()? {
@@ -154,6 +168,11 @@ unsafe fn add_visible(
             .map_or(true, |password| password.as_bool())
         {
             password_shown = true;
+            continue;
+        }
+        // The cache is already local. Check every cached password flag
+        // even after the budget for collecting text runs out.
+        if (content_full && labels_full) || Instant::now() >= until {
             continue;
         }
         let kind = element.CachedControlType().unwrap_or_default();
@@ -170,6 +189,10 @@ unsafe fn add_visible(
         }
     }
     Some(password_shown)
+}
+
+fn timed_out(code: HRESULT) -> bool {
+    code.0 as u32 == UIA_E_TIMEOUT || code == HRESULT::from_win32(ERROR_TIMEOUT.0)
 }
 
 /// Whether an element of this kind says what the window shows (true), or
@@ -198,4 +221,16 @@ fn kind_of(kind: UIA_CONTROLTYPE_ID) -> Option<bool> {
 /// Whether `window` is still the window in front.
 pub(super) fn in_front(window: HWND) -> bool {
     unsafe { GetForegroundWindow() == window }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_timeouts_allow_an_incomplete_cache_read() {
+        assert!(timed_out(HRESULT(UIA_E_TIMEOUT as i32)));
+        assert!(timed_out(HRESULT::from_win32(ERROR_TIMEOUT.0)));
+        assert!(!timed_out(windows::Win32::Foundation::E_ACCESSDENIED));
+    }
 }

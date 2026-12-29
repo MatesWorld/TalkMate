@@ -25,6 +25,63 @@ const LONGEST_ACRONYM: usize = 6;
 /// stand and in any capitals. Personal Vocabulary may still save them.
 const NOT_NAMES: [&str; 5] = ["retry", "snooze", "toggle", "todo", "fixme"];
 
+/// Generic UI control, software component and particle endings that appear in
+/// PascalCase labels or identifiers ("UserSettings", "PullRequest", "SignIn"),
+/// not product brands.
+const UI_SUFFIXES: &str = "\
+    profile settings preferences window sidebar panel menu toolbar header footer button \
+    dialog modal popup toast banner badge tab page view screen field input label list item \
+    row column table card form icon image state store config service manager handler \
+    controller model provider session context result error warning status action event \
+    layout theme style message messages draft drafts mode request response text timeout \
+    in out up down off on to do by at of for only";
+
+/// Words that commonly combine into PascalCase UI labels or code names when
+/// every part is generic ("EditProfile", "AppSettings", "DarkMode").
+const UI_PARTS: &str = "\
+    app apps main dark light custom default sidebar edit new send open close save delete \
+    create update select check search filter sort pull push log sign pop drop shut \
+    read write load run start stop";
+
+fn is_brand_part(part: &str) -> bool {
+    let mut chars = part.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_uppercase() || part.chars().count() < 2 {
+        return false;
+    }
+    // Either TitleCase ("Talk", "Mate") or an uppercase acronym ("AI", "GPT").
+    chars.clone().all(char::is_lowercase) || chars.all(char::is_uppercase)
+}
+
+/// A mixed-case PascalCase brand of two or more clean parts ("TalkMate",
+/// "GitHub", "OpenAI"), never an ordinary dictionary word, shift-key slip,
+/// or UI/code compound ("HeLlo", "ONboarding", "AppSettings", "SignIn").
+pub(super) fn compound_brand(word: &str) -> bool {
+    if !word.starts_with(char::is_uppercase)
+        || !word.chars().all(char::is_alphabetic)
+        || !word.chars().any(char::is_lowercase)
+        || is_common_word(word)
+        || NOT_NAMES.iter().any(|name| word.eq_ignore_ascii_case(name))
+    {
+        return false;
+    }
+    let parts: Vec<&str> = capital_parts(word).collect();
+    if parts.len() < 2 || !parts.iter().all(|part| is_brand_part(part)) {
+        return false;
+    }
+    if parts
+        .last()
+        .is_some_and(|last| is_listed(last, &[UI_SUFFIXES]))
+    {
+        return false;
+    }
+    !parts
+        .iter()
+        .all(|part| is_not_person(part) || is_listed(part, &[UI_SUFFIXES, UI_PARTS]))
+}
+
 /// The terms `text` shows that `saved` does not hold: the most frequent
 /// first, then the first shown. A saved term or misspelling keeps its saved
 /// spelling, whatever the window shows.
@@ -111,7 +168,7 @@ fn kind(word: &str) -> Option<Kind> {
     }
     let capitals = word.chars().filter(|c| c.is_uppercase()).count();
     // A common word stays one in any capitals: a heading, emphasis or a
-    // slip of the shift key ("THE", "yOU").
+    // slip of the shift key ("THE", "yOU", "HeLlo", "HomePage").
     if capitals == 0
         || is_common_word(word)
         || NOT_NAMES.iter().any(|name| word.eq_ignore_ascii_case(name))
@@ -124,10 +181,15 @@ fn kind(word: &str) -> Option<Kind> {
     if capitals == 1 && word.starts_with(char::is_uppercase) {
         return Some(Kind::Capitalized);
     }
-    // Common words joined by their capitals are most often a name in code
-    // ("isReady", "UserProfile"). As a term, each would replace its own
-    // words wherever they are spoken, so "is ready" would become "isReady".
-    (!capital_parts(word).all(is_common_word)).then_some(Kind::Marked)
+    if word.starts_with(char::is_uppercase) {
+        return compound_brand(word).then_some(Kind::Marked);
+    }
+    // Lowercase-start camelCase identifiers (such as "getKubernetesPod") need
+    // at least two parts and one genuinely uncommon non-UI part.
+    (capital_parts(word).nth(1).is_some()
+        && !capital_parts(word)
+            .all(|part| is_common_word(part) || is_listed(part, &[UI_SUFFIXES, UI_PARTS])))
+    .then_some(Kind::Marked)
 }
 
 /// `word` split before each capital that follows a lowercase letter or a
@@ -185,14 +247,18 @@ pub fn context_terms(
             // "README" is part of "README.md".
             for word in line_terms(line).filter(|word| !code.iter().any(|name| name.contains(word)))
             {
-                found.add(word, near).listed = true;
+                let seen = found.add(word, near);
+                seen.listed = true;
+                seen.prose = true;
             }
             // Ordinary words can also be product names. Require a product
             // reference, e.g. "the Linear integration", before admitting one.
             for product in PRODUCT.captures_iter(line) {
                 let word = &product[1];
                 if is_name(word) && is_common_word(word) {
-                    found.add(word, near).listed = true;
+                    let seen = found.add(word, near);
+                    seen.listed = true;
+                    seen.prose = true;
                 }
             }
             for word in code {
@@ -242,6 +308,7 @@ pub fn context_terms(
         .take(MAXIMUM_TERMS)
         .map(|seen| RecognitionTerm {
             shown: true,
+            code: seen.code && !seen.prose,
             ..RecognitionTerm::new(seen.spelling)
         })
         .collect()
@@ -328,6 +395,7 @@ struct Seen {
     /// Found by the rules for names, brands, acronyms or code.
     listed: bool,
     code: bool,
+    prose: bool,
     /// Places that only a person stands: a sender with a time, a recipient,
     /// a greeting, an @, a header naming someone, a signature.
     sure: bool,
@@ -365,6 +433,7 @@ impl Found {
                 window: 0,
                 listed: false,
                 code: false,
+                prose: false,
                 sure: false,
                 sender: 0,
                 header: false,
@@ -680,6 +749,7 @@ fn is_code_name(name: &str, code: bool) -> bool {
         || letters < MINIMUM_TERM_LENGTH
         || length - letters - name.matches('_').count() > 2
         || !name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        || NOT_NAMES.iter().any(|bad| name.eq_ignore_ascii_case(bad))
     {
         return false;
     }
@@ -897,9 +967,46 @@ mod tests {
     }
 
     #[test]
-    fn common_words_joined_by_capitals_are_not_terms() {
-        assert!(shown("isReady getUser UserProfile iPhone").is_empty());
-        // One uncommon part makes it a name.
+    fn compound_brands_survive_headings_and_sentences() {
+        let text =
+            "TalkMate\nGitHub\nFluidVoice\nServeMate\ntry OpenAI with ChatGPT, FastMail and OneDrive";
+        let brands = [
+            "TalkMate",
+            "GitHub",
+            "FluidVoice",
+            "ServeMate",
+            "OpenAI",
+            "ChatGPT",
+            "FastMail",
+            "OneDrive",
+        ];
+        assert_eq!(shown(text), brands);
+        assert_eq!(context("", text), brands);
+        assert_eq!(context("TalkMate", ""), ["TalkMate"]);
+    }
+
+    #[test]
+    fn code_identifiers_ui_labels_and_odd_casing_are_not_brands() {
+        let words = "\
+            isReady getUser setTimeout iPhone ToDo HEllo \
+            ONboarding REfactoring DEbugging \
+            HeLlo AbOut ToDay SomeThing PassWord UserName HomePage DataBase ScreenShot KeyBoard \
+            UserProfile UserSettings AppSettings EditProfile NewMessage SendMessage \
+            CloseWindow SaveDraft OpenSidebar ToggleSidebar MainWindow WindowText \
+            TextMode PullRequest ErrorMessage DarkMode SignIn LogOut";
+        assert!(shown(words).is_empty(), "{:?}", shown(words));
+        assert!(context("", words).is_empty(), "{:?}", context("", words));
+        // Code-only PascalCase types are flagged as code so vocabulary::apply
+        // never joins ordinary speech into them.
+        let code_only = context_terms("", "pub struct FastPath {\nstruct UserProfile {", &[]);
+        assert_eq!(
+            code_only
+                .iter()
+                .map(|term| (term.text.as_str(), term.code))
+                .collect::<Vec<_>>(),
+            [("FastPath", true), ("UserProfile", true)]
+        );
+        // One uncommon part makes a camelCase name.
         assert_eq!(shown("getKubernetesPod"), ["getKubernetesPod"]);
         assert_eq!(
             capital_parts("getHTTPResponse2xx").collect::<Vec<_>>(),

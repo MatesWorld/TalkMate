@@ -30,6 +30,9 @@ pub struct DictationSession {
     pub vocabulary: Vec<PersonalVocabularyEntry>,
     pub voice_shortcuts: Vec<VoiceShortcut>,
     pub recognition_vocabulary: Vec<RecognitionTerm>,
+    /// Subset of `shown` terms borrowed from the previous dictation in the
+    /// same Slack/editor app, so late active-window terms always take priority.
+    pub(crate) reused_hints: Vec<RecognitionTerm>,
     /// None keeps all surrounding text on this device, including the
     /// cursor text used for spacing and capitalization.
     pub(crate) conversation: Option<String>,
@@ -93,6 +96,7 @@ impl DictationSession {
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,
+            reused_hints: Vec::new(),
             conversation: settings.screen_vocabulary.then(String::new),
             end_with_full_stop: settings.end_with_full_stop,
             spoken_formatting: settings.spoken_formatting,
@@ -128,6 +132,7 @@ impl DictationSession {
     pub fn omit_window_text(&mut self) {
         self.conversation = None;
         self.recognition_vocabulary.retain(|term| !term.shown);
+        self.reused_hints.clear();
     }
 
     /// Takes the server's `selection` as it is now, for a dictation started
@@ -177,7 +182,7 @@ impl DictationSession {
     pub fn read_context(
         &mut self,
         window: Option<window_text::WindowText>,
-    ) -> Option<window_text::OcrRead> {
+    ) -> Option<window_text::PendingRead> {
         self.conversation.as_ref()?;
         let allowed = self.practice.is_none()
             && self.insertion_snapshot.as_ref().is_some_and(|snapshot| {
@@ -196,29 +201,34 @@ impl DictationSession {
             return None;
         }
         let target = &self.insertion_snapshot.as_ref()?.target_identifier;
-        let nearby = self
-            .model_field()
+        let nearby = self.nearby_text();
+        let read = window.and_then(|read| read.finish_for(target, &nearby));
+        self.add_window_text(&nearby, read.as_ref().map_or("", |(text, _)| text));
+        read.map(|(_, pending)| pending)
+    }
+
+    fn nearby_text(&self) -> String {
+        self.model_field()
             .map(|c| format!("{}\n{}", c.text_before_cursor, c.text_after_cursor))
-            .unwrap_or_default();
-        let (text, ocr) = window
-            .and_then(|read| read.finish_for(target, &nearby))
-            .unwrap_or_default();
-        self.add_window_text(&nearby, &text);
-        ocr
+            .unwrap_or_default()
     }
 
     fn add_window_text(&mut self, nearby: &str, text: &str) {
         if self.conversation.is_none() {
             return;
         }
-        let shown = context_terms(nearby, text, &self.recognition_vocabulary);
-        self.recognition_vocabulary.extend(shown);
+        let room = MAXIMUM_TERMS.saturating_sub(self.screen_hints().count());
+        if room > 0 {
+            let shown = context_terms(nearby, text, &self.recognition_vocabulary);
+            self.recognition_vocabulary
+                .extend(shown.into_iter().take(room));
+        }
         self.conversation = Some(conversation_excerpt(nearby, text));
     }
 
     /// A late hint can only fill an empty spot. Earlier hints and saved
     /// misspellings keep priority, and the model's prompt stays bounded.
-    fn add_hints(&mut self, hints: Vec<RecognitionTerm>) {
+    fn add_hints(&mut self, hints: Vec<RecognitionTerm>) -> Vec<RecognitionTerm> {
         let current = &mut self.recognition_vocabulary;
         let used = current.iter().filter(|term| term.shown).count();
         let mut taken: std::collections::HashSet<_> = current
@@ -226,12 +236,13 @@ impl DictationSession {
             .flat_map(|term| std::iter::once(&term.text).chain(&term.aliases))
             .map(|text| text.to_lowercase())
             .collect();
-        current.extend(
-            hints
-                .into_iter()
-                .filter(|hint| taken.insert(hint.text.to_lowercase()))
-                .take(MAXIMUM_TERMS.saturating_sub(used)),
-        );
+        let added: Vec<_> = hints
+            .into_iter()
+            .filter(|hint| taken.insert(hint.text.to_lowercase()))
+            .take(MAXIMUM_TERMS.saturating_sub(used))
+            .collect();
+        current.extend(added.iter().cloned());
+        added
     }
 
     /// The text around the cursor when the dictation started, unless the
@@ -279,6 +290,14 @@ impl DictationSession {
             .collect()
     }
 
+    /// Screen spellings can guide chat even when recognition missed them.
+    pub fn screen_hints(&self) -> impl Iterator<Item = &String> {
+        self.recognition_vocabulary
+            .iter()
+            .filter(|term| term.shown)
+            .map(|term| &term.text)
+    }
+
     /// Every spelling the speech step is given: the saved terms, then the
     /// terms the window shows.
     pub fn spellings(&self) -> Vec<String> {
@@ -308,7 +327,7 @@ struct RecentTerms {
 
 struct Recording {
     session: DictationSession,
-    ocr: Option<window_text::OcrRead>,
+    pending: Option<window_text::PendingRead>,
 }
 
 #[derive(Clone)]
@@ -344,6 +363,7 @@ impl RecoverableDictationStore {
         // Retry needs the original paste target, never the conversation.
         session.conversation = None;
         session.recognition_vocabulary.retain(|term| !term.shown);
+        session.reused_hints.clear();
         if let Some(snapshot) = &mut session.insertion_snapshot {
             snapshot.context = None;
         }
@@ -444,40 +464,10 @@ impl DictationSessionStore {
     pub fn reuse_terms(&self, session: &mut DictationSession) {
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
         let previous = recent.take();
-        let Some(snapshot) = session.insertion_snapshot.as_ref() else {
+        let Some((process, place, slack)) = reusable_place(session) else {
             return;
         };
-        if session.conversation.is_none() || snapshot.secure {
-            return;
-        }
-        let Some(destination) = snapshot.destination.as_ref() else {
-            return;
-        };
-        let place = &destination.website.as_ref().unwrap_or(&destination.app).id;
-        let slack = matches!(
-            place.as_str(),
-            "app:slack.exe" | "app:com.tinyspeck.slackmacgap" | "site:slack.com"
-        ) || place.starts_with("site:") && place.ends_with(".slack.com");
-        let editor = matches!(
-            place.as_str(),
-            "app:code.exe"
-                | "app:com.microsoft.vscode"
-                | "app:cursor.exe"
-                | "app:com.todesktop.230313mzl4w4u92"
-                | "app:com.apple.dt.xcode"
-                | "app:zed.exe"
-                | "app:dev.zed.zed"
-        );
-        if !slack && !editor {
-            return;
-        }
-        let process = snapshot.target_identifier.process_identifier;
-        let current = &mut session.recognition_vocabulary;
-        let shown = current.iter().filter(|term| term.shown);
-        let terms = shown
-            .filter(|term| slack || term.text.contains('.'))
-            .cloned()
-            .collect();
+        let terms = reusable_terms(session, slack);
         *recent = Some(RecentTerms {
             process,
             place: place.clone(),
@@ -486,10 +476,26 @@ impl DictationSessionStore {
         });
         if let Some(previous) = previous.filter(|last| {
             last.process == process
-                && last.place == *place
+                && last.place == place
                 && last.at.elapsed() < Duration::from_secs(300)
         }) {
-            session.add_hints(previous.terms);
+            session.reused_hints = session.add_hints(previous.terms);
+        }
+    }
+
+    /// Updates cached terms from late window text/OCR only while `recent` still
+    /// belongs to this same recording (so `forget_context()` is never undone).
+    fn refresh_recent(&self, session: &DictationSession) {
+        let Some((process, place, slack)) = reusable_place(session) else {
+            return;
+        };
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = recent
+            .as_mut()
+            .filter(|last| last.process == process && last.place == place)
+        {
+            entry.at = Instant::now();
+            entry.terms = reusable_terms(session, slack);
         }
     }
 
@@ -504,12 +510,12 @@ impl DictationSessionStore {
         &self,
         binding_id: impl Into<String>,
         session: DictationSession,
-        ocr: Option<window_text::OcrRead>,
+        pending: Option<window_text::PendingRead>,
     ) {
         self.sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(binding_id.into(), Recording { session, ocr });
+            .insert(binding_id.into(), Recording { session, pending });
     }
 
     /// The Paste and send shortcut ends the dictation recording under
@@ -541,22 +547,54 @@ impl DictationSessionStore {
     }
 
     pub fn take(&self, binding_id: &str) -> Option<DictationSession> {
-        let Recording { mut session, ocr } = self
+        let Recording {
+            mut session,
+            pending,
+        } = self
             .sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(binding_id)?;
-        // Never wait on OCR after release. A late result dies with its receiver.
-        if let Some(result) = ocr.and_then(window_text::OcrRead::try_take) {
-            session.add_hints(result.terms);
-            if let Some(conversation) = &mut session.conversation {
-                talkmate_core::vocabulary::screen::append_excerpt(conversation, &result.excerpt);
+        let Some(pending) = pending.filter(|_| session.conversation.is_some()) else {
+            return Some(session);
+        };
+        let late_text = session
+            .insertion_snapshot
+            .as_ref()
+            .and_then(|snapshot| pending.try_text(&snapshot.target_identifier));
+        let late_ocr = pending.try_ocr();
+        if late_text.is_some() || late_ocr.is_some() {
+            let reused = std::mem::take(&mut session.reused_hints);
+            if let Some(text) = late_text {
+                // Rebuild active-window terms and excerpt from the full read so
+                // reused hints from an earlier dictation never crowd them out.
+                session.recognition_vocabulary.retain(|term| !term.shown);
+                session.add_window_text(&session.nearby_text(), &text);
+            } else if !reused.is_empty() {
+                let borrowed: std::collections::HashSet<_> =
+                    reused.iter().map(|term| term.text.to_lowercase()).collect();
+                session
+                    .recognition_vocabulary
+                    .retain(|term| !(term.shown && borrowed.contains(&term.text.to_lowercase())));
             }
+            if let Some(result) = late_ocr {
+                session.add_hints(result.terms);
+                if let Some(conversation) = &mut session.conversation {
+                    talkmate_core::vocabulary::screen::append_excerpt(
+                        conversation,
+                        &result.excerpt,
+                    );
+                }
+            }
+            // Refresh cached terms with the current window's final merged terms
+            // before refilling remaining capacity with reused hints.
+            self.refresh_recent(&session);
+            session.reused_hints = session.add_hints(reused);
         }
         Some(session)
     }
 
-    /// Move the same recording to a new shortcut. Discard late screenshot
+    /// Move the same recording to a new shortcut. Discard late window
     /// hints if the request no longer has permission to use window text.
     pub fn rekey(&self, from: &str, to: &str, session: DictationSession) -> bool {
         let mut sessions = self
@@ -570,7 +608,7 @@ impl DictationSessionStore {
             return false;
         };
         if session.conversation.is_none() {
-            recording.ocr = None;
+            recording.pending = None;
         }
         recording.session = session;
         sessions.insert(to.to_string(), recording);
@@ -583,6 +621,45 @@ impl DictationSessionStore {
             .unwrap_or_else(|e| e.into_inner())
             .remove(binding_id);
     }
+}
+
+fn reusable_place(session: &DictationSession) -> Option<(u32, String, bool)> {
+    let snapshot = session.insertion_snapshot.as_ref()?;
+    if session.conversation.is_none() || snapshot.secure {
+        return None;
+    }
+    let destination = snapshot.destination.as_ref()?;
+    let place = &destination.website.as_ref().unwrap_or(&destination.app).id;
+    let slack = matches!(
+        place.as_str(),
+        "app:slack.exe" | "app:com.tinyspeck.slackmacgap" | "site:slack.com"
+    ) || place.starts_with("site:") && place.ends_with(".slack.com");
+    let editor = matches!(
+        place.as_str(),
+        "app:code.exe"
+            | "app:com.microsoft.vscode"
+            | "app:cursor.exe"
+            | "app:com.todesktop.230313mzl4w4u92"
+            | "app:com.apple.dt.xcode"
+            | "app:zed.exe"
+            | "app:dev.zed.zed"
+    );
+    (slack || editor).then(|| {
+        (
+            snapshot.target_identifier.process_identifier,
+            place.clone(),
+            slack,
+        )
+    })
+}
+
+fn reusable_terms(session: &DictationSession, slack: bool) -> Vec<RecognitionTerm> {
+    session
+        .recognition_vocabulary
+        .iter()
+        .filter(|term| term.shown && (slack || term.text.contains('.')))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -654,6 +731,7 @@ mod tests {
             vocabulary: Vec::new(),
             voice_shortcuts: Vec::new(),
             recognition_vocabulary: Vec::new(),
+            reused_hints: Vec::new(),
             conversation: None,
             end_with_full_stop: false,
             spoken_formatting: false,
@@ -733,6 +811,166 @@ mod tests {
     }
 
     #[test]
+    fn release_merges_late_window_text_only_while_permitted() {
+        use crate::insertion::FocusedTextTargetIdentifier;
+        use talkmate_core::styling::{Destination, Place};
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        stores.add_vocabulary("GitHub", &[], false).unwrap();
+        let store = DictationSessionStore::default();
+        let target = FocusedTextTargetIdentifier {
+            process_identifier: 42,
+            element_identifier: vec![1],
+        };
+        for omit in [false, true] {
+            let mut session = DictationSession::capture(
+                &stores,
+                TextMode::Clean,
+                &AppSettings::default(),
+                &Selection::default(),
+            );
+            session.insertion_snapshot = Some(FocusedInsertionSnapshot {
+                target_identifier: target.clone(),
+                selection: None,
+                context: None,
+                secure: false,
+                unverified: false,
+                destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
+            });
+            let (read, add) = window_text::unfinished(target.clone());
+            add("TalkMate");
+            let pending = session.read_context(Some(read));
+            assert_eq!(session.spellings(), ["GitHub", "TalkMate"]);
+            store.begin("recording", session, pending);
+            add("Try GitHub with FluidVoice");
+            let mut session = store.recording("recording").unwrap();
+            if omit {
+                session.omit_window_text();
+            }
+            assert!(store.rekey("recording", "request", session));
+            let final_session = store.take("request").unwrap();
+            if omit {
+                assert_eq!(final_session.spellings(), ["GitHub"]);
+                assert!(final_session.conversation.is_none());
+            } else {
+                assert_eq!(
+                    final_session.spellings(),
+                    ["GitHub", "TalkMate", "FluidVoice"]
+                );
+                assert_eq!(
+                    final_session.conversation.as_deref(),
+                    Some("TalkMate\nTry GitHub with FluidVoice")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn late_window_terms_beat_reused_hints_and_refresh_recent_cache() {
+        use crate::insertion::FocusedTextTargetIdentifier;
+        use talkmate_core::styling::{Destination, Place};
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        let store = DictationSessionStore::default();
+        let target = FocusedTextTargetIdentifier {
+            process_identifier: 77,
+            element_identifier: vec![1],
+        };
+        let make_session = || {
+            let mut session = DictationSession::capture(
+                &stores,
+                TextMode::Clean,
+                &AppSettings::default(),
+                &Selection::default(),
+            );
+            session.insertion_snapshot = Some(FocusedInsertionSnapshot {
+                target_identifier: target.clone(),
+                selection: None,
+                context: None,
+                secure: false,
+                unverified: false,
+                destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
+            });
+            session
+        };
+
+        // Dictation 1 fills all MAXIMUM_TERMS slots with earlier channel terms.
+        let mut first = make_session();
+        let old_terms: String = (0..MAXIMUM_TERMS)
+            .map(|i| format!("and Zq{}x ", (b'a' + i as u8) as char))
+            .collect();
+        first.add_window_text("", &old_terms);
+        assert_eq!(first.screen_hints().count(), MAXIMUM_TERMS);
+        store.reuse_terms(&mut first);
+
+        // Dictation 2 starts in a slow channel (nothing ready at START_WAIT):
+        // live transcription borrows all 24 previous terms, then late text arrives.
+        let mut second = make_session();
+        let (read, add) = window_text::unfinished(target.clone());
+        let pending = second.read_context(Some(read));
+        store.reuse_terms(&mut second);
+        assert_eq!(second.screen_hints().count(), MAXIMUM_TERMS);
+        store.begin("recording", second, pending);
+
+        add("Hi Anshy, try TalkMate and FluidVoice");
+        let taken = store.take("recording").unwrap();
+        let spellings = taken.spellings();
+        assert_eq!(spellings.len(), MAXIMUM_TERMS);
+        assert_eq!(&spellings[..3], ["Anshy", "TalkMate", "FluidVoice"]);
+
+        // Dictation 3 receives the refreshed cache from Dictation 2's late merge.
+        let mut third = make_session();
+        store.reuse_terms(&mut third);
+        assert_eq!(third.spellings(), ["Anshy", "TalkMate", "FluidVoice"]);
+    }
+
+    #[test]
+    fn unbound_slow_window_merges_only_when_target_matches() {
+        use crate::insertion::FocusedTextTargetIdentifier;
+        use talkmate_core::styling::{Destination, Place};
+        let temporary = tempfile::tempdir().unwrap();
+        let stores = TalkMateStores::load(temporary.path());
+        let store = DictationSessionStore::default();
+        let expected = FocusedTextTargetIdentifier {
+            process_identifier: 91,
+            element_identifier: vec![5],
+        };
+        let other = FocusedTextTargetIdentifier {
+            process_identifier: 91,
+            element_identifier: vec![6],
+        };
+        for (actual, should_merge) in [(expected.clone(), true), (other, false)] {
+            let mut session = DictationSession::capture(
+                &stores,
+                TextMode::Clean,
+                &AppSettings::default(),
+                &Selection::default(),
+            );
+            session.insertion_snapshot = Some(FocusedInsertionSnapshot {
+                target_identifier: expected.clone(),
+                selection: None,
+                context: None,
+                secure: false,
+                unverified: false,
+                destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
+            });
+            let (read, finish) = window_text::unfinished_unbound();
+            let pending = session.read_context(Some(read));
+            assert!(session.spellings().is_empty());
+            store.begin("recording", session, pending);
+            finish(actual, "TalkMate");
+            let taken = store.take("recording").unwrap();
+            if should_merge {
+                assert_eq!(taken.spellings(), ["TalkMate"]);
+                assert_eq!(taken.conversation.as_deref(), Some("TalkMate"));
+            } else {
+                assert!(taken.spellings().is_empty());
+                assert_eq!(taken.conversation.as_deref(), Some(""));
+            }
+        }
+    }
+
+    #[test]
     fn screen_vocabulary_joins_one_dictation_after_the_saved_terms() {
         let temporary = tempfile::tempdir().unwrap();
         let stores = TalkMateStores::load(temporary.path());
@@ -748,8 +986,7 @@ mod tests {
 
         let mut session = capture();
         session.add_window_text("", "Priyanka: is Kubernetes ready?");
-        // The saved spelling stays; the window's term reaches the speech
-        // step, and cleanup is told only what the user saved.
+        // The saved spelling stays. Window spellings are hints until heard.
         assert_eq!(session.spellings(), ["priyanka", "Kubernetes"]);
         assert_eq!(session.protected_terms(), ["priyanka"]);
         assert!(session
@@ -823,6 +1060,7 @@ mod tests {
             vocabulary: Vec::new(),
             voice_shortcuts: Vec::new(),
             recognition_vocabulary: Vec::new(),
+            reused_hints: Vec::new(),
             conversation: None,
             end_with_full_stop: false,
             spoken_formatting: false,

@@ -27,6 +27,10 @@ pub struct RecognitionTerm {
     /// The window shows where a word is written, not that the user says it
     /// as a name: such a term corrects a spelling and nothing else.
     pub shown: bool,
+    /// Extracted only from a line of source code on screen, never from prose
+    /// or headings. Kept out of exact-letter brand joining so code symbols
+    /// do not turn ordinary speech into PascalCase.
+    pub code: bool,
 }
 
 impl RecognitionTerm {
@@ -36,6 +40,7 @@ impl RecognitionTerm {
             aliases: Vec::new(),
             shortcut: false,
             shown: false,
+            code: false,
         }
     }
 }

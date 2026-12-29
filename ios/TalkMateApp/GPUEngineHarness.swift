@@ -181,7 +181,10 @@ enum GPUEngineHarness {
         var settings = DictationSettings()
         settings.cleanupModel = tier
         for label in ["5s", "22s", "30s"] {
-            guard let samples = clips.first(where: { $0.0 == label })?.1 else { continue }
+            guard let samples = clips.first(where: { $0.0 == label })?.1, !samples.isEmpty else {
+                check("combinations \(label) agree", false, "missing clip")
+                continue
+            }
             for (speechOnPage, cleanupOnPage) in [(true, true), (false, true), (true, false), (false, false)] {
                 var item = Combination(clip: label, speech: speechOnPage ? "page" : "native", cleanup: cleanupOnPage ? "page" : "native")
                 do {
@@ -191,6 +194,10 @@ enum GPUEngineHarness {
                     let raw = speechOnPage
                         ? try await whileOnScreen { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
                         : try await speech.transcribe(pcmFile: file, directory: directory).text
+                    guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        fail("combination \(label): no speech")
+                        continue
+                    }
                     if cleanupOnPage {
                         try await whileOnScreen { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
                     }
@@ -205,8 +212,12 @@ enum GPUEngineHarness {
                            item.ms, item.outcome, item.text))
                 report.combinations.append(item)
             }
-            let texts = Set(report.combinations.filter { $0.clip == label }.map(\.text))
-            check("combinations \(label) agree", texts.count == 1, "\(texts.count) distinct texts")
+            let successes = report.combinations.filter {
+                $0.clip == label && $0.outcome == CleanupOutcome.cleaned.rawValue && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let texts = Set(successes.map(\.text))
+            check("combinations \(label) agree", successes.count == 4 && texts.count == 1,
+                  "\(successes.count) of 4 succeeded, \(texts.count) distinct texts")
             save()
         }
         await cleaner.unload()
@@ -214,12 +225,26 @@ enum GPUEngineHarness {
         engine.release(because: "harness")
 
         // Lifecycle and fallback.
-        let probe = clips.first(where: { $0.0 == "22s" }) ?? clips.last!
-        let expected = report.speech.first { $0.label == probe.0 }?.native ?? ""
+        guard let probe = clips.first(where: { $0.0 == "22s" }),
+              let expected = report.speech.first(where: { $0.label == probe.0 })?.native,
+              !expected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            fail("lifecycle checks need a transcribed 22s clip")
+            await speech.unload()
+            save()
+            return
+        }
         func pageText() async throws -> String {
             let file = try pcmFile(probe.1)
             defer { file.remove() }
             return try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text
+        }
+
+        func interruptNextCall(_ method: String, _ interrupt: @escaping () -> Void) {
+            engine.onCall = { call in
+                guard call == method else { return }
+                engine.onCall = nil
+                interrupt()
+            }
         }
 
         // A load while hidden waits for the keyboard to appear.
@@ -235,14 +260,26 @@ enum GPUEngineHarness {
 
         // Hidden briefly during a call: nothing it did is kept, and it runs again on screen, with
         // the right text and no native load.
-        let running = Task { try await pageText() }
-        try? await Task.sleep(for: .milliseconds(150))
-        engine.hidden()
-        try? await Task.sleep(for: .seconds(1))
-        engine.appeared(in: host)
-        let hiddenResult = await running.result
-        check("hidden briefly during a call runs again on screen", (try? hiddenResult.get()) == expected,
-              "result \((try? hiddenResult.get()) == expected ? "same" : "\(hiddenResult)")")
+        func brieflyHide<T>(during method: String, work: @MainActor () async throws -> T) async -> T? {
+            var reappear: Task<Void, Never>?
+            var retried = false
+            interruptNextCall(method) {
+                engine.hidden()
+                engine.onRetry = { if $0 == method { retried = true } }
+                reappear = Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    engine.appeared(in: host)
+                }
+            }
+            let result = try? await work()
+            engine.onCall = nil
+            engine.onRetry = nil
+            await reappear?.value
+            return retried ? result : nil
+        }
+        let hiddenResult = await brieflyHide(during: "transcribe") { try await pageText() }
+        check("hidden briefly during a call runs again on screen", hiddenResult == expected,
+              "result \(hiddenResult ?? "no successful transcription retry")")
 
         // The same for a cleanup turn: it runs again on screen, and gives the page's own text.
         if let job = jobs.first(where: { $0.id == "pipeline-email" }) ?? jobs.first,
@@ -251,14 +288,12 @@ enum GPUEngineHarness {
             settings.cleanupModel = tier
             do {
                 try await whileOnScreen { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
-                let cleaning = Task { try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine) }
-                try? await Task.sleep(for: .milliseconds(150))
-                engine.hidden()
-                try? await Task.sleep(for: .seconds(1))
-                engine.appeared(in: host)
-                let cleaned = await cleaning.result
-                check("cleanup hidden briefly during a turn runs again on screen", (try? cleaned.get())?.0 == pageBefore,
-                      "result \((try? cleaned.get())?.0 == pageBefore ? "same" : "\(cleaned)")")
+                let cleaned = await brieflyHide(during: "complete") {
+                    try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine)
+                }
+                check("cleanup hidden briefly during a turn runs again on screen",
+                      !pageBefore.isEmpty && cleaned?.0 == pageBefore && cleaned?.1 == .cleaned,
+                      "result \(cleaned?.0 ?? "no successful cleanup retry")")
             } catch {
                 fail("cleanup retry check: \(error)")
             }
@@ -267,18 +302,18 @@ enum GPUEngineHarness {
 
         // Hidden past the wait: the call is interrupted, for native to hear it, and the next call is right.
         engine.interruptionWait = .seconds(1)
-        let waiting = Task { try await pageText() }
-        try? await Task.sleep(for: .milliseconds(150))
-        engine.hidden()
-        let longHideResult = await waiting.result
+        interruptNextCall("transcribe") { engine.hidden() }
+        let longHideResult = await Task { try await pageText() }.result
+        let wasHidden = !engine.visible
+        engine.onCall = nil
         engine.appeared(in: host)
         engine.interruptionWait = .seconds(10)
         let afterHide = try? await pageText()
         switch longHideResult {
-        case .success(let text):
-            check("hidden past the wait", text == expected && afterHide == expected, "the call finished before the hide; next call \(afterHide == expected ? "same" : "different")")
+        case .success:
+            check("hidden past the wait", false, "the call completed without interruption")
         case .failure(let error):
-            check("hidden past the wait", error as? GPUEngineError == .interrupted && afterHide == expected,
+            check("hidden past the wait", wasHidden && error as? GPUEngineError == .interrupted && afterHide == expected,
                   "error \(error); next call \(afterHide == expected ? "same" : "different: \(afterHide ?? "nil")")")
         }
 
@@ -293,8 +328,10 @@ enum GPUEngineHarness {
                 let page = try? await whileOnScreen { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
                 let native = try? await speech.transcribe(pcmFile: file, directory: directory).text
                 file.remove()
-                check("2.1 s of \(label): page and native agree", page != nil && page == native,
+                check("2.1 s of \(label): page and native hear no words", page == "" && native == "",
                       "page \(page.map { $0.isEmpty ? "no words" : "\"\($0)\"" } ?? "failed"), native \(native.map { $0.isEmpty ? "no words" : "\"\($0)\"" } ?? "failed")")
+            } else {
+                check("2.1 s of \(label)", false, "could not prepare audio")
             }
         }
 
@@ -303,36 +340,28 @@ enum GPUEngineHarness {
         let reloaded = try? await pageText()
         check("release and reload", reloaded == expected && engine.speech == .loaded, "after reload \(reloaded == expected ? "same" : "different: \(reloaded ?? "nil")")")
 
-        // The page ends during a dictation: the call fails as dead, native gives the text, the next
-        // call opens the page again.
-        let dying = Task { try await pageText() }
-        try? await Task.sleep(for: .milliseconds(300))
-        engine.simulatePageEnded()
-        let dyingResult = await dying.result
-        var fallback = ""
-        if let file = try? pcmFile(probe.1) {
-            fallback = (try? await speech.transcribe(pcmFile: file, directory: directory).text) ?? ""
-            file.remove()
-        }
+        // Test engine failure and recovery here. RecordingsHarness tests the coordinator's
+        // automatic native fallback for both speech and cleanup.
+        interruptNextCall("transcribe") { engine.simulatePageEnded() }
+        let dyingResult = await Task { try await pageText() }.result
+        let ended = engine.onCall == nil
+        engine.onCall = nil
         let reopened = try? await pageText()
-        check("speech: a page that ends falls back to native", (try? dyingResult.get()) == nil && fallback == expected && reopened == expected,
-              "page call \(dyingResult), native \(fallback == expected ? "same" : "different"), reopened \(reopened == expected ? "same" : "different")")
+        check("speech: page loss fails the call and the page reopens",
+              ended && (try? dyingResult.get()) == nil && reopened == expected, "page call \(dyingResult)")
 
-        // The same for cleanup, with native cleanup then giving the text.
         if let job = jobs.first(where: { $0.id == "long" }) ?? jobs.first {
             var settings = job.settings
             settings.cleanupModel = tier
-            if (try? await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier))) != nil {
-                let cleaning = Task { try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine) }
-                try? await Task.sleep(for: .milliseconds(400))
-                engine.simulatePageEnded()
-                let cleaned = await cleaning.result
-                let native = try? await cleaner.clean(job.text, settings: settings, context: job.context, modelURL: tierURL)
-                let expectedText = report.cleanup.first { $0.model == tier.rawValue && $0.id == job.id }?.native
-                check("cleanup: a page that ends falls back to native", (try? cleaned.get()) == nil && native?.0 == expectedText,
-                      "page call \(String(describing: cleaned)), native \(native?.0 == expectedText ? "same" : "different")")
-            } else {
-                fail("cleanup did not load for the fallback check")
+            do {
+                try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier))
+                interruptNextCall("complete") { engine.simulatePageEnded() }
+                let cleaned = try? await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine)
+                let ended = engine.onCall == nil
+                engine.onCall = nil
+                check("cleanup: page loss fails the turn", ended && cleaned == nil, "page ended \(ended)")
+            } catch {
+                fail("cleanup did not load for the page loss check: \(error)")
             }
             await cleaner.unload()
         }
@@ -360,13 +389,21 @@ enum GPUEngineHarness {
 
         // A cancelled call lets go at once, and the next call is right.
         let cancelled = Task { try await pageText() }
-        try? await Task.sleep(for: .milliseconds(100))
-        let c0 = ContinuousClock.now
-        cancelled.cancel()
+        var cancelledAt: ContinuousClock.Instant?
+        interruptNextCall("transcribe") {
+            cancelledAt = .now
+            cancelled.cancel()
+        }
         let cancelResult = await cancelled.result
-        let cancelMS = ms(since: c0)
+        engine.onCall = nil
+        let cancelMS = cancelledAt.map { ms(since: $0) } ?? .infinity
+        let wasCancelled: Bool
+        switch cancelResult {
+        case .failure(let error): wasCancelled = error is CancellationError
+        case .success: wasCancelled = false
+        }
         let afterCancel = try? await pageText()
-        check("a cancelled call lets go at once", cancelMS < 300 && afterCancel == expected,
+        check("a cancelled call lets go at once", wasCancelled && cancelMS < 300 && afterCancel == expected,
               String(format: "%.0f ms, %@; next call %@", cancelMS, "\(cancelResult)", afterCancel == expected ? "same" : "different"))
 
         // iOS ending the page while the keyboard is away is not the page's fault: it does not count.

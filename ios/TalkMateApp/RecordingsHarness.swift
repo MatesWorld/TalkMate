@@ -93,6 +93,7 @@ enum RecordingsHarness {
 
             // Re-transcribe with the AI Text Cleanup setting of now, then with it off and on.
             for cleanup in [nil, false, true] as [Bool?] {
+                try await store.saveHistory(placeholder)
                 let label = cleanup.map { $0 ? "cleanup on" : "cleanup off" } ?? "the settings of now"
                 var loaded = ModelPlacement.native
                 gpu.onChange = { [weak gpu] in
@@ -105,7 +106,7 @@ enum RecordingsHarness {
                 let entry = try await store.historyEntry(id)
                 let elapsed = started.duration(to: .now)
                 let on = cleanup ?? settings.cleanup
-                let expected = !on ? "raw" : coordinator.cleanupInUse == nil ? "raw" : "cleaned"
+                let expected: CleanupOutcome = on && coordinator.cleanupInUse != nil ? .cleaned : .raw
                 let outcome = entry?.outcome.rawValue ?? "missing"
                 check("models released after \(label)", !coordinator.holdsRetranscriptionModels)
                 if ComputerStore.active == nil, gpu.usable {
@@ -113,26 +114,35 @@ enum RecordingsHarness {
                           loaded.speechInPage == (settings.speechModel == .cohereNano && gpu.speechUsable)
                           && loaded.cleanupInPage == (on && coordinator.cleanupInUse.map { gpu.cleanupUsable($0.file) } == true))
                 }
-                check("Re-transcribe with \(label)", failure == nil && entry?.finalText != "placeholder" && entry?.createdAt == placeholder.createdAt
-                      && (outcome == expected || (on && outcome != "raw")),
-                      "\(failure ?? "ok") in \(elapsed), outcome \(outcome) (expected \(expected)): \(entry?.finalText ?? "")")
+                check("Re-transcribe with \(label)", failure == nil && entry?.hasTranscript == true
+                      && entry?.finalText != placeholder.finalText && entry?.createdAt == placeholder.createdAt && entry?.outcome == expected,
+                      "\(failure ?? "ok") in \(elapsed), outcome \(outcome) (expected \(expected.rawValue)): \(entry?.finalText ?? "")")
             }
 
-            // Losing a working page should replay the recording natively.
-            if ComputerStore.active == nil, settings.speechModel == .cohereNano, gpu.speechUsable, gpu.support == .supported {
-                try await store.updateHistory(placeholder)
+            // Interrupt the actual page call. Only the coordinator can retry it natively.
+            func checkFallback(during method: String, cleanup: Bool) async throws {
+                try await store.saveHistory(placeholder)
                 var ended = false
-                gpu.onChange = { [weak gpu] in
-                    guard gpu?.speech == .loaded else { return }
-                    gpu?.onChange = nil
+                gpu.onCall = { [weak gpu] call in
+                    guard call == method else { return }
                     ended = true
                     gpu?.simulatePageEnded()
                 }
-                let failure = await coordinator.retranscribe(placeholder, cleanup: false)
-                gpu.onChange = nil
+                let failure = await coordinator.retranscribe(placeholder, cleanup: cleanup)
+                gpu.onCall = nil
                 let entry = try await store.historyEntry(id)
-                check("native fallback after page loss", ended && failure == nil && entry?.outcome == .raw
-                      && entry?.finalText != placeholder.finalText && !coordinator.holdsRetranscriptionModels)
+                check("native fallback after page loss during \(method)", ended && failure == nil
+                      && entry?.outcome == (cleanup ? .cleaned : .raw) && entry?.hasTranscript == true
+                      && entry?.finalText != placeholder.finalText && !coordinator.holdsRetranscriptionModels,
+                      "page ended \(ended), \(failure ?? "ok"), outcome \(entry?.outcome.rawValue ?? "missing")")
+            }
+            if ComputerStore.active == nil, gpu.support == .supported {
+                if settings.speechModel == .cohereNano, gpu.speechUsable {
+                    try await checkFallback(during: "transcribe", cleanup: false)
+                }
+                if let model = coordinator.cleanupInUse, !model.isCustom, gpu.cleanupUsable(model.file) {
+                    try await checkFallback(during: "complete", cleanup: true)
+                }
             }
 
             // One rule removes recordings.

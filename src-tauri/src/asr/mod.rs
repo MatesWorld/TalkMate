@@ -252,7 +252,13 @@ impl SpeechModel {
             SpeechFamily::AudioLlm => vocabulary.iter().map(|term| term.text.clone()).collect(),
             SpeechFamily::Cohere { vocabulary: true } if languages == ["en"] => vocabulary
                 .iter()
-                .filter(|term| !term.shortcut && !term.text.contains(['\0', ';', '\n', '\r']))
+                .filter(|term| {
+                    !term.shortcut
+                        && term.text.len() <= 256
+                        && !term.text.trim().is_empty()
+                        && !term.text.contains(['\0', ';', '\n', '\r'])
+                        && !term.text.contains("<|")
+                })
                 .take(50)
                 .map(|term| term.text.clone())
                 .collect(),
@@ -910,6 +916,10 @@ impl TalkMateAsr {
                 // Retry before slicing a timed window. Removing words from
                 // the text alone would invalidate Cohere's word timestamps.
                 if model.has_word_times() {
+                    log::info!(
+                        "{} recited its vocabulary; retrying without hints",
+                        model.id()
+                    );
                     let retry = SpeechOptions {
                         vocabulary: &[],
                         ..options
@@ -1215,6 +1225,9 @@ mod speech_model_tests {
                 ..RecognitionTerm::new("brb")
             },
             RecognitionTerm::new("bad;hint"),
+            RecognitionTerm::new("<|endoftext|>"),
+            RecognitionTerm::new("a".repeat(257)),
+            RecognitionTerm::new("  "),
         ];
         terms.extend(talkmate_core::vocabulary::screen::screen_terms(
             "Open the link in Figma.",
@@ -1226,7 +1239,78 @@ mod speech_model_tests {
         assert!(model.prompt_terms(&["en", "de"], &terms).is_empty());
         assert!(model.prompt_terms(&["en"], &[]).is_empty());
         terms.extend((0..60).map(|i| RecognitionTerm::new(format!("Name{i}"))));
-        assert_eq!(model.prompt_terms(&["en"], &terms).len(), 50);
+        let hints = model.prompt_terms(&["en"], &terms);
+        assert_eq!(hints.len(), 50);
+        assert_eq!(hints.last().unwrap(), "Name47");
+    }
+
+    #[test]
+    fn cohere_retries_an_echo_with_fresh_word_times_and_still_corrects_spelling() {
+        use crate::talkmate_server::tests::{link_to, recording_replies};
+        use crate::talkmate_server::Connection;
+        use transcribe_cpp::{Transcript, Word};
+
+        let echo = Transcript {
+            text: "Anshy Figma GitHub".into(),
+            ..Default::default()
+        };
+        let retry = Transcript {
+            text: "Hi Anshi there".into(),
+            words: ["Hi", "Anshi", "there"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, text)| Word {
+                    text: text.into(),
+                    t0_ms: i as i64 * 500,
+                    t1_ms: i as i64 * 500 + 200,
+                    seg_index: 0,
+                    first_token: 0,
+                    n_tokens: 0,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let replies = [echo, retry]
+            .into_iter()
+            .map(|reply| serde_json::to_string(&reply).unwrap());
+        let (port, requests) = recording_replies("200 OK", replies);
+        let link = link_to(Some(Connection {
+            address: format!("http://127.0.0.1:{port}"),
+            key: None,
+            pin: None,
+        }));
+        let asr = TalkMateAsr::new(Arc::new(link));
+        let plan = Plan {
+            model: SpeechModel::new(
+                "custom-context",
+                SpeechFamily::Cohere { vocabulary: true },
+                &[DictationLanguage::En],
+            ),
+            server: Planned::Own,
+            languages: vec![DictationLanguage::En],
+        };
+        let terms = ["Anshy", "Figma", "GitHub"].map(RecognitionTerm::new);
+        let keep = KeepSpan {
+            start: 0.4,
+            end: Some(0.9),
+        };
+        let result = asr
+            .transcribe_audio_llm(&plan, &[0.1; 8], Some(keep), &terms, &|| false)
+            .unwrap();
+        assert_eq!(result.text, "Anshy");
+        assert_eq!(result.next_word.as_deref(), Some("there"));
+        for expected in [
+            serde_json::json!(["Anshy", "Figma", "GitHub"]),
+            serde_json::json!([]),
+        ] {
+            let request = requests
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
+            let body: serde_json::Value =
+                serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+            assert_eq!(body["vocabulary"], expected);
+            assert_eq!(body["token_times"], true);
+        }
     }
 
     #[test]

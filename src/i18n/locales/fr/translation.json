@@ -769,6 +769,7 @@
       "retires": "Retiré le {{day}}. Vous passerez alors à un modèle plus récent.",
       "moreModels": "Plus de modèles",
       "moreModelsDetails": "Découvrez tous les modèles disponibles.",
+      "pairedCleanup": "Le nettoyage via l’API de l’ordinateur jumelé est indisponible. TalkMate utilise un modèle local s’il est installé.",
       "onThisComputer": "Sur cet ordinateur",
       "fromYourSubscription": "Avec votre abonnement",
       "off": "Désactivé",

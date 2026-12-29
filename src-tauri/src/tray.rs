@@ -790,13 +790,16 @@ pub fn tray_available(app: &AppHandle) -> bool {
     !no_tray && settings::get_settings(app).show_tray_icon
 }
 
+pub(crate) fn show_dock_icon(app: &AppHandle) -> bool {
+    settings::get_settings(app).show_dock_icon || !tray_available(app)
+}
+
 /// Apply the `show_dock_icon` setting to the running app: Dock icon on macOS,
 /// taskbar entry on Windows. With the setting off the app lives in the menu
 /// bar / system tray only — unless no tray is available, in which case the
 /// Dock/taskbar icon stays so the user can still reopen the app.
 pub fn apply_dock_visibility(app: &AppHandle) {
-    let settings = settings::get_settings(app);
-    let show = settings.show_dock_icon || !tray_available(app);
+    let show = show_dock_icon(app);
     #[cfg(target_os = "macos")]
     {
         let policy = if show {

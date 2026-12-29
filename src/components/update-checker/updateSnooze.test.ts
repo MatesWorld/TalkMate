@@ -1,12 +1,7 @@
 // Standalone assert check (no JS unit-test runner in this repo). Run with:
 //   bun src/components/update-checker/updateSnooze.test.ts
 import assert from "node:assert/strict";
-import {
-  isUpdateSnoozed,
-  snoozeUpdate,
-  SNOOZE_MS,
-  URGENT_SNOOZE_MS,
-} from "./updateSnooze";
+import { isUpdateSnoozed, snoozeUpdate } from "./updateSnooze";
 
 const values = new Map<string, string>();
 const store = {
@@ -14,6 +9,8 @@ const store = {
   setItem: (key: string, value: string) => void values.set(key, value),
 };
 const now = Date.UTC(2026, 11, 23);
+const weekLater = Date.UTC(2026, 11, 30);
+const dayLater = Date.UTC(2026, 11, 24);
 const snoozed = (version: string, urgent: boolean, at: number) =>
   isUpdateSnoozed(version, urgent, at, store);
 
@@ -23,12 +20,12 @@ assert.equal(snoozed("1.0.12", false, now), false);
 // "Not now" hides that version for seven days.
 snoozeUpdate("1.0.12", now, store);
 assert.equal(snoozed("1.0.12", false, now), true);
-assert.equal(snoozed("1.0.12", false, now + SNOOZE_MS - 1), true);
-assert.equal(snoozed("1.0.12", false, now + SNOOZE_MS), false);
+assert.equal(snoozed("1.0.12", false, weekLater - 1), true);
+assert.equal(snoozed("1.0.12", false, weekLater), false);
 
 // An urgent version asks again after one day.
-assert.equal(snoozed("1.0.12", true, now + URGENT_SNOOZE_MS - 1), true);
-assert.equal(snoozed("1.0.12", true, now + URGENT_SNOOZE_MS), false);
+assert.equal(snoozed("1.0.12", true, dayLater - 1), true);
+assert.equal(snoozed("1.0.12", true, dayLater), false);
 
 // A newer version asks at once.
 assert.equal(snoozed("1.0.13", false, now + 1), false);

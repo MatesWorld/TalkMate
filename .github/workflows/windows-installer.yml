@@ -5,11 +5,14 @@ on:
   pull_request:
     paths:
       - "src-tauri/nsis/**"
+      - "src-tauri/src/windows_runtime.rs"
       - "src-tauri/tauri.conf.json"
       - "scripts/test-windows-installer.ps1"
       - "scripts/tauri-windows.ps1"
       - "scripts/windows-dev-environment.ps1"
       - "scripts/tests/windows-dev-environment.Tests.ps1"
+      - "scripts/vulkan-sdk.ps1"
+      - "scripts/tests/vulkan-sdk.Tests.ps1"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/build.yml"
@@ -35,6 +38,9 @@ jobs:
       - name: Check the Windows development launcher
         shell: powershell
         run: ./scripts/tests/windows-dev-environment.Tests.ps1
+      - name: Check Vulkan SDK discovery
+        shell: pwsh
+        run: ./scripts/tests/vulkan-sdk.Tests.ps1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0

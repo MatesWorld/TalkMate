@@ -95,7 +95,9 @@ assert.deepEqual(
 assert.deepEqual(search("draw", { platform: "linux" }), []);
 const capsuleOff = {
   overlay_style: "none",
-} as SettingsSearchContext["settings"];
+  show_talkmate_bar: true,
+  screen_vocabulary: true,
+} satisfies SettingsSearchContext["settings"];
 assert.deepEqual(search("talkmate bar", { settings: capsuleOff }), []);
 
 console.log("settingsSearchItems: ok");

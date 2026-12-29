@@ -9,6 +9,7 @@ import {
   checkRelease,
   folderStore,
   isSignedBy,
+  latestScreens,
   MANIFEST_URL,
   openKey,
   promote,
@@ -95,6 +96,39 @@ const yes = async () => {};
 const no = async () => {
   throw new PublishError('Not confirmed.');
 };
+
+test('the status follows preview, promotion, a newer build sharing the runtime, and rollback', async () => {
+  const { store: to } = store({ released: false });
+  expect(() => latestScreens(to)).toThrow('No TestFlight build');
+  const build = (commit, embeddedAt) => register(to, { runtime: RUNTIME, version: '1.30', build: '35', commit, embeddedAt });
+  const options = { runtime: RUNTIME, key: ours.key, certificate: ours.certificate, confirm: yes };
+  const cached = new Date(Date.now() - 60_000).toISOString();
+  build('first', cached);
+  expect(latestScreens(to)).toMatchObject({ commit: 'first', preview: null, production: null });
+  send(to);
+  expect(latestScreens(to)).toMatchObject({ preview: 'c0ffee', production: null });
+  await promote(to, options);
+  expect(latestScreens(to)).toMatchObject({ preview: 'c0ffee', production: 'c0ffee' });
+  // A later upload can still contain the original cached framework.
+  build('reused', cached);
+  expect(latestScreens(to)).toMatchObject({ commit: 'reused', preview: 'c0ffee', production: 'c0ffee' });
+  build('next', new Date().toISOString());
+  expect(latestScreens(to)).toMatchObject({ commit: 'next', preview: null, production: null });
+  build('legacy');
+  expect(latestScreens(to)).toMatchObject({ commit: 'legacy', preview: null, production: null });
+  build('reused', cached);
+  send(to, 'second');
+  expect(latestScreens(to).preview).toBe('c0ffee');
+  await rollback(to, options);
+  expect(latestScreens(to)).toMatchObject({ preview: null, production: null });
+});
+
+test('a missing preview record cannot be reported as up to date', () => {
+  const { store: to, folder } = store();
+  const { id } = send(to);
+  rmSync(join(folder, 'screens/updates', id + '.json'));
+  expect(() => latestScreens(to)).toThrow('Missing preview screen update record');
+});
 
 test('a sealed key opens only with its passphrase', () => {
   const sealed = sealKey(ours.key, 'correct horse battery');

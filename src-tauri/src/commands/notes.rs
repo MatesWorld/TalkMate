@@ -104,6 +104,10 @@ pub fn get_note_versions(notes: Notes<'_>, id: String) -> Vec<NoteVersion> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn restore_note_version(notes: Notes<'_>, id: String, index: u32) -> Result<Note, String> {
-    changed(lock(&notes).restore(&id, index as usize))
+pub fn restore_note_version(
+    notes: Notes<'_>,
+    id: String,
+    version: NoteVersion,
+) -> Result<Note, String> {
+    changed(lock(&notes).restore(&id, version))
 }

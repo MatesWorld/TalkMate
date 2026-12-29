@@ -22,6 +22,12 @@ async function mockNative(page: Page, label: string, os = "macos") {
       const callbacks = new Map<number, (event: unknown) => void>();
       const listeners = new Map<number, { event: string; handler: number }>();
       const native = {
+        overlay: {
+          visible: false,
+          presentation: 0,
+          state: "recording",
+          latched: false,
+        },
         calls: [] as { command: string; args: any }[],
         emit(event: string, payload: unknown) {
           for (const [id, listener] of listeners)
@@ -56,13 +62,12 @@ async function mockNative(page: Page, label: string, os = "macos") {
             native.calls.push({ command, args });
             if (command === "get_app_settings")
               return { app_language: "en", theme: "light" };
-            if (command === "get_overlay_state")
-              return { visible: false, state: "recording", latched: false };
+            if (command === "get_overlay_state") return native.overlay;
             if (
               command === "cancel_operation" ||
               command === "dismiss_overlay_presentation"
             )
-              native.emit("hide-overlay", null);
+              native.emit("hide-overlay", native.overlay.presentation + 1);
             if (command === "drag_screenshots")
               return new Promise<null>((resolve) => {
                 native.endDrag = () => resolve(null);
@@ -105,8 +110,13 @@ async function showFallback(
   await page.evaluate(
     ({ text, screenshots }) => {
       const { native } = window as any;
-      native.emit("show-overlay", "copy_fallback");
-      native.emit("copy-fallback", { text, screenshots });
+      native.overlay = {
+        visible: true,
+        state: "copy_fallback",
+        presentation: 1,
+        recovery: { kind: "copy_fallback", text, screenshots },
+      };
+      native.emit("show-overlay", native.overlay);
     },
     { text: TEXT, screenshots },
   );
@@ -114,6 +124,111 @@ async function showFallback(
     .poll(() => callsTo(page, "arm_copy_fallback_shortcuts"))
     .toHaveLength(1);
 }
+
+test("an unseen recovery cannot overtake a newer recording or hide", async ({
+  page,
+}) => {
+  await mockNative(page, "recording_overlay");
+  await page.goto("/src/overlay/index.html");
+  await expect.poll(() => callsTo(page, "get_overlay_state")).toHaveLength(1);
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.emit("show-overlay", {
+      visible: true,
+      presentation: 2,
+      state: "recording",
+    });
+    native.emit("show-overlay", {
+      visible: true,
+      presentation: 1,
+      recovery: { kind: "copy_fallback", text: "Stale", screenshots: [] },
+    });
+  });
+  await expect(page.locator(".cap")).toBeVisible();
+  await expect(page.locator(".fb-modal")).toHaveCount(0);
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.emit("hide-overlay", 4);
+    native.emit("show-overlay", {
+      visible: true,
+      presentation: 3,
+      recovery: { kind: "transcription_failure", recording_saved: false },
+    });
+  });
+  await expect(page.locator(".cap")).toHaveCount(0);
+  await expect(page.locator(".overlay-toast")).toHaveCount(0);
+  expect(await callsTo(page, "arm_failure_toast_shortcut")).toHaveLength(0);
+
+  // A late event can also arrive during the pull itself. The newer native
+  // snapshot wins, even though the webview saw a show after asking for it.
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.overlay = { visible: true, presentation: 6, state: "recording" };
+    document.dispatchEvent(new Event("visibilitychange"));
+    native.emit("show-overlay", {
+      visible: true,
+      presentation: 5,
+      recovery: { kind: "copy_fallback", text: "Stale", screenshots: [] },
+    });
+  });
+  await expect(page.locator(".cap")).toBeVisible();
+  await expect(page.locator(".fb-modal")).toHaveCount(0);
+});
+
+test("a wake recovers missed copy and retry cards exactly once, even during a fade", async ({
+  page,
+}) => {
+  await showFallback(page, []);
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.emit("hide-overlay", 2);
+    native.overlay = {
+      visible: true,
+      state: "copy_fallback",
+      presentation: 3,
+      recovery: {
+        kind: "copy_fallback",
+        text: "Recovered draft",
+        screenshots: [{ id: "s1", number: 1 }],
+      },
+    };
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator(".fb-body")).toHaveText("Recovered draft");
+  await expect(page.locator(".fb-thumb")).toHaveCount(1);
+  await expect
+    .poll(() => callsTo(page, "arm_copy_fallback_shortcuts"))
+    .toHaveLength(2);
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.emit("show-overlay", native.overlay);
+    native.emit("show-overlay", {
+      ...native.overlay,
+      presentation: 1,
+      recovery: { kind: "copy_fallback", text: "Stale", screenshots: [] },
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => callsTo(page, "get_overlay_state")).toHaveLength(3);
+  await expect(page.locator(".fb-body")).toHaveText("Recovered draft");
+  expect(await callsTo(page, "arm_copy_fallback_shortcuts")).toHaveLength(2);
+  await page.evaluate(() => {
+    const { native } = window as any;
+    native.overlay = {
+      visible: true,
+      state: "transcription_failure",
+      presentation: 4,
+      recovery: { kind: "transcription_failure", recording_saved: false },
+    };
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator(".overlay-toast-time")).toHaveCount(0);
+  await expect(page.locator(".fb-modal")).toHaveCount(0);
+  await expect
+    .poll(() => callsTo(page, "arm_failure_toast_shortcut"))
+    .toHaveLength(1);
+});
 
 test(
   "the Copy Fallback Modal shows text, then screenshots, then Copy alone, and saves both to Notes",
@@ -188,7 +303,11 @@ test(
     const long = Array(20).fill("Thanks for the notes from Tuesday.").join(" ");
     await page.evaluate(
       (text) =>
-        (window as any).native.emit("copy-fallback", { text, screenshots: [] }),
+        (window as any).native.emit("show-overlay", {
+          visible: true,
+          presentation: 2,
+          recovery: { kind: "copy_fallback", text, screenshots: [] },
+        }),
       long,
     );
     await expect(body).toHaveAttribute("data-more");
@@ -362,6 +481,33 @@ test(
       .poll(() => page.locator(".fb-rail").evaluate((rail) => rail.scrollLeft))
       .toBeGreaterThan(0);
     await expect(page.locator(".fb-fade.left")).toBeVisible();
+  },
+);
+
+test(
+  "screenshot arrows reach both edges inside a right-to-left card",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await showFallback(page, [shot(1), shot(2), shot(3), shot(4)]);
+    const card = page.locator(".fallback-card");
+    await card.evaluate((node) => node.setAttribute("dir", "rtl"));
+    await card.evaluate((node) =>
+      Promise.all(node.getAnimations().map((a) => a.finished)),
+    );
+    const strip = page.locator(".fb-strip");
+    const box = (await strip.boundingBox())!;
+    await strip.hover({ position: { x: box.width - 10, y: box.height / 2 } });
+    await page.locator(".fb-chev.right").click();
+    await expect(page.locator(".fb-fade.right")).toHaveCount(0);
+    await strip.hover({ position: { x: 10, y: box.height / 2 } });
+    const back = page.locator(".fb-chev.left");
+    await expect(back.locator("svg")).toHaveCSS(
+      "transform",
+      "matrix(-1, 0, 0, -1, 0, 0)",
+    );
+    await back.click();
+    await expect(page.locator(".fb-fade.left")).toHaveCount(0);
+    await expect(page.locator(".fb-fade.right")).toBeVisible();
   },
 );
 

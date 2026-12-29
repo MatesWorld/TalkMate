@@ -8,7 +8,11 @@ async function mockNative(page: Page, overlay: boolean) {
     let nextId = 1;
     const callbacks = new Map<number, (event: unknown) => void>();
     const listeners = new Map<number, { event: string; handler: number }>();
+    let presentation = 0;
     const emit = (event: string, payload: unknown) => {
+      if (event === "show-overlay")
+        payload = { ...(payload as object), presentation: ++presentation };
+      if (event === "hide-overlay") payload = ++presentation;
       for (const [id, listener] of listeners)
         if (listener.event === event)
           callbacks.get(listener.handler)?.({ id, event, payload });
@@ -43,7 +47,12 @@ async function mockNative(page: Page, overlay: boolean) {
       if (command === "get_app_settings")
         return { app_language: "en", theme: "light" };
       if (command === "get_overlay_state")
-        return { visible: false, state: "recording", latched: false };
+        return {
+          visible: false,
+          presentation,
+          state: "recording",
+          latched: false,
+        };
       if (command === "cancel_operation") emit("hide-overlay", null);
       if (command === "get_notes")
         return native.notes.map((note) => ({ ...note }));
@@ -135,8 +144,10 @@ async function mountFallback(page: Page) {
     const arms = await callsTo(page, "arm_copy_fallback_shortcuts");
     await page.evaluate((text) => {
       const { native } = window as any;
-      native.emit("show-overlay", "copy_fallback");
-      native.emit("copy-fallback", { text, screenshots: [] });
+      native.emit("show-overlay", {
+        visible: true,
+        recovery: { kind: "copy_fallback", text, screenshots: [] },
+      });
     }, text);
     await expect
       .poll(() => callsTo(page, "arm_copy_fallback_shortcuts"))

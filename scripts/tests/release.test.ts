@@ -382,6 +382,44 @@ describe("channels", () => {
     expect(channel("latest").version).toBe("1.0.5");
   });
 
+  test("failed promotions keep the live version's rollback available", async () => {
+    const previous = JSON.stringify({ ...OLD, version: "0.9.0" });
+    put("manifests/previous.json", previous);
+    await publish();
+    beforeWrite = (key) => key === "releases/latest.json";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(promote(storage, "2.0.0", accept, PUBKEY)).rejects.toThrow(
+        "503",
+      );
+      expect(channel("latest").version).toBe("1.0.0");
+    }
+    beforeWrite = undefined;
+    await rollBack(storage, "0.9.0", PUBKEY);
+    expect(objects.get("releases/latest.json")!.data).toEqual(bytes(previous));
+  });
+
+  test("retrying a failed promotion switches the rollback target only on success", async () => {
+    put(
+      "manifests/previous.json",
+      JSON.stringify({ ...OLD, version: "0.9.0" }),
+    );
+    await publish();
+    beforeWrite = (key) => key === "releases/latest.json";
+    await expect(promote(storage, "2.0.0", accept, PUBKEY)).rejects.toThrow(
+      "503",
+    );
+    beforeWrite = undefined;
+    await promote(storage, "2.0.0", accept, PUBKEY);
+    await expect(rollBack(storage, "0.9.0", PUBKEY)).rejects.toThrow(
+      "Only 1.0.0",
+    );
+    await rollBack(storage, "1.0.0", PUBKEY);
+    expect(channel("latest")).toEqual(OLD);
+    await expect(rollBack(storage, "0.9.0", PUBKEY)).rejects.toThrow(
+      "Only 1.0.0",
+    );
+  });
+
   test("rolling back restores exactly the version before", async () => {
     const before = objects.get("releases/latest.json")!.data;
     await publish();
@@ -410,6 +448,10 @@ describe("channels", () => {
     await expect(noPlatforms).rejects.toThrow("files are missing");
     await publish();
     await promote(storage, "2.0.0", accept, PUBKEY);
+    // The old manifest still has no platforms, even when stored as a rollback target.
+    await expect(pruneStorage(storage, releases)).rejects.toThrow(
+      "files are missing",
+    );
     objects.delete("manifests/previous.json");
     expect(await pruneStorage(storage, releases)).toBe(1);
     expect(objects.has("releases/0.7.0/app")).toBe(false);

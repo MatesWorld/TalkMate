@@ -94,6 +94,7 @@ enum ModelBenchmark {
                 iteration.outcome = outcome.rawValue
                 report.iterations.append(iteration)
                 // Each iteration prepares from scratch.
+                if parallel { await speech.unload() }
                 await cleaner.unload()
             }
             status("Done")

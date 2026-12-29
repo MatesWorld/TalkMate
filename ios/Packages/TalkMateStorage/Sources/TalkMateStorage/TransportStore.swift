@@ -202,6 +202,9 @@ final class Connection {
         while code == SQLITE_ROW {
             if let bytes = sqlite3_column_blob(stmt, 0) {
                 rows.append(Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, 0))))
+            } else {
+                // SQLite also returns nil for a zero-length blob. Keep the row for decoding.
+                rows.append(Data())
             }
             code = sqlite3_step(stmt)
         }

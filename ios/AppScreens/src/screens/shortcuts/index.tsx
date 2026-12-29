@@ -32,7 +32,7 @@ function ShortcutsList() {
       <CollectionRow
         name={shortcut.phrase}
         onEdit={() => nav.open('editor', { original: shortcut })}
-        onDelete={() => remove(shortcut.id, `Deleted “${shortcut.phrase}”`)}
+        onDelete={() => remove(shortcut.id, shortcut.phrase)}
       >
         <MappedRow lead={shortcut.phrase} trail={oneLine(shortcut.replacement)} typedVersion={shortcut.typedVersion} />
       </CollectionRow>

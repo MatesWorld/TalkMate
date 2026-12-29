@@ -19,7 +19,7 @@ import {
   sealKey,
   status,
 } from './ota.mjs';
-import { X509Certificate } from 'node:crypto';
+import { createPrivateKey, X509Certificate } from 'node:crypto';
 import appConfig from '../app.config.js';
 
 const RUNTIME = 'a'.repeat(40);
@@ -100,7 +100,7 @@ test('a sealed key opens only with its passphrase', () => {
   const sealed = sealKey(ours.key, 'correct horse battery');
   expect(sealed).not.toContain('PRIVATE KEY');
   expect(openKey(sealed, 'correct horse battery').export({ type: 'pkcs8', format: 'pem' })).toBe(
-    openKey(sealKey(ours.key, 'another one entirely'), 'another one entirely').export({ type: 'pkcs8', format: 'pem' }),
+    createPrivateKey(ours.key).export({ type: 'pkcs8', format: 'pem' }),
   );
   expect(() => openKey(sealed, 'correct horse batterx')).toThrow('Wrong passphrase');
   expect(() => openKey(ours.key.toString(), 'x')).toThrow('not a sealed signing key');
@@ -352,12 +352,10 @@ test('a release is stopped unless its screens are set up as the repository says'
 });
 
 /** Runs ota.mjs with `bunx wrangler` replaced by a stand-in that keeps the bucket in a folder. */
-function withFakeBucket(args, { input = '', fail = false } = {}) {
+function withFakeBucket(args, { input = '', fail = false, bucket = join(work, 'bucket') } = {}) {
   const bin = join(work, 'bin');
-  const bucket = join(work, 'bucket');
   if (!existsSync(bin)) {
     mkdirSync(bin);
-    mkdirSync(bucket);
     writeFileSync(
       join(bin, 'bunx'),
       `#!/usr/bin/env node
@@ -490,9 +488,13 @@ function atTerminal(command, env, answers) {
 test.skipIf(process.platform !== 'linux')(
   'at a terminal: publish with the sealed key, promote and roll back by typing the word',
   async () => {
-    const { bucket, log } = withFakeBucket(['status']);
-    const env = { PATH: `${join(work, 'bin')}:${process.env.PATH}`, FAKE_BUCKET: join(work, 'bucket') };
-    const sealed = join(work, 'sealed.json');
+    const root = join(work, 'terminal-bucket');
+    const bucket = join(root, 'talkmate-releases');
+    register(folderStore(bucket), { runtime: RUNTIME, version: '1.31', build: '45', commit: 'c0ffee' });
+    const env = { PATH: `${join(work, 'bin')}:${process.env.PATH}`, FAKE_BUCKET: root };
+    const { log } = withFakeBucket(['status'], { bucket: root });
+    const sealed = join(work, 'terminal-sealed.json');
+    writeFileSync(sealed, sealKey(ours.key, 'correct horse battery'));
     const common = `--runtime ${RUNTIME} --certificate ${ours.certificate} --bucket talkmate-releases`;
     const pointer = (channel) =>
       JSON.parse(readFileSync(join(bucket, `screens/pointers/${channel}/ios/${RUNTIME}.json`), 'utf8'));
@@ -515,7 +517,7 @@ test.skipIf(process.platform !== 'linux')(
     expect(published.output).not.toContain('correct horse battery');
     const { update } = pointer('preview');
     // In the bucket too: files, then the update, then the pointer.
-    const puts = withFakeBucket(['status'])
+    const puts = withFakeBucket(['status'], { bucket: root })
       .log.slice(log.length)
       .filter((line) => line.includes(' put '))
       .map((line) => line.split(' ')[4].replace('talkmate-releases/screens/', '').split('/')[0]);

@@ -9,6 +9,7 @@ import type { ModelCard, ModelKind } from '../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../bridge';
 import { corner, palette, sans } from '../../theme';
 import { Eyebrow, Icon, IconButton, LoadState, Press, Sheet, Txt } from '../../ui';
+import { deletionMessage } from '../words/text';
 import { ChatGPTCard } from './ChatGPTCard';
 import { ChoiceCard, Radio, useChange } from './parts';
 import { ProviderCard } from './ProviderCard';
@@ -54,7 +55,7 @@ function ModelPicker({ kind }: { kind: ModelKind }) {
                 bridge.call('deletes.delete', {
                   kind: 'model',
                   id: card.id,
-                  text: `Deleted “${card.title}”`,
+                  text: deletionMessage(card.title, 'model'),
                   modelKind: kind,
                 }),
               )

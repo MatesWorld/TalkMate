@@ -156,7 +156,7 @@ impl BundledServer {
         // that were added find it again. When it cannot have that port, it
         // takes any free one.
         let mut port = Port::Saved;
-        loop {
+        while !self.state().stopping {
             let started = Instant::now();
             let ended = match self.running_server() {
                 Found::None => self.run_once(port),
@@ -298,6 +298,7 @@ impl BundledServer {
                 .bearer_auth(key)
                 .send()
                 .await
+                .and_then(reqwest::Response::error_for_status)
         });
         if let Err(error) = asked {
             log::warn!("ServeMate of another version was not stopped: {error}");
@@ -670,6 +671,76 @@ mod tests {
         assert_eq!(plain(r"C:\Apps\talkmate.exe"), r"C:\Apps\talkmate.exe");
         // A network path keeps its form.
         assert_eq!(plain(r"\\?\UNC\pc\share\t.exe"), r"\\?\UNC\pc\share\t.exe");
+    }
+
+    #[test]
+    fn quitting_stops_the_supervisor_even_when_an_outdated_server_refuses_to_stop() {
+        use std::io::{BufRead, BufReader, Write};
+        let home = tempfile::tempdir().unwrap();
+        let _lock = take_lock(home.path()).unwrap().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let binary = Binary::of(&std::env::current_exe().unwrap()).unwrap();
+        let note = serde_json::json!({"pid": 7, "port": port, "binary": binary});
+        std::fs::write(home.path().join("running.json"), note.to_string()).unwrap();
+        std::fs::write(
+            home.path().join("config.json"),
+            r#"{"key":"test","id":"old"}"#,
+        )
+        .unwrap();
+        let server = Arc::new(BundledServer {
+            binary: home.path().join("other"),
+            home: home.path().into(),
+            http: reqwest::Client::builder()
+                .no_proxy()
+                .timeout(Duration::from_secs(2))
+                .build()
+                .unwrap(),
+            state: Mutex::default(),
+            stopped: Condvar::new(),
+        });
+        let supervisor = Arc::clone(&server);
+        server.state().supervisor = Some(std::thread::spawn(move || supervisor.supervise()));
+        listener.set_nonblocking(true).unwrap();
+        let answer = |expected: &str, code: &str, body: &str| {
+            let start = Instant::now();
+            let mut peer = loop {
+                match listener.accept() {
+                    Ok((peer, _)) => break peer,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::WouldBlock
+                            && start.elapsed() < Duration::from_secs(5) =>
+                    {
+                        std::thread::sleep(Duration::from_millis(10))
+                    }
+                    Err(error) => panic!("waiting for {expected}: {error}"),
+                }
+            };
+            // On Windows accepted sockets inherit the listener's nonblocking mode.
+            peer.set_nonblocking(false).unwrap();
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut lines = BufReader::new(&peer).lines();
+            assert!(lines.next().unwrap().unwrap().starts_with(expected));
+            assert!(lines.any(|line| line.unwrap().is_empty()));
+            write!(
+                peer,
+                "HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        };
+        answer(
+            "GET /v1/info ",
+            "200 OK",
+            r#"{"id":"old","name":"ServeMate"}"#,
+        );
+        answer("POST /v1/stop ", "403 Forbidden", "");
+        // A new probe would wait for a reply. Quitting must not make one.
+        server.release();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
 
     #[test]

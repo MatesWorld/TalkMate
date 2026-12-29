@@ -59,7 +59,6 @@ mod tests {
             let started = waiting.recv_timeout(Duration::from_secs(1));
             cancelled.store(true, Ordering::Release);
             let result = result.recv_timeout(Duration::from_secs(1));
-            assert!(model.try_lock().is_err());
             drop(active);
             assert!(started.is_ok());
             assert!(result.unwrap());

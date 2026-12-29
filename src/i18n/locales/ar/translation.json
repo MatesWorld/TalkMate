@@ -796,6 +796,7 @@
       "retires": "يتوقف في {{day}}. بعدها تنتقل إلى نموذج أحدث.",
       "moreModels": "نماذج أخرى",
       "moreModelsDetails": "استكشف كل النماذج المتاحة.",
+      "pairedCleanup": "تنقيح النص عبر واجهة API للكمبيوتر المقترن غير متاح. يستخدم TalkMate نموذجًا محليًا إذا كان مثبتًا.",
       "onThisComputer": "على هذا الحاسوب",
       "fromYourSubscription": "من اشتراكك",
       "off": "إيقاف",

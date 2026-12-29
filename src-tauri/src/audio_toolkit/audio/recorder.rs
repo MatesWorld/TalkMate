@@ -318,6 +318,21 @@ fn effective_input_channel(channels: usize, selected_channel: Option<usize>) -> 
         .unwrap_or(DEFAULT_INPUT_CHANNEL)
 }
 
+/// A missing ID on a candidate never overrides the original device's ID.
+/// With no original ID, only an unambiguous name is usable.
+fn reconnect_device<'a, Id: Eq, T>(
+    original: Option<&Id>,
+    name: &str,
+    candidates: impl Iterator<Item = (Option<Id>, &'a str, T)>,
+) -> Option<T> {
+    let mut matches = candidates.filter(|(id, candidate, _)| match original {
+        Some(original) => id.as_ref() == Some(original),
+        None => !name.is_empty() && name == *candidate,
+    });
+    let (_, _, device) = matches.next()?;
+    matches.next().is_none().then_some(device)
+}
+
 pub struct AudioRecorder {
     device: Option<Device>,
     /// The system default this stream opened on Windows or Mac. When the user
@@ -500,8 +515,9 @@ impl AudioRecorder {
             None => crate::audio_toolkit::default_input_device()
                 .ok_or_else(|| Error::new(std::io::ErrorKind::NotFound, "No input device found"))?,
         };
+        let device_id = device.id().ok();
         self.opened_default_id = if follows_default && cfg!(any(windows, target_os = "macos")) {
-            device.id().ok()
+            device_id.clone()
         } else {
             None
         };
@@ -522,6 +538,13 @@ impl AudioRecorder {
             let stop_flag_for_reconnect = stop_flag.clone();
             let reconnect_tx = sample_tx.clone();
             let device_name = super::device_name(&thread_device).unwrap_or_default();
+            // If two unnamed-by-ID inputs already share a name, unplugging
+            // one must not make the other look like a unique match.
+            let can_reconnect = device_id.is_some()
+                || super::list_input_devices().is_ok_and(|devices| {
+                    !device_name.is_empty()
+                        && devices.iter().filter(|d| d.name == device_name).count() == 1
+                });
             let init_result = (|| -> Result<(cpal::Stream, u32), String> {
                 let config_started = Instant::now();
                 let cached_config = config_cache
@@ -643,24 +666,34 @@ impl AudioRecorder {
                         || {
                             // Release the failed stream before looking for its device again.
                             drop(stream.borrow_mut().take());
-                            if device_name.is_empty() {
-                                return Err("microphone has no name to look for".to_string());
+                            if !can_reconnect {
+                                return Err(
+                                    "Cannot uniquely identify the original microphone".into()
+                                );
                             }
-                            let device = super::list_input_devices()
-                                .map_err(|error| format!("Failed to list microphones: {error}"))?
-                                .into_iter()
-                                .find(|candidate| candidate.name == device_name)
-                                .ok_or_else(|| format!("{device_name:?} is not connected"))?
-                                .device;
+                            let candidates = super::list_input_devices()
+                                .map_err(|error| format!("Failed to list microphones: {error}"))?;
+                            let device = reconnect_device(
+                                device_id.as_ref(),
+                                &device_name,
+                                candidates.iter().map(|candidate| {
+                                    (
+                                        candidate.device.id().ok(),
+                                        candidate.name.as_str(),
+                                        &candidate.device,
+                                    )
+                                }),
+                            )
+                            .ok_or_else(|| format!("Cannot identify microphone {device_name:?}"))?;
                             let config =
-                                AudioRecorder::get_preferred_config(&device, selected_channel)
+                                AudioRecorder::get_preferred_config(device, selected_channel)
                                     .map_err(|e| {
                                         format!("Failed to fetch preferred config: {e}")
                                     })?;
                             // Errors from here on belong to the new stream.
                             stream_error.store(false, Ordering::Relaxed);
                             let reconnected = AudioRecorder::build_capture_stream(
-                                &device,
+                                device,
                                 &config,
                                 reconnect_tx.clone(),
                                 selected_channel,
@@ -825,11 +858,12 @@ impl AudioRecorder {
         &self,
         standby: Option<Standby>,
     ) -> Result<CapturedRecording, Box<dyn std::error::Error>> {
+        let tx = self.cmd_tx.as_ref().ok_or_else(|| {
+            Error::new(std::io::ErrorKind::NotConnected, "Microphone is not open")
+        })?;
         let (resp_tx, resp_rx) = mpsc::channel();
-        if let Some(tx) = &self.cmd_tx {
-            tx.send(Cmd::Stop(resp_tx, standby))?;
-            self.wake_consumer();
-        }
+        tx.send(Cmd::Stop(resp_tx, standby))?;
+        self.wake_consumer();
         Ok(resp_rx.recv()?) // wait for the samples
     }
 
@@ -864,9 +898,7 @@ impl AudioRecorder {
             let _ = tx.send(Cmd::Shutdown);
             self.wake_consumer();
         }
-        if let Some(h) = self.worker_handle.take() {
-            let _ = h.join();
-        }
+        let joined = self.worker_handle.take().map(|worker| worker.join());
         #[cfg(target_os = "macos")]
         if self.stereo.take().is_some() {
             // The profile owns the sample rate. Never reuse its config after
@@ -877,6 +909,9 @@ impl AudioRecorder {
         self.bluetooth = false;
         self.opened_default_id = None;
         self.wake_tx = None;
+        if let Some(Err(_)) = joined {
+            return Err(Error::other("Microphone worker panicked").into());
+        }
         Ok(())
     }
 
@@ -1227,10 +1262,56 @@ mod tests {
         worker.join().unwrap();
     }
 
+    #[test]
+    fn reconnect_requires_the_original_id_or_a_unique_name_without_one() {
+        let devices = [(Some(1), "Mic", 1), (Some(2), "Mic", 2)];
+        let find =
+            |id, name, count| super::reconnect_device(id, name, devices.into_iter().take(count));
+        assert_eq!(find(Some(&2), "Mic", 2), Some(2));
+        assert_eq!(find(Some(&2), "Mic", 1), None);
+        assert_eq!(find(Some(&2), "", 2), Some(2));
+        assert_eq!(find(None, "Mic", 2), None);
+        assert_eq!(find(None, "Mic", 1), Some(1));
+        assert_eq!(
+            super::reconnect_device(Some(&2), "Mic", [(None, "Mic", 1)].into_iter()),
+            None
+        );
+    }
+
+    #[test]
+    fn stopping_an_unopened_or_closed_recorder_returns_an_error() {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut recorder = AudioRecorder::new().unwrap();
+            assert!(recorder.stop().is_err());
+            recorder.close().unwrap();
+            assert!(recorder.stop().is_err());
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
+
+    #[test]
+    fn close_releases_the_recorder_even_when_the_worker_panicked() {
+        let mut recorder = AudioRecorder::new().unwrap();
+        recorder.worker_handle = Some(thread::spawn(|| panic!("capture failed")));
+        recorder.cmd_tx = Some(mpsc::channel().0);
+        recorder.wake_tx = Some(mpsc::channel().0);
+        recorder.bluetooth = true;
+        assert!(recorder
+            .close()
+            .unwrap_err()
+            .to_string()
+            .contains("panicked"));
+        assert!(recorder.worker_handle.is_none() && recorder.cmd_tx.is_none());
+        assert!(recorder.wake_tx.is_none() && !recorder.bluetooth);
+        recorder.close().unwrap();
+    }
+
     /// Runs a consumer whose microphone dropped out, recording ten 480-sample
-    /// chunks before the dropout and, if `reconnects`, ten after it comes back
+    /// chunks before the dropout and, if `new_rate` is set, ten after it comes back
     /// on the second attempt. Returns the capture and the reconnect attempts.
-    fn record_through_dropout(reconnects: bool) -> (super::CapturedRecording, usize) {
+    fn record_through_dropout(new_rate: Option<u32>) -> (super::CapturedRecording, usize) {
         let (sample_tx, sample_rx) = mpsc::channel();
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let stop_flag = Arc::new(AtomicU8::new(CAPTURE));
@@ -1255,11 +1336,11 @@ mod tests {
                     || Ok(()),
                     || {
                         // The device is back on the second look.
-                        if attempts.fetch_add(1, Ordering::SeqCst) == 0 || !reconnects {
+                        if attempts.fetch_add(1, Ordering::SeqCst) == 0 || new_rate.is_none() {
                             return Err("not connected".into());
                         }
                         stream_error.store(false, Ordering::Relaxed);
-                        Ok(16_000)
+                        Ok(new_rate.unwrap())
                     },
                 );
             })
@@ -1284,8 +1365,12 @@ mod tests {
             sample_tx.send(AudioChunk::Samples(vec![0.1; 480])).unwrap();
         }
         wait_for(&|| live.sample_count() >= 4_800);
+        if new_rate == Some(48_000) {
+            // This distinctive partial frame is still buffered at the dropout.
+            sample_tx.send(AudioChunk::Samples(vec![0.7; 160])).unwrap();
+        }
         stream_error.store(true, Ordering::Relaxed);
-        if reconnects {
+        if new_rate.is_some() {
             wait_for(&|| !stream_error.load(Ordering::Relaxed));
             for _ in 0..10 {
                 sample_tx.send(AudioChunk::Samples(vec![0.2; 480])).unwrap();
@@ -1313,15 +1398,24 @@ mod tests {
 
     #[test]
     fn a_recording_continues_once_its_microphone_reconnects() {
-        let (captured, attempts) = record_through_dropout(true);
+        let (captured, attempts) = record_through_dropout(Some(16_000));
         assert_eq!(attempts, 2);
         assert_eq!(captured.samples.len(), 20 * 480);
         assert_eq!(captured.samples.last(), Some(&0.2));
     }
 
     #[test]
+    fn changing_rate_preserves_the_last_partial_frame_before_dropout() {
+        let (captured, _) = record_through_dropout(Some(48_000));
+        assert_eq!(&captured.samples[4800..4960], &[0.7; 160]);
+        assert!(captured.samples[5280..]
+            .iter()
+            .any(|&s| (s - 0.2).abs() < 0.01));
+    }
+
+    #[test]
     fn stopping_after_a_dropout_keeps_what_was_captured_without_waiting() {
-        let (captured, _) = record_through_dropout(false);
+        let (captured, _) = record_through_dropout(None);
         assert_eq!(captured.samples.len(), 10 * 480);
     }
 
@@ -2079,6 +2173,9 @@ fn run_consumer(
                     log::info!("Microphone reconnected; recording continues");
                     last_reconnect_attempt = None;
                     if sample_rate != in_sample_rate {
+                        frame_resampler.finish(|frame| {
+                            handle_frame(frame, true, vad_policy, &vad, &mut live.captured())
+                        });
                         in_sample_rate = sample_rate;
                         frame_resampler = asr_resampler(sample_rate);
                         visualizer = level_visualiser(sample_rate);

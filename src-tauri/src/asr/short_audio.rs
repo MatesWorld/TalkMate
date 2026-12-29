@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use super::segments::SINGLE_PASS_SAMPLES;
-use super::KeepSpan;
+use super::{DecodedSegment, KeepSpan};
 use crate::audio_toolkit::constants::ASR_SAMPLE_RATE;
 
 /// Recognition completed without producing any words, rather than failing to run.
@@ -55,8 +55,8 @@ const LEAD_IN_SAMPLES: usize = ASR_SAMPLE_RATE as usize * 3 / 10;
 pub(super) fn transcribe_with_lead_in_retry(
     samples: &[f32],
     keep: Option<KeepSpan>,
-    mut transcribe: impl FnMut(&[f32], Option<KeepSpan>) -> Result<String>,
-) -> Result<String> {
+    mut transcribe: impl FnMut(&[f32], Option<KeepSpan>) -> Result<DecodedSegment>,
+) -> Result<DecodedSegment> {
     let result = transcribe(samples, keep);
     if samples.len() < SHORT_RECORDING_SAMPLES
         || !matches!(&result, Err(error) if error.is::<NoSpeech>())
@@ -79,7 +79,12 @@ pub(super) fn transcribe_with_lead_in_retry(
     }
     let mut padded = vec![0.0; LEAD_IN_SAMPLES];
     padded.extend_from_slice(samples);
-    transcribe(&padded, keep.map(|keep| keep.shifted(lead_in_seconds)))
+    let mut decoded = transcribe(&padded, keep.map(|keep| keep.shifted(lead_in_seconds)))?;
+    // Draw marks are on the original recording's timeline.
+    for start in &mut decoded.word_starts {
+        *start = start.saturating_sub(LEAD_IN_SAMPLES);
+    }
+    Ok(decoded)
 }
 
 #[cfg(test)]
@@ -94,7 +99,7 @@ mod tests {
             end: Some(12.0),
         };
         let mut calls = 0;
-        let text = transcribe_with_lead_in_retry(&window, Some(keep), |audio, span| {
+        let decoded = transcribe_with_lead_in_retry(&window, Some(keep), |audio, span| {
             calls += 1;
             if calls == 1 {
                 return Err(NoSpeech.into());
@@ -108,10 +113,14 @@ mod tests {
                     end: Some(12.3)
                 })
             );
-            Ok("words".into())
+            Ok(DecodedSegment {
+                word_starts: vec![52_800],
+                ..DecodedSegment::plain("words".into())
+            })
         })
         .unwrap();
-        assert_eq!((text.as_str(), calls), ("words", 2));
+        assert_eq!((decoded.text.as_str(), calls), ("words", 2));
+        assert_eq!(decoded.word_starts, [48_000]);
     }
 
     #[test]
@@ -122,7 +131,7 @@ mod tests {
             end: Some(12.0),
         };
         let mut calls = 0;
-        transcribe_with_lead_in_retry(&window, Some(keep), |audio, span| {
+        let decoded = transcribe_with_lead_in_retry(&window, Some(keep), |audio, span| {
             calls += 1;
             if calls == 1 {
                 return Err(NoSpeech.into());
@@ -131,10 +140,14 @@ mod tests {
             assert!(audio[..4_800].iter().all(|sample| *sample == 0.0));
             assert_eq!(audio[4_800], 0.25);
             assert_eq!(span, Some(keep));
-            Ok("words".into())
+            Ok(DecodedSegment {
+                word_starts: vec![52_800],
+                ..DecodedSegment::plain("words".into())
+            })
         })
         .unwrap();
         assert_eq!(calls, 2);
+        assert_eq!(decoded.word_starts, [52_800]);
     }
 
     #[test]

@@ -778,6 +778,7 @@
       "retires": "Zostanie wycofany {{day}}. Potem przejdziesz na nowszy model.",
       "moreModels": "Więcej modeli",
       "moreModelsDetails": "Poznaj wszystkie dostępne modele.",
+      "pairedCleanup": "Korekta przez API sparowanego komputera jest niedostępna. TalkMate używa modelu lokalnego, jeśli jest zainstalowany.",
       "onThisComputer": "Na tym komputerze",
       "fromYourSubscription": "Z Twojej subskrypcji",
       "off": "Wyłączone",

@@ -914,14 +914,23 @@ impl ServerLink {
         target: &Connection,
         changed: &(dyn Fn() + Send + Sync),
     ) -> Result<(), ServerError> {
-        let response = self
-            .request_at(reqwest::Method::GET, target, &["v1", "events"])
-            .send()
-            .await
-            .map_err(not_sent)?;
-        if !response.status().is_success() {
-            return Err(failure(response).await);
-        }
+        let open = async {
+            let response = self
+                .request_at(reqwest::Method::GET, target, &["v1", "events"])
+                .send()
+                .await
+                .map_err(not_sent)?;
+            if !response.status().is_success() {
+                return Err(failure(response).await);
+            }
+            Ok(response)
+        };
+        let response = tokio::select! {
+            result = tokio::time::timeout(STREAM_SILENCE, open) => result.map_err(|_| ServerError::new(
+                ServerProblem::Unreachable, "the server went silent",
+            ))??,
+            _ = self.targets_another(target) => return Ok(()),
+        };
         let mut stream = response.bytes_stream();
         let mut events = EventReader::default();
         loop {
@@ -1567,6 +1576,8 @@ impl ServerLink {
             prompts: status.prompts.clone(),
             template,
         };
+        // The owner choosing an API is not consent from this device to
+        // spend credits on separate cleanup. Settings shows the local fallback.
         if target.is_api() && matches!(target.planned, Planned::Paired(_)) {
             target.unavailable = Some(ServerProblem::NotReady);
         }
@@ -2502,41 +2513,83 @@ pub(crate) mod tests {
         assert!(matches!(link.plan(), Planned::Paired(_)));
     }
 
-    #[test]
-    fn api_speech_is_redone_here_once_the_paired_computer_is_left() {
+    fn pair_at_closed_port(link: &ServerLink) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        link.link(
+            Pairing { port, ..pairing() },
+            "tmd_key".into(),
+            "127.0.0.1".into(),
+        )
+        .unwrap();
+        drop(listener);
+    }
+
+    async fn silent_peer(link: &ServerLink) -> tokio::sync::mpsc::UnboundedReceiver<Vec<u8>> {
+        let (address, fingerprint, heard) = crate::server_pin::tests::tls_server("").await;
+        let port = address.rsplit(':').next().unwrap().parse().unwrap();
+        link.link(
+            Pairing {
+                port,
+                fingerprint,
+                ..pairing()
+            },
+            "tmd_key".into(),
+            "127.0.0.1".into(),
+        )
+        .unwrap();
+        heard
+    }
+
+    #[tokio::test]
+    async fn changing_computers_cancels_the_wait_for_event_headers() {
+        let link = link(None);
+        let mut heard = silent_peer(&link).await;
+        let target = link.target().unwrap();
+        let leave = async {
+            assert!(heard.recv().await.unwrap().starts_with(b"GET /v1/events "));
+            link.unlink().unwrap();
+        };
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (result, ()) = tokio::join!(link.follow_one(&target, &|| {}), leave);
+            result.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn api_speech_is_redone_here_once_the_paired_computer_is_left() {
         let mut said = status(serde_json::json!({ "cloud": {"speech": "openai_api"} }));
         said.linked = true;
         let cloud = selection_of(Some(&said)).cloud;
-        let ask = |link: &ServerLink| {
-            tauri::async_runtime::block_on(link.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud))
-                .unwrap_err()
-        };
-        // Nothing answers at its address.
         let gone = link(Some("http://127.0.0.1:9"));
-        gone.link(pairing(), "tmd_key".into(), "127.0.0.1:1".into())
-            .unwrap();
-        assert!(left_paired(&ask(&gone)));
+        pair_at_closed_port(&gone);
+        let ask = || gone.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud);
+        assert!(left_paired(&ask().await.unwrap_err()));
         // Left before the request: this computer's own API is not used.
         assert_eq!(gone.plan(), Planned::Own);
-        assert!(left_paired(&ask(&gone)));
-        // It took the request, and is found gone while it works on it.
-        let port = stub_server(None);
-        let silent = Arc::new(link(Some("http://127.0.0.1:9")));
-        silent
-            .link(
-                Pairing { port, ..pairing() },
-                "tmd_key".into(),
-                "127.0.0.1".into(),
-            )
-            .unwrap();
-        let checker = Arc::clone(&silent);
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            checker.unlink().unwrap();
-        });
-        let started = Instant::now();
-        assert!(left_paired(&ask(&silent)));
-        assert!(started.elapsed() < Duration::from_secs(4));
+        assert!(left_paired(&ask().await.unwrap_err()));
+
+        let silent = link(Some("http://127.0.0.1:9"));
+        let mut heard = silent_peer(&silent).await;
+        let leave = async {
+            assert!(heard
+                .recv()
+                .await
+                .unwrap()
+                .starts_with(b"POST /v1/api/openai_api/dictate "));
+            silent.unlink().unwrap();
+        };
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (result, ()) = tokio::join!(
+                silent.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud),
+                leave
+            );
+            assert!(left_paired(&result.unwrap_err()));
+        })
+        .await
+        .unwrap();
     }
 
     #[test]
@@ -2561,8 +2614,7 @@ pub(crate) mod tests {
     fn a_request_the_paired_computer_failed_is_not_resent_as_it_was() {
         // Nothing answers at the paired computer's address.
         let link = link(Some("http://127.0.0.1:9"));
-        link.link(pairing(), "tmd_key".into(), "127.0.0.1:1".into())
-            .unwrap();
+        pair_at_closed_port(&link);
         let planned = link.plan();
         let error =
             tauri::async_runtime::block_on(link.ask::<serde_json::Value>(&planned, |connection| {
@@ -2575,32 +2627,31 @@ pub(crate) mod tests {
         assert_eq!(link.target(), Some(at("http://127.0.0.1:9")));
     }
 
-    #[test]
-    fn a_paired_request_that_times_out_after_the_computer_was_left_is_redone() {
-        // The paired computer takes the request, then goes silent.
-        let port = stub_server(None);
-        let link = Arc::new(link(Some("http://127.0.0.1:9")));
-        let silent = Pairing { port, ..pairing() };
-        link.link(silent, "tmd_key".into(), "127.0.0.1".into())
-            .unwrap();
+    #[tokio::test]
+    async fn a_paired_request_that_times_out_after_the_computer_was_left_is_redone() {
+        let link = link(Some("http://127.0.0.1:9"));
+        let mut heard = silent_peer(&link).await;
         let planned = link.plan();
-        let Planned::Paired(connection) = planned.clone() else {
+        let Planned::Paired(connection) = &planned else {
             panic!("the paired computer is in use");
         };
-        // The background check finds it gone while the request waits.
-        let checker = Arc::clone(&link);
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            let gone = ServerError::new(ServerProblem::Unreachable, "no answer");
-            checker.failed_at(&connection, &gone);
+        let leave = async {
+            assert!(heard.recv().await.unwrap().starts_with(b"GET /v1/status "));
+            link.failed_at(
+                connection,
+                &ServerError::new(ServerProblem::Unreachable, "no answer"),
+            );
+        };
+        let ask = link.ask::<serde_json::Value>(&planned, |connection| {
+            link.request_at(reqwest::Method::GET, connection, &["v1", "status"])
+                .timeout(Duration::from_secs(2))
         });
-        let error =
-            tauri::async_runtime::block_on(link.ask::<serde_json::Value>(&planned, |connection| {
-                link.request_at(reqwest::Method::GET, connection, &["v1", "status"])
-                    .timeout(Duration::from_secs(1))
-            }))
-            .unwrap_err();
-        assert_eq!(error.problem, ServerProblem::LeftPaired);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (result, ()) = tokio::join!(ask, leave);
+            assert_eq!(result.unwrap_err().problem, ServerProblem::LeftPaired);
+        })
+        .await
+        .unwrap();
     }
 
     #[test]
@@ -3473,6 +3524,30 @@ pub(crate) mod tests {
             serde_json::from_str(sent.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(body["model"], "custom-example");
         assert_eq!(body["prompt"], "Keep names\nUser: hello sam\nAssistant: ");
+    }
+
+    #[test]
+    fn paired_cleanup_does_not_spend_the_owners_api_credits() {
+        let own_link = link(Some("http://127.0.0.1:9"));
+        let link = link(None);
+        for provider in ["openai_api", "gemini_api", "claude_api"] {
+            let mut said = status(serde_json::json!({
+                "cleanup": {"provider": provider, "kind": "chat", "model": null,
+                            "ready": true, "writing_style": true}
+            }));
+            let own = own_link.target().unwrap();
+            own_link.state().status = Some((own, said.clone()));
+            assert!(own_link.cleanup_target().unwrap().is_api());
+            pair(&link, "192.168.1.20");
+            said.linked = true;
+            let paired = link.target().unwrap();
+            link.state().status = Some((paired, said));
+            assert!(link.cleanup_target().is_none());
+            let fallback = link.configured_cleanup().unwrap();
+            assert!(fallback.is_chat());
+            assert_eq!(fallback.unavailable, Some(ServerProblem::NotReady));
+            link.unlink().unwrap();
+        }
     }
 
     #[test]

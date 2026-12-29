@@ -292,7 +292,7 @@ impl Segmenter {
                         start: seconds(start),
                         end: (!last).then(|| seconds(end)),
                     }),
-                    keep_samples: start..if last { usize::MAX } else { end },
+                    keep_samples: start..end,
                     window,
                     trailing_silence: false,
                 })

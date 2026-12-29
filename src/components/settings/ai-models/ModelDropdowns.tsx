@@ -675,9 +675,7 @@ export const CleanupDropdown: React.FC<{ status: AiModelsStatus }> = ({
   const models = useShownModels(status, "text");
   const select = (id: string) => void run(cleanWithPlan(id));
   const plans = useRoutes(
-    status.text.filter(
-      (p) => !status.linked || !api(p.id) || p.id === cleanup?.provider,
-    ),
+    status.text.filter((p) => !status.linked || !api(p.id)),
     false,
     cleanup?.provider,
     select,
@@ -695,9 +693,13 @@ export const CleanupDropdown: React.FC<{ status: AiModelsStatus }> = ({
       ? ((local ? usedModel?.id : plans.find((p) => p.selected)?.id) ?? null)
       : OFF);
   const off = t("settings.aiModels.off");
-  const shownName = cleanup
-    ? (usedModel?.name ?? (usedPlan ? planName(usedPlan) : null))
-    : off;
+  // Separate cleanup never spends a paired computer's API credits.
+  const shownName =
+    status.linked && cleanup && api(cleanup.provider)
+      ? t("settings.aiModels.onThisComputer")
+      : cleanup
+        ? (usedModel?.name ?? (usedPlan ? planName(usedPlan) : null))
+        : off;
   const { trigger, progress } = useTrigger(models, shownName);
   const model = (id: string) => models.find((one) => one.id === id);
   const plan = (id: string) =>

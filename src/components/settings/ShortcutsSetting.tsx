@@ -737,15 +737,14 @@ function ShortcutRecorder({
       started = invoke<void>("start_handy_keys_recording", {
         bindingId: "shortcuts",
       });
-      try {
-        await started;
-      } catch (error) {
-        toast.error(
-          t("settings.general.shortcut.errors.set", { error: String(error) }),
-        );
-        finish(null);
-      }
-    })();
+      await started;
+    })().catch((error) => {
+      if (disposed) return;
+      toast.error(
+        t("settings.general.shortcut.errors.set", { error: String(error) }),
+      );
+      finish(null);
+    });
 
     return () => {
       disposed = true;

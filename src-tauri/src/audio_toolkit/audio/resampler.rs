@@ -205,6 +205,7 @@ mod tests {
         // Now push silence — should get only silence out, no remnants of 0.5
         let silence = vec![0.0f32; 4096];
         let out = collect_output(&mut r, &silence);
+        assert_eq!(out.len(), 2 * 480);
 
         let max_abs = out.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
         assert!(
@@ -229,6 +230,7 @@ mod tests {
         // Push silence (simulates recording 2 starting with no speech)
         let silence = vec![0.0f32; 4096];
         let out = collect_output(&mut r, &silence);
+        assert_eq!(out.len(), 2 * 480);
 
         // The output should be near-zero. If the FFT overlap buffers weren't
         // cleared, the sine wave's tail would leak into this output.
@@ -248,7 +250,7 @@ mod tests {
         let ramp: Vec<f32> = (0..48000).map(|i| i as f32 / 48000.0).collect(); // 1 second
         let out1 = collect_output(&mut r, &ramp);
         r.finish(|_| {});
-        assert!(!out1.is_empty(), "Recording 1 should produce output");
+        assert_eq!(out1.len(), 32 * 480);
 
         // Reset between recordings
         r.reset();
@@ -259,17 +261,16 @@ mod tests {
 
         // After the resampler settles (skip first frame which may have transient),
         // all samples should be near -0.5, not contaminated by the ascending ramp.
-        if out2.len() > 480 {
-            // Skip first frame (480 samples at 16kHz/30ms), check the rest
-            let tail = &out2[480..];
-            for (i, &s) in tail.iter().enumerate() {
-                assert!(
-                    (s - (-0.5)).abs() < 0.05,
-                    "Recording 2 sample {} = {} (expected ~-0.5); ramp leaked through",
-                    i + 480,
-                    s
-                );
-            }
+        assert_eq!(out2.len(), 32 * 480);
+        // Skip first frame (480 samples at 16kHz/30ms), check the rest
+        let tail = &out2[480..];
+        for (i, &s) in tail.iter().enumerate() {
+            assert!(
+                (s - (-0.5)).abs() < 0.05,
+                "Recording 2 sample {} = {} (expected ~-0.5); ramp leaked through",
+                i + 480,
+                s
+            );
         }
     }
 
@@ -288,16 +289,15 @@ mod tests {
         // Push silence
         let silence = vec![0.0f32; 960];
         let out = collect_output(&mut r, &silence);
+        assert_eq!(out.len(), 2 * 480);
 
         // First complete frame should be all zeros, not contain the 1.0 values
-        if !out.is_empty() {
-            let max_abs = out.iter().take(480).map(|s| s.abs()).fold(0.0f32, f32::max);
-            assert!(
-                max_abs < 0.001,
-                "Passthrough mode: pending buffer should be cleared after reset, got max_abs={}",
-                max_abs
-            );
-        }
+        let max_abs = out.iter().take(480).map(|s| s.abs()).fold(0.0f32, f32::max);
+        assert!(
+            max_abs < 0.001,
+            "Passthrough mode: pending buffer should be cleared after reset, got max_abs={}",
+            max_abs
+        );
     }
 
     #[test]

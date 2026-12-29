@@ -84,14 +84,18 @@ pub fn current() -> Arc<ChatInstructions> {
 }
 
 /// Puts the words in `json` (the signed list's `chat_instructions`) in use
-/// when they can be: the format this app reads, newer than the built-in
+/// when they can be: the format this app reads, newer than the active
 /// ones, of a sane size, and a base that keeps the tags. `false` keeps what
 /// was in use. The caller has checked the signature.
 pub fn use_remote(json: &str) -> bool {
     let Some(remote) = remote(json) else {
         return false;
     };
-    *in_use().write().unwrap_or_else(|lock| lock.into_inner()) = Arc::new(remote);
+    let mut active = in_use().write().unwrap_or_else(|lock| lock.into_inner());
+    if remote.updated <= active.updated {
+        return false;
+    }
+    *active = Arc::new(remote);
     true
 }
 
@@ -152,5 +156,11 @@ mod tests {
         assert_eq!(*current(), later);
         assert!(!use_remote("{}"));
         assert_eq!(*current(), later);
+        for day in ["2998-12-26", "2999-01-01"] {
+            let mut stale = newer();
+            stale.updated = day.into();
+            assert!(!use_remote(&serde_json::to_string(&stale).unwrap()));
+            assert_eq!(*current(), later);
+        }
     }
 }

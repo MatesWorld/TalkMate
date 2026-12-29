@@ -47,6 +47,23 @@ release would have updates off, or would follow another address or certificate.
 
 ## Use it
 
+Check [iOS Screen Updates](https://github.com/MatesWorld/TalkMate/actions/workflows/ios-screens.yml)
+after merging iOS or shared code. Open the latest run for its recommendation. It compares main with the latest
+registered TestFlight build and newer screen updates for that build. It does not describe
+older builds or decide when to publish.
+
+- **Up to date** means the build or its production update already includes these screens.
+- **Screen update available** means you can preview a screen fix now or let it ship with the
+  next build. If the preview matches main, test it before promoting it.
+- **New build required** means native inputs changed. Ship the full build through TestFlight.
+
+The signing Mac refreshes the report after registration, preview, promotion and rollback.
+Only build identifiers and content hashes go into the GitHub variable `IOS_SCREEN_RELEASE`.
+If refresh fails, run `ios/Scripts/publish-screens.sh sync` from a checkout with the release
+commits and a GitHub login allowed to set repository variables and run workflows.
+This reads the release records again without publishing. The Mac checks the actual Expo
+runtime before every preview. Merge screen fixes back into main before the next build.
+
 Releasing with `testflight.sh` registers each release, so its screens can be updated.
 
     ios/Scripts/publish-screens.sh publish     asks for the passphrase

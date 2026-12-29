@@ -302,7 +302,7 @@ private final class Typist {
     #expect(t.touch.model.contexts.contains { $0.strong == 4 })
 }
 
-@Test func adaptiveTouchIsUsedOnlyWithEnoughEvidenceAndWhileItFits() {
+@Test func adaptiveTouchIsUsedOnlyWithEnoughEvidenceAndWhileItFits() throws {
     let t = Typist()
     // Hundreds of taps in one session are not enough.
     t.teach(shift: 0.25, sessions: 1, words: 200)
@@ -311,7 +311,13 @@ private final class Typist {
     // Over three sessions they are: centres move right, toward where this user lands.
     t.teach(shift: 0.25, sessions: 2, words: 60)
     #expect(t.touch.isActive)
-    #expect((t.touch.offsets(for: phone)["e"]?.dx ?? 0) > 3)
+    let original = try #require(t.touch.offsets(for: phone)["e"]?.dx)
+    #expect(original > 3)
+    // Same profile, slightly wider keycaps. The learned fraction must scale with them.
+    let wider = layout(pitch: CGSize(width: 39.25, height: 54))
+    let resized = try #require(t.touch.offsets(for: wider)["e"]?.dx)
+    #expect(abs(resized - original * 33.25 / 33) < 0.0001)
+    #expect(t.touch.offsets(for: phone)["e"]?.dx == original)
     // A new grip that lands left of centre stops fitting, and the stock centres return.
     t.teach(shift: -0.25, sessions: 1, words: 30)
     #expect(!t.touch.isActive && t.touch.offsets(for: phone).isEmpty)

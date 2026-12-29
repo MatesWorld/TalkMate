@@ -17,8 +17,10 @@ struct EmojiSuggesterTests {
 
         let shared = try #require(EmojiLibrary.shared)
         #expect(shared.entries.count == library.entries.count)
+        #expect(EmojiLibrary.shared === shared)
         EmojiLibrary.evictShared()
         let reloaded = try #require(EmojiLibrary.shared)
+        #expect(reloaded !== shared)
         #expect(reloaded.entries.count == library.entries.count)
     }
 
@@ -126,7 +128,9 @@ struct EmojiSuggesterTests {
         #expect(fromBase.contains("👍🏽"))
         #expect(library.skinTones(for: "👍🏽") == fromBase)
         #expect(library.baseEmoji(for: "👍🏽") == "👍")
-        #expect(library.name(for: "👍🏽") == library.name(for: "👍"))
+        let name = try #require(library.name(for: "👍"))
+        #expect(!name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        #expect(library.name(for: "👍🏽") == name)
         #expect(library.skinTones(for: "😀").isEmpty)
         #expect(library.preferred("👍", tones: ["👍": "👍🏿"]) == "👍🏿")
         #expect(library.preferred("👍", tones: ["👍": "😀"]) == "👍")

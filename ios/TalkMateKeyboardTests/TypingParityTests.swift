@@ -9,8 +9,12 @@ import WebKit
 final class TypedKeyboard {
     final class Field: NSObject, UITextDocumentProxy {
         var text = ""
-        @objc let documentIdentifier = UUID()
-        var documentContextBeforeInput: String? { text.isEmpty ? nil : text }
+        @objc var documentIdentifier = UUID()
+        var visibleLineOnly = false
+        var documentContextBeforeInput: String? {
+            if visibleLineOnly { return text.components(separatedBy: "\n").last }
+            return text.isEmpty ? nil : text
+        }
         var documentContextAfterInput: String? { nil }
         var selectedText: String? { nil }
         var documentInputMode: UITextInputMode? { nil }
@@ -191,6 +195,67 @@ struct KeyboardResponsivenessTests {
         #expect(popup.superview === keys)
         try await Task.sleep(for: .milliseconds(120))
         #expect(popup.superview == nil)
+    }
+
+    @Test func movingToAnIdenticalLineCannotUndoTheWrongParagraph() throws {
+        let keyboard = try TypedKeyboard("Other paragraph\nLast")
+        let field = keyboard.field
+        let draft = DictationDraft(.init(document: field.documentIdentifier, before: "", selection: nil, after: ""))
+        field.visibleLineOnly = true
+        keyboard.controller.trackInsertion("First\nLast", draft: draft)
+        try #require(keyboard.bar.showsUndo)
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsUndo)
+        keyboard.bar.onUndoDictation?()
+        #expect(field.text == "Other paragraph\nLast")
+
+        field.visibleLineOnly = false
+        field.text = "First\nLast"
+        keyboard.controller.trackInsertion(field.text, draft: draft)
+        field.documentIdentifier = UUID()
+        keyboard.bar.onUndoDictation?()
+        #expect(field.text == "First\nLast")
+        #expect(!keyboard.bar.showsUndo)
+    }
+
+    @Test(arguments: [false, true])
+    func holdingSpaceRespectsHaptics(enabled: Bool) async throws {
+        let keyboard = try TypedKeyboard("some text")
+        let keys = keyboard.keys
+        keys.hapticsEnabled = enabled
+        let touch = keyboard.press(keyboard.centre(" "))
+        defer { keys.touchesEnded([touch], with: nil) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !keys.isDraggingCursor && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(keys.isDraggingCursor)
+        #expect((keys.selectionHaptic != nil) == enabled)
+    }
+
+    @Test(arguments: ["hello", "hello "])
+    func slidingDeleteBackRestoresTheEntireSwipe(prefix: String) async throws {
+        let keyboard = try TypedKeyboard(prefix)
+        let keys = keyboard.keys
+        keys.onSwipeBegan?()
+        keys.onSwipe?("world".map { keyboard.centre($0) })
+        let deadline = ContinuousClock.now + .seconds(5)
+        while keyboard.field.text == prefix && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let inserted = keyboard.field.text
+        try #require(inserted.hasPrefix("hello ") && inserted.count > "hello w".count)
+        keys.onDeleteBegan?()
+        #expect(keyboard.field.text == prefix)
+        keys.onDeleteSwipeBegan?(100, 20)
+        for _ in 0..<2 {
+            keys.onDeleteSwipeMoved?(80)
+            #expect(keyboard.field.text.isEmpty)
+            keys.onDeleteSwipeMoved?(100)
+            #expect(keyboard.field.text == inserted)
+        }
+        keys.onDeleteSwipeEnded?()
+        #expect(keyboard.field.text == inserted)
     }
 
     @Test func rolloverSlidingCancellationAndSwipeLeaveOnlyTheCurrentPreview() throws {
@@ -467,8 +532,11 @@ struct KeyboardSpacingTests {
             input.frame.size.height = height + extra
             input.layoutIfNeeded()
             #expect(keyboard.controller.preferredContentSize.height == height)
-            #expect(talk.convert(talk.bounds, to: input).minY == 17)
-            #expect(keyboard.keys.convert(keyboard.keys.bounds, to: input).maxY == input.bounds.height)
+            let button = talk.convert(talk.bounds, to: input)
+            let keys = keyboard.keys.convert(keyboard.keys.bounds, to: input)
+            #expect(button.minY == 17 && button.height == 36)
+            if extra == 0 { #expect(keys.minY - button.maxY == 11) }
+            #expect(keys.maxY == input.bounds.height)
         }
     }
 

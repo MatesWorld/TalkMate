@@ -96,6 +96,7 @@ struct AutocorrectBenchmarkTests {
         var preserved = 0
         var latencies: [Double] = []
         var predictions = 0
+        var probe = ""
         var peak = 0
 
         var p95: Double { latencies.sorted()[Int(Double(latencies.count - 1) * 0.95)] }
@@ -110,6 +111,9 @@ struct AutocorrectBenchmarkTests {
         let basic = try await replay(model: nil)
         basic.report("basic")
         #expect(basic.attempts == 980)
+        // Both modes scored 967/980 on the seeded replay in PR #53. Allow seven
+        // variable spelling decisions while guarding against a shared regression.
+        #expect(basic.correct >= 960)
         #expect(basic.clean == 1050)
         #expect(basic.changed == 0)
         #expect(basic.preserved == basic.retyped)
@@ -118,7 +122,8 @@ struct AutocorrectBenchmarkTests {
         let standard = try await replay(model: nil, lingoboard: lingoboard)
         await lingoboard.unload()
         standard.report("Lingoboard")
-        #expect(standard.predictions > 0)
+        #expect(basic.probe != "muchas gracias ")
+        #expect(standard.probe == "muchas gracias ")
         #expect(standard.correct >= basic.correct)
         #expect(standard.changed == 0)
         #expect(standard.preserved == standard.retyped)
@@ -165,7 +170,7 @@ struct AutocorrectBenchmarkTests {
             keyboard.controller.textDidChange(nil)
         }
 
-        func commit(_ expected: String, after prefix: String, clean: Bool = false) async throws {
+        func preparePrediction() async throws {
             // Give the model the context before the actual token, including accidental spaces.
             if let lingoboard, let request = Lingoboard.Request(before: field.text) {
                 let prediction = await lingoboard.predict(request)
@@ -179,9 +184,16 @@ struct AutocorrectBenchmarkTests {
                     try await Task.sleep(for: .milliseconds(1))
                 }
                 try #require(model.snapshot(leftContext: left) != nil)
-                keyboard.controller.dictionary.neuralLMReadsField = true
-                results.predictions += 1
+                let current = keyboard.controller.dictionary
+                current.neuralLMReadsField = true
+                if !current.nextWordSuggestions(before: left, capitalize: false).isEmpty {
+                    results.predictions += 1
+                }
             }
+        }
+
+        func commit(_ expected: String, after prefix: String, clean: Bool = false) async throws {
+            try await preparePrediction()
             if results.latencies.count.isMultiple(of: 25) { await Task.yield() }
             keyboard.controller.dictionary.touch = nil
             let start = CACurrentMediaTime()
@@ -395,6 +407,16 @@ struct AutocorrectBenchmarkTests {
                 try await commit(word, after: prefix, clean: true)
             }
         }
+        // The English fixtures can tie. Replay a word where the bundled model
+        // changes the committed text through the same Space path, outside the score.
+        if model == nil {
+            reset("muchas ")
+            keyboard.type("gracais")
+            try await preparePrediction()
+            keyboard.tap(keyboard.centre(" "))
+            results.probe = field.text
+        }
+
         let urlShards = [
             "user@example.com", "admin@anoma.ly", "docs@github.com", "team@swift.org", "ops@cloudflare.com",
             "https://example.com", "https://github.com/org", "https://swift.org/blog", "https://anoma.ly/hex", "https://rust-lang.org",

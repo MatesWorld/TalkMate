@@ -145,25 +145,47 @@ import Testing
     #expect(journal.keys["e"]?.count == 20)
 }
 
+@Test func dictationLearningStopsBeforeReadingAnotherFieldOrExpiredText() {
+    let document = UUID()
+    let stops: [(UUID?, Bool, TimeInterval)] = [(UUID(), true, 1.0), (nil, true, 1), (document, false, 1), (document, true, 60)]
+    for (id, eligible, now) in stops {
+        var watch = DictationEditWatch()
+        func unrelated() -> String {
+            Issue.record("Read text outside the original learning window")
+            return "another message"
+        }
+        for edited in [false, true] {
+            _ = watch.willInsert("talk mate", document: document, before: "", after: "", now: 0)
+            if edited {
+                _ = watch.observe(document: document, eligible: true, now: 0.5, before: "TalkMate", after: "")
+            }
+            let edit = watch.observe(document: id, eligible: eligible, now: now, before: unrelated(), after: unrelated())
+            #expect(edit?.final == (edited ? "TalkMate" : nil))
+            #expect(!watch.isWatching)
+        }
+    }
+}
+
 @Test func aDictationIsFollowedToWhereTheUserLeftIt() {
+    let document = UUID()
     var watch = DictationEditWatch()
-    #expect(watch.willInsert("talk mate works well", before: "I think ", after: " today.", now: 0) == nil)
+    #expect(watch.willInsert("talk mate works well", document: document, before: "I think ", after: " today.", now: 0) == nil)
     // The user fixes it; the context is all the keyboard sees.
-    #expect(watch.observe(before: "I think TalkMate", after: " works well today.", now: 5) == nil)
+    #expect(watch.observe(document: document, eligible: true, now: 5, before: "I think TalkMate", after: " works well today.") == nil)
     let edit = watch.finish()
     #expect(edit == .init(inserted: "talk mate works well", final: "TalkMate works well", startsSentence: false))
     // Left as inserted, or gone: nothing to learn.
-    #expect(watch.willInsert("hello", before: "", after: "", now: 10) == nil)
-    #expect(watch.observe(before: "hello", after: "", now: 11) == nil)
-    #expect(watch.willInsert("next one", before: "hello ", after: "", now: 12) == nil)
+    #expect(watch.willInsert("hello", document: document, before: "", after: "", now: 10) == nil)
+    #expect(watch.observe(document: document, eligible: true, now: 11, before: "hello", after: "") == nil)
+    #expect(watch.willInsert("next one", document: document, before: "hello ", after: "", now: 12) == nil)
     // A minute later it settles by itself.
-    #expect(watch.observe(before: "hello next onw", after: "", now: 20) == nil)
-    #expect(watch.observe(before: "hello next onw", after: "", now: 80)?.final == "next onw")
+    #expect(watch.observe(document: document, eligible: true, now: 20, before: "hello next onw", after: "") == nil)
+    #expect(watch.observe(document: document, eligible: true, now: 80, before: "hello next onw", after: "")?.final == "next onw")
     #expect(!watch.isWatching)
     // A message sent empties the field: the next one typed is new writing, not an edit.
-    #expect(watch.willInsert("talk mate is great", before: "", after: "", now: 100) == nil)
-    #expect(watch.observe(before: "talk mate is great", after: "", now: 101) == nil)
-    #expect(watch.observe(before: "", after: "", now: 102) == nil)
+    #expect(watch.willInsert("talk mate is great", document: document, before: "", after: "", now: 100) == nil)
+    #expect(watch.observe(document: document, eligible: true, now: 101, before: "talk mate is great", after: "") == nil)
+    #expect(watch.observe(document: document, eligible: true, now: 102, before: "", after: "") == nil)
     #expect(!watch.isWatching)
 }
 

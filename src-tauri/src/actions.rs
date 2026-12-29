@@ -216,14 +216,41 @@ fn show_failure_toast(app: &AppHandle, samples: Arc<Vec<f32>>, session: Dictatio
     set_tray_state(app, TrayIconState::Idle);
 }
 
+/// Recheck whatever the host exposed before a final-only paste. A Retry
+/// retains the target and selection but discards the surrounding text.
+fn unchanged_target(
+    original: Option<&crate::insertion::FocusedInsertionSnapshot>,
+    now: &crate::insertion::FocusedInsertionSnapshot,
+) -> bool {
+    original.is_some_and(|start| {
+        !start.secure
+            && !now.secure
+            && start.target_identifier == now.target_identifier
+            && start
+                .selection
+                .is_none_or(|selection| now.selection == Some(selection))
+            && start
+                .context
+                .as_ref()
+                .is_none_or(|context| now.context.as_ref() == Some(context))
+    })
+}
+
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
 /// transcription pipeline finishes — whether it completes normally or panics.
 struct FinishGuard(AppHandle, u64);
 impl Drop for FinishGuard {
     fn drop(&mut self) {
-        if let Some(c) = self.0.try_state::<TranscriptionCoordinator>() {
-            c.notify_processing_finished(self.1);
-        }
+        let app = self.0.clone();
+        let generation = self.1;
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<Arc<FocusedInsertionService>>()
+                .drafts
+                .cancel(generation);
+            if let Some(c) = app.try_state::<TranscriptionCoordinator>() {
+                c.notify_processing_finished(generation);
+            }
+        });
         // Trim after dropping the audio buffers so glibc can return their
         // pages to the OS before they end up in swap.
         crate::memory::trim_freed_memory();
@@ -259,12 +286,31 @@ async fn deliver_screenshots(
     screenshots: Vec<Screenshot>,
     target: Option<crate::insertion::FocusedTextTargetIdentifier>,
     send: bool,
+    mut timing: Option<FieldTiming>,
 ) {
+    let Ok(first) = app
+        .state::<Arc<FocusedInsertionService>>()
+        .drafts
+        .restore(generation)
+    else {
+        present_current_dictation(app, generation, move |app| {
+            show_copy_fallback_with(app, text, "Draft changed", screenshots);
+            set_tray_state(app, TrayIconState::Idle);
+        });
+        return;
+    };
+    if let (Some(field), Some(first)) = (&mut timing, first) {
+        field.field_visible(Display::Draft, first);
+    }
     let current = crate::clipboard::Current::new(generation);
     use crate::clipboard::DrawTarget;
     let target = target.map_or(DrawTarget::NoField, DrawTarget::Field);
     let result = paste_screenshots(app, text.clone(), &screenshots, target, send, current).await;
+    let delivered_at = Instant::now();
     present_current_dictation(app, generation, move |app| {
+        if let Some(mut timing) = timing.filter(|_| result.is_ok() && !text.trim().is_empty()) {
+            timing.field_visible(Display::Final, delivered_at);
+        }
         finish_screenshot_paste(app, text, screenshots, result);
         set_tray_state(app, TrayIconState::Idle);
     });
@@ -495,10 +541,90 @@ struct DictationTiming {
     capture_stop: Duration,
 }
 
+/// One clock per Stop. The field owner reports a draft only after inserting
+/// it. Without a draft, the final insertion is also the first visible text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Display {
+    Draft,
+    Final,
+}
+
+struct FieldTiming {
+    stop: Instant,
+    speech: &'static str,
+    seconds: u64,
+    transcript: Duration,
+    cleanup: &'static str,
+    turn: Option<(Instant, Instant)>,
+    draft: Option<Instant>,
+    finalized: bool,
+}
+
+impl FieldTiming {
+    fn speech_route(session: &DictationSession) -> &'static str {
+        match session.cloud_speech {
+            Some(CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) if session.cloud.paired => {
+                "computer"
+            }
+            Some(_) if session.api_stream.is_some() => "live",
+            Some(_) => "upload",
+            None if session.cloud.paired => "local_fallback",
+            None => "local",
+        }
+    }
+
+    fn field_visible(&mut self, display: Display, at: Instant) {
+        if let Some(summary) = self.record(display, at) {
+            info!("{summary}");
+        }
+    }
+
+    fn record(&mut self, display: Display, at: Instant) -> Option<String> {
+        if self.finalized {
+            return None;
+        }
+        let elapsed = at.duration_since(self.stop);
+        if display == Display::Draft {
+            self.draft.get_or_insert(at);
+            return None;
+        }
+        self.finalized = true;
+        // A live preview may be confirmed before Stop. Use signed offsets
+        // for that event and the same Stop for every stage.
+        let first = self.draft.unwrap_or(at);
+        let first_ms = if first < self.stop {
+            -(self.stop.duration_since(first).as_millis() as i128)
+        } else {
+            first.duration_since(self.stop).as_millis() as i128
+        };
+        let (start, end) = self.turn.map_or(("-".into(), "-".into()), |(start, end)| {
+            let ms = |time: Instant| time.duration_since(self.stop).as_millis().to_string();
+            (ms(start), ms(end))
+        });
+        Some(format!(
+            "dictation field timing speech={} seconds={} cleanup={} transcript_ms={} \
+             cleanup_start_ms={start} cleanup_end_ms={end} first={} first_ms={} final_ms={}",
+            self.speech,
+            self.seconds,
+            self.cleanup,
+            self.transcript.as_millis(),
+            if self.draft.is_some() {
+                "draft"
+            } else {
+                "final"
+            },
+            first_ms,
+            elapsed.as_millis()
+        ))
+    }
+}
+
 pub(crate) struct ProcessedTranscription {
     pub final_text: String,
     pub post_processed_text: Option<String>,
     pub cleanup_report: String,
+    cleanup_route: &'static str,
+    cleanup_turn: Option<(Instant, Instant)>,
 }
 
 /// Local diagnostics only. Never persist a provider's error message, prompt,
@@ -536,8 +662,7 @@ pub(crate) async fn cloud_transcript(
             provider,
             session.cloud.clone(),
             Arc::default(),
-            None,
-            None,
+            Default::default(),
             || false,
         );
         return stream
@@ -627,11 +752,32 @@ pub(crate) async fn process_transcription_output(
     spoken_duration: Duration,
 ) -> ProcessedTranscription {
     let server = Arc::clone(&app.state::<Arc<ServerLink>>());
+    let start = Instant::now();
     let (processed, report) =
         cleanup_with_fallback(&server, transcription, &session, spoken_duration).await;
+    let end = Instant::now();
+    let cleanup_route = match report.primary.provider.as_str() {
+        _ if report.local_retry.is_some() => "local_fallback",
+        "combined" => "combined",
+        "off" | "unavailable" => "off",
+        _ if matches!(
+            report.primary.decision,
+            CleanupDecision::NotEnglish
+                | CleanupDecision::EmptyTranscript
+                | CleanupDecision::RawMode
+        ) =>
+        {
+            "skipped"
+        }
+        "local" => "local",
+        _ => "cloud",
+    };
     let text = processed.text;
     debug!("Text pipeline completed with {report:?}");
     ProcessedTranscription {
+        cleanup_route,
+        cleanup_turn: matches!(cleanup_route, "cloud" | "local" | "local_fallback")
+            .then_some((start, end)),
         post_processed_text: (text != transcription).then(|| text.clone()),
         final_text: text,
         cleanup_report: serde_json::to_string(&report)
@@ -763,6 +909,9 @@ pub(crate) fn promote_to_write(app: &AppHandle, binding_id: &str) -> bool {
     };
     #[cfg(any(target_os = "macos", windows))]
     let drawing = session.draw;
+    app.state::<Arc<FocusedInsertionService>>()
+        .drafts
+        .cancel(rm.cancel_generation());
     session.for_write();
     // Window text helps only when the user has allowed it.
     let settings = get_settings(app);
@@ -828,7 +977,6 @@ fn read_ahead_cleanup(
     if session.write
         || session.mode != TextMode::Clean
         || session.choices_pending
-        || session.cloud_speech.is_some()
         || session.cloud.combined(session.cloud_speech)
     {
         return;
@@ -1031,8 +1179,12 @@ async fn process_recorded_samples(
         .and_then(|result| result);
         (result, transcription_time.elapsed())
     };
-    let (history_id, (transcription_result, asr_elapsed)) =
-        futures_util::future::join(recording_save, recognition).await;
+    // History can finish later than recognition. Timestamp the result before joining.
+    let (history_id, ((transcription_result, asr_elapsed), transcript)) =
+        futures_util::future::join(recording_save, async {
+            (recognition.await, timing.released_at.elapsed())
+        })
+        .await;
     session.history_entry_id = history_id;
     log_recording_diagnostics(history_id, &samples);
 
@@ -1085,6 +1237,7 @@ async fn process_recorded_samples(
                         screenshots,
                         session.draw_target.clone(),
                         session.send_after_paste,
+                        None,
                     )
                     .await;
                     return;
@@ -1133,11 +1286,36 @@ async fn process_recorded_samples(
     if post_process {
         present_current_dictation(&ah, cancel_generation, show_processing_overlay);
     }
+    if post_process
+        && screenshots.is_empty()
+        && !session.cloud.combined(session.cloud_speech)
+        && ah.state::<Arc<ServerLink>>().configured_cleanup().is_some()
+    {
+        let service = Arc::clone(&ah.state::<Arc<FocusedInsertionService>>());
+        let raw = transcription.clone();
+        let initial = session.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if service.drafts.watch(cancel_generation) {
+                let draft = raw_pipeline_fallback(&raw, initial, CleanupDecision::RawMode);
+                service.drafts.preview(cancel_generation, &draft.text, true);
+            }
+        });
+    }
     let review_target = (session.mode == TextMode::Clean
         && !session.cloud.combined(session.cloud_speech))
     .then(|| ah.state::<Arc<ServerLink>>().cleanup_target())
     .flatten()
     .filter(ServerCleanupTarget::is_chat);
+    let mut field = FieldTiming {
+        stop: timing.released_at,
+        seconds: spoken_duration.as_secs(),
+        speech: FieldTiming::speech_route(&session),
+        transcript,
+        cleanup: "off",
+        turn: None,
+        draft: None,
+        finalized: false,
+    };
     let text_pipeline_time = Instant::now();
     let Some(processed) = complete_unless_cancelled(
         process_transcription_output(&ah, &transcription, session.clone(), spoken_duration),
@@ -1153,6 +1331,8 @@ async fn process_recorded_samples(
         discard();
         return;
     }
+    field.cleanup = processed.cleanup_route;
+    field.turn = processed.cleanup_turn;
     #[cfg(any(target_os = "macos", windows))]
     if !screenshots.is_empty() {
         let word_starts = word_starts
@@ -1181,6 +1361,7 @@ async fn process_recorded_samples(
             screenshots,
             session.draw_target.clone(),
             session.send_after_paste,
+            Some(field),
         )
         .await;
         return;
@@ -1269,18 +1450,57 @@ async fn process_recorded_samples(
         if session.practice.is_some() {
             outcome = "practice";
             play_feedback_sound(&ah_clone, SoundType::Inserted);
-        } else if let Some(snapshot) = snapshot {
-            let insertion_text =
-                TextInsertionFormatter::prepare(final_text.trim(), snapshot.context.as_ref());
-            let observation_text = insertion_text.clone();
-            let paste = utils::paste(
-                insertion_text,
-                ah_clone.clone(),
-                send_after_paste,
-                &snapshot,
+        } else if let Some(mut snapshot) = snapshot {
+            let inline = insertion_service.drafts.finish(
+                cancel_generation,
+                &final_text,
+                || !rm_for_paste.was_cancelled_since(cancel_generation),
+                |text, confirmed, first| {
+                    field.field_visible(Display::Draft, first);
+                    field.field_visible(Display::Final, Instant::now());
+                    if rm_for_paste.was_cancelled_since(cancel_generation) {
+                        return Ok(());
+                    }
+                    crate::clipboard::after_draft(&ah_clone, text, send_after_paste, || {
+                        confirmed() && !rm_for_paste.was_cancelled_since(cancel_generation)
+                    })
+                },
             );
+            let mut inserts = false;
+            let (observation_text, paste) = match inline {
+                Some(Ok(text)) => {
+                    snapshot.context = start_target.as_ref().and_then(|s| s.context.clone());
+                    (text, Ok(None))
+                }
+                Some(Err(reason)) => (String::new(), Err(reason)),
+                None => {
+                    let text = TextInsertionFormatter::prepare(
+                        final_text.trim(),
+                        snapshot.context.as_ref(),
+                    );
+                    let paste = if !unchanged_target(start_target.as_ref(), &snapshot)
+                        || rm_for_paste.was_cancelled_since(cancel_generation)
+                    {
+                        Err("The original insertion point changed".into())
+                    } else {
+                        let settings = get_settings(&ah_clone);
+                        inserts = settings.paste_method != crate::settings::PasteMethod::None;
+                        crate::clipboard::paste_with_settings(
+                            text.clone(),
+                            ah_clone.clone(),
+                            send_after_paste,
+                            &snapshot,
+                            settings,
+                        )
+                    };
+                    (text, paste)
+                }
+            };
             // Give feedback once, after the read on Windows reliable paste.
             let delivered = move |app: &AppHandle| -> bool {
+                if inserts {
+                    field.field_visible(Display::Final, Instant::now());
+                }
                 play_feedback_sound(app, SoundType::Inserted);
                 // For a moment, Write for me may change what was just added
                 // ("make it shorter"). Not a dictation that was sent.
@@ -1558,8 +1778,12 @@ impl ShortcutAction for TranscribeAction {
         #[cfg(any(target_os = "macos", windows))]
         crate::draw::cancel(app);
         supersede_failed_dictation(app);
-        app.state::<Arc<AudioRecordingManager>>()
-            .invalidate_processing();
+        let audio = app.state::<Arc<AudioRecordingManager>>();
+        let previous = audio.cancel_generation();
+        audio.invalidate_processing();
+        app.state::<Arc<FocusedInsertionService>>()
+            .drafts
+            .cancel(previous);
 
         let settings = get_settings(app);
         let server = Arc::clone(&app.state::<Arc<ServerLink>>());
@@ -1719,7 +1943,24 @@ impl ShortcutAction for TranscribeAction {
                 // when dictation hides its own overlay.
                 let shows_transcript = settings.live_transcription
                     && (write || settings.overlay_style != OverlayStyle::None);
-                let transcript = shows_transcript.then(|| {
+                let draft = session
+                    .insertion_snapshot
+                    .as_ref()
+                    .filter(|_| {
+                        settings.live_transcription
+                            && !write
+                            && session.practice.is_none()
+                            && !matches!(
+                                settings.paste_method,
+                                crate::settings::PasteMethod::None
+                                    | crate::settings::PasteMethod::ExternalScript
+                            )
+                    })
+                    .and_then(|snapshot| {
+                        app.state::<Arc<FocusedInsertionService>>()
+                            .begin_draft(generation, snapshot)
+                    });
+                let transcript = (shows_transcript || draft.is_some()).then(|| {
                     let app = app.clone();
                     let recording = Arc::clone(&rm);
                     let live = readiness.live_recording();
@@ -1738,7 +1979,13 @@ impl ShortcutAction for TranscribeAction {
                             live.mark_transcribed();
                             crate::write::words_heard(&app);
                         }
-                        crate::overlay::emit_live_transcript(&app, transcript)
+                        if let Some(draft) = &draft {
+                            let _ = draft
+                                .send(format!("{}{}", transcript.settled, transcript.tentative));
+                        }
+                        if shows_transcript {
+                            crate::overlay::emit_live_transcript(&app, transcript);
+                        }
                     }) as TranscriptSink
                 });
                 // The Stop Phrase reads the live transcript. A hands-free
@@ -1759,12 +2006,30 @@ impl ShortcutAction for TranscribeAction {
                             }
                         }),
                     });
-                // The speech provider hears the whole recording. Only live captions and
-                // Stop Phrase need the speech model while recording.
-                if let Some(route) = session
+                // A cloud transcript must come from that same live stream. Never
+                // prepare from local captions for a recording uploaded at Stop.
+                let live_api = session
                     .cloud_speech
-                    .filter(|route| choices_known && session.cloud.live(*route))
+                    .filter(|route| choices_known && session.cloud.live(*route));
+                let read_ahead = if !write
+                    && session.mode == TextMode::Clean
+                    && (session.cloud_speech.is_none()
+                        || (live_api.is_some()
+                            && !session.cloud.combined(live_api)
+                            && server.can_read_ahead()))
                 {
+                    let recording = Arc::clone(&rm);
+                    let (app, binding_id) = (app.clone(), binding_id.clone());
+                    settled_in_background(
+                        move |heard, is_cancelled| {
+                            read_ahead_cleanup(&app, &binding_id, heard, is_cancelled)
+                        },
+                        move || recording.was_cancelled_since(generation),
+                    )
+                } else {
+                    None
+                };
+                if let Some(route) = live_api {
                     // Leave time to send the tail and receive the final transcript.
                     app.state::<TranscriptionCoordinator>().finish_after(
                         generation,
@@ -1775,8 +2040,11 @@ impl ShortcutAction for TranscribeAction {
                         route,
                         session.cloud.clone(),
                         readiness.live_recording(),
-                        transcript,
-                        watch,
+                        crate::live_api::LiveUpdates {
+                            sink: transcript,
+                            watch,
+                            read_ahead,
+                        },
                         move || recording.was_cancelled_since(generation),
                     ));
                 } else if session.cloud_speech.is_none() || transcript.is_some() || watch.is_some()
@@ -1789,23 +2057,6 @@ impl ShortcutAction for TranscribeAction {
                         move |model: Option<&SpeechModel>| {
                             readiness.status_for(&app, model) == DictationReadiness::Ready
                         }
-                    };
-                    // The words of this computer's speech model only: an
-                    // API's transcript is not made of these windows.
-                    let read_ahead = if !write
-                        && session.mode == TextMode::Clean
-                        && session.cloud_speech.is_none()
-                    {
-                        let recording = Arc::clone(&rm);
-                        let (app, binding_id) = (app.clone(), binding_id.clone());
-                        settled_in_background(
-                            move |heard, is_cancelled| {
-                                read_ahead_cleanup(&app, &binding_id, heard, is_cancelled)
-                            },
-                            move || recording.was_cancelled_since(generation),
-                        )
-                    } else {
-                        None
                     };
                     // Until the server says which speech model is in use, the
                     // worker has no plan: it takes the one in use once the server
@@ -1856,6 +2107,7 @@ impl ShortcutAction for TranscribeAction {
                 // Write for me prepares its provider separately, once its field
                 // is checked (`write::listening_in`).
                 let warm_cleanup = !write
+                    && !session.choices_pending
                     && session.mode == TextMode::Clean
                     && !session.cloud.combined(session.cloud_speech);
                 // The owner can choose a category for the app and website on
@@ -2065,6 +2317,9 @@ impl ShortcutAction for TranscribeAction {
             live.stop();
         }
         let cancel_generation = rm.cancel_generation();
+        app.state::<Arc<FocusedInsertionService>>()
+            .drafts
+            .stop(cancel_generation);
 
         tauri::async_runtime::spawn(async move {
             let guard = FinishGuard(ah.clone(), cancel_generation);
@@ -2140,6 +2395,7 @@ impl ShortcutAction for TranscribeAction {
                                 screenshots,
                                 session.draw_target.clone(),
                                 session.send_after_paste,
+                                None,
                             )
                             .await;
                             return;
@@ -2381,6 +2637,94 @@ mod tests {
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
+
+    #[test]
+    fn field_timing_uses_the_first_draft_or_the_final_insertion() {
+        use super::{Display, FieldTiming, Instant};
+        let stop = Instant::now();
+        let at = |ms| stop + Duration::from_millis(ms);
+        let timing = || FieldTiming {
+            stop,
+            speech: "live",
+            seconds: 3,
+            transcript: Duration::from_millis(72),
+            cleanup: "cloud",
+            turn: Some((at(80), at(350))),
+            draft: None,
+            finalized: false,
+        };
+        let mut field = timing();
+        let single = field.record(Display::Final, at(370)).unwrap();
+        assert!(single.ends_with("first=final first_ms=370 final_ms=370"));
+        assert!(field.record(Display::Final, at(371)).is_none());
+        assert!(field.record(Display::Draft, at(372)).is_none());
+        assert_eq!(field.draft, None);
+
+        let mut field = timing();
+        assert!(field.record(Display::Draft, at(78)).is_none());
+        assert!(field.record(Display::Draft, at(90)).is_none());
+        let draft = field.record(Display::Final, at(370)).unwrap();
+        assert!(draft.ends_with("transcript_ms=72 cleanup_start_ms=80 cleanup_end_ms=350 first=draft first_ms=78 final_ms=370"));
+
+        let mut field = timing();
+        field.field_visible(Display::Draft, stop - Duration::from_millis(200));
+        let live = field.record(Display::Final, at(340)).unwrap();
+        assert!(live.ends_with("first=draft first_ms=-200 final_ms=340"));
+    }
+
+    #[test]
+    fn paired_speech_timing_follows_the_actual_provider() {
+        use super::{CloudSpeech, FieldTiming};
+        let mut session = test_session(super::TextMode::Clean);
+        assert_eq!(FieldTiming::speech_route(&session), "local");
+        session.cloud.paired = true;
+        session.cloud_speech = Some(CloudSpeech::GeminiApi);
+        assert_eq!(FieldTiming::speech_route(&session), "computer");
+        session.cloud_speech = Some(CloudSpeech::Codex);
+        assert_eq!(FieldTiming::speech_route(&session), "upload");
+        session.cloud_speech = None;
+        assert_eq!(FieldTiming::speech_route(&session), "local_fallback");
+    }
+
+    #[test]
+    fn draft_fallback_checks_the_original_field_even_when_retry_dropped_context() {
+        use crate::insertion::{
+            FocusedInsertionSnapshot, FocusedTextSelection, FocusedTextTargetIdentifier,
+        };
+        let start = FocusedInsertionSnapshot {
+            target_identifier: FocusedTextTargetIdentifier {
+                process_identifier: 24,
+                element_identifier: vec![7],
+            },
+            selection: Some(FocusedTextSelection {
+                location: 4,
+                length: 0,
+            }),
+            context: None,
+            secure: false,
+            unverified: true,
+            destination: None,
+        };
+        let mut now = start.clone();
+        now.context = Some(talkmate_core::FocusedTextContext {
+            text_before_cursor: "Hi! ".into(),
+            selected_text: String::new(),
+            text_after_cursor: String::new(),
+        });
+        assert!(super::unchanged_target(Some(&start), &now));
+        assert!(!super::unchanged_target(None, &now));
+        let known = now.clone();
+        now.context.as_mut().unwrap().text_before_cursor = "Bye ".into();
+        assert!(!super::unchanged_target(Some(&known), &now));
+        now.secure = true;
+        assert!(!super::unchanged_target(Some(&start), &now));
+        now.secure = false;
+        now.selection = None;
+        assert!(!super::unchanged_target(Some(&start), &now));
+        now.selection = start.selection;
+        now.target_identifier.element_identifier = vec![8];
+        assert!(!super::unchanged_target(Some(&start), &now));
+    }
 
     fn test_session(mode: super::TextMode) -> super::DictationSession {
         let directory = tempfile::tempdir().unwrap();

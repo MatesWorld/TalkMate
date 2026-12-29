@@ -3107,7 +3107,8 @@ export class WebGPUCohere {
     return this.queue.run(() => this._transcribe(samples, options));
   }
 
-  async _transcribe(samples, { draftTokens = null, langToken = 21, modeToken = 221, profile = false, batchSteps = 0 } = {}) {
+  async _transcribe(samples, { draftTokens = null, langToken = 21, modeToken = 221, profile = false, batchSteps = 0, signal } = {}) {
+    signal?.throwIfAborted();
     if (!this.loaded) throw new Error("Speech engine is not loaded");
     if (!samples || typeof samples.length !== "number") throw new TypeError("transcribe needs an array of samples");
     if (samples.length > MAX_SAMPLES) {
@@ -3121,6 +3122,7 @@ export class WebGPUCohere {
 
     const tEnc0 = performance.now();
     const encT = await this.encode(melData, validFrames, { profile });
+    signal?.throwIfAborted();
     const encMS = performance.now() - tEnc0;
 
     const tDec0 = performance.now();
@@ -3143,6 +3145,7 @@ export class WebGPUCohere {
     const runGreedyTail = async (firstTok, isIncTail = false) => {
       let curTok = firstTok;
       while (curTok !== EOS_TOKEN && pos < MAX_DEC_SEQ - 1) {
+        signal?.throwIfAborted();
         const stepCnt = Math.min(pickBatch(isIncTail), MAX_DEC_SEQ - 1 - pos);
         if (stepCnt <= 0) break;
         const ids = await this.decodeGreedyBatch([curTok], pos, encT, stepCnt, false);

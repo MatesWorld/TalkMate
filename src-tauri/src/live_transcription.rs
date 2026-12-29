@@ -9,7 +9,7 @@
 //!
 //! The release path decodes whatever window is missing from the cache, and
 //! produces the same words with or without this worker. It never starts a
-//! lookahead. The live transcript is only shown.
+//! lookahead. The live transcript never substitutes for the final pass.
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,7 +44,7 @@ pub(crate) struct LiveTranscript {
     pub tentative: String,
 }
 
-/// Receives each changed live transcript.
+/// Receives each fresh reading, including agreement with the previous pass.
 pub(crate) type TranscriptSink = Box<dyn Fn(&LiveTranscript) + Send>;
 
 /// Receives how the transcript will start each time more of it settles:
@@ -382,7 +382,9 @@ impl TranscriptFeed {
         {
             (watch.read)(&text);
         }
-        if text != self.shown {
+        // An identical re-decode is evidence of stability. Polls with no
+        // new decode must not advance the in-field draft.
+        if text != self.shown || (new_speech && ready) || moved {
             if let Some(sink) = &self.sink {
                 sink(&settle(&self.shown, &text));
             }

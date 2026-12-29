@@ -1432,6 +1432,11 @@ impl ServerLink {
         self.warm_target(&target, body).await;
     }
 
+    pub(crate) fn can_read_ahead(&self) -> bool {
+        self.cleanup_target()
+            .is_some_and(|target| target.read_ahead_model().is_some())
+    }
+
     /// Has this computer's own text model read ahead the start of the
     /// prompt that will clean a dictation, while the user still speaks:
     /// `prompt_start` gives it for the cleanup model in use, from the words
@@ -1439,18 +1444,10 @@ impl ServerLink {
     /// provider. Blocks for the short request, which the server answers
     /// before it reads. Best effort, like [`Self::warm_cleanup`].
     pub fn read_ahead_cleanup(&self, prompt_start: impl FnOnce(CleanupModel) -> Option<String>) {
-        let Some(target) = self
-            .cleanup_target()
-            .filter(|target| target.planned == Planned::Own)
-        else {
+        let Some(target) = self.cleanup_target() else {
             return;
         };
-        // Imported models use their own templates. Keep their normal warm-up.
-        let Some(prompt) = target
-            .own_model()
-            .filter(|model| *model != CleanupModel::Custom)
-            .and_then(prompt_start)
-        else {
+        let Some(prompt) = target.read_ahead_model().and_then(prompt_start) else {
             return;
         };
         let mut body = target.warm_body();
@@ -2147,6 +2144,14 @@ impl ServerCleanupTarget {
             body["preconnect"] = true.into();
         }
         body
+    }
+
+    fn read_ahead_model(&self) -> Option<CleanupModel> {
+        if self.planned != Planned::Own {
+            return None;
+        }
+        self.own_model()
+            .filter(|model| *model != CleanupModel::Custom)
     }
 
     /// The cleanup model of TalkMate's that the server runs itself; `None`

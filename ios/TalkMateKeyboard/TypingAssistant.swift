@@ -24,7 +24,7 @@ struct TapReading {
 final class TypingDictionary {
     /// Shared, so the dictionary it loads stays loaded for every keyboard in the process.
     private static let checker = UITextChecker()
-    private var checker: UITextChecker { Self.checker }
+    private lazy var checker = Self.checker
     /// Learn how I type's journal, and what the keys learned from it.
     private let journalURL: (@Sendable () throws -> URL)?
     private var readFailed = false
@@ -73,7 +73,10 @@ final class TypingDictionary {
     private var vocabulary: Set<String>?
     /// Vocabulary terms as spelled ("GitHub"), and each word of a phrase.
     private var vocabularySpellings: [String: String] = [:]
-    /// Spelling answers, which UITextChecker takes tens of microseconds each to give.
+    /// Cache only Apple's context-free answers. Space, the bar and a late neural result
+    /// can all ask for the same word. Re-evaluate learning, taps and context every time.
+    private var lastGuesses: (word: String, values: [String])?
+    private var lastCompletions: (word: String, values: [String])?
     private var spellingCache: [String: Bool] = [:]
     private var pendingWord: TypedWordCandidate?
     /// Keep the position of a forward correction only until the next word ends.
@@ -117,8 +120,9 @@ final class TypingDictionary {
         return UITextChecker.availableLanguages.contains(regional) ? regional : "en_US"
     }()
 
-    init(journalURL: (@Sendable () throws -> URL)? = { try TypingDictionary.learningURL() }) {
+    init(journalURL: (@Sendable () throws -> URL)? = { try TypingDictionary.learningURL() }, checker: UITextChecker? = nil) {
         self.journalURL = journalURL
+        if let checker { self.checker = checker }
     }
 
     private func loadDecoder() -> TypingDecoder? {
@@ -137,20 +141,23 @@ final class TypingDictionary {
         decoderLoaded = false
         userWordsStale = true
         spellingCache = [:]
+        lastGuesses = nil
+        lastCompletions = nil
     }
 
-    private static var warmed = false
+    private(set) static var warmed = false
+    private static var guessesWarmed = false
 
     /// Loads the spelling dictionary, which takes a few hundred milliseconds the first time, and
     /// adds up the letters words start with, so the first tap near a key's border doesn't.
     func warmUp() {
-        guard !Self.warmed else { return }
-        Self.warmed = true
-        _ = suggestions(for: "teh", completing: true)
         _ = Self.wordStarts
+        if !Self.warmed { _ = checkerRejects("teh") }
+        if !Self.guessesWarmed { _ = guesses(for: "teh") }
     }
 
     func setLexicon(_ entries: [(input: String, text: String)]) {
+        decisionCache = nil
         lexiconReady = true
         replacements = [:]
         knownWords = []
@@ -169,10 +176,10 @@ final class TypingDictionary {
     /// typed the word, when known: Spatial autocorrect then reads them. `beforePeriod` is whether a
     /// period ends the word, which may also be inside an address ("andMary.smith@example.com").
     func suggestions(for word: String, completing: Bool, before: String? = nil, reading: TapReading? = nil,
-                     beforePeriod: Bool = false) -> TypingSuggestions {
+                     beforePeriod: Bool = false, includeCandidates: Bool = true) -> TypingSuggestions {
         let lower = word.lowercased()
         if let replacement = replacements[lower] {
-            return .init(candidates: [replacement], autocorrection: completing ? replacement : nil, learns: false)
+            return .init(candidates: includeCandidates ? [replacement] : [], autocorrection: completing ? replacement : nil, learns: false)
         }
         let previous = before.flatMap { TypingDecoder.previousWord($0, word: word) }
         let vocabularyTerm = vocabularySpellings[SmartPunctuation.plain(lower)]
@@ -186,7 +193,6 @@ final class TypingDictionary {
             || TypingDecoder.shorthand.contains(lower) || TypingDecoder.isBlocked(lower, after: previous)
             || inCode
         let learned = learning.typos[lower].map { [TypingWord.matchingCase($0, to: word)] } ?? []
-        let range = NSRange(location: 0, length: (word as NSString).length)
         let misspelled = !known && isMisspelled(word)
         var seen = Set<String>()
         func unique(_ words: [String]) -> [String] {
@@ -194,7 +200,6 @@ final class TypingDictionary {
             words.filter { $0 != word && $0.split(separator: " ").allSatisfy { TypingWord.isEnglishWord(String($0)) }
                 && mayOffer($0, after: previous) && seen.insert($0.lowercased()).inserted }
         }
-        let guesses = misspelled ? guesses(for: word).map { TypingWord.matchingCase($0, to: word) } : []
         let snapshot = completing ? neuralSnapshot(before: before, token: word) : nil
         let decision = known || !completing ? nil : reading.flatMap {
             decide(word, $0, previous: previous, misspelled: misspelled, neural: snapshot)
@@ -202,19 +207,24 @@ final class TypingDictionary {
         var autocorrection: String?
         if completing, !known {
             autocorrection = correction(for: word, before: before ?? word, previous: previous, reading: reading, decision: decision,
-                                        misspelled: misspelled, learned: learned.first, guesses: guesses, beforePeriod: beforePeriod)
+                                        misspelled: misspelled, learned: learned.first, beforePeriod: beforePeriod)
         } else if completing, !kept, !inCode, let vocabularyTerm, isMisspelled(lower) {
             // A term spelled the user's way ("github" → "GitHub"), unless it is an ordinary word too.
             autocorrection = TypingWord.matchingCase(vocabularyTerm, to: word)
         }
         if let fix = autocorrection, fix == word || !mayOffer(fix, after: previous) { autocorrection = nil }
+        // A separator needs the decision now, never bar alternatives or completions.
+        guard includeCandidates else { return .init(candidates: [], autocorrection: autocorrection, learns: true) }
         let readings = decision?.readings.map { cased($0.text, typed: word) } ?? []
         var preferred = autocorrection.map { [$0] } ?? []
         if completing, !known, preferred.isEmpty, word != word.uppercased(),
            let contraction = RetroactiveWordRepair.suggestedContraction(for: word) {
             preferred.append(withoutAddedCapitals(contraction, typed: word))
         }
-        let corrections = unique(preferred + learned + readings + guesses)
+        var corrections = unique(preferred + learned + readings)
+        if misspelled, corrections.count < (completing ? 2 : 3) {
+            corrections += unique(guesses(for: word).map { TypingWord.matchingCase($0, to: word) })
+        }
         guard completing else { return .init(candidates: Array(corrections.prefix(3)), autocorrection: nil, learns: true) }
         // Completions fill what corrections leave, as Apple's bar.
         let neuralCompletions: [String] = {
@@ -225,8 +235,7 @@ final class TypingDictionary {
             )
         }()
         let checkerCompletions = (corrections.count + neuralCompletions.count) >= 2 ? [] : unique(
-            (checker.completions(forPartialWordRange: range, in: word, language: language) ?? [])
-                .map { TypingWord.matchingCase($0, to: word) }
+            completions(for: word).map { TypingWord.matchingCase($0, to: word) }
         )
         let completions = neuralCompletions + checkerCompletions
         let candidates = Array((corrections + completions).prefix(2))
@@ -262,8 +271,8 @@ final class TypingDictionary {
     /// What space puts in place of a word that may be corrected. The first rule that knows the word
     /// decides: a fix learned from the user, names, sure fixes, then the taps.
     private func correction(for word: String, before: String, previous: String?, reading: TapReading?,
-                            decision: TypingDecoder.Decision?, misspelled: Bool, learned: String?, guesses: [String], beforePeriod: Bool) -> String? {
-        guard let model = TypingModel.english else { return misspelled ? closeSpelling(of: word, among: guesses) : nil }
+                            decision: TypingDecoder.Decision?, misspelled: Bool, learned: String?, beforePeriod: Bool) -> String? {
+        guard let model = TypingModel.english else { return misspelled ? closeSpelling(of: word) : nil }
         let plain = SmartPunctuation.plain(word), lower = plain.lowercased()
         let startsSentence = RetroactiveWordRepair.startsSentence(before: before, token: word)
         let rules = AutocorrectRules(model: model, ownWords: ownTerms, isWord: { !self.isMisspelled($0) }, guesses: { self.guesses(for: $0) })
@@ -301,7 +310,7 @@ final class TypingDictionary {
         guard let decision, let reading else {
             // Without taps, the dictionary's close spelling still applies.
             guard misspelled else { return nil }
-            return capitalised(plain) ?? closeSpelling(of: word, among: guesses)
+            return capitalised(plain) ?? closeSpelling(of: word)
         }
         let centred = TypingDecoder.areCentered(reading.taps.map(\.point), on: lower, keys: TypingDecoder.Keys(layout: reading.layout))
         // An unknown name typed dead centre on every key is meant.
@@ -319,8 +328,10 @@ final class TypingDictionary {
     }
 
     /// The checker's first guess, when it is a swap, a missing apostrophe or otherwise close.
-    private func closeSpelling(of word: String, among guesses: [String]) -> String? {
-        guesses.first.flatMap { Autocorrection.permits(word, $0) ? $0 : nil }
+    private func closeSpelling(of word: String) -> String? {
+        guard let guess = guesses(for: word).first else { return nil }
+        let candidate = TypingWord.matchingCase(guess, to: word)
+        return Autocorrection.permits(word, candidate) ? candidate : nil
     }
 
     /// A lowercase word with the capitals it is always written with ("mary" → "Mary", "github" →
@@ -363,7 +374,20 @@ final class TypingDictionary {
     private var ownTerms: [String] { lexiconTerms + vocabularySpellings.values }
 
     private func guesses(for word: String) -> [String] {
-        checker.guesses(forWordRange: NSRange(location: 0, length: word.utf16.count), in: word, language: language) ?? []
+        if let lastGuesses, lastGuesses.word == word { return lastGuesses.values }
+        let range = NSRange(location: 0, length: word.utf16.count)
+        Self.guessesWarmed = true
+        let values = checker.guesses(forWordRange: range, in: word, language: language) ?? []
+        lastGuesses = (word, values)
+        return values
+    }
+
+    private func completions(for word: String) -> [String] {
+        if let lastCompletions, lastCompletions.word == word { return lastCompletions.values }
+        let range = NSRange(location: 0, length: word.utf16.count)
+        let values = checker.completions(forPartialWordRange: range, in: word, language: language) ?? []
+        lastCompletions = (word, values)
+        return values
     }
 
     /// Whether neither the typing model's lists nor the dictionary has `word` as written.
@@ -384,6 +408,7 @@ final class TypingDictionary {
     }
 
     private func checkerRejects(_ word: String) -> Bool {
+        Self.warmed = true
         let range = NSRange(location: 0, length: word.utf16.count)
         return checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: language).location != NSNotFound
     }
@@ -666,6 +691,8 @@ final class TypingDictionary {
         journal.endWordSession()
         save()
         sessionKept = []
+        lastGuesses = nil
+        lastCompletions = nil
         userWordsStale = true
         decisionCache = nil
     }

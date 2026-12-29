@@ -2,6 +2,7 @@ import ObjectiveC
 import TalkMateCore
 import Testing
 import UIKit
+import WebKit
 
 /// Types on the real keyboard with real touches, into a text field kept here.
 @MainActor
@@ -26,7 +27,7 @@ final class TypedKeyboard {
         func deleteBackward() { _ = text.popLast() }
     }
 
-    private final class Touch: UITouch {
+    final class Touch: UITouch {
         var point = CGPoint.zero
         override func location(in view: UIView?) -> CGPoint { point }
     }
@@ -83,10 +84,15 @@ final class TypedKeyboard {
         return CGPoint(x: cap.midX, y: cap.midY)
     }
 
-    func tap(_ point: CGPoint) {
+    func press(_ point: CGPoint) -> Touch {
         let touch = Touch()
         touch.point = point
         keys.touchesBegan([touch], with: nil)
+        return touch
+    }
+
+    func tap(_ point: CGPoint) {
+        let touch = press(point)
         keys.touchesEnded([touch], with: nil)
     }
 
@@ -106,6 +112,168 @@ final class TypedKeyboard {
     func delete() {
         keys.onDeleteBegan?()
         keys.onDeleteEnded?()
+    }
+}
+
+@MainActor
+struct KeyboardResponsivenessTests {
+    private final class ModelRequest: NSObject, WKURLSchemeTask {
+        let request = URLRequest(url: URL(string: "talkmate-gpu://app/models/example")!)
+        var finished = false
+        func didReceive(_ response: URLResponse) {}
+        func didReceive(_ data: Data) {}
+        func didFinish() { finished = true }
+        func didFailWithError(_ error: any Error) { Issue.record("Model request failed") }
+    }
+
+    @Test func modelDeliveryWaitsForTypingButResumesOnDemand() async throws {
+        let files = GPUEngineFiles(resolve: { _ in nil })
+        let engine = KeyboardGPUEngine(files: files)
+        let page = WKWebView()
+        let cancelled = ModelRequest(), active = ModelRequest()
+        var checks = 0
+        engine.shouldDeferModelData = { checks += 1; return true }
+        files.deferUntil = .now + .seconds(15)
+        files.webView(page, start: cancelled)
+        files.webView(page, start: active)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while checks < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(checks >= 2)
+        #expect(!active.finished && !cancelled.finished)
+        files.webView(page, stop: cancelled)
+        engine.shouldDeferModelData = { false }
+        while !active.finished, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(active.finished && !cancelled.finished)
+    }
+
+    @Test func anOlderKeyboardClosingCannotHideTheNewKeyboardsPage() throws {
+        let first = try TypedKeyboard()
+        let second = try TypedKeyboard()
+        let page = KeyboardGPUEngine.shared
+        // Simulate the page already in use, without a model or recording.
+        page.appeared(in: second.controller.view)
+        first.controller.viewWillDisappear(false)
+        #expect(page.visible)
+        second.controller.viewWillDisappear(false)
+        #expect(!page.visible)
+    }
+
+    @Test func firstKeyCommitsOnOpeningAndReopening() throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.type("A")
+        #expect(keyboard.field.text == "A")
+        keyboard.controller.viewWillDisappear(false)
+        keyboard.controller.viewWillAppear(false)
+        keyboard.type("b")
+        #expect(keyboard.field.text == "Ab")
+    }
+
+    @Test func quickTapsReuseTheBalloonWithoutHoldingTheKey() async throws {
+        let keyboard = try TypedKeyboard("we ")
+        let keys = keyboard.keys
+        keys.traitOverrides.userInterfaceIdiom = .phone
+        keys.updateTraitsIfNeeded()
+        keys.previewEnabled = true
+        let resting = keys.subviews
+        let first = keyboard.press(keyboard.centre("a"))
+        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let label = try #require(popup.subviews.compactMap { $0 as? UILabel }.first)
+        #expect(label.text == "a")
+        keys.touchesEnded([first], with: nil)
+        #expect(keyboard.field.text == "we a")
+        #expect(!keys.isTouching && popup.superview === keys)
+        let second = keyboard.press(keyboard.centre("b"))
+        #expect(label.text == "b")
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(popup.superview === keys)
+        keys.touchesEnded([second], with: nil)
+        #expect(keyboard.field.text == "we ab")
+        #expect(popup.superview === keys)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(popup.superview == nil)
+    }
+
+    @Test func rolloverSlidingCancellationAndSwipeLeaveOnlyTheCurrentPreview() throws {
+        let keyboard = try TypedKeyboard("we ")
+        let keys = keyboard.keys
+        keys.traitOverrides.userInterfaceIdiom = .phone
+        keys.updateTraitsIfNeeded()
+        keys.previewEnabled = true
+        let resting = keys.subviews
+        let first = keyboard.press(keyboard.centre("a"))
+        let second = keyboard.press(keyboard.centre("b"))
+        keys.touchesEnded([first], with: nil)
+        #expect(keyboard.field.text == "we a")
+        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let label = try #require(popup.subviews.compactMap { $0 as? UILabel }.first)
+        #expect(label.text == "b")
+        keys.swipeEnabled = false
+        second.point = keyboard.centre("c")
+        keys.touchesMoved([second], with: nil)
+        #expect(label.text == "c")
+        keys.touchesEnded([second], with: nil)
+        #expect(keyboard.field.text == "we ac")
+        keys.cancelTouches()
+        #expect(popup.superview == nil)
+        let third = keyboard.press(keyboard.centre("d"))
+        keys.touchesCancelled([third], with: nil)
+        #expect(popup.superview == nil)
+        keys.swipeEnabled = true
+        var swiped = false
+        keys.onSwipe = { _ in swiped = true }
+        let swipe = keyboard.press(keyboard.centre("a"))
+        swipe.point = keyboard.centre("f")
+        keys.touchesMoved([swipe], with: nil)
+        #expect(popup.superview == nil)
+        keys.touchesEnded([swipe], with: nil)
+        #expect(swiped && keyboard.field.text == "we ac")
+    }
+
+    @Test func alternativesStillWorkWithPreviewsOff() async throws {
+        let keyboard = try TypedKeyboard("we ")
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        let touch = keyboard.press(keyboard.centre("a"))
+        #expect(keys.subviews == resting)
+        try await Task.sleep(for: .milliseconds(550))
+        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let labels = popup.subviews.compactMap { $0 as? UILabel }
+        let alternate = try #require(labels.first { $0.text == "á" })
+        touch.point = keys.convert(alternate.center, from: popup)
+        keys.touchesMoved([touch], with: nil)
+        keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we á")
+        #expect(popup.superview == nil)
+    }
+
+    @Test func aHeldKeyAndTheGapsBetweenTapsAreBusyOnBothDevices() throws {
+        let keyboard = try TypedKeyboard("we ")
+        let keys = keyboard.keys
+        keys.previewEnabled = true
+        keys.traitOverrides.userInterfaceIdiom = .pad
+        keys.updateTraitsIfNeeded()
+        keys.metrics = KeyboardFamily.pad.metrics(landscape: false)
+        keys.bounds.size = CGSize(width: 834, height: 280)
+        keys.configure(.init(family: .pad))
+        let resting = keys.subviews
+        let touch = keyboard.press(keyboard.centre("a"))
+        #expect(keys.subviews == resting)
+        #expect(!keys.idle(for: .milliseconds(400), now: .now + .seconds(2)))
+        keys.touchesEnded([touch], with: nil)
+        #expect(!keys.idle(for: .milliseconds(400)))
+        #expect(keys.idle(for: .milliseconds(400), now: .now + .milliseconds(410)))
+        #expect(keyboard.field.text == "we a")
+    }
+
+    @Test func onlyTheLatestWordCanBePickedAfterABurst() async throws {
+        let keyboard = try TypedKeyboard("we ")
+        keyboard.controller.dictionary.setLexicon([("ab", "old"), ("abc", "latest")])
+        keyboard.type("ab")
+        await Task.yield()
+        keyboard.type("c")
+        try await Task.sleep(for: .milliseconds(500))
+        keyboard.bar.onSuggestion?(1)
+        #expect(keyboard.field.text.trimmingCharacters(in: .whitespaces) == "we latest")
     }
 }
 

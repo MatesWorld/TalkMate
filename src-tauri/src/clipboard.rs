@@ -766,6 +766,30 @@ fn should_send_auto_submit(auto_submit: bool, paste_method: PasteMethod) -> bool
     auto_submit && paste_method != PasteMethod::None
 }
 
+/// A native draft already contains the verified final text. Only apply
+/// the user's post-insertion choices, never a second paste.
+pub(crate) fn after_draft(
+    app: &AppHandle,
+    text: &str,
+    send: bool,
+    confirmed: impl FnOnce() -> bool,
+) -> Result<(), String> {
+    let settings = get_settings(app);
+    if should_send_auto_submit(send, settings.paste_method) {
+        with_enigo(app, |enigo| {
+            if !confirmed() || input::paste_modifiers_held() {
+                return Ok(());
+            }
+            send_return_key(enigo, settings.auto_submit_key)
+        })?;
+    }
+    if settings.clipboard_handling == ClipboardHandling::CopyToClipboard {
+        let _own = crate::clipboard_watch::own_write();
+        write_text_to_clipboard(app, text)?;
+    }
+    Ok(())
+}
+
 /// Pastes `text` at the cursor. `send` presses the send key after it, which
 /// only a dictation asks for. Windows reliable pastes return a receipt
 /// for the caller to await without blocking the main thread.
@@ -779,7 +803,7 @@ pub fn paste(
     paste_with_settings(text, app_handle, send, target, settings)
 }
 
-fn paste_with_settings(
+pub(crate) fn paste_with_settings(
     text: String,
     app_handle: AppHandle,
     send: bool,

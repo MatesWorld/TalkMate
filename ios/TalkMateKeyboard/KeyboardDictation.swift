@@ -60,7 +60,14 @@ final class KeyboardDictation {
     /// The level of the audio just heard, from 0 to 1, for the waveform.
     var onLevel: ((Float) -> Void)?
     var onEnd: ((Ending) -> Void)?
-    /// The text around the cursor, read when the recording stops.
+    var onPreview: ((_ text: String, _ beforeCleanup: Bool) -> Void)?
+    var canPreview: (() -> Bool)?
+
+    private func partial(_ text: String, id: UUID) {
+        guard recording?.id == id, phase == .recording else { return }
+        onPreview?(text, false)
+    }
+    /// The text around the original insertion point, excluding any preview.
     var documentContext: (() -> DocumentContext)?
 
     private lazy var speech = SpeechRecognizer(parallelChunkConcurrency: 1) { [weak self] directory in
@@ -119,6 +126,7 @@ final class KeyboardDictation {
     /// What this device uses its own API keys for (`PersonalAPI`), read when the keyboard appears
     /// and at Talk.
     private var personalAPI = PersonalAPIChoice()
+    private var connections = CleanupConnections()
     /// Whether the Connected Computer has been asked since the keyboard started. Until then,
     /// nothing loads this device's speech model ahead, as the computer may transcribe instead.
     private var computerKnown = false
@@ -136,9 +144,11 @@ final class KeyboardDictation {
     /// hear it (`SpeechNotHeard`). Its recording is the one in `recordings`, still waiting for its
     /// text: letting go of Retry leaves it there, to be transcribed when the keyboard next appears.
     private var kept: Recording?
-    /// Whether the keyboard is on screen: Retry is offered only to a dictation that failed there.
-    private var keyboardShown = false
+    /// iOS may show the next keyboard before dismissing the previous one.
+    private weak var keyboardHost: UIView?
     private var work: Task<Void, Never>?
+    private var fieldTiming: (id: UUID, timing: DictationTiming)?
+
     private var startTimeout: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
     private var restoreGeneration: UInt64 = 0
@@ -184,6 +194,9 @@ final class KeyboardDictation {
         var live: LiveSpeech?
         var liveOffset = 0
         var liveFeed: Task<Void, Never>?
+        var timing: DictationTiming?
+        var preconnect: URLSessionDataTask?
+        var readAhead: Task<Void, Never>?
     }
 
     private func guardFor(_ model: CleanupModel) -> ModelGuard {
@@ -316,6 +329,7 @@ final class KeyboardDictation {
     /// model when the Connected Computer is not standing in for it. Cleanup (`llama.cpp`) is never
     /// preloaded while merely typing.
     func prepare(host: UIView, store: TransportStore) {
+        guard keyboardHost === host else { return }
         let now = Date()
         // A page kept while the keyboard was hidden comes back with it.
         gpu.appeared(in: host)
@@ -414,8 +428,13 @@ final class KeyboardDictation {
 
     /// The keyboard came on screen: refresh model availability and Connected Computer status.
     /// Does NOT clear any active post-memory-warning cooldown.
-    func keyboardAppeared() {
-        keyboardShown = true
+    func keyboardAppeared(in host: UIView, isTyping: @escaping () -> Bool) {
+        keyboardHost = host
+        restoreActivePage(in: host)
+        gpu.shouldDeferModelData = { [weak self] in
+            guard let self, self.keyboardHost != nil, !self.isActive, self.resuming == nil else { return false }
+            return isTyping()
+        }
         triedSinceAppearing = []
         cachedStorageLow = nil
         // Recordings past Keep recordings go, as TalkMate may not open for days.
@@ -440,10 +459,17 @@ final class KeyboardDictation {
         }
     }
 
+    /// Ongoing work needs its page back even when typing prevents speculative loads.
+    func restoreActivePage(in host: UIView) {
+        guard keyboardHost === host, isActive || resuming != nil else { return }
+        gpu.appeared(in: host)
+    }
+
     /// Detaches the hidden recording `WKWebView` from the disappearing keyboard view hierarchy so
     /// WebKit never retains dismissed view controllers. Retry goes; its recording waits.
-    func keyboardWillHide() {
-        keyboardShown = false
+    func keyboardWillHide(in host: UIView) {
+        guard keyboardHost === host else { return }
+        keyboardHost = nil
         discardKept()
         microphone?.detach()
         gpu.hidden()
@@ -463,6 +489,7 @@ final class KeyboardDictation {
         }
         tryAgain()
         kept.access = access
+        kept.timing = nil
         recording = kept
         transcribe(kept)
     }
@@ -634,7 +661,12 @@ final class KeyboardDictation {
             }
             self.recording?.apiSpeech = api.speech
             if let provider = api.speech, api.live {
-                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode)
+                let readAhead = settings.cleanup && !api.usesSmart && api.cloudCleanup == nil && self.pageCleanupModel != nil
+                let prefix = readAhead ? LiveCleanup() : nil
+                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode) { [weak self] text in
+                    self?.partial(text, id: id)
+                    if let marked = prefix?.marked(text) { self?.readAhead(marked, id: id) }
+                }
                 self.feedLive()
                 KeyboardDictationLog.write("speech: live on the \(provider.name) API")
             }
@@ -647,7 +679,16 @@ final class KeyboardDictation {
             if !computer, api.speech == nil { self.maybeLoadSpeech(directory) }
             if !computer, api.speech == nil, self.placement.speechInPage { Task { [gpu = self.gpu] in try? await gpu.loadSpeech() } }
             self.recording?.settings = settings
-            if computer { ComputerLink.shared.prepare(for: settings) }
+            if computer {
+                ComputerLink.shared.prepare(for: settings)
+            } else if !(api.chatGPT && (ChatGPT.pausedUntil ?? .distantPast) > Date()),
+                      let request = self.connections.prepare(api, enabled: settings.cleanup) {
+                // Use the cleanup session so its connection pool can keep the socket even on a 405.
+                let task = PersonalAPI.session.dataTask(with: request) { _, _, _ in }
+                task.priority = URLSessionTask.lowPriority
+                self.recording?.preconnect = task
+                task.resume()
+            }
             // When this dictation needs this device's speech model, neither loaded nor loading, it
             // loads first, so cleanup never takes its room: cleanup loads after transcription.
             let speechMissing = !computer && !AppleSpeechRecognizer.isInstalled
@@ -670,6 +711,26 @@ final class KeyboardDictation {
             self.microphoneDidNotStart()
         }
         onChange?()
+    }
+
+    /// Only the already loaded GPU page can extend a prompt in place. The
+    /// native cleaner would need another context under the keyboard's memory limit.
+    private func readAhead(_ marked: String, id: UUID) {
+        guard phase == .recording, let recording, recording.id == id, recording.readAhead == nil,
+              let model = pageCleanupModel, gpu.cleanup == .loaded, gpu.cleanupFile == model.file else { return }
+        var settings = recording.settings
+        settings.cleanupModel = model
+        if let format = recording.format { settings.format = format }
+        let window = (documentContext?()).flatMap(ContextualCleanup.window)
+        self.recording?.readAhead = Task { [weak self, settings] in
+            let prompt = await Task.detached(priority: .utility) {
+                LiveCleanup.prompt(marked, settings: settings, context: window)
+            }.value
+            guard let self, self.recording?.id == id else { return }
+            defer { if self.recording?.id == id { self.recording?.readAhead = nil } }
+            guard !Task.isCancelled, self.phase == .recording, let prompt else { return }
+            await self.gpu.readAhead(file: model.file, prompt: prompt)
+        }
     }
 
     /// Loads cleanup and evaluates its prompt while the person speaks, as TalkMate does, so cleanup
@@ -800,9 +861,14 @@ final class KeyboardDictation {
         let hear: SpeechRecognizer.WindowHearer = { [gpu] in try await gpu.transcribe($0) }
         let page = pageLoaded ? hear : nil
         self.recording?.aheadOffset = total
-        self.recording?.ahead = Task { [speech] in
+        let preview: SpeechRecognizer.Preview? = if canPreview?() == true {
+            { [weak self] text in self?.partial(text, id: id) }
+        } else { nil }
+        self.recording?.ahead = Task { [weak self, speech] in
             await previous?.value
-            await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page)
+            guard self?.recording?.id == id else { return }
+            let live = self?.phase == .recording ? preview : nil
+            await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page, preview: live)
         }
     }
 
@@ -822,9 +888,21 @@ final class KeyboardDictation {
         }
     }
 
+    func fieldVisible(_ display: DictationTiming.Display, id: UUID, at time: ContinuousClock.Instant = .now) {
+        guard let fieldTiming, fieldTiming.id == id else { return }
+        if let summary = fieldTiming.timing.fieldVisible(display, at: time) {
+            KeyboardDictationLog.write(summary)
+            self.fieldTiming = nil
+        }
+    }
+
     /// Stop: switches the microphone off, then transcribes, cleans and delivers what was heard.
     func stop() {
-        guard phase == .recording, let recording else { return }
+        guard phase == .recording, var recording else { return }
+        let timing = DictationTiming()
+        recording.timing = timing
+        fieldTiming = (recording.id, timing)
+        Task { [speech, id = recording.id] in await speech.stopPreview(id: id) }
         releaseMicrophone()
         transcribe(recording)
     }
@@ -854,7 +932,7 @@ final class KeyboardDictation {
             guard self.recording?.id == recording.id else { return }
             // The bar keeps saying so until the next tap tries again.
             if threw { self.failed = true }
-            if notHeard, self.keyboardShown {
+            if notHeard, self.keyboardHost != nil {
                 self.kept = recording
                 self.kept?.access = nil
                 self.kept?.inHistory = true
@@ -1212,10 +1290,16 @@ final class KeyboardDictation {
             KeyboardDictationLog.write("speech: nothing could transcribe this dictation")
             throw SpeechNotHeard()
         }
+        let route: DictationTiming.Speech = switch engineUsed {
+        case .personalAPI?: recording.live == nil ? .upload : .live
+        case .connectedComputer?: .computer
+        default: computerAvailable || api.speech != nil ? .localFallback : .local
+        }
+        recording.timing?.ready(route, seconds: audioSeconds)
         steps.mark("speech")
         if self.placement.speechInPage { releaseNativeSpeechBesidePage(recording.speechDirectory) }
         if engineUsed != .connectedComputer && engineUsed != .localModel && engineUsed != .localModelFallback && engineUsed != .gpuPage {
-            Task { [speech] in await speech.discardAhead() }
+            Task { [speech, id = recording.id] in await speech.discardAhead(id: id) }
         }
         try Task.checkCancellation()
         let raw = await Task.detached { [settings] in TranscriptRules.apply(transcript, settings: settings) }.value
@@ -1245,6 +1329,9 @@ final class KeyboardDictation {
         // History's original text keeps Shortcuts expanded, so Undo AI edits reverts only cleanup.
         let place = CleanupPlace(cleanupOn: settings.cleanup, engine: engineUsed, api: api, computer: computerStatus)
         let original = DeliveredText.apply(raw, cleaned: place == .included, settings: settings, context: context)
+        if recording.purpose == .live, self.recording?.id == recording.id, place != .none, place != .included {
+            onPreview?(original, true)
+        }
         var outcome: CleanupOutcome = place == .included ? .cleaned : .raw
         if !replacing, !recording.inHistory {
             // Save new speech before cleanup. A retry keeps its original entry until it finishes.
@@ -1262,6 +1349,7 @@ final class KeyboardDictation {
         var cleaned = raw
         let window = context.flatMap(ContextualCleanup.window)
         var deviceCleans = place == .device || place == .personalAPI
+        var cleanupPlace = place
         /// Where cleanup ran, for the log.
         var cleanupRan: String? = place == .included ? "Gemini Smart" : nil
         if place == .computer {
@@ -1295,6 +1383,7 @@ final class KeyboardDictation {
         if deviceCleans, outcome == .raw, placement.cleanupInPage, !pageDown, let model = pageCleanupModel {
             try stillCurrent(recording)
             showCleaning(recording)
+            cleanupPlace = .device
             settings.cleanupModel = model
             let cleanupStarted = Date()
             do {
@@ -1338,6 +1427,7 @@ final class KeyboardDictation {
         if deviceCleansNatively, outcome == .raw, cleanupSkipped == nil, let model = nativeCleanupModel {
             try stillCurrent(recording)
             showCleaning(recording)
+            cleanupPlace = .device
             settings.cleanupModel = model
             cleanupInUse = model
             cleanupGuard.begin()
@@ -1355,6 +1445,7 @@ final class KeyboardDictation {
             KeyboardDictationLog.write("cleanup on the iPhone: \(outcome.rawValue) in \(Self.seconds(since: cleanupStarted)) s")
             cleanupRan = "native"
         }
+        recording.timing?.finished(cleanupPlace)
         let speechLabel = switch engineUsed {
         case .personalAPI?: "\(api.speech?.name ?? "") API"
         case .connectedComputer?: "the computer"
@@ -1396,6 +1487,7 @@ final class KeyboardDictation {
     /// Only live dictation shows Cleaning on the Dictation Screen.
     private func showCleaning(_ recording: Recording) {
         guard recording.purpose == .live else { return }
+        recording.timing?.cleaning()
         phase = .cleaning
         onChange?()
     }
@@ -1450,10 +1542,11 @@ final class KeyboardDictation {
                 await Self.discardIfNew(recording.id, isRetry: recording.inHistory, store: recording.store, recordings: recordings)
             }
         }
-        let ahead = recording?.ahead
-        Task { [speech] in
-            await ahead?.value
-            await speech.discardAhead()
+        if let recording {
+            Task { [speech, id = recording.id, ahead = recording.ahead] in
+                await ahead?.value
+                await speech.discardAhead(id: id)
+            }
         }
         end(.cancelled)
     }
@@ -1472,6 +1565,9 @@ final class KeyboardDictation {
             }
         }
         startTimeout?.cancel()
+        recording?.preconnect?.cancel()
+        recording?.readAhead?.cancel()
+        gpu.discardReadAhead()
         // A live session not finished by now is not needed: it stops at once.
         if let live = recording?.live { Task { await live.cancel() } }
         work = nil
@@ -1502,6 +1598,10 @@ final class KeyboardDictation {
             unloadIdleResources(because: "deferred memory warning")
         }
         onChange?()
+        switch ending {
+        case .text: break // Delivery may wait for a held key.
+        default: fieldTiming = nil
+        }
         onEnd?(ending)
     }
 

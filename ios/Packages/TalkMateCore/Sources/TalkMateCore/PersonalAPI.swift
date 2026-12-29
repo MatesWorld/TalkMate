@@ -329,6 +329,30 @@ public enum KeyCheckFailure: Error, Equatable, Sendable {
     }
 }
 
+/// Only a selected, separate cleanup service gets a connection. HEAD opens
+/// the same origin as the final request without credentials or model input.
+public struct CleanupConnections: Sendable {
+    private var last: [URL: ContinuousClock.Instant] = [:]
+
+    public init() {}
+
+    public mutating func prepare(_ choice: PersonalAPIChoice, enabled: Bool,
+                                 now: ContinuousClock.Instant = .now) -> URLRequest? {
+        guard enabled, !choice.usesSmart, let cleanup = choice.cloudCleanup else { return nil }
+        let url = switch cleanup {
+        case .chatGPT, .api(.openai): ChatGPTPlan.modelList
+        case .api(.gemini): URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!
+        case .api(.claude): URL(string: "https://api.anthropic.com/v1/models")!
+        }
+        if let previous = last[url], previous.duration(to: now) < .seconds(30) { return nil }
+        last[url] = now
+        var request = URLRequest(url: url, timeoutInterval: 4)
+        request.httpMethod = "HEAD"
+        request.httpShouldHandleCookies = false
+        return request
+    }
+}
+
 /// A request to a provider, as data: where it goes, its headers and its body. The key goes in a
 /// header only, never in the address.
 public struct APIRequest: Equatable, Sendable {
@@ -578,6 +602,8 @@ public struct LiveTranscript: Sendable {
     /// What Gemini has counted for the session so far, which its price needs.
     public private(set) var usage: SpeechTokens?
     private var partial = ""
+    /// Includes uncommitted deltas for preview and local prompt preparation. Stop still consumes only text.
+    public var preview: String { text + partial }
 
     private let mode: GeminiTranscription
 

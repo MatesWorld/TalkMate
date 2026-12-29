@@ -53,6 +53,10 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     /// Fixed messages only: never text or audio.
     var log: (String) -> Void = { _ in }
 
+    var shouldDeferModelData: () -> Bool {
+        get { files.shouldDeferModelData }
+        set { files.shouldDeferModelData = newValue }
+    }
     private let files: GPUEngineFiles
     private let pagePath: String
     private let messageName: String
@@ -64,6 +68,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private var opening: Task<Void, Error>?
     private var readyWaiter: CheckedContinuation<Void, Error>?
     private var cleanupPrefix: String?
+    private var readAheadPending = false
     private var speechLoad: (id: UUID, task: Task<Void, Error>)?
     private var cleanupLoad: (id: UUID, file: String, prefix: String, task: Task<Void, Error>)?
     /// Loads asked for while the keyboard was hidden, run when it appears.
@@ -329,6 +334,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         let encoded = await Task.detached(priority: .userInitiated) {
             samples.withUnsafeBytes { Data($0).base64EncodedString() }
         }.value
+        try Task.checkCancellation()
         return try await onScreen("transcribe") { try await self.transcribe(encoded: encoded, seconds: Double(samples.count) / 16_000) }
     }
 
@@ -359,7 +365,9 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         do {
             let started = ContinuousClock.now
             // A 35 s window takes about 1 s.
-            let reply = try await call("transcribe", ["samples": encoded], timeout: .seconds(15))
+            var args = ["samples": encoded]
+            args["previewID"] = SpeechRecognizer.previewID
+            let reply = try await call("transcribe", args, timeout: .seconds(15))
             guard let text = reply["text"] as? String else { throw GPUEngineError.failed }
             deathsInARow = 0
             if seconds >= 5 {
@@ -387,6 +395,29 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             guard let count = reply["count"] as? Int else { throw GPUEngineError.failed }
             return count
         }
+    }
+
+    /// Best effort only. Never queue a speculative pass behind other work,
+    /// reload a model or save a transcript as the page's deferred load.
+    func readAhead(file: String, prompt: String) async {
+        guard !busy, visible, opened, cleanup == .loaded, cleanupFile == file else { return }
+        readAheadPending = true
+        let gen = generation
+        do {
+            _ = try await call("readAhead", ["prefix": prompt], timeout: .seconds(4))
+        } catch {
+            // The page may have discarded its cache on an interrupted pass.
+            // Re-prime the fixed instructions before the next real turn.
+            guard generation == gen else { return }
+            cleanupPrefix = nil
+            discardReadAhead()
+        }
+    }
+
+    func discardReadAhead() {
+        guard readAheadPending else { return }
+        readAheadPending = false
+        webView?.evaluateJavaScript("void (window.tm && tm.discardReadAhead())")
     }
 
     /// One turn of the loaded cleanup model, as `WebGPULLM.clean` runs it.
@@ -487,6 +518,8 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private func call(_ method: String, _ args: [String: Any], timeout: Duration) async throws -> [String: Any] {
         await lock()
         defer { unlock() }
+        try Task.checkCancellation()
+        let previewID = args["previewID"] as? String
         guard let webView, opened else { throw GPUEngineError.notLoaded }
         guard visible else { throw GPUEngineError.interrupted }
         let gen = generation
@@ -495,6 +528,10 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         // A failure while the keyboard hid, or just after it came back, is not the page's fault:
         // the call is interrupted, and does not count toward `deathLimit`.
         let hideRelated = { self.hides != hidesBefore || !self.visible || !settled }
+        // A long typing session must still leave ample time for the 120 s load timeout.
+        if method == "loadSpeech" || method == "loadCleanup" {
+            files.deferUntil = .now + .seconds(15)
+        }
         let reply = CallReply()
         inFlight = reply
         defer { if inFlight === reply { inFlight = nil } }
@@ -513,12 +550,21 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
                     }
                 }
             } onCancel: {
-                // A cancelled dictation lets the next call go at once; the page's own queue runs
-                // it after this one, whose answer is dropped.
-                Task { @MainActor in reply.finish(.failure(CancellationError())) }
+                // Go around the serial call queue so the preview can yield
+                // the GPU before the final request takes its place.
+                Task { @MainActor [weak self] in
+                    if let previewID, self?.generation == gen {
+                        self?.webView?.callAsyncJavaScript("window.tm.cancelPreview(id)", arguments: ["id": previewID],
+                                                           in: nil, in: .page, completionHandler: nil)
+                    }
+                    reply.finish(.failure(CancellationError()))
+                }
             }
         } catch is CallTimedOut {
             log("gpu page: \(method) took too long")
+            // A slow speculative pass alone is no evidence the page died.
+            // The real turn still has its own timeout and recovery.
+            if method == "readAhead" { throw GPUEngineError.interrupted }
             let interrupted = hideRelated()
             if gen == generation { close(interrupted ? .notLoaded : .dead) }
             throw interrupted ? GPUEngineError.interrupted : GPUEngineError.dead
@@ -533,13 +579,14 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             if gen == generation { close(interrupted ? .notLoaded : .dead) }
             throw interrupted ? GPUEngineError.interrupted : GPUEngineError.dead
         }
+        try Task.checkCancellation()
         guard gen == generation else { throw GPUEngineError.notLoaded }
         guard let result = answer.value as? [String: Any] else { throw GPUEngineError.failed }
         if result["ok"] as? Bool == true { return result }
         let kind = result["kind"] as? String ?? "failed"
         log("gpu page: \(method) answered \(kind)")
         #if DEBUG
-        log("gpu page: \(result["message"] as? String ?? "")")
+        if method != "readAhead" { log("gpu page: \(result["message"] as? String ?? "")") }
         #endif
         switch kind {
         case "unsupported" where method == "probe":
@@ -717,6 +764,8 @@ final class GPUEngineFiles: NSObject, WKURLSchemeHandler {
 
     private let resolve: @Sendable (String) -> Location?
     private var tasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
+    var shouldDeferModelData: () -> Bool = { false }
+    var deferUntil = ContinuousClock.now
 
     /// `resolve` maps a request path to its file; the default serves the product page.
     init(resolve: @escaping @Sendable (String) -> Location? = GPUEngineFiles.product) {
@@ -768,6 +817,13 @@ final class GPUEngineFiles: NSObject, WKURLSchemeHandler {
         tasks[id] = task
         Task {
             let result = await Task.detached(priority: .userInitiated) { read.perform() }.value
+            // WebKit takes each model slice on the main thread. Pause an in-progress
+            // preload between slices, checking again promptly if Talk starts.
+            if read.path.hasPrefix("models/") {
+                while self.tasks[id] === task, ContinuousClock.now < self.deferUntil, self.shouldDeferModelData() {
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+            }
             // Only this task: WebKit may reuse a stopped task's address for a new one.
             guard let current = self.tasks[id], current === task else { return }
             self.tasks[id] = nil

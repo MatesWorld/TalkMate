@@ -1532,18 +1532,32 @@ export class WebGPULLM {
     this.prefixTokens = null;
   }
 
+  // A cancelled recording or a switch to cloud cleanup has no final local
+  // turn to drop its speculative tokens. Keep at most the fixed instructions.
+  discardReadAhead() {
+    return this.queue.run(() => {
+      const common = commonPrefixLength(this.cachedTokens, this.prefixTokens ?? []);
+      this.cachedTokens.length = common;
+    });
+  }
+
   // Evaluates the prompt prefix (system turn and control line) ahead of the transcript.
-  primePrefix(prefixText) {
+  primePrefix(prefixText, { temporary = false } = {}) {
     return this.queue.run(async () => {
       this._requireLoaded();
       const t0 = performance.now();
       const tokens = this.tokenizer.encode(prefixText);
+      // Speculation must never grow the GPU allocation or evict the fixed
+      // prefix to make room. The final turn can grow its context as usual.
+      if (temporary && tokens.length + 1 > this.capacity) return;
       if (tokens.length + 1 > this.maxContext) throw new Error(`Prompt prefix of ${tokens.length} tokens does not fit the ${this.maxContext}-token context`);
       try {
         await this._ensureContext(tokens.length + 1);
         const common = commonPrefixLength(this.cachedTokens, tokens);
         // Slots from `common` on are overwritten below; until that succeeds the cache claims none of them.
         this.cachedTokens = tokens.slice(0, common);
+        // Only the fixed prompt may survive a completed dictation.
+        const fixed = this.prefixTokens;
         this.prefixTokens = null;
         await this._prefill(tokens, common);
         await assertGPUExecution(this.device, "Cleanup primePrefix");
@@ -1554,7 +1568,7 @@ export class WebGPULLM {
             throw new GPUExecutionError("Cleanup primePrefix", `kCache at pos=${common} stayed zero`);
           }
         }
-        this.prefixTokens = tokens.slice();
+        this.prefixTokens = temporary ? fixed : tokens.slice();
         this.cachedTokens = tokens.slice();
         return { prefixTokens: tokens.length, reused: common, primeMS: performance.now() - t0 };
       } catch (e) {

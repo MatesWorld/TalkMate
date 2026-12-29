@@ -1,0 +1,525 @@
+//! One recording owns one range. Only native editors that can read back the
+//! entire field and edit a selection directly participate. A failed check is
+//! permanent: after an attempted write even a timeout could mean it went in.
+use super::{FocusedInsertionSnapshot, FocusedTextSelection, TextInsertionFormatter};
+use std::sync::Mutex;
+use std::time::Instant;
+use talkmate_core::draft::{edits, Draft};
+use talkmate_core::FocusedTextContext;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Buffer {
+    pub value: Vec<u16>,
+    pub selection: FocusedTextSelection,
+}
+
+pub(super) trait Editor: Send {
+    /// Each operation targets only the original, still focused native field.
+    fn native_text(&self, text: String) -> Option<String> {
+        Some(text)
+    }
+    fn read(&self) -> Option<Buffer>;
+    fn select(&self, range: FocusedTextSelection) -> bool;
+    fn replace(&self, expected: &Buffer, text: &str) -> bool;
+}
+
+struct Range {
+    editor: Box<dyn Editor>,
+    expected: Buffer,
+    original: FocusedTextSelection,
+    context: FocusedTextContext,
+    shown: Option<String>,
+}
+
+impl Range {
+    fn capture(editor: Box<dyn Editor>, snapshot: &FocusedInsertionSnapshot) -> Option<Self> {
+        let context = snapshot.context.as_ref()?;
+        let original = snapshot.selection?;
+        let expected = editor.read()?;
+        let start = original.location;
+        let end = start.checked_add(original.length)?;
+        if expected.selection != original
+            || !expected
+                .value
+                .get(start..end)?
+                .iter()
+                .copied()
+                .eq(context.selected_text.encode_utf16())
+            || !expected.value[..start].ends_with(
+                &context
+                    .text_before_cursor
+                    .encode_utf16()
+                    .collect::<Vec<_>>(),
+            )
+            || !expected.value[end..]
+                .starts_with(&context.text_after_cursor.encode_utf16().collect::<Vec<_>>())
+        {
+            return None;
+        }
+        Some(Self {
+            editor,
+            expected,
+            original,
+            context: context.clone(),
+            shown: None,
+        })
+    }
+
+    fn intact(&self) -> bool {
+        self.editor.read().as_ref() == Some(&self.expected)
+    }
+
+    fn select(&mut self, selection: FocusedTextSelection) -> bool {
+        if self.expected.selection == selection {
+            return self.intact();
+        }
+        if !self.intact() {
+            return false;
+        }
+        if !self.editor.select(selection) {
+            return false;
+        }
+        self.expected.selection = selection;
+        self.intact()
+    }
+
+    fn change(&mut self, next: &str, restoring: bool, current: impl Fn() -> bool) -> bool {
+        let start = self.original.location;
+        let old = self.shown.as_deref().unwrap_or(&self.context.selected_text);
+        let changes = edits(old, next);
+        for edit in changes {
+            let location = start + edit.offset;
+            let selection = FocusedTextSelection {
+                location,
+                length: edit.length,
+            };
+            if !current()
+                || !self.select(selection)
+                || !current()
+                || !self.editor.replace(&self.expected, &edit.text)
+            {
+                return false;
+            }
+            self.expected
+                .value
+                .splice(location..location + edit.length, edit.text.encode_utf16());
+            let length = edit.text.encode_utf16().count();
+            // Some AX hosts keep the inserted text selected, others collapse it.
+            let Some(after) = self.editor.read() else {
+                return false;
+            };
+            if after.value != self.expected.value
+                || !(after.selection == (FocusedTextSelection { location, length })
+                    || after.selection
+                        == (FocusedTextSelection {
+                            location: location + length,
+                            length: 0,
+                        }))
+            {
+                return false;
+            }
+            self.expected.selection = after.selection;
+        }
+        let caret = FocusedTextSelection {
+            location: start + next.encode_utf16().count(),
+            length: 0,
+        };
+        if !current() || !self.select(if restoring { self.original } else { caret }) {
+            return false;
+        }
+        self.shown = Some(next.to_owned());
+        true
+    }
+
+    fn restore(&mut self) -> bool {
+        if self.shown.is_none() {
+            return self.intact();
+        }
+        self.change(&self.context.selected_text.clone(), true, || true)
+    }
+}
+
+struct Session {
+    generation: u64,
+    started: Instant,
+    first_shown: Option<Instant>,
+    words: Draft,
+    stopped: bool,
+    range: Option<Range>,
+}
+
+#[derive(Default)]
+pub(crate) struct Drafts(Mutex<Option<Session>>);
+
+impl Drafts {
+    pub(super) fn begin(
+        &self,
+        generation: u64,
+        snapshot: &FocusedInsertionSnapshot,
+        editor: Box<dyn Editor>,
+    ) -> bool {
+        let Some(range) = Range::capture(editor, snapshot) else {
+            return false;
+        };
+        *self.0.lock().unwrap() = Some(Session {
+            generation,
+            started: Instant::now(),
+            first_shown: None,
+            words: Draft::default(),
+            stopped: false,
+            range: Some(range),
+        });
+        true
+    }
+
+    pub fn watch(&self, generation: u64) -> bool {
+        let mut active = self.0.lock().unwrap();
+        let Some(session) = active.as_mut().filter(|s| s.generation == generation) else {
+            return false;
+        };
+        if !session.range.as_ref().is_some_and(Range::intact) {
+            session.range = None;
+            return false;
+        }
+        true
+    }
+
+    pub fn stop(&self, generation: u64) {
+        if let Some(session) = self
+            .0
+            .lock()
+            .unwrap()
+            .as_mut()
+            .filter(|s| s.generation == generation)
+        {
+            session.stopped = true;
+        }
+    }
+
+    pub fn preview(&self, generation: u64, text: &str, before_cleanup: bool) {
+        let mut active = self.0.lock().unwrap();
+        let Some(session) = active
+            .as_mut()
+            .filter(|s| s.generation == generation && s.stopped == before_cleanup)
+        else {
+            return;
+        };
+        let Some(range) = &mut session.range else {
+            return;
+        };
+        let stable;
+        let text = if before_cleanup {
+            text
+        } else {
+            stable = session
+                .words
+                .hear(text, session.started.elapsed().as_millis() as u64);
+            let Some(text) = stable.as_deref() else {
+                return;
+            };
+            text
+        };
+        let next = TextInsertionFormatter::prepare(text.trim(), Some(&range.context));
+        let Some(next) = range.editor.native_text(next) else {
+            return;
+        };
+        if next.is_empty() || range.shown.as_deref() == Some(&next) {
+            return;
+        }
+        let first = range.shown.is_none();
+        if !range.change(&next, false, || true) {
+            session.range = None;
+        } else if first {
+            session.first_shown = Some(Instant::now());
+            log::info!(
+                "First in-field draft confirmed at {:?}",
+                session.started.elapsed()
+            );
+        }
+    }
+
+    /// None means no preview was shown. Err means
+    /// stop all writes, including the ordinary paste and send.
+    pub fn finish(
+        &self,
+        generation: u64,
+        text: &str,
+        current: impl Fn() -> bool,
+        after: impl FnOnce(&str, &dyn Fn() -> bool, Instant) -> Result<(), String>,
+    ) -> Option<Result<String, String>> {
+        let mut session = self
+            .0
+            .lock()
+            .unwrap()
+            .take_if(|s| s.generation == generation)?;
+        let Some(range) = &mut session.range else {
+            return Some(Err("Draft changed".into()));
+        };
+        let Some(first) = session.first_shown else {
+            return (!range.intact()).then(|| Err("Insertion point changed".into()));
+        };
+        let next = TextInsertionFormatter::prepare(text.trim(), Some(&range.context));
+        let Some(native) = range
+            .editor
+            .native_text(next.clone())
+            .filter(|s| !s.is_empty())
+        else {
+            range.restore();
+            return Some(Err("Final wording cannot be inserted in this field".into()));
+        };
+        if !range.change(&native, false, current) {
+            return Some(Err("Could not confirm draft replacement".into()));
+        }
+        log::info!(
+            "Final in-field insertion confirmed at {:?}",
+            session.started.elapsed()
+        );
+        if let Err(error) = after(&next, &|| range.intact(), first) {
+            log::warn!("After final insertion: {error}");
+        }
+        Some(Ok(next))
+    }
+
+    pub fn cancel(&self, generation: u64) -> bool {
+        self.restore(generation).is_ok()
+    }
+
+    /// A screenshot paste restores the original selection first, but its
+    /// first visible draft still belongs to this dictation.
+    pub fn restore(&self, generation: u64) -> Result<Option<Instant>, ()> {
+        let Some(mut session) = self
+            .0
+            .lock()
+            .unwrap()
+            .take_if(|s| s.generation == generation)
+        else {
+            return Ok(None);
+        };
+        if !session.range.as_mut().is_some_and(Range::restore) {
+            return Err(());
+        }
+        Ok(session.first_shown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::insertion::FocusedTextTargetIdentifier;
+    use std::sync::Arc;
+
+    struct Host {
+        buffer: Buffer,
+        focused: bool,
+        ignores_writes: bool,
+        clamps: bool,
+        writes: Vec<String>,
+    }
+
+    impl Editor for Arc<Mutex<Host>> {
+        fn read(&self) -> Option<Buffer> {
+            let host = self.lock().unwrap();
+            host.focused.then(|| host.buffer.clone())
+        }
+        fn select(&self, range: FocusedTextSelection) -> bool {
+            let mut host = self.lock().unwrap();
+            if !host.clamps {
+                host.buffer.selection = range;
+            }
+            true
+        }
+        fn replace(&self, expected: &Buffer, text: &str) -> bool {
+            let mut host = self.lock().unwrap();
+            if &host.buffer != expected || !host.focused {
+                return false;
+            }
+            host.writes.push(text.into());
+            if !host.ignores_writes {
+                let selection = host.buffer.selection;
+                let start = selection.location;
+                host.buffer
+                    .value
+                    .splice(start..start + selection.length, text.encode_utf16());
+                host.buffer.selection = FocusedTextSelection {
+                    location: start + text.encode_utf16().count(),
+                    length: 0,
+                };
+            }
+            true
+        }
+    }
+
+    fn setup(selected: &str) -> (Drafts, Arc<Mutex<Host>>) {
+        let before = "Before 👋🏽 ";
+        let selection = FocusedTextSelection {
+            location: before.encode_utf16().count(),
+            length: selected.encode_utf16().count(),
+        };
+        let host = Arc::new(Mutex::new(Host {
+            buffer: Buffer {
+                value: format!("{before}{selected} after").encode_utf16().collect(),
+                selection,
+            },
+            focused: true,
+            ignores_writes: false,
+            clamps: false,
+            writes: Vec::new(),
+        }));
+        let snapshot = FocusedInsertionSnapshot {
+            target_identifier: FocusedTextTargetIdentifier {
+                process_identifier: 1,
+                element_identifier: vec![2],
+            },
+            secure: false,
+            unverified: false,
+            destination: None,
+            selection: Some(selection),
+            context: Some(FocusedTextContext {
+                text_before_cursor: before.into(),
+                text_after_cursor: " after".into(),
+                selected_text: selected.into(),
+            }),
+        };
+        let drafts = Drafts::default();
+        drafts.begin(8, &snapshot, Box::new(host.clone()));
+        (drafts, host)
+    }
+
+    #[test]
+    fn live_words_remain_at_stop_and_only_changed_words_are_replaced() {
+        let (drafts, host) = setup("old");
+        drafts.preview(8, "Try Open Whisper today", false);
+        drafts.0.lock().unwrap().as_mut().unwrap().started -= std::time::Duration::from_millis(300);
+        drafts.preview(8, "Try Open Whisper today", false);
+        let stop = Instant::now();
+        drafts.stop(8);
+        drafts.preview(8, "stale partial", false);
+        assert_eq!(host.lock().unwrap().writes, ["Try Open Whisper"]);
+        drafts.preview(8, "Try Open Whisper today", true);
+        let result = drafts.finish(
+            8,
+            "Try OpenWhispr today",
+            || true,
+            |text, confirmed, first| {
+                assert!(first <= stop);
+                assert!(confirmed());
+                assert_eq!(text, "Try OpenWhispr today");
+                Ok(())
+            },
+        );
+        assert!(result.unwrap().is_ok());
+        assert!(drafts
+            .finish(8, "another", || true, |_, _, _| panic!())
+            .is_none());
+        let host = host.lock().unwrap();
+        assert_eq!(host.writes, ["Try Open Whisper", " today", "OpenWhispr"]);
+        assert_eq!(
+            String::from_utf16(&host.buffer.value).unwrap(),
+            "Before 👋🏽 Try OpenWhispr today after"
+        );
+        assert_eq!(
+            host.buffer.selection.location,
+            "Before 👋🏽 Try OpenWhispr today".encode_utf16().count()
+        );
+    }
+
+    #[test]
+    fn empty_formatted_result_restores_the_original_selection() {
+        let (drafts, host) = setup("old");
+        let start = host.read().unwrap();
+        drafts.stop(8);
+        drafts.preview(8, "draft", true);
+        assert!(drafts
+            .finish(8, " ", || true, |_, _, _| panic!())
+            .unwrap()
+            .is_err());
+        assert_eq!(host.read(), Some(start));
+    }
+
+    #[test]
+    fn cancel_restores_the_selected_text_and_stale_operations_do_nothing() {
+        let (drafts, host) = setup("選択");
+        let start = host.read().unwrap();
+        drafts.stop(8);
+        drafts.preview(8, "💡", true);
+        drafts.cancel(7);
+        assert!(drafts
+            .finish(7, "late", || true, |_, _, _| panic!())
+            .is_none());
+        assert_ne!(host.read().unwrap(), start);
+        assert!(drafts.restore(8).unwrap().is_some());
+        assert_eq!(host.read().unwrap(), start);
+        drafts.preview(8, "late", true);
+        assert_eq!(host.read().unwrap(), start);
+    }
+
+    #[test]
+    fn lost_focus_edits_undo_and_cursor_changes_never_send_or_rewrite() {
+        for change in 0..5 {
+            let (drafts, host) = setup("");
+            drafts.stop(8);
+            drafts.preview(8, "raw", true);
+            {
+                let mut host = host.lock().unwrap();
+                match change {
+                    0 => host.focused = false,
+                    1 => host.buffer.selection.location -= 1,
+                    2 => host.buffer.value[0] = 88,
+                    3 => host.buffer.value.clear(),
+                    _ => host.clamps = true,
+                }
+            }
+            if change == 0 {
+                assert!(!drafts.watch(8));
+                host.lock().unwrap().focused = true;
+            }
+            let before = host.read();
+            assert!(drafts
+                .finish(8, "clean", || true, |_, _, _| panic!())
+                .unwrap()
+                .is_err());
+            assert_eq!(host.read(), before);
+            assert_eq!(host.lock().unwrap().writes, ["raw"]);
+        }
+    }
+
+    #[test]
+    fn an_edit_while_waiting_to_send_blocks_return() {
+        let (drafts, host) = setup("");
+        drafts.stop(8);
+        drafts.preview(8, "raw", true);
+        let result = drafts.finish(
+            8,
+            "clean",
+            || true,
+            |_, confirmed, _| {
+                assert!(confirmed());
+                host.lock().unwrap().buffer.value.push(33);
+                assert!(!confirmed());
+                Ok(())
+            },
+        );
+        assert!(result.unwrap().is_ok());
+    }
+
+    #[test]
+    fn ignored_writes_cannot_be_retried_and_raw_fallback_needs_no_second_write() {
+        for ignored in [true, false] {
+            let (drafts, host) = setup("");
+            host.lock().unwrap().ignores_writes = ignored;
+            drafts.stop(8);
+            drafts.preview(8, "raw", true);
+            let result = drafts.finish(
+                8,
+                "raw",
+                || true,
+                |_, _, _| {
+                    assert!(!ignored);
+                    Ok(())
+                },
+            );
+            assert_eq!(result.unwrap().is_err(), ignored);
+            assert_eq!(host.lock().unwrap().writes, ["raw"]);
+        }
+    }
+}

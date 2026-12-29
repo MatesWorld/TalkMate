@@ -89,7 +89,25 @@ test("history plays one recording, reports retry failures, and stops playback on
   );
   await page.addInitScript(() => {
     const NativeAudio = window.Audio;
+    const callbacks: ((event: unknown) => void)[] = [];
+    const handlers: number[] = [];
+    const entries = [1, 2, 3].map((id) => ({
+      id,
+      file_name: id === 3 ? "" : "recording.wav",
+      timestamp: 1788000000,
+      saved: false,
+      title: "",
+      transcription_text: id === 1 ? "" : "You",
+      post_processed_text: null,
+      post_process_prompt: null,
+      post_process_requested: false,
+    }));
+    const emitHistory = (payload: unknown) =>
+      handlers.forEach((handler) => callbacks[handler]({ payload }));
     Object.assign(window, {
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_OS_PLUGIN_INTERNALS__: { platform: "linux" },
+      emitHistory,
       players: [],
       deleted: [],
       retried: [],
@@ -101,6 +119,8 @@ test("history plays one recording, reports retry failures, and stops playback on
         }
       },
       __TAURI_INTERNALS__: {
+        transformCallback: (callback: (event: unknown) => void) =>
+          callbacks.push(callback) - 1,
         convertFileSrc: (name: string, protocol: string) => {
           if (protocol !== "talkmate-media" || !/^[12]\.wav$/.test(name))
             throw new Error("Expected a recording ID");
@@ -108,13 +128,29 @@ test("history plays one recording, reports retry failures, and stops playback on
         },
         invoke: async (command: string, args: any) => {
           if (command === "get_app_settings") return { app_language: "en" };
+          if (
+            command === "plugin:event|listen" &&
+            args.event === "history-update-payload"
+          )
+            return handlers.push(args.handler);
+          if (command === "get_history_entries")
+            return { entries, has_more: false };
+          if (command === "delete_history_entry") {
+            (window as any).deleted.push(args.id);
+            emitHistory({ action: "deleted", id: args.id });
+          }
           if (command === "retry_history_transcription") {
             (window as any).retried.push(args.id);
             if ((window as any).retryFails) throw "No speech detected";
             await new Promise<void>((resolve) => {
               (window as any).finishRetry = resolve;
             });
-            return (window as any).completeRetry(args.id);
+            const entry = {
+              ...entries.find((item) => item.id === args.id),
+              transcription_text: "Recovered speech",
+            };
+            emitHistory({ action: "updated", entry });
+            return entry;
           }
           return null;
         },
@@ -125,24 +161,12 @@ test("history plays one recording, reports retry failures, and stops playback on
     route.fulfill({
       contentType: "text/html",
       body: fixture(`
-    const { TranscriptList } = await import('/src/components/home/TranscriptList.tsx');
-    const { AppToaster: Toaster } = await import('/src/components/AppToaster.tsx');
-    function Harness() {
-      const [entries, setEntries] = React.useState([1, 2, 3].map(id => ({ id, file_name: id === 3 ? '' : 'recording.wav',
-        timestamp: 1788000000, saved: false, title: '', transcription_text: id === 1 ? '' : 'You',
-        post_processed_text: null, post_process_prompt: null, post_process_requested: false })));
-      window.expireRecording = id => setEntries(previous => previous.map(entry => entry.id === id ? { ...entry, file_name: '' } : entry));
-      window.completeRetry = id => {
-        const entry = { ...entries.find(entry => entry.id === id), transcription_text: 'Recovered speech' };
-        setEntries(previous => previous.map(item => item.id === id ? entry : item));
-        return entry;
-      };
-      return React.createElement(React.Fragment, null,
-        React.createElement(Toaster), React.createElement(TranscriptList, { entries, searchQuery: '',
-          onSearchChange: () => {}, isSearching: false, sentinelRef: React.useRef(null),
-          onDelete: async id => { window.deleted.push(id); setEntries(previous => previous.filter(entry => entry.id !== id)); } }));
-    }
-    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Harness));
+    const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
+    useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en' } });
+    const { HomeScreen } = await import('/src/components/home/HomeScreen.tsx');
+    const { AppToaster } = await import('/src/components/AppToaster.tsx');
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
+      React.createElement(AppToaster), React.createElement(HomeScreen)));
   `),
     }),
   );
@@ -164,8 +188,8 @@ test("history plays one recording, reports retry failures, and stops playback on
   await expect(page.getByRole("menu")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(action("Play audio")).toHaveCount(0);
   await more.nth(2).click();
+  await expect(openMenu).toBeVisible();
   await expect(action("Play audio")).toHaveCount(0);
   await expect(action("Re-transcribe")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -197,9 +221,15 @@ test("history plays one recording, reports retry failures, and stops playback on
   await page.keyboard.press("Escape");
   await more.nth(1).click();
   await action("Play audio").click();
-  await expect
-    .poll(() => page.evaluate(() => (window as any).players[0].paused))
-    .toBe(true);
+  expect(
+    await page.evaluate(() =>
+      (window as any).players
+        .filter((audio: HTMLAudioElement) => !audio.paused)
+        .map((audio: HTMLAudioElement) =>
+          new URL(audio.src).searchParams.get("id"),
+        ),
+    ),
+  ).toEqual(["2.wav"]);
   await expect(action("Stop audio")).toBeVisible();
   await action("Re-transcribe").click();
   // The screen reader announcement briefly repeats the visible message.
@@ -238,14 +268,21 @@ test("history plays one recording, reports retry failures, and stops playback on
       ),
     )
     .toBe(true);
-  expect(await page.evaluate(() => (window as any).deleted)).toEqual([2]);
+  await expect(more).toHaveCount(2);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).deleted), {
+      timeout: 10000,
+    })
+    .toEqual([2]);
   expect(await page.evaluate(() => (window as any).retried)).toEqual([2, 1]);
   await more.first().click();
   await action("Play audio").click();
   await expect(
     page.getByRole("menuitem", { name: "Stop audio" }),
   ).toBeVisible();
-  await page.evaluate(() => (window as any).expireRecording(1));
+  await page.evaluate(() =>
+    (window as any).emitHistory({ action: "recordings_expired", ids: [1] }),
+  );
   await expect(page.getByRole("menuitem", { name: "Stop audio" })).toHaveCount(
     0,
   );
@@ -839,6 +876,66 @@ test.describe("history sync refresh", () => {
     },
   );
 
+  test("finished searches track new and re-transcribed dictations and clear on failure", async ({
+    page,
+  }) => {
+    const original = row(1, "Old history");
+    await reply(page, "pages", 0, { entries: [original], has_more: false });
+    const input = page.getByPlaceholder("Search transcripts");
+    await input.fill("Old");
+    await expect.poll(() => requests(page, "searches")).toHaveLength(1);
+    await reply(page, "searches", 0, [original]);
+    await expect(page.locator("mark")).toHaveCount(1);
+    const added = row(2, "Old town");
+    await page.evaluate(
+      (entry) => (window as any).emitHistory({ action: "added", entry }),
+      added,
+    );
+    await expect.poll(() => requests(page, "searches")).toHaveLength(2);
+    await reply(page, "searches", 1, [added, original]);
+    await expect(page.locator("mark")).toHaveCount(2);
+    await page.evaluate(
+      (entry) => (window as any).emitHistory({ action: "updated", entry }),
+      row(1, "New history"),
+    );
+    await expect.poll(() => requests(page, "searches")).toHaveLength(3);
+    await reply(page, "searches", 2, [added]);
+    await expect(page.getByText("New history", { exact: true })).toHaveCount(0);
+    await input.fill("New");
+    await expect.poll(() => requests(page, "searches")).toHaveLength(4);
+    await page.evaluate(() => (window as any).searches[3].reject("offline"));
+    await expect(page.getByText("Old town", { exact: true })).toHaveCount(0);
+    await expect(input).toHaveValue("New");
+  });
+
+  test("a Bar deletion removes the dictation from search and Home despite a late reply", async ({
+    page,
+  }) => {
+    const entries = [row(1, "Private message"), row(2, "Other")];
+    await reply(page, "pages", 0, { entries, has_more: false });
+    const input = page.getByPlaceholder("Search transcripts");
+    await input.fill("Private");
+    await expect.poll(() => requests(page, "searches")).toHaveLength(1);
+    await reply(page, "searches", 0, [entries[0]]);
+    await expect(page.locator("mark")).toHaveCount(1);
+    await input.fill("Priv");
+    await expect.poll(() => requests(page, "searches")).toHaveLength(2);
+    await page.evaluate(() =>
+      (window as any).emitHistory({ action: "deleted", id: 1 }),
+    );
+    await expect(
+      page.getByText("Private message", { exact: true }),
+    ).toHaveCount(0);
+    await reply(page, "searches", 1, [entries[0]]);
+    await expect.poll(() => requests(page, "searches")).toHaveLength(3);
+    await expect(page.locator("mark")).toHaveCount(0);
+    await input.fill("");
+    await expect(page.getByText("Other", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Private message", { exact: true }),
+    ).toHaveCount(0);
+  });
+
   test("a dictation added during a refresh is not undone by its reply", async ({
     page,
   }) => {
@@ -975,7 +1072,12 @@ for (const recordingSaved of [true, false]) {
                   push_to_talk: true,
                 };
               if (command === "get_overlay_state")
-                return { visible: true, state: "recording", latched: false };
+                return {
+                  visible: true,
+                  presentation: 0,
+                  state: "recording",
+                  latched: false,
+                };
               if (command === "retry_failed_dictation") {
                 recovery.retries++;
                 await new Promise<void>((resolve) => {
@@ -989,13 +1091,18 @@ for (const recordingSaved of [true, false]) {
       });
       await page.goto("/src/overlay/index.html");
       await expect(page.locator(".cap")).toBeVisible();
+      let presentation = 0;
       const fail = (saved: boolean) =>
-        page.evaluate((recording_saved) => {
-          (window as any).emitNative("show-overlay", "transcription_failure");
-          (window as any).emitNative("transcription-failure", {
-            recording_saved,
-          });
-        }, saved);
+        page.evaluate(
+          ({ recording_saved, presentation }) => {
+            (window as any).emitNative("show-overlay", {
+              visible: true,
+              presentation,
+              recovery: { kind: "transcription_failure", recording_saved },
+            });
+          },
+          { recording_saved: saved, presentation: ++presentation },
+        );
       const callCount = (command: string) =>
         page.evaluate(
           (command) =>

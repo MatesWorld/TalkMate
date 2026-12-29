@@ -38,21 +38,17 @@ foreach ($name in @("sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll", "onnxrun
 
 $createdMapping = $false
 $targetDrive = $null
-foreach ($letter in @("U", "V", "W")) {
-    $buildDirectory = Get-TauriBuildDirectory -TargetDirectory $targetDirectory -Drive $letter
-    $mapping = @(subst) | Where-Object { $_ -match "^$letter`:\\:" }
-    if ($mapping -eq "$letter`:\: => $buildDirectory") {
-        $targetDrive = $letter
+foreach ($drive in Get-TauriBuildDrives -TargetDirectory $targetDirectory) {
+    if ($drive.Mapped) {
+        $targetDrive = $drive.Letter
         break
     }
-    if (-not $mapping -and -not (Test-Path "$letter`:")) {
-        New-Item -ItemType Directory -Force -Path $buildDirectory | Out-Null
-        subst "$letter`:" $buildDirectory
-        if ($LASTEXITCODE -eq 0) {
-            $targetDrive = $letter
-            $createdMapping = $true
-            break
-        }
+    New-Item -ItemType Directory -Force -Path $drive.Directory | Out-Null
+    subst "$($drive.Letter):" $drive.Directory
+    if ($LASTEXITCODE -eq 0) {
+        $targetDrive = $drive.Letter
+        $createdMapping = $true
+        break
     }
 }
 if (-not $targetDrive) {

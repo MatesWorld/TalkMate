@@ -60,6 +60,7 @@ for (const os of ["macos", "windows", "linux"]) {
       const listeners = new Map<number, { event: string; handler: number }>();
       const streams = new Map<string, ReturnType<typeof setInterval>>();
       const check = {
+        streams,
         starts: [] as string[],
         stops: [] as string[],
         mode: "silent",
@@ -196,6 +197,7 @@ for (const os of ["macos", "windows", "linux"]) {
                 await new Promise<void>((resolve) => {
                   check.release = resolve;
                 });
+              check.release = undefined;
               streams.set(
                 args.session,
                 setInterval(() => {
@@ -648,6 +650,14 @@ for (const os of ["macos", "windows", "linux"]) {
         page.evaluate(() => {
           const { starts, stops } = (window as any).micCheck;
           return starts.every((session: string) => stops.includes(session));
+        }),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const check = (window as any).micCheck;
+          return check.release === undefined && check.streams.size === 0;
         }),
       )
       .toBe(true);

@@ -122,8 +122,10 @@ fn move_known(
                     &choice,
                     &server_models.join(format!("{}.device", model.file)),
                 );
+                remove_file(&choice);
+            } else if !folder.join(model.file).exists() {
+                remove_file(&choice);
             }
-            remove_file(&choice);
             remove_file(&folder.join(format!("{}.partial", model.file)));
             remove_empty(&folder);
         }
@@ -156,15 +158,21 @@ fn move_known(
 /// Moves the model file at `from` to `to`, when it is complete: `bytes`
 /// long. Says whether the model is at `to` afterwards.
 fn move_file(from: &Path, to: &Path, bytes: u64) -> bool {
+    let complete =
+        |path: &Path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == bytes);
     let Ok(found) = fs::metadata(from) else {
-        return to.is_file();
+        return complete(to);
     };
     if !found.is_file() || found.len() != bytes {
         log::warn!("{} is not a complete model; left alone", from.display());
-        return to.is_file();
+        return complete(to);
     }
     // The server already has it: an earlier run was stopped after its copy.
-    if to.is_file() {
+    if to.exists() {
+        if !complete(to) {
+            log::warn!("{} is incomplete; keeping the original", to.display());
+            return false;
+        }
         remove_file(from);
         return true;
     }
@@ -172,6 +180,9 @@ fn move_file(from: &Path, to: &Path, bytes: u64) -> bool {
     let copy = to.with_extension("moving");
     let moved = fs::rename(from, to).or_else(|_| {
         fs::copy(from, &copy)?;
+        if !complete(&copy) {
+            return Err(io::Error::other("incomplete model copy"));
+        }
         fs::rename(&copy, to)?;
         fs::remove_file(from)
     });
@@ -183,7 +194,7 @@ fn move_file(from: &Path, to: &Path, bytes: u64) -> bool {
         }
         Err(error) => {
             log::warn!("{} could not be moved: {error}", from.display());
-            to.is_file()
+            complete(to)
         }
     }
 }
@@ -194,19 +205,47 @@ fn move_folder(from: &Path, to: &Path) {
         return;
     }
     if to.is_dir() {
-        remove_folder(from);
+        if folder_copied(from, to).unwrap_or(false) {
+            remove_folder(from);
+        }
         return;
     }
     let moved = fs::rename(from, to).or_else(|_| {
         let copy = to.with_extension("moving");
         remove_folder(&copy);
         copy_folder(from, &copy)?;
+        if !folder_copied(from, &copy)? {
+            return Err(io::Error::other("incomplete model folder"));
+        }
         fs::rename(&copy, to)?;
         fs::remove_dir_all(from)
     });
     if let Err(error) = moved {
         log::warn!("{} could not be moved: {error}", from.display());
     }
+}
+
+/// Even a folder with all four model names may lack a weights file.
+fn folder_copied(from: &Path, to: &Path) -> io::Result<bool> {
+    if !fs::symlink_metadata(to)?.is_dir() {
+        return Ok(false);
+    }
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        let source = entry.metadata()?;
+        if source.is_dir() {
+            if !folder_copied(&entry.path(), &target)? {
+                return Ok(false);
+            }
+        } else {
+            let copy = fs::symlink_metadata(target)?;
+            if !copy.is_file() || copy.len() != source.len() {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
 }
 
 fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
@@ -375,6 +414,28 @@ mod tests {
         assert!(!new.join(mini).exists() && old.join("cleanup").join(mini).is_file());
         assert!(!new.join("fluid-speech-pro-coreml").exists() && coreml.is_dir());
         assert!(old.join("my-notes.txt").is_file());
+    }
+
+    #[test]
+    fn incomplete_destinations_never_replace_complete_originals() {
+        let (_data, old, new) = folders();
+        let pro = &small_speech_files()[0];
+        let original = old.join(pro.folder).join(pro.file);
+        file_of(&original, pro.bytes);
+        file_of(&new.join(pro.file), pro.bytes - 1);
+        let folder = COREML_FOLDERS[0];
+        for model in COREML_MODELS {
+            file_of(&old.join(folder).join(model).join("weights"), 10);
+            file_of(&new.join(folder).join(model).join("weights"), 10);
+        }
+        let partial = new.join(folder).join(COREML_MODELS[0]).join("weights");
+        file_of(&partial, 9);
+        move_small(&old, &new);
+        assert_eq!(fs::metadata(&original).unwrap().len(), pro.bytes);
+        assert!(old.join(folder).is_dir());
+        file_of(&partial, 10);
+        move_small(&old, &new);
+        assert!(!old.join(folder).exists());
     }
 
     #[test]

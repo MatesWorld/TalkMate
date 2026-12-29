@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type WindowPresentation } from "@/bindings";
+import { unwrapCommand } from "@/lib/commandResult";
 
 /** Subscribe before reading the snapshot so opening a window cannot lose a request. */
 export function useWindowPresentation(
@@ -41,5 +42,18 @@ export function useWindowPresentation(
   }, []);
 
   const isCurrent = useCallback((id: number) => latest.current?.id === id, []);
-  return { presentation, isCurrent };
+  // Both windows start hidden. Retry a failed reveal only while this
+  // presentation still owns the window.
+  const id = presentation?.id;
+  const contentReady = useCallback(async () => {
+    if (id === undefined || !isCurrent(id)) return;
+    const reveal = () => commands.windowContentReady(id).then(unwrapCommand);
+    try {
+      await reveal();
+    } catch (error) {
+      console.warn("Failed to show window:", error);
+      if (isCurrent(id)) await reveal().catch(console.warn);
+    }
+  }, [id, isCurrent]);
+  return { presentation, isCurrent, contentReady };
 }

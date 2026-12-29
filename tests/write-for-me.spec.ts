@@ -904,8 +904,11 @@ test("a short result is the Copy Fallback Modal's size, for the same text", asyn
   const write = await card.boundingBox();
   const writeBody = await card.locator(".fb-body").boundingBox();
   // The regular Copy Fallback Modal, without screenshots, in its place.
-  await emit(page, "show-overlay", "copy_fallback");
-  await emit(page, "copy-fallback", { text, screenshots: [] });
+  await emit(page, "show-overlay", {
+    visible: true,
+    presentation: 1,
+    recovery: { kind: "copy_fallback", text, screenshots: [] },
+  });
   const modal = page.locator(".fallback-card.fb-modal:not(.wr-card)");
   await expect(modal).toBeVisible();
   await modal.evaluate((node) =>
@@ -1036,8 +1039,11 @@ test("long text scrolls without a scrollbar, here and in the Copy Fallback Modal
       .toBeGreaterThan(0);
   };
   await scrolls(card.locator(".fb-body"));
-  await emit(page, "show-overlay", "copy_fallback");
-  await emit(page, "copy-fallback", { text: words, screenshots: [] });
+  await emit(page, "show-overlay", {
+    visible: true,
+    presentation: 1,
+    recovery: { kind: "copy_fallback", text: words, screenshots: [] },
+  });
   const modal = page.locator(".fallback-card.fb-modal:not(.wr-card)");
   await expect(modal).toBeVisible();
   await modal.evaluate((node) =>
@@ -1254,14 +1260,26 @@ test("a shortcut conflict explains that W is unavailable during dictation", asyn
 test("a failed dictation start explains why without replacing the editor", async ({
   page,
 }) => {
-  await mockNative(page, { window: "bar_toast" });
-  await page.goto("/src/overlay/toast.html");
-  await emit(page, "write-editor-unavailable", null);
-  await expect(page.getByText("Couldn't load the AI models")).toBeVisible();
-  await emit(page, "write-editor-unavailable", "not_ready");
-  await expect(page.getByText(/The Cleanup model isn’t ready/)).toBeVisible();
-  await emit(page, "write-editor-unavailable", "needs_model");
-  await expect(page.getByText(/Write for me needs an AI model/)).toBeVisible();
+  const toast = await page.context().newPage();
+  await mockNative(toast, { window: "bar_toast" });
+  await toast.goto("/src/overlay/toast.html");
+  await openEditor(page, editor({ request: "reply to Sam", opened: 3 }));
+  const field = page.getByRole("textbox");
+  await field.press("End");
+  await page.keyboard.type(" warmly");
+  await emit(toast, "write-editor-unavailable", null);
+  await expect(toast.getByText("Couldn't load the AI models")).toBeVisible();
+  await emit(toast, "write-editor-unavailable", "not_ready");
+  await expect(toast.getByText(/The Cleanup model isn’t ready/)).toBeVisible();
+  await emit(toast, "write-editor-unavailable", "needs_model");
+  await expect(toast.getByText(/Write for me needs an AI model/)).toBeVisible();
+  await expect(field).toHaveValue("reply to Sam warmly");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("!");
+  expect((await reports(page)).at(-1)).toMatchObject({
+    opened: 3,
+    request: "reply to Sam warmly!",
+  });
   expect(await calls(page, "write_editor_close")).toHaveLength(0);
 });
 
@@ -1415,6 +1433,33 @@ test("reopening a long request scrolls back to the restored cursor", async ({
   await expect.poll(() => field.evaluate((node) => node.scrollTop)).toBe(0);
 });
 
+test(
+  "the editor counts emoji as one character but reports UTF-16 caret positions",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await openEditor(page, editor());
+    const field = page.getByRole("textbox");
+    const request = "👋".repeat(1000);
+    await page.keyboard.insertText(request);
+    await expect(field).toHaveValue(request);
+    await expect
+      .poll(async () => (await reports(page)).at(-1))
+      .toMatchObject({
+        request,
+        caret: { start: 2000, end: 2000 },
+      });
+    await page.keyboard.insertText("a");
+    await expect(field).toHaveValue(request + "a");
+    await field.press("Enter");
+    expect(await calls(page, "write_submit")).toHaveLength(0);
+    await field.press("Backspace");
+    await field.press("Enter");
+    expect(
+      (await calls(page, "write_submit")).map((call) => call.args.request),
+    ).toEqual([request]);
+  },
+);
+
 test("a request too long to send comes back whole", async ({ page }) => {
   const long = "word ".repeat(260).trim();
   await openEditor(
@@ -1423,7 +1468,6 @@ test("a request too long to send comes back whole", async ({ page }) => {
   );
   const field = page.getByRole("textbox");
   await expect(field).toHaveValue(long);
-  expect(long.length).toBeGreaterThan(1000);
   await expect(page.getByRole("button", { name: "Write" })).toHaveAttribute(
     "aria-disabled",
     "true",
@@ -1583,7 +1627,7 @@ for (const indicator of ["orb", "capsule"] as const) {
       await expect
         .poll(async () => (await calls(overlay, "get_overlay_state")).length)
         .toBeGreaterThan(0);
-      await emit(overlay, "overlay-parked", false);
+      await emit(overlay, "overlay-parked", [0, false]);
       await expect(overlay.locator(".cap")).toBeVisible();
       expect(await calls(overlay, "reveal_overlay")).toHaveLength(0);
 

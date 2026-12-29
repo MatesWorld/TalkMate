@@ -390,7 +390,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     /// Options, Talk and the Dictation Screen use the same icon size as Done.
     nonisolated static let iconSize = KeyboardAppearance.size(.iconSize)
     static let closeSymbol = "xmark"
-    static let closeIcon = UIImage(systemName: closeSymbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
     static let talkIcon = UIImage(systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
         ?? KeyboardAppearance.icon(.talk).image(filled: true, size: iconSize)
     /// Extra padding on the emoji keyboard and Options Screens.
@@ -476,8 +475,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private func updateOptionsButton() {
         let open = optionsMenu != nil
         optionsButton.accessibilityLabel = open ? "Close options" : "Options"
-        if open { optionsButton.setCloseIcon() }
-        else { optionsButton.setIcon(KeyboardAppearance.icon(.options).image(filled: true, size: Self.iconSize)) }
+        optionsButton.setSymbol(open ? Self.closeSymbol : "square.grid.2x2")
     }
 
     func closeOptions() {
@@ -734,7 +732,11 @@ class BarButton: UIButton {
     }
 
     func setCloseIcon() {
-        setIcon(KeyboardBarView.closeIcon)
+        setSymbol(KeyboardBarView.closeSymbol)
+    }
+
+    func setSymbol(_ name: String) {
+        setIcon(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
         // Keep the symbol at its native size, as SwiftUI does alongside Search and Filter.
         icon.contentMode = .center
     }
@@ -1115,19 +1117,18 @@ final class DictationScreenView: UIView {
             actionButton.accessibilityTraits = [.button, .notEnabled]
             spinner.startAnimating()
         case .done:
-            actionButton.setIcon(KeyboardAppearance.icon(.done).image(filled: true, size: KeyboardBarView.iconSize))
+            actionButton.setSymbol("checkmark")
             actionButton.tintColor = onAccent
             actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
             actionButton.accessibilityLabel = "Done"
             actionButton.accessibilityTraits = .button
             spinner.stopAnimating()
         case .retry, .replay, .open:
-            let icon = switch content.action {
-            case .retry: KeyboardBarView.talkIcon
-            case .replay: KeyboardAppearance.icon(.retry).image(filled: true, size: KeyboardBarView.iconSize)
-            default: KeyboardAppearance.icon(.open).image(filled: true, size: KeyboardBarView.iconSize)
+            switch content.action {
+            case .retry: actionButton.setIcon(KeyboardBarView.talkIcon)
+            case .replay: actionButton.setSymbol("arrow.clockwise")
+            default: actionButton.setSymbol("arrow.up.right.square")
             }
-            actionButton.setIcon(icon)
             actionButton.tintColor = onAccent
             actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
             actionButton.accessibilityLabel = switch content.action { case .retry: "Talk"; case .replay: "Retry"; default: "Open TalkMate" }

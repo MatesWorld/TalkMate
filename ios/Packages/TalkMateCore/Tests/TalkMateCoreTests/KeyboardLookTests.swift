@@ -36,8 +36,8 @@ import Testing
             .suggestionFont: 17, .suggestionEmojiFont: 22, .messageFont: 15, .pillHeight: 34, .pillGap: 6,
             .dictationTitleFont: 20, .dictationDetailFont: 15, .dictationButtonGap: 10,
             .emojiFont: 30, .emojiSearchFont: 35,
-            .optionsListHeight: 236, .optionsNavHeight: 52, .optionsRowHeight: 46, .optionsShortcutRowHeight: 50,
-            .optionsFont: 16, .optionsDetailFont: 12.5, .optionsRowRadius: 12, .optionsFieldRadius: 10
+            .optionsNavHeight: 52, .optionsRowHeight: 46, .optionsShortcutRowHeight: 50,
+            .optionsFont: 16, .optionsDetailFont: 12.5, .optionsRowRadius: 12
         ])
         #expect(builtIn.keys == [
             .phone: [.rowHeight: 54, .rowHeightOlder: 58, .keyGap: 6, .cornerRadius: 8.5, .letterFont: 22,
@@ -50,8 +50,8 @@ import Testing
                         .lowercaseFont: 26.5, .utilityFont: 16, .symbolSize: 20, .secondaryFont: 13, .stackedFont: 16]
         ])
         #expect(builtIn.icons == [
-            .options: "add", .back: "chevron-left", .talk: "mic", .recentDictations: "clock", .shortcuts: "bolt",
-            .clipboard: "clipboard", .cancel: "dismiss", .done: "checkmark", .retry: "refresh", .open: "open"
+            .options: "grid", .talk: "mic", .recentDictations: "clock", .shortcuts: "bolt",
+            .clipboard: "clipboard", .done: "checkmark", .retry: "refresh", .open: "open"
         ])
         #expect(builtIn.optionsRow == [.recentDictations, .shortcuts])
     }
@@ -144,7 +144,7 @@ import Testing
         #expect(changed.key(.pad, .keyGap) == 10)
         #expect(changed.key(.pad, .rowGap) == 8)
         #expect(changed.icon(.talk) == "mic")
-        #expect(changed.icon(.options) == "add")
+        #expect(changed.icon(.options) == "grid")
         #expect(changed.color(.suggestion) == builtIn.color(.suggestion))
         #expect(changed.color(.hint) == .init(light: builtIn.color(.hint).light, dark: Self.gray(200 / 255)))
         #expect(changed.color(.divider) == builtIn.color(.divider))
@@ -169,7 +169,7 @@ import Testing
     /// A look cannot make a button read as another: each takes only icons that say the same.
     @Test func aButtonOnlyTakesAnIconThatMeansTheSame() {
         let changed = look(#""icons":{"talk":"bolt","shortcuts":"clock","recent_dictations":"history","cancel":"checkmark","# +
-            #""done":"checkmark-circle","retry":"open","clipboard":"openai","back":"arrow-right"}"#)
+            #""done":"checkmark-circle","retry":"open","clipboard":"openai","options":"add"}"#)
         var icons = builtIn.icons
         icons[.recentDictations] = "history"
         icons[.done] = "checkmark-circle"
@@ -286,17 +286,16 @@ import Testing
     @Test func theTallestKeyboardLeavesRoomForTheApp() {
         typealias Size = KeyboardLook.Size
         func most(_ size: Size) -> Double { size.range.upperBound }
-        // An Options Screen over the keys on the shortest iPhone TalkMate runs on, 667 points tall.
-        // iOS 27 adds 8 points above; older rows have their own height.
-        let screen = most(.optionsListHeight) + most(.optionsNavHeight)
+        // An Options Screen shares the typing height, including during search.
+        let bar = max(most(.barHeight), 17 + most(.barButtonSize) + 11)
         let tallest = look(#""keys":{"phone":{"row_height":56,"row_height_ios26":58}}"#)
         for older in [false, true] {
             let rows = PhoneKeyboardRows(longSide: 667, landscape: false, iOS26: older, look: tallest)
-            #expect(screen + (older ? 0 : 8) + Double(rows.height) <= 0.8 * 667)
+            #expect(bar + Double(rows.height) <= 0.8 * 667)
         }
         // The bar and four rows on an iPad mini held sideways, 744 points tall.
         let row = (KeyboardLook.KeySize.rowHeight.range(.padMini).upperBound * 86 / 64.5).rounded()
-        #expect(max(most(.barHeight), 17 + most(.barButtonSize) + 11) + 4 * row <= 0.6 * 744)
+        #expect(bar + 4 * row <= 0.6 * 744)
     }
 
     @Test func aColourThatIsNotOneIsIgnored() {

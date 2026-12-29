@@ -110,7 +110,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         return top + searchFieldHeight + searchGap + stripHeight + bottomGap
     }
 
-    private let backButton = BarButton()
+    private let closeButton = BarButton()
     private let field = EmojiSearchField()
     private let browseLayout = EmojiBrowseLayout()
     private lazy var browseGrid = makeBrowseGrid()
@@ -157,11 +157,11 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         }, for: .touchUpInside)
         addSubview(field)
 
-        backButton.setIcon(KeyboardAppearance.icon(.back).image(size: KeyboardBarView.iconSize))
-        backButton.accessibilityLabel = "Back"
-        backButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
-        backButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
-        addSubview(backButton)
+        closeButton.setCloseIcon()
+        closeButton.accessibilityLabel = "Close"
+        closeButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
+        closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+        addSubview(closeButton)
 
         addSubview(browseGrid)
         addSubview(searchStrip)
@@ -339,9 +339,9 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
 
     private func updateAccessibilityOrder() {
         if mode == .search {
-            accessibilityElements = [backButton, field, emptyLabel.isHidden ? searchStrip : emptyLabel]
+            accessibilityElements = [closeButton, field, emptyLabel.isHidden ? searchStrip : emptyLabel]
         } else {
-            accessibilityElements = [backButton, field, browseGrid, bottomBar]
+            accessibilityElements = [closeButton, field, browseGrid, bottomBar]
         }
     }
 
@@ -354,9 +354,9 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
 
         let top = Self.topInset(compactLandscape: isCompactLandscape)
         let size = KeyboardBarView.buttonSize
-        backButton.frame = CGRect(x: KeyboardBarView.buttonInset, y: top + (Self.searchFieldHeight - size) / 2,
+        closeButton.frame = CGRect(x: KeyboardBarView.buttonInset, y: top + (Self.searchFieldHeight - size) / 2,
                                   width: size, height: size)
-        let fieldX = backButton.frame.maxX + 8
+        let fieldX = closeButton.frame.maxX + 8
         field.frame = CGRect(x: fieldX, y: top, width: max(0, width - fieldX - edgeInset), height: Self.searchFieldHeight)
 
         if mode == .search {
@@ -627,7 +627,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private func updateColors() {
         let dark = traitCollection.userInterfaceStyle == .dark
         field.updateColors(dark: dark)
-        for button in [backButton, abcButton, globeButton, hideKeyboardButton, deleteButton] {
+        for button in [closeButton, abcButton, globeButton, hideKeyboardButton, deleteButton] {
             button.setQuietColors(dark: dark)
         }
         emptyLabel.textColor = .secondaryLabel
@@ -1113,7 +1113,7 @@ final class EmojiRecentsView: UIView {
 
 // MARK: - Search emoji field
 
-/// The `Search emoji` field: a capsule beside the Back Button, with a leading magnifier. The controller
+/// The `Search emoji` field: a capsule beside the Close Button, with a leading magnifier. The controller
 /// supplies its text; it never becomes a host text field.
 @MainActor
 private final class EmojiSearchField: UIView {

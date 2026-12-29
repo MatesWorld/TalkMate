@@ -681,13 +681,11 @@ async armFailureToastShortcut() : Promise<void> {
 },
 /**
  * Downloads and verifies the update behind the updater plugin resource `rid`
- * and keeps it for `restart_to_update` or the next quit. A Windows
- * side-by-side install with automatic updates on installs it beside the
- * running version at once.
+ * using the preview code from the original check to decide when to install.
  */
-async stageUpdate(rid: number) : Promise<Result<null, StageError>> {
+async stageUpdate(rid: number, previewCode: string | null) : Promise<Result<null, StageError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("stage_update", { rid }) };
+    return { status: "ok", data: await TAURI_INVOKE("stage_update", { rid, previewCode }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2244,7 +2242,7 @@ export type NoteVersionKind = "created" | "edited" | "restored"
  * Snapshot of what the recording overlay should be showing right now, read by
  * the overlay webview on load and when its window becomes visible.
  */
-export type OverlayHydration = { visible: boolean; state: string; capture_ready: boolean; latched: boolean; parked: boolean; 
+export type OverlayHydration = { visible: boolean; state: string; presentation: number; recovery: RecoveryCard | null; capture_ready: boolean; latched: boolean; parked: boolean;
 /**
  * The overlay rests as the TalkMate Bar.
  */
@@ -2357,6 +2355,7 @@ export type ProviderModel = { efforts?: string[]; fast?: boolean; id: string; na
  * How long saved dictation audio is kept. Transcripts are never expired.
  */
 export type RecordingRetention = "one_day" | "three_days" | "seven_days" | "thirty_days" | "forever"
+export type RecoveryCard = { kind: "copy_fallback"; text: string; screenshots: Screenshot[] } | { kind: "transcription_failure"; recording_saved: boolean }
 /**
  * A screenshot as the app shows it.
  */

@@ -32,12 +32,18 @@ function Invoke-Checked {
 
 # -Windowless starts the installer normally and fails if it ever shows a window.
 function Invoke-Installer {
-    param([string]$Installer, [string[]]$Arguments, [string]$What, [switch]$Windowless)
+    param([string]$Installer, [string[]]$Arguments, [string]$What, [switch]$Windowless, [switch]$ExpectFailure, [switch]$Wizard)
     $style = if ($Windowless) { "Normal" } else { "Hidden" }
     $process = Start-Process -FilePath $Installer -ArgumentList $Arguments -WindowStyle $style -PassThru
     $deadline = (Get-Date).AddMinutes(2)
     while (-not $process.HasExited) {
         $process.Refresh()
+        if ($Wizard) {
+            # A hidden wizard has no MainWindowHandle. Look only on the
+            # smoke installer's own threads, including on headless CI.
+            foreach ($thread in $process.Threads) { [Smoke.Wizard]::Advance($thread.Id, $ExpectFailure.IsPresent) }
+            Start-Sleep -Milliseconds 250
+        }
         if ($Windowless -and $process.MainWindowHandle -ne [IntPtr]::Zero) {
             $process.Kill()
             throw "$What showed a window"
@@ -49,6 +55,10 @@ function Invoke-Installer {
         Start-Sleep -Milliseconds 20
     }
     $process.WaitForExit()
+    if ($ExpectFailure) {
+        Assert-Equal $process.ExitCode 2 "$What must abort installation"
+        return
+    }
     if ($process.ExitCode -ne 0) { throw "$What failed: $($process.ExitCode)" }
 }
 
@@ -82,6 +92,31 @@ function Wait-Until {
         Start-Sleep -Milliseconds 250
     }
 }
+
+Add-Type -Name Wizard -Namespace Smoke -MemberDefinition @'
+    private delegate bool EnumProc(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint thread, EnumProc callback, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")]
+    private static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    public static void Advance(uint thread, bool expectFailure) {
+        EnumThreadWindows(thread, (window, data) => {
+            var next = GetDlgItem(window, 1); // Next, Install or Finish
+            var back = GetDlgItem(window, 3);
+            if (next == IntPtr.Zero || back == IntPtr.Zero) return true;
+            if (IsWindowEnabled(next))
+                PostMessageW(window, 0x111, (IntPtr)1, next); // WM_COMMAND, IDOK
+            // After Abort only Cancel is enabled. NSIS exits with code 2.
+            else if (expectFailure && !IsWindowEnabled(back) && IsWindowEnabled(GetDlgItem(window, 2)))
+                PostMessageW(window, 0x111, (IntPtr)2, GetDlgItem(window, 2));
+            return true;
+        }, IntPtr.Zero);
+    }
+'@
 
 # Restart Manager considers every process using the exe, including a scanner
 # opening a newly installed file. Ask it for a fresh list on each check.
@@ -161,6 +196,10 @@ mod windows_runtime;
 // `--mark-launched` records which version folder the installer started.
 fn main() {
     let exe = std::env::current_exe().unwrap();
+    if exe.ends_with("uninstall.exe") {
+        std::fs::write(exe.with_file_name("legacy-uninstaller-ran"), "").unwrap();
+        return;
+    }
     if std::env::args().any(|arg| arg == "--check-runtime") {
         if windows_runtime::redirect() { return; }
         let root = exe.parent().unwrap();
@@ -248,6 +287,74 @@ fn main() {
     Assert-Missing $startMenuLink "Fresh uninstall"
     Assert-Missing $uninstallKey "Fresh uninstall"
 
+    # A remembered location is not a live install. Either reserved file may
+    # have been created by somebody else after uninstall.
+    Assert-Equal (Get-Item -LiteralPath $installDirKey).GetValue("") $root "Remembered location"
+    New-Item -ItemType Directory -Path (Join-Path $root "versions") | Out-Null
+    foreach ($name in @("selected", ".activate")) {
+        $path = Join-Path $root "versions\$name"
+        Set-Content -LiteralPath $path -Value "not ours"
+        Invoke-Installer $installers["0.1.0"] @("/S", "/D=$root") "Reserved $name" -ExpectFailure
+        Assert-Equal (Get-Content -LiteralPath $path) "not ours" "Reserved $name"
+        Assert-Missing $v1 "Reinstall after uninstall"
+        Remove-Item -LiteralPath $path
+    }
+
+    # Follow the real wizard defaults. A harmless recorder stands in for
+    # the destructive legacy uninstaller that the wizard used to invoke.
+    $root = Join-Path $fixture "legacy"
+    Invoke-Installer $installers["0.1.0"] @("/S", "/D=$root") "Legacy install"
+    Remove-Item -LiteralPath (Join-Path $root "versions\0.1.0\.talkmate-install")
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $root "uninstall.exe") -Force
+    Set-Content -LiteralPath (Join-Path $root "versions\mine.txt") -Value "not ours"
+    Invoke-Installer $installers["0.2.0"] @("/D=$root") "Legacy wizard upgrade" -Wizard
+    Assert-Missing (Join-Path $root "legacy-uninstaller-ran") "Called the old uninstaller"
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $root "versions\selected")) "0.2.0" "Wizard upgrade"
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $root "versions\mine.txt")) "not ours" "Wizard upgrade"
+    Invoke-Installer (Join-Path $root "uninstall.exe") @("/S", "_?=$root") "Legacy uninstall"
+
+    # A custom folder can already contain unrelated resources and versions.
+    $root = Join-Path $fixture "shared"
+    $unrelated = @("resources\mine.txt", "res\smoke.txt", "runtime.dll",
+        "versions\notes\mine.txt", "versions\0.0.1\mine.txt", "versions\current\mine.txt",
+        "versions\mine.txt", "versions\backup\notes.txt", "versions\1.2.3 copy\notes.txt")
+    foreach ($file in $unrelated + "versions\0.2.0\mine.txt") {
+        $path = Join-Path $root $file
+        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+        Set-Content -LiteralPath $path -Value "not ours"
+    }
+    function Assert-UnrelatedFiles {
+        foreach ($file in $unrelated) {
+            Assert-Equal (Get-Content -LiteralPath (Join-Path $root $file)) "not ours" $file
+        }
+        foreach ($backup in $backups) {
+            Assert-Exists (Join-Path $backup $exeName) "Backup app"
+            Assert-Exists (Join-Path $backup "talkmate-server.exe") "Backup server"
+        }
+    }
+    # Users may have copied an entire installation, including its marker.
+    $backups = @((Join-Path $root "versions\backup"), (Join-Path $root "versions\1.2.3 copy"))
+    foreach ($backup in $backups) {
+        Copy-Item -LiteralPath $exe -Destination (Join-Path $backup $exeName)
+        Copy-Item -LiteralPath $exe -Destination (Join-Path $backup "talkmate-server.exe")
+    }
+    Set-Content -LiteralPath (Join-Path $backups[1] ".talkmate-install") -Value "1.2.3"
+    Invoke-Installer $installers["0.1.0"] @("/S", "/D=$root") "Shared folder"
+    Assert-UnrelatedFiles
+    Invoke-Installer $installers["0.2.0"] @("/S", "/UPDATE", "/D=$root") "Version collision" -ExpectFailure
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $root "versions\selected")) "0.1.0" "Selection after collision"
+    Invoke-Installer $installers["0.2.0"] @("/D=$root") "Wizard version collision" -Wizard -ExpectFailure
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $root "versions\selected")) "0.1.0" "Wizard kept selection"
+    $oldApp = Join-Path $root "versions\0.1.0\$exeName"
+    Assert-Equal (Get-ShortcutTarget $startMenuLink) $oldApp "Wizard kept shortcut"
+    Start-Process -FilePath $oldApp -ArgumentList "--mark-launched" -WindowStyle Hidden -Wait
+    Assert-Exists (Join-Path $root "versions\0.1.0\launched") "Previous version did not launch"
+    Wait-Until { (Get-ExeUsage $oldApp).Processes -eq 0 } "Waiting for the old smoke app to exit" -Consecutive 2
+    Invoke-Installer (Join-Path $root "uninstall.exe") @("/S", "_?=$root") "Shared uninstall"
+    Assert-Missing (Join-Path $root "versions\0.1.0") "Shared uninstall"
+    Assert-UnrelatedFiles
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $root "versions\0.2.0\mine.txt")) "not ours" "Version collision"
+
     # Migration: the in-app updater of 1.0.36 and earlier runs the new installer
     # with /P /UPDATE /R over a flat install while that app is still exiting.
     # Updates must not show the passive installer window any more.
@@ -258,7 +365,7 @@ fn main() {
     Copy-Item -LiteralPath $exe -Destination $flatExe
     Set-Content -LiteralPath (Join-Path $root "res\smoke.txt") -Value "old resource"
     Set-Content -LiteralPath (Join-Path $root "unrelated.txt") -Value "not ours"
-    # A resource from an earlier version that this installer does not list
+    # An unlisted file is indistinguishable from user data.
     New-Item -ItemType Directory -Force -Path (Join-Path $root "resources\licenses") | Out-Null
     Set-Content -LiteralPath (Join-Path $root "resources\licenses\old.txt") -Value "old resource"
     New-Shortcut $startMenuLink $flatExe
@@ -274,7 +381,7 @@ fn main() {
     Assert-Exists $v1Exe "Migration"
     Assert-Missing $flatExe "Migration"
     Assert-Missing (Join-Path $root "res") "Migration"
-    Assert-Missing (Join-Path $root "resources") "Migration left old resources"
+    Assert-Exists (Join-Path $root "resources\licenses\old.txt") "Migration removed an unlisted file"
     Assert-Exists (Join-Path $root "unrelated.txt") "Migration removed a file it does not own"
     foreach ($link in @($startMenuLink, $desktopLink, $pinnedLink)) {
         Assert-Equal (Get-ShortcutTarget $link) $v1Exe "Migration shortcut $link"
@@ -304,6 +411,8 @@ fn main() {
         Assert-Exists (Join-Path $active "res\smoke.txt") "Runtime resources"
     }
     Assert-ActiveVersion $v1Exe "0.1.0"
+    # An existing installation from before the ownership marker still upgrades.
+    Remove-Item -LiteralPath (Join-Path $v1 ".talkmate-install")
     $app = Start-Process -FilePath $activeExe -ArgumentList "--linger" -WindowStyle Hidden -PassThru
     try {
         Invoke-Installer $installers["0.2.0"] @("/S", "/UPDATE", "/D=$root") "Stage"
@@ -355,9 +464,14 @@ fn main() {
     Assert-Missing (Join-Path $root "versions\0.2.0") "Downgrade"
     Assert-Equal (Get-ShortcutTarget $startMenuLink) $v1Exe "Downgrade Start menu shortcut"
 
+    # As before the downgrade, let scanners release the freshly launched binaries.
+    Wait-Until {
+        (Get-ExeUsage $activeExe).Processes -eq 0 -and (Get-ExeUsage $v1Exe).Processes -eq 0
+    } "Waiting for the smoke binaries to be idle before uninstall" -Consecutive 2
     # Uninstall removes every version and everything pointing at them.
     Invoke-Installer (Join-Path $root "uninstall.exe") @("/S", "_?=$root") "Uninstall"
     Assert-Missing (Join-Path $root "versions") "Uninstall"
+    Assert-Exists (Join-Path $root "resources\licenses\old.txt") "Uninstall removed an unlisted file"
     Assert-Exists (Join-Path $root "unrelated.txt") "Uninstall removed a file it does not own"
     foreach ($link in @($startMenuLink, $desktopLink)) { Assert-Missing $link "Uninstall" }
     Assert-Missing $uninstallKey "Uninstall"

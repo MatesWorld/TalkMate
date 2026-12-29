@@ -86,25 +86,21 @@ pub(crate) fn remember(count: i64, text: String, shots: Vec<Screenshot>) {
     *COPIED.lock().unwrap() = Some(ClipboardCopy::new(count, text, shots));
 }
 
-/// Follow TalkMate's own temporary clipboard writes and restores only.
-/// A different sequence belongs to another copy, even for identical text.
-#[cfg(target_os = "macos")]
-pub(crate) fn replaced(previous: i64, next: i64) {
-    if let Some(copy) = COPIED.lock().unwrap().as_mut() {
-        copy.replaced(previous, next);
-    }
-}
-
 /// A full-screen paste can spend several frames restoring the clipboard.
-/// Keep the next step from checking the sequence halfway through a write.
-#[cfg(windows)]
-pub(crate) fn track_write(previous: u32) -> impl FnOnce(u32) {
+/// Keep the watcher and the next step from checking a half-updated sequence.
+pub(crate) fn track_write<T: Into<i64>>(previous: T) -> impl FnOnce(T) {
     let mut slot = COPIED.lock().unwrap();
     move |next| {
         if let Some(copy) = slot.as_mut() {
             copy.replaced(previous.into(), next.into());
         }
     }
+}
+
+/// A successful fixed-delay paste kept only its text. Invalidate the
+/// temporary association and let the watcher release the hook as usual.
+pub(crate) fn kept_text(sequence: i64) {
+    track_write(sequence)(0);
 }
 
 pub(super) fn active() -> bool {
@@ -171,6 +167,17 @@ impl Paste {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_watcher_cannot_expire_a_copy_during_a_tracked_write() {
+        let finish = track_write(4i64);
+        assert!(matches!(
+            COPIED.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        ));
+        finish(5);
+        assert!(COPIED.try_lock().is_ok());
+    }
 
     #[test]
     fn paste_reuses_only_the_copied_shots_and_stops_on_another_copy() {

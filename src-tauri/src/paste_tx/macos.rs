@@ -22,12 +22,11 @@ use objc2::{define_class, msg_send, AnyThread, DefinedClass};
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSArray, NSData, NSInteger, NSObject, NSString};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::{
     evaluate, inject_published_paste, send_chord, Payload, PublishedPaste, TxState, WaitDecision,
 };
-use crate::clipboard::send_return_key;
+use crate::clipboard::submit_at_target;
 use crate::input::EnigoState;
 use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
 
@@ -45,10 +44,176 @@ const CONCEALMENT_TYPES: [&str; 3] = [
 const PNG_TYPE: &str = "public.png";
 const HTML_TYPE: &str = "public.html";
 
+/// Keep the original pasteboard bytes. Re-encoding pixels during restoration
+/// would leave a gap between the ownership check and clearing the board.
+struct SavedImage {
+    kind: &'static str,
+    bytes: Vec<u8>,
+}
+
+impl SavedImage {
+    fn read(board: &NSPasteboard) -> Option<Self> {
+        [PNG_TYPE, "public.tiff"].into_iter().find_map(|kind| {
+            let bytes = board.dataForType(&NSString::from_str(kind))?.to_vec();
+            Some(Self { kind, bytes })
+        })
+    }
+}
+
+fn write_image_if_current(
+    board: &NSPasteboard,
+    expected: i64,
+    image: Option<&SavedImage>,
+) -> Result<i64, String> {
+    let count = if let Some(image) = image {
+        let kind = NSString::from_str(image.kind);
+        let types = NSArray::from_slice(&[&*kind]);
+        let data = NSData::with_bytes(&image.bytes);
+        if board.changeCount() as i64 != expected {
+            return Err("The clipboard changed before restoring the image".into());
+        }
+        // SAFETY: All bytes are prepared and supplied immediately.
+        let count = unsafe { board.declareTypes_owner(&types, None) };
+        if count <= 0 || board.changeCount() != count || !board.setData_forType(Some(&data), &kind)
+        {
+            return Err("Could not restore the clipboard image".into());
+        }
+        count
+    } else {
+        if board.changeCount() as i64 != expected {
+            return Err("The clipboard changed before clearing".into());
+        }
+        board.clearContents()
+    };
+    if count <= 0 || board.changeCount() != count {
+        return Err("The clipboard changed during restoration".into());
+    }
+    Ok(count as i64)
+}
+
+#[test]
+#[cfg(test)]
+fn a_saved_image_never_replaces_a_newer_copy() {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let image = SavedImage {
+        kind: PNG_TYPE,
+        bytes: super::encode_png(&image::RgbaImage::new(2, 3), 'A').unwrap(),
+    };
+    let first = write_image_if_current(&board, board.changeCount() as i64, Some(&image)).unwrap();
+    let saved = SavedImage::read(&board).unwrap();
+    assert_eq!(saved.bytes, image.bytes);
+    let empty = write_image_if_current(&board, first, None).unwrap();
+    let newer = write_plain_text(
+        &board,
+        empty,
+        |kind| board.setString_forType(&NSString::from_str("newer"), kind),
+        |_| panic!("test write failed"),
+    )
+    .unwrap();
+    assert!(write_image_if_current(&board, empty, Some(&saved)).is_err());
+    assert!(write_image_if_current(&board, empty, None).is_err());
+    assert_eq!(board.changeCount() as i64, newer);
+    assert_eq!(
+        board
+            .stringForType(unsafe { NSPasteboardTypeString })
+            .unwrap()
+            .to_string(),
+        "newer"
+    );
+    // SAFETY: Only the test's private pasteboard is released.
+    unsafe {
+        let _: () = msg_send![&*board, releaseGlobally];
+    }
+}
+
+/// The count returned by declaration identifies this write. Sampling
+/// changeCount after a write could instead identify a competing copy.
+fn write_plain_text(
+    board: &NSPasteboard,
+    expected: i64,
+    write: impl FnOnce(&NSString) -> bool,
+    rollback: impl FnOnce(i64),
+) -> Result<i64, String> {
+    let kind = NSString::from_str("public.utf8-plain-text");
+    let types = NSArray::from_slice(&[&*kind]);
+    if board.changeCount() as i64 != expected {
+        return Err("The clipboard changed while preparing to paste".into());
+    }
+    // SAFETY: The text is supplied immediately without a lazy owner.
+    let count = unsafe { board.declareTypes_owner(&types, None) };
+    if count <= 0 || board.changeCount() != count {
+        return Err("Could not confirm clipboard publication".into());
+    }
+    let written = write(&kind);
+    if board.changeCount() != count {
+        return Err("Clipboard ownership changed during publication".into());
+    }
+    if !written {
+        rollback(count as i64);
+        return Err("Could not write clipboard text".into());
+    }
+    Ok(count as i64)
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_publication_cannot_claim_or_restore_over_a_newer_copy() {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let put = |expected, text: &str| {
+        write_plain_text(
+            &board,
+            expected,
+            |kind| board.setString_forType(&NSString::from_str(text), kind),
+            |_| panic!("write failed"),
+        )
+    };
+    let published = put(board.changeCount() as i64, "temporary").unwrap();
+    assert_eq!(published, board.changeCount() as i64);
+    let read = || {
+        board
+            .stringForType(unsafe { NSPasteboardTypeString })
+            .unwrap()
+            .to_string()
+    };
+    assert!(write_plain_text(
+        &board,
+        published,
+        |_| false,
+        |count| {
+            put(count, "original").unwrap();
+        }
+    )
+    .is_err());
+    assert_eq!(read(), "original");
+    assert!(write_plain_text(
+        &board,
+        board.changeCount() as i64,
+        |_| {
+            put(board.changeCount() as i64, "user copy").unwrap();
+            false
+        },
+        |_| panic!("rolled back over a competing copy")
+    )
+    .is_err());
+    assert!(put(published, "original").is_err());
+    assert_eq!(
+        board
+            .stringForType(unsafe { NSPasteboardTypeString })
+            .unwrap()
+            .to_string(),
+        "user copy"
+    );
+    // SAFETY: Only the test's private pasteboard is released.
+    unsafe {
+        let _: () = msg_send![&*board, releaseGlobally];
+    }
+}
+
 /// Keep the native picture and inline HTML available to menu pastes, even
 /// after a Command+V temporarily uses the pasteboard for individual images.
 fn write_draw(
     board: &NSPasteboard,
+    expected: Option<i64>,
     text: &str,
     html: &[u8],
     png: &[u8],
@@ -57,6 +222,9 @@ fn write_draw(
     let html_type = NSString::from_str(HTML_TYPE);
     let png_type = NSString::from_str(PNG_TYPE);
     let types = NSArray::from_slice(&[&*text_type, &*html_type, &*png_type]);
+    if expected.is_some_and(|before| board.changeCount() as i64 != before) {
+        return Err("The clipboard changed before restoring the Draw copy".into());
+    }
     // SAFETY: All data is supplied immediately. There is no lazy owner.
     let count = unsafe { board.declareTypes_owner(&types, None) };
     if count <= 0
@@ -78,6 +246,7 @@ pub(crate) fn copy_dictation(
 ) -> Result<(), String> {
     let count = write_draw(
         &NSPasteboard::generalPasteboard(),
+        None,
         &text,
         html.as_bytes(),
         &image.png,
@@ -87,6 +256,7 @@ pub(crate) fn copy_dictation(
 }
 
 struct DrawFormats {
+    text: String,
     html: Vec<u8>,
     png: Vec<u8>,
 }
@@ -94,9 +264,218 @@ struct DrawFormats {
 impl DrawFormats {
     fn read(board: &NSPasteboard) -> Option<Self> {
         Some(Self {
+            text: board
+                .stringForType(unsafe { NSPasteboardTypeString })?
+                .to_string(),
             html: board.dataForType(&NSString::from_str(HTML_TYPE))?.to_vec(),
             png: board.dataForType(&NSString::from_str(PNG_TYPE))?.to_vec(),
         })
+    }
+}
+
+// Returning an outer error from run() permits another paste via the legacy
+// path. Once snapshotting has started, a failure must instead stop the paste.
+fn stopped(reason: &str) -> PublishedPaste {
+    PublishedPaste {
+        injection_result: Err(reason.into()),
+        receipt: None,
+    }
+}
+
+/// Both paste methods must recover the same formats on failure, even when
+/// a successful paste would have kept just the transcript.
+enum Snapshot {
+    Draw(DrawFormats),
+    Text(String),
+    Image(Option<SavedImage>),
+}
+
+enum Change<'a> {
+    Temporary(&'a str),
+    Keep(&'a str),
+    Restore,
+}
+
+impl Snapshot {
+    fn read(board: &NSPasteboard, draw: bool) -> Result<Self, String> {
+        if draw {
+            return DrawFormats::read(board)
+                .map(Self::Draw)
+                .ok_or_else(|| "Could not save the Draw copy".into());
+        }
+        let text = board
+            .stringForType(unsafe { NSPasteboardTypeString })
+            .map(|value| value.to_string());
+        if let Some(content) = text {
+            if !content.is_empty() {
+                return Ok(Self::Text(content));
+            }
+        }
+        // Some applications offer an empty text alternative for an image.
+        if let Some(image) = SavedImage::read(board) {
+            return Ok(Self::Image(Some(image)));
+        }
+        let types = board.types().ok_or("Could not inspect clipboard types")?;
+        if types.is_empty() {
+            return Ok(Self::Image(None));
+        }
+        Err("Could not save the clipboard contents".into())
+    }
+
+    fn capture(before: i64) -> Result<Self, String> {
+        let board = NSPasteboard::generalPasteboard();
+        if board.changeCount() as i64 != before {
+            return Err("Clipboard changed before copying".into());
+        }
+        Self::read(&board, crate::draw::copied::matches(before))
+    }
+
+    fn restore(&self, board: &NSPasteboard, expected: i64) -> Result<i64, String> {
+        match self {
+            Self::Draw(draw) => {
+                write_draw(board, Some(expected), &draw.text, &draw.html, &draw.png)
+                    .map(|count| count as i64)
+            }
+            Self::Text(text) => write_plain_text(
+                board,
+                expected,
+                |kind| board.setString_forType(&NSString::from_str(text), kind),
+                |_| {},
+            ),
+            Self::Image(image) => write_image_if_current(board, expected, image.as_ref()),
+        }
+    }
+
+    fn change(&self, before: i64, change: Change<'_>) -> Result<i64, String> {
+        let board = NSPasteboard::generalPasteboard();
+        let track = matches!(self, Self::Draw(_)).then(|| crate::draw::copied::track_write(before));
+        let own = crate::clipboard_watch::own_write();
+        let mut rollback = None;
+        let result = match change {
+            Change::Restore => self.restore(&board, before),
+            Change::Temporary(text) | Change::Keep(text) => {
+                let value = NSString::from_str(text);
+                write_plain_text(
+                    &board,
+                    before,
+                    |kind| board.setString_forType(&value, kind),
+                    |count| match self.restore(&board, count) {
+                        Ok(restored) => rollback = Some(restored),
+                        Err(e) => log::warn!("Could not restore clipboard: {e}"),
+                    },
+                )
+            }
+        };
+        let written = rollback.or_else(|| result.as_ref().ok().copied());
+        if let (Some(track), Some(count)) = (track, written) {
+            if rollback.is_some() || !matches!(change, Change::Keep(_)) {
+                track(count);
+            }
+        }
+        own.finish_at(written);
+        result
+    }
+}
+
+pub(crate) fn copy_if_current(before: i64, text: &str) -> Result<(), String> {
+    Snapshot::capture(before)?
+        .change(before, Change::Keep(text))
+        .map(drop)
+}
+
+pub(crate) fn prepare_legacy(text: &str) -> Result<(impl Fn() -> bool, impl FnOnce(bool)), String> {
+    let before = crate::clipboard_watch::change_count();
+    let saved = Snapshot::capture(before)?;
+    let published = saved.change(before, Change::Temporary(text))?;
+    let still_ours = move || crate::clipboard_watch::change_count() == published;
+    let settle = move |restore: bool| {
+        if !restore {
+            crate::draw::copied::kept_text(published);
+        } else if let Err(e) = saved.change(published, Change::Restore) {
+            log::warn!("Could not restore clipboard: {e}");
+        }
+    };
+    Ok((still_ours, settle))
+}
+
+fn declare_promise(
+    board: &NSPasteboard,
+    before: NSInteger,
+    declare: impl FnOnce() -> NSInteger,
+) -> Result<NSInteger, PublishedPaste> {
+    if board.changeCount() != before {
+        return Err(stopped("The clipboard changed while preparing to paste"));
+    }
+    let count = declare();
+    if count <= 0 || board.changeCount() != count {
+        return Err(stopped("Could not confirm clipboard publication"));
+    }
+    Ok(count)
+}
+
+#[cfg(test)]
+#[test]
+fn a_new_copy_during_draw_backup_or_before_declaration_stops_the_paste() {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let png = super::encode_png(&image::RgbaImage::new(2, 3), 'A').unwrap();
+    let before = write_draw(&board, None, "draw", b"<p>draw</p>", &png).unwrap();
+    assert!(matches!(
+        Snapshot::read(&board, true),
+        Ok(Snapshot::Draw(_))
+    ));
+    let newer = write_plain_text(
+        &board,
+        before as i64,
+        |kind| board.setString_forType(&NSString::from_str("new copy"), kind),
+        |_| panic!("could not write test text"),
+    )
+    .unwrap();
+    // The earlier copy was Draw, but its image disappeared during backup.
+    assert!(Snapshot::read(&board, true).is_err());
+    let stopped = declare_promise(&board, before, || panic!("overwrote new copy")).unwrap_err();
+    assert!(stopped.injection_result.is_err());
+    assert!(write_draw(&board, Some(before as i64), "draw", b"<p>draw</p>", &png).is_err());
+    assert_eq!(board.changeCount() as i64, newer);
+    // SAFETY: Only this test's private pasteboard is released.
+    unsafe {
+        let _: () = msg_send![&*board, releaseGlobally];
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn empty_text_alongside_a_picture_does_not_discard_the_picture() {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let png = super::encode_png(&image::RgbaImage::new(2, 3), 'A').unwrap();
+    write_draw(&board, None, "", b"<p></p>", &png).unwrap();
+    let saved = Snapshot::read(&board, false).unwrap();
+    let empty = board.clearContents();
+    saved.restore(&board, empty as i64).unwrap();
+    assert_eq!(SavedImage::read(&board).unwrap().bytes, png);
+    // SAFETY: Only the test's private pasteboard is released.
+    unsafe {
+        let _: () = msg_send![&*board, releaseGlobally];
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_draw_copy_without_readable_text_is_never_replaced() {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let html = NSString::from_str(HTML_TYPE);
+    let png = NSString::from_str(PNG_TYPE);
+    let types = NSArray::from_slice(&[&*html, &*png]);
+    let bytes = super::encode_png(&image::RgbaImage::new(2, 3), 'A').unwrap();
+    // SAFETY: Immediate data on a private board with no plain-text format.
+    let before = unsafe { board.declareTypes_owner(&types, None) };
+    assert!(board.setData_forType(Some(&NSData::with_bytes(b"<p>draw</p>")), &html));
+    assert!(board.setData_forType(Some(&NSData::with_bytes(&bytes)), &png));
+    assert!(Snapshot::read(&board, true).is_err());
+    assert_eq!(board.changeCount(), before);
+    assert_eq!(board.dataForType(&png).unwrap().to_vec(), bytes);
+    // SAFETY: Only this test's private board is released.
+    unsafe {
+        let _: () = msg_send![&*board, releaseGlobally];
     }
 }
 
@@ -108,11 +487,27 @@ fn draw_copy_restores_all_formats_after_a_temporary_paste() {
     let text = "Move this [image 1]";
     let html = b"<p>Move this <img alt='[image 1]'></p>";
     let png = super::encode_png(&image::RgbaImage::new(2, 3), 'A').unwrap();
-    let first = write_draw(&board, text, html, &png).unwrap();
-    let saved = DrawFormats::read(&board).unwrap();
-    board.clearContents();
-    let restored = write_draw(&board, text, &saved.html, &saved.png).unwrap();
-    assert_ne!(restored, first);
+    let first = write_draw(&board, None, text, html, &png).unwrap();
+    let saved = Snapshot::read(&board, true).unwrap();
+    let temporary = write_plain_text(
+        &board,
+        first as i64,
+        |kind| board.setString_forType(&NSString::from_str("temporary"), kind),
+        |_| panic!("temporary publication failed"),
+    )
+    .unwrap();
+    let restored = saved.restore(&board, temporary).unwrap();
+    assert_ne!(restored, first as i64);
+    assert!(saved.restore(&board, temporary).is_err());
+    assert!(write_plain_text(
+        &board,
+        restored,
+        |_| false,
+        |count| {
+            saved.restore(&board, count).unwrap();
+        }
+    )
+    .is_err());
     let formats = DrawFormats::read(&board).unwrap();
     assert_eq!(formats.html, html);
     assert_eq!(formats.png, png);
@@ -148,39 +543,20 @@ define_class!(
         #[unsafe(method(pasteboard:provideDataForType:))]
         fn pasteboard_provide_data_for_type(&self, pasteboard: &NSPasteboard, data_type: &NSString) {
             let ivars = self.ivars();
-            let text = match &ivars.payload {
-                Payload::Text(text) => text,
-                Payload::Image(image) => {
-                    // As for text: only a read of the screenshot is a receipt.
-                    if data_type.to_string() == PNG_TYPE {
-                        if let Ok(mut state) = ivars.state.lock() {
-                            state.record_receipt(Instant::now());
-                        }
-                        let _ = pasteboard
-                            .setData_forType(Some(&NSData::with_bytes(&image.png)), data_type);
-                    } else {
-                        let _ = pasteboard.setString_forType(&NSString::from_str(""), data_type);
-                    }
-                    return;
+            match &ivars.payload {
+                Payload::Image(image) if data_type.to_string() == PNG_TYPE => {
+                    super::deliver(&ivars.state, || pasteboard
+                        .setData_forType(Some(&NSData::with_bytes(&image.png)), data_type));
                 }
-            };
-            // SAFETY: NSPasteboardTypeString is a read-only framework static.
-            let is_text = unsafe { data_type.isEqualToString(NSPasteboardTypeString) };
-            // Only a text read counts as a receipt: a request for one of the
-            // concealment marker types is a clipboard manager inspecting the
-            // markers, not the paste target reading the transcript.
-            if is_text {
-                if let Ok(mut state) = ivars.state.lock() {
-                    state.record_receipt(Instant::now());
+                Payload::Text(text) if unsafe { data_type.isEqualToString(NSPasteboardTypeString) } => {
+                    super::deliver(&ivars.state, || pasteboard
+                        .setString_forType(&NSString::from_str(text), data_type));
+                }
+                _ => {
+                    // A clipboard manager inspecting markers isn't a text read.
+                    let _ = pasteboard.setString_forType(&NSString::from_str(""), data_type);
                 }
             }
-            let payload = if is_text {
-                NSString::from_str(text)
-            } else {
-                // Concealment marker types are never handed out.
-                NSString::from_str("")
-            };
-            let _ = pasteboard.setString_forType(&payload, data_type);
         }
 
         #[unsafe(method(pasteboardChangedOwner:))]
@@ -201,12 +577,10 @@ impl TalkMatePasteProvider {
 
 struct MacPending {
     state: Arc<Mutex<TxState>>,
-    saved_text: Option<String>,
-    saved_image: Option<tauri::image::Image<'static>>,
-    saved_draw: Option<DrawFormats>,
+    saved: Snapshot,
     change_count: NSInteger,
     provider: Option<Retained<TalkMatePasteProvider>>,
-    auto_submit: bool,
+    submit_target: Option<super::FocusedTextTargetIdentifier>,
     auto_submit_key: AutoSubmitKey,
     /// ClipboardHandling::CopyToClipboard — instead of restoring, settle by
     /// re-writing the transcript as plain text (without the concealment
@@ -246,15 +620,18 @@ fn settle(
 
     // Auto-submit only once the target demonstrably read the transcript;
     // pressing Enter after an unconfirmed paste could submit stale content.
-    if p.auto_submit && can_auto_submit {
+    if let Some(target) = p.submit_target.as_ref().filter(|_| can_auto_submit) {
         match enigo {
             Some(e) => {
-                let _ = send_return_key(e, p.auto_submit_key);
+                let _ = submit_at_target(app_handle, e, p.auto_submit_key, target, || true);
             }
             None => {
                 if let Some(enigo_state) = app_handle.try_state::<EnigoState>() {
                     if let Ok(mut e) = enigo_state.0.lock() {
-                        let _ = send_return_key(&mut e, p.auto_submit_key);
+                        let _ =
+                            submit_at_target(app_handle, &mut e, p.auto_submit_key, target, || {
+                                true
+                            });
                     }
                 }
             }
@@ -264,36 +641,24 @@ fn settle(
     let still_ours =
         !ownership_lost && NSPasteboard::generalPasteboard().changeCount() == p.change_count;
     // Guard the restore only. A user may have copied while we waited.
-    let _own = still_ours.then(crate::clipboard_watch::own_write);
     if !still_ours {
         info!("[reliable-paste] clipboard changed externally; leaving it untouched");
-    } else if p.preserve_transcript {
-        // The user asked for the transcript to stay on the clipboard: replace
-        // the concealed promise with plain text so clipboard managers record
-        // it and it survives this app exiting.
-        let _ = app_handle.clipboard().write_text(&p.transcript);
-        info!("[reliable-paste] left transcript on clipboard as plain text");
-    } else if let Some(draw) = &p.saved_draw {
-        let board = NSPasteboard::generalPasteboard();
-        let text = p.saved_text.as_deref().unwrap_or_default();
-        match write_draw(&board, text, &draw.html, &draw.png) {
-            Ok(restored) => crate::draw::copied::replaced(p.change_count as i64, restored as i64),
-            Err(error) => log::warn!("Could not restore Draw copy: {error}"),
-        }
     } else {
-        let clipboard = app_handle.clipboard();
-        if let Some(text) = &p.saved_text {
-            let _ = clipboard.write_text(text);
-        } else if let Some(image) = &p.saved_image {
-            let _ = clipboard.write_image(image);
+        let change = if p.preserve_transcript {
+            Change::Keep(&p.transcript)
         } else {
-            let _ = clipboard.clear();
+            Change::Restore
+        };
+        match p.saved.change(p.change_count as i64, change) {
+            Ok(_) if !p.preserve_transcript && matches!(p.saved, Snapshot::Draw(_)) => {
+                if let Ok(mut state) = p.state.lock() {
+                    state.restored = true;
+                }
+            }
+            Err(error) => log::warn!("Could not settle clipboard: {error}"),
+            _ => {}
         }
-        info!("[reliable-paste] restored previous clipboard");
     }
-
-    // Release the owner; any outstanding promise dies with the pasteboard
-    // contents we just replaced (or with the external change).
     p.provider = None;
 }
 
@@ -369,6 +734,7 @@ fn spawn_waiter(pending: Arc<Mutex<MacPending>>, app_handle: AppHandle) {
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run(
     payload: Payload,
     app_handle: &AppHandle,
@@ -377,6 +743,8 @@ pub(super) fn run(
     auto_submit: bool,
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
+    target: &super::FocusedTextTargetIdentifier,
+    check: impl FnOnce() -> Result<(), String>,
 ) -> Result<(PublishedPaste, Arc<Mutex<TxState>>), String> {
     // Settle any previous transaction first so the snapshot below captures the
     // user's original clipboard, not the previous transcript.
@@ -384,19 +752,10 @@ pub(super) fn run(
 
     let pasteboard = NSPasteboard::generalPasteboard();
     let before = pasteboard.changeCount();
-    let saved_draw = if crate::draw::copied::matches(before as i64) {
-        Some(DrawFormats::read(&pasteboard).ok_or("Could not save the Draw copy")?)
-    } else {
-        None
-    };
-    let clipboard = app_handle.clipboard();
-    let saved_text = clipboard.read_text().ok().filter(|t| !t.is_empty());
-    // Only probe for an image when there is no text; reading an image decodes
-    // the full bitmap (mirrors the legacy path).
-    let saved_image = if saved_draw.is_none() && saved_text.is_none() {
-        clipboard.read_image().ok().map(|image| image.to_owned())
-    } else {
-        None
+    let state = Arc::new(Mutex::new(TxState::new()));
+    let saved = match Snapshot::capture(before as i64) {
+        Ok(saved) => saved,
+        Err(error) => return Ok((stopped(&error), state)),
     };
 
     // Only a transcript can stay on the clipboard as plain text.
@@ -404,7 +763,6 @@ pub(super) fn run(
         Payload::Text(text) => ("public.utf8-plain-text", Some(text.clone())),
         Payload::Image(_) => (PNG_TYPE, None),
     };
-    let state = Arc::new(Mutex::new(TxState::new()));
     let provider = TalkMatePasteProvider::new(state.clone(), payload);
 
     let mut types: Vec<Retained<NSString>> = Vec::with_capacity(1 + CONCEALMENT_TYPES.len());
@@ -414,33 +772,39 @@ pub(super) fn run(
     }
     let types = NSArray::from_retained_slice(&types);
 
-    // declareTypes:owner: clears the pasteboard and puts our promise on it;
-    // the return value is the new changeCount.
-    if before != pasteboard.changeCount() {
-        return Err("The clipboard changed while preparing to paste".into());
+    // Enter the watcher guard before the final check. Opening the guard
+    // itself reads the pasteboard and must not separate the check and write.
+    let tracking =
+        matches!(saved, Snapshot::Draw(_)).then(|| crate::draw::copied::track_write(before as i64));
+    let own = crate::clipboard_watch::own_write();
+    let declared = declare_promise(&pasteboard, before, || unsafe {
+        msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider]
+    });
+    if let (Some(track), Ok(count)) = (tracking, &declared) {
+        track(*count as i64);
     }
-    let change_count: NSInteger =
-        unsafe { msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider] };
-    if change_count <= 0 {
-        return Err("declareTypes:owner: failed".to_string());
-    }
-    if saved_draw.is_some() {
-        crate::draw::copied::replaced(before as i64, change_count as i64);
-    }
+    own.finish_at(declared.as_ref().ok().map(|count| *count as i64));
+    let change_count = match declared {
+        Ok(count) => count,
+        Err(paste) => return Ok((paste, state)),
+    };
     info!(
         "[reliable-paste] published {promised_type} as lazy promise (changeCount {change_count})"
     );
 
-    let paste = inject_published_paste(&state, || send_chord(enigo, paste_method));
+    let paste = inject_published_paste(&state, check, || {
+        if pasteboard.changeCount() != change_count {
+            return Err("The clipboard changed before pasting".into());
+        }
+        send_chord(enigo, paste_method)
+    });
 
     let pending = Arc::new(Mutex::new(MacPending {
         state: state.clone(),
-        saved_text,
-        saved_image,
-        saved_draw,
+        saved,
         change_count,
         provider: Some(provider),
-        auto_submit,
+        submit_target: auto_submit.then(|| target.clone()),
         auto_submit_key,
         preserve_transcript: transcript.is_some()
             && clipboard_handling == ClipboardHandling::CopyToClipboard

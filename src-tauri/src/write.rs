@@ -1930,17 +1930,17 @@ fn apply_choice(app: &AppHandle) {
     apply(app, *draft, run);
 }
 
-/// The main thread must claim the work while the caller is still waiting.
+/// The insertion thread must claim the work while the caller is still waiting.
 /// Once claimed, await the actual result rather than reporting a timeout
 /// while a paste is in progress.
-fn on_main<T: Send + 'static>(
+fn on_insertion_thread<T: Send + 'static>(
     app: &AppHandle,
     work: impl FnOnce(Instant) -> T + Send + 'static,
 ) -> Option<T> {
     let deadline = Instant::now() + Duration::from_secs(15);
     let (start, waiting) = mpsc::sync_channel(0);
     let (sender, receiver) = mpsc::channel();
-    app.run_on_main_thread(move || {
+    crate::clipboard::dispatch_insertion(app, move || {
         if start.send(()).is_ok() {
             let _ = sender.send(work(deadline));
         }
@@ -2129,7 +2129,7 @@ fn replace(
     let text = pasted.clone();
     let handle = app.clone();
     // Re-read after the queue delay, immediately before typing. Never send.
-    let (receipt, expected_value) = on_main(app, move |deadline| {
+    let (receipt, expected_value) = on_insertion_thread(app, move |deadline| {
         let service = handle.state::<Arc<FocusedInsertionService>>();
         checked_replacement(
             &expected,

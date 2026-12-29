@@ -361,10 +361,7 @@ mod tests {
         };
         assert_eq!(gmail.category(both), PersonalChat);
         // A browser on a website TalkMate does not know: the browser's own.
-        assert_eq!(
-            browser("example.com").category(browser_chosen),
-            EverythingElse
-        );
+        assert_eq!(browser("example.com").category(both), WorkChat);
         assert_eq!(browser("example.com").category(none), EverythingElse);
     }
 

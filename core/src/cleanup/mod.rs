@@ -509,13 +509,15 @@ mod tests {
         assert_eq!(lost.decision, CleanupDecision::FallbackVocabularyGuard);
     }
 
-    /// `count` words in sentences of five, each opening with a filler for
-    /// cleanup to remove.
-    fn speech(count: usize) -> String {
-        (0..count / 5)
-            .map(|index| format!("um sentence number {index} ends."))
-            .collect::<Vec<_>>()
-            .join(" ")
+    /// Splitting 200 words at sentence boundaries rounds each 67-word
+    /// share up to 14 sentences, giving pieces of 70, 70 and 60 words.
+    fn speech_pieces() -> [String; 3] {
+        [0..14, 14..28, 28..40].map(|sentences| {
+            sentences
+                .map(|index| format!("um sentence number {index} ends."))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
     }
 
     #[test]
@@ -634,9 +636,8 @@ mod tests {
 
     #[test]
     fn a_long_dictation_is_cleaned_in_pieces_that_continue_each_other() {
-        // 200 words is past the model's 150 a pass: pieces of 75, 75 and 50.
-        let raw = speech(200);
-        let pieces = split_into_pieces(&raw, 75);
+        let pieces = speech_pieces();
+        let raw = pieces.join(" ");
         let cleaned: Vec<String> = pieces
             .iter()
             .map(|piece| piece.replace("um sentence", "Sentence"))
@@ -655,6 +656,7 @@ mod tests {
             ],
         );
         assert_eq!(result.decision, CleanupDecision::CleanedWithContext);
+        assert_eq!(calls.len(), 3);
         assert_eq!(
             result.text,
             format!("{}\n\n{} {}", cleaned[0], cleaned[1], cleaned[2])
@@ -678,8 +680,8 @@ mod tests {
 
     #[test]
     fn a_piece_that_cannot_be_cleaned_keeps_its_transcript() {
-        let raw = speech(200);
-        let pieces = split_into_pieces(&raw, 75);
+        let pieces = speech_pieces();
+        let raw = pieces.join(" ");
         let cleaned: Vec<String> = pieces
             .iter()
             .map(|piece| piece.replace("um sentence", "Sentence"))
@@ -700,10 +702,14 @@ mod tests {
             ],
         );
         assert_eq!(calls.len(), 4);
+        assert_eq!(calls[0].1, pieces[0]);
+        assert_eq!(calls[1].1, format!("{} {}", pieces[0], pieces[1]));
+        assert_eq!(calls[2].1, pieces[1]);
+        assert_eq!(calls[3].1, pieces[2]);
         assert_eq!(
             result,
             CleanupResult::new(
-                [cleaned[0].as_str(), pieces[1], cleaned[2].as_str()].join(" "),
+                [cleaned[0].as_str(), &pieces[1], cleaned[2].as_str()].join(" "),
                 CleanupDecision::Cleaned
             )
         );

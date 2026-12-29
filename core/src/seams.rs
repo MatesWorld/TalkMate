@@ -317,21 +317,41 @@ mod tests {
     #[test]
     fn only_punctuation_and_casing_ever_change() {
         // Tokens that differ inside the word are different words.
-        for (text, lookahead) in [
+        for (text, lookahead, expected) in [
             (
                 "It costs 3.5 dollars now.",
                 "it costs 35 dollars now, and more",
+                "it costs 3.5 dollars now, Next one.",
             ),
-            ("Give it to we’re here.", "Give it to were here and"),
-            ("Pay $5 or 50% of it.", "Pay 5 or 50 of it, then"),
-            ("Add .5 to it.", "add 5 to it, and"),
-            ("Use the U.S. one.", "use the us one and"),
-            ("A an the the a.", "the a an the a the"),
-            ("Word.", "word and"),
+            (
+                "Give it to we’re here.",
+                "Give it to were here and",
+                "Give it to we’re here Next one.",
+            ),
+            (
+                "Pay $5 or 50% of it right now.",
+                "Pay 5 or 50 of it right now, then",
+                "Pay $5 or 50% of it right now, Next one.",
+            ),
+            (
+                "Add .5 to it.",
+                "add 5 to it, and",
+                "add .5 to it, Next one.",
+            ),
+            (
+                "Use the U.S. one.",
+                "use the us one and",
+                "use the U.S. one Next one.",
+            ),
+            (
+                "A an the the a.",
+                "the a an the a the",
+                "A an the the a. Next one.",
+            ),
+            ("Word.", "word and", "word Next one."),
         ] {
             let joined = join(&[span(text, Some(lookahead)), span("Next one.", None)]);
-            let keys = |text: &str| -> Vec<String> { text.split_whitespace().map(key).collect() };
-            assert_eq!(keys(&joined), keys(&format!("{text} Next one.")), "{text}");
+            assert_eq!(joined, expected, "{text}");
         }
     }
 

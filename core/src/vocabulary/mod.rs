@@ -384,6 +384,24 @@ mod tests {
     }
 
     #[test]
+    fn tied_terms_never_fall_back_to_a_weaker_match() {
+        let mut vocabulary = [
+            term("Kubernator", &[]),
+            term("Kubernetes", &[]),
+            term("Kubernetix", &[]),
+            term("Anshy", &[]),
+        ];
+        assert_eq!(apply("Kubernetis", &vocabulary[..2]), "Kubernetes");
+        for _ in 0..2 {
+            assert_eq!(
+                apply("Anshi, try Kubernetis!", &vocabulary),
+                "Anshy, try Kubernetis!"
+            );
+            vocabulary.reverse();
+        }
+    }
+
+    #[test]
     fn screen_vocabulary_hears_the_window_and_corrects_only_misspellings() {
         let saved = [term("Figma", &["fig ma"])];
         let shown = screen::screen_terms(

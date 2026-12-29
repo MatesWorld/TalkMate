@@ -253,10 +253,12 @@ pub fn apply(base: &str, mut accepted: Vec<(Candidate, f32)>) -> String {
     });
     let mut winners: Vec<&Candidate> = Vec::new();
     for (candidate, score) in &accepted {
+        // A replacement must beat every other spelling for this span by
+        // the margin, even when the leading spellings tie.
         if accepted.iter().any(|(other, other_score)| {
             other.bytes == candidate.bytes
                 && other.canonical != candidate.canonical
-                && (score - other_score).abs() < 0.1
+                && score - other_score < 0.1
         }) {
             continue;
         }

@@ -227,10 +227,13 @@ pub fn update_voice_shortcut(
 #[tauri::command]
 #[specta::specta]
 pub fn remove_voice_shortcut(
+    app: AppHandle,
     stores: State<'_, Arc<TalkMateStores>>,
     id: String,
 ) -> Result<Vec<VoiceShortcut>, String> {
-    stores
+    let remaining = stores
         .remove_voice_shortcut(&id)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("voice-shortcut-removed", id);
+    Ok(remaining)
 }

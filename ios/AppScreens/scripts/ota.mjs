@@ -8,7 +8,7 @@
 //   ota.mjs status    STORE
 //   ota.mjs check-store STORE  check access to the runtime index before a TestFlight build
 //   ota.mjs released  --runtime <version> STORE     which released app this is, or a refusal
-//   ota.mjs register  --runtime <version> --version <1.2> --build <34> --commit <sha> STORE
+//   ota.mjs register  --runtime <version> --version <1.2> --build <34> --commit <sha> [--embedded-at <ISO date>] STORE
 //   ota.mjs check-release --certificate <pem> --enabled <true|false> [--url <address>]
 //                     [--built-certificate <pem text>] [--channel <name>]
 //                                                   whether a built app's update settings may be released
@@ -24,7 +24,7 @@
 //   screens/public-assets/<sha256>                  marks a file that production has offered
 //   screens/updates/<id>.json                       { manifest, signature }; never changes
 //   screens/pointers/<channel>/ios/<runtime>.json   what a channel offers, and its last 20 changes
-//   screens/runtimes/ios/<runtime>.json             a released app: { version, build, commit }
+//   screens/runtimes/ios/<runtime>.json             a released app: { version, build, commit, embeddedAt, registeredAt }
 //   screens/runtimes/ios/index.json                 the released runtimes, newest first
 //
 // A phone trusts only the signature. Whoever can write to the bucket but has no key can at
@@ -269,10 +269,11 @@ function point(store, channel, runtime, offer, note) {
 }
 
 /** Registers a released app's runtime. No key is needed: this only says what may be published for. */
-export function register(store, { runtime, version, build, commit }) {
+export function register(store, { runtime, version, build, commit, embeddedAt }) {
   checkRuntime(runtime);
   if (!version || !build || !commit) refuse('register needs --version, --build and --commit.');
-  putJson(store, runtimeKey(runtime), { version, build, commit, registeredAt: new Date().toISOString() });
+  if (embeddedAt !== undefined && !Number.isFinite(Date.parse(embeddedAt))) refuse('Invalid embedded screen date.');
+  putJson(store, runtimeKey(runtime), { version, build, commit, embeddedAt, registeredAt: new Date().toISOString() });
   putJson(store, RUNTIMES_INDEX, { runtimes: [runtime, ...released(store).filter((each) => each !== runtime)] });
   return { runtime, version, build };
 }
@@ -354,6 +355,7 @@ function inspect(store, runtime, pointer, publicKey) {
   }
   const commit = pointer.history?.find((each) => each.update === pointer.update && each.commit)?.commit;
   return {
+    commit,
     what: `update ${manifest.id}, made ${manifest.createdAt}${commit ? ` from commit ${commit}` : ''}, ${files.length} files`,
     hashes: files.map((file) => file.hash),
   };
@@ -366,12 +368,12 @@ export async function promote(store, { runtime, certificate, confirm }) {
   const preview = getJson(store, pointerKey('preview', runtime));
   if (!target(preview)) refuse(`Nothing is on preview for runtime ${runtime}. Publish first.`);
   if (sameTarget(preview, getJson(store, pointerKey('production', runtime)))) return { unchanged: true, runtime, app };
-  const { what, hashes } = inspect(store, runtime, preview, trusted(certificate));
+  const { what, hashes, commit } = inspect(store, runtime, preview, trusted(certificate));
   await confirm(`Every phone on ${app.version} (${app.build}), or a release with the same native code, will get: ${what}.`);
   // The marks first, then the pointer: a phone is never offered a file the website keeps for testers.
   for (const hash of hashes) store.put(publicAssetKey(hash), 'public', 'text/plain');
   // What was just checked and shown is what is written, even if preview has moved since.
-  point(store, 'production', runtime, target(preview), { by: 'promote' });
+  point(store, 'production', runtime, target(preview), { by: 'promote', commit });
   return { runtime, app, what };
 }
 
@@ -389,6 +391,31 @@ export async function rollback(store, { runtime, key, certificate, confirm }) {
   // Production first: that is where the harm is.
   for (const channel of CHANNELS) point(store, channel, runtime, offer, { by: 'rollback' });
   return { runtime, app };
+}
+
+/** The latest TestFlight build and any screens newer than its bundled copy.
+ * A second build may reuse a runtime. Promotion time is not publication time. */
+export function latestScreens(store) {
+  const [runtime] = released(store);
+  if (!runtime) refuse('No TestFlight build is registered yet.');
+  const app = releasedApp(store, runtime);
+  // Older releases only recorded the time the upload finished.
+  const embedded = Date.parse(app.embeddedAt ?? app.registeredAt);
+  if (!Number.isFinite(embedded)) refuse('Missing TestFlight screen date.');
+  const offered = (channel) => {
+    const pointer = getJson(store, pointerKey(channel, runtime));
+    if (!pointer || pointer.rollback) return null;
+    const update = pointer.update && getJson(store, `screens/updates/${pointer.update}.json`);
+    if (!update?.manifest) refuse(`Missing ${channel} screen update record.`);
+    const manifest = JSON.parse(update.manifest);
+    const published = Date.parse(manifest.createdAt);
+    if (manifest.id !== pointer.update || manifest.runtimeVersion !== runtime || !Number.isFinite(published))
+      refuse(`Invalid ${channel} screen update record.`);
+    if (published <= embedded) return null;
+    const commit = pointer.history?.find((entry) => entry.update === pointer.update && entry.commit)?.commit;
+    return commit || refuse(`Missing source commit for the ${channel} screens.`);
+  };
+  return { ...app, preview: offered('preview'), production: offered('production') };
 }
 
 /** What each released runtime's channels offer. */
@@ -547,7 +574,7 @@ async function main([command, ...rest]) {
     const found = releasedApp(store, checkRuntime(need('runtime')));
     console.log(`${found.version} (${found.build})`);
   } else if (command === 'register') {
-    const result = register(store, { ...options, runtime: need('runtime') });
+    const result = register(store, { ...options, runtime: need('runtime'), embeddedAt: options['embedded-at'] });
     console.log(
       `Screen updates can now be published for ${result.version} (${result.build}), runtime ${result.runtime}.`,
     );

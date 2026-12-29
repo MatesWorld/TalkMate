@@ -217,7 +217,10 @@ MANUAL_ENTRIES = [
         "Apache-2.0",
         "Copyright Cohere Labs. Downloaded as the Q8_0 GGUF conversions from "
         "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf and "
-        "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf.",
+        "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf. "
+        "For the full model, TalkMate builds an English vocabulary decoder locally "
+        "using Diarize Context v2.3 (Apache-2.0) from "
+        "https://huggingface.co/diarize-io/cohere-transcribe-2.0-context-lora.",
     ),
     (
         "Qwen3-ASR 1.7B (speech recognition model)",

@@ -69,6 +69,17 @@ listen<BarDelete>("bar-delete", async ({ payload }) => {
   });
 });
 
+listen<"paste" | "copy">("bar-action-failed", async ({ payload }) => {
+  await Promise.all([showWindow(), syncLanguageFromSettings()]);
+  toast.error(
+    i18n.t(
+      payload === "paste"
+        ? "errors.pasteFailedTitle"
+        : "talkmateUi.fallback.copyFailed",
+    ),
+  );
+});
+
 // A shortcut conflict leaves the recording in ordinary dictation.
 listen("write-switch-unavailable", async () => {
   await Promise.all([showWindow(), syncLanguageFromSettings()]);

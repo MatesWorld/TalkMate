@@ -760,6 +760,7 @@
       "retires": "Tas bort den {{day}}. Då flyttas du till en nyare modell.",
       "moreModels": "Fler modeller",
       "moreModelsDetails": "Utforska alla tillgängliga modeller.",
+      "pairedCleanup": "Rensning via den parkopplade datorns API är inte tillgänglig. TalkMate använder en lokal modell om en sådan är installerad.",
       "onThisComputer": "På den här datorn",
       "fromYourSubscription": "Från din prenumeration",
       "off": "Av",

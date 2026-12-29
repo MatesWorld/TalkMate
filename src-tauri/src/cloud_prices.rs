@@ -84,36 +84,27 @@ impl CloudPrices {
                 known.fetched_at = Some(UNIX_EPOCH + Duration::from_secs(saved.fetched_at));
             }
         }
-        let unlisted: Vec<&String> = models
-            .iter()
-            .filter(|model| {
-                !known.asked_for.contains(*model)
-                    && known
-                        .prices
-                        .as_ref()
-                        .is_none_or(|prices| prices.price(model).is_none())
-            })
-            .collect();
+        let unlisted = models.iter().any(|model| {
+            !known.asked_for.contains(model)
+                && known
+                    .prices
+                    .as_ref()
+                    .is_none_or(|prices| prices.price(model).is_none())
+        });
         // A clock set back makes the list look new: it is then fetched again.
         let age = known
             .fetched_at
             .map(|at| now.duration_since(at).unwrap_or(KEPT));
-        let fetch = due(
-            age,
-            known.tried.map(|tried| tried.elapsed()),
-            !unlisted.is_empty(),
-        );
+        let fetch = due(age, known.tried.map(|tried| tried.elapsed()), unlisted);
         if fetch {
             known.tried = Some(Instant::now());
-            let unlisted: Vec<String> = unlisted.into_iter().cloned().collect();
-            known.asked_for.extend(unlisted);
         }
         (known.prices.clone(), fetch)
     }
 
     /// Puts a downloaded `document` in use and saves it. A document that is
     /// not the list keeps the last good copy. Whether any price changed.
-    fn take(&self, document: &str, now: SystemTime) -> anyhow::Result<bool> {
+    fn take(&self, document: &str, now: SystemTime, models: &[String]) -> anyhow::Result<bool> {
         let prices = PriceTable::read(document)
             .ok_or_else(|| anyhow::anyhow!("the price list could not be read"))?;
         let saved = Saved {
@@ -128,10 +119,11 @@ impl CloudPrices {
         let changed = known.prices.as_deref() != Some(&saved.prices);
         known.prices = Some(Arc::new(saved.prices));
         known.fetched_at = Some(now);
+        known.asked_for.extend(models.iter().cloned());
         Ok(changed)
     }
 
-    async fn download(&self) -> anyhow::Result<bool> {
+    async fn download(&self, models: &[String]) -> anyhow::Result<bool> {
         let response = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
@@ -140,10 +132,21 @@ impl CloudPrices {
             .send()
             .await?
             .error_for_status()?;
-        let document = response.bytes().await?;
-        anyhow::ensure!(document.len() <= LARGEST, "the price list is too large");
-        self.take(std::str::from_utf8(&document)?, SystemTime::now())
+        let document = read_list(response, LARGEST).await?;
+        self.take(std::str::from_utf8(&document)?, SystemTime::now(), models)
     }
+}
+
+async fn read_list(mut response: reqwest::Response, limit: usize) -> anyhow::Result<Vec<u8>> {
+    let mut document = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        anyhow::ensure!(
+            chunk.len() <= limit - document.len(),
+            "the price list is too large"
+        );
+        document.extend_from_slice(&chunk);
+    }
+    Ok(document)
 }
 
 fn priced(prices: Option<&PriceTable>, models: &[String]) -> HashMap<String, ModelPrice> {
@@ -171,7 +174,7 @@ pub async fn get_cloud_prices(
     let (known, fetch) = prices.plan(&models, SystemTime::now());
     let Some(known) = known else {
         if fetch {
-            if let Err(error) = prices.download().await {
+            if let Err(error) = prices.download(&models).await {
                 log::warn!("Could not download cloud prices: {error:#}");
             }
         }
@@ -184,8 +187,9 @@ pub async fn get_cloud_prices(
     if !fetch {
         return Ok(priced(known.as_deref(), &models));
     }
+    let current = priced(known.as_deref(), &models);
     tauri::async_runtime::spawn(async move {
-        match prices.download().await {
+        match prices.download(&models).await {
             Ok(true) => {
                 let _ = app.emit("cloud-prices-changed", ());
             }
@@ -193,7 +197,7 @@ pub async fn get_cloud_prices(
             Err(error) => log::warn!("Could not refresh cloud prices: {error:#}"),
         }
     });
-    Ok(priced(known.as_deref(), &models))
+    Ok(current)
 }
 
 #[cfg(test)]
@@ -215,6 +219,30 @@ mod tests {
         assert!(!due(day, recent, true));
     }
 
+    #[tokio::test]
+    async fn an_oversized_list_is_rejected_before_the_response_ends() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let serve = async {
+            let (mut peer, _) = listener.accept().await.unwrap();
+            assert!(peer.read(&mut [0; 1024]).await.unwrap() > 0);
+            peer.write_all(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n",
+            )
+            .await
+            .unwrap();
+            peer
+        };
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let (response, _peer) = tokio::join!(client.get(url).send(), serve);
+        let error = tokio::time::timeout(Duration::from_secs(2), read_list(response.unwrap(), 4))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.to_string(), "the price list is too large");
+    }
+
     #[test]
     fn the_last_good_list_is_kept_and_answers_at_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -222,10 +250,12 @@ mod tests {
         let models = vec!["gpt-6.1-terra".to_string(), "gpt-next".to_string()];
         let first = CloudPrices::new(dir.path());
         assert!(matches!(first.plan(&models, now), (None, true)));
-        assert!(first.take(LIST, now).unwrap());
+        assert!(first.take(LIST, now, &models).unwrap());
         // The same prices again are no change, and a broken list is not taken.
-        assert!(!first.take(LIST, now).unwrap());
-        assert!(first.take("{}", now).is_err() && first.take("<html>", now).is_err());
+        assert!(!first.take(LIST, now, &models).unwrap());
+        assert!(
+            first.take("{}", now, &models).is_err() && first.take("<html>", now, &models).is_err()
+        );
 
         // After a restart the saved copy answers. The model it lacks fetches
         // a newer list once, and a day later it is fetched again.
@@ -233,6 +263,11 @@ mod tests {
         let (known, fetch) = next.plan(&models, now);
         assert!(fetch);
         assert_eq!(priced(known.as_deref(), &models).len(), 1);
+        assert!(next.take("{}", now, &models).is_err());
+        assert!(!next.plan(&models, now).1);
+        next.known().tried = Some(Instant::now() - APART);
+        assert!(next.plan(&models, now).1);
+        assert!(!next.take(LIST, now, &models).unwrap());
         next.known().tried = None;
         assert!(!next.plan(&models, now).1);
         assert!(next.plan(&models, now + KEPT).1);

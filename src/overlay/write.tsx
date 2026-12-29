@@ -214,7 +214,6 @@ const Editor: React.FC = () => {
             dir="auto"
             value={request}
             rows={2}
-            maxLength={LONGEST_REQUEST}
             aria-label={placeholder}
             placeholder={placeholder}
             onChange={(event) => {

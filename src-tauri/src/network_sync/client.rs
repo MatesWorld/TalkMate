@@ -227,16 +227,17 @@ pub async fn forget(device: &PairedDevice, me: &str, key: &str) {
         log::debug!("{} was not told it was removed", device.name);
         return;
     };
-    let told = reached
-        .client
-        .post(format!("{}/peer/v1/forget", reached.base))
-        .bearer_auth(key)
-        .header(DEVICE_HEADER, me)
-        .timeout(FORGET_TIMEOUT)
-        .send()
-        .await;
+    let told = crate::paired_computer::notify_removal(
+        reached
+            .client
+            .post(format!("{}/peer/v1/forget", reached.base))
+            .bearer_auth(key)
+            .header(DEVICE_HEADER, me)
+            .timeout(FORGET_TIMEOUT),
+    )
+    .await;
     if let Err(error) = told {
-        log::debug!("{} was not told it was removed: {error}", device.name);
+        log::warn!("{} was not told it was removed: {error}", device.name);
     }
 }
 

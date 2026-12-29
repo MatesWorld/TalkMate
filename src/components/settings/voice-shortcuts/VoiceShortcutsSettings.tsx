@@ -98,18 +98,26 @@ export function VoiceShortcutsSettings() {
     () => localStorage.getItem(PROMO_DISMISSED_KEY) === "true",
   );
 
-  const load = async () => {
-    setShortcuts(await commands.getVoiceShortcuts());
-  };
-
   useEffect(() => {
-    load().catch((error) => toast.error(String(error)));
-    // Sync changed the list from another computer.
-    const unlisten = listen("sync-applied", () => {
-      load().catch(() => {});
-    });
+    let request = 0;
+    const load = async () => {
+      const current = ++request;
+      const list = await commands.getVoiceShortcuts();
+      if (request === current) setShortcuts(list);
+    };
+    const removed = listen<string>(
+      "voice-shortcut-removed",
+      ({ payload: id }) => {
+        setShortcuts((list) => list.filter((shortcut) => shortcut.id !== id));
+        void load().catch(() => {});
+      },
+    );
+    const synced = listen("sync-applied", () => void load().catch(() => {}));
+    void load().catch((error) => toast.error(String(error)));
     return () => {
-      void unlisten.then((stop) => stop());
+      request++;
+      void removed.then((stop) => stop());
+      void synced.then((stop) => stop());
     };
   }, []);
 

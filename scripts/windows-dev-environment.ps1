@@ -10,6 +10,20 @@ function Get-TauriBuildDirectory {
     return Join-Path $TargetDirectory "native-$Drive"
 }
 
+function Get-TauriBuildDrives {
+    param([Parameter(Mandatory = $true)][string]$TargetDirectory)
+
+    $mappings = @(subst)
+    foreach ($letter in @("U", "V", "W")) {
+        $directory = Get-TauriBuildDirectory -TargetDirectory $TargetDirectory -Drive $letter
+        $mapping = $mappings | Where-Object { $_.StartsWith("$letter`:\:", [StringComparison]::OrdinalIgnoreCase) }
+        if ($mapping -eq "$letter`:\: => $directory" -or
+            (-not $mapping -and -not (Test-Path "$letter`:"))) {
+            [pscustomobject]@{ Letter = $letter; Directory = $directory; Mapped = [bool]$mapping }
+        }
+    }
+}
+
 function Repair-ServeMateBuildCache {
     param([Parameter(Mandatory = $true)][string]$TargetDirectory)
 
@@ -104,10 +118,7 @@ function Initialize-WindowsDevEnvironment {
         $issues.Add("Install this repo's packages: run 'bun install' in $RepoRoot.")
     }
     $targetDirectory = Join-Path $RepoRoot "src-tauri\target"
-    $mappings = @(subst)
-    $availableDrive = @("U", "V", "W") | Where-Object {
-        ($mappings -contains "$_`:\: => $targetDirectory") -or -not (Test-Path "$_`:\")
-    } | Select-Object -First 1
+    $availableDrive = Get-TauriBuildDrives -TargetDirectory $targetDirectory | Select-Object -First 1
     if (-not $availableDrive) { $issues.Add("Free one drive letter from U: through W: for the short build path.") }
 
     # Microsoft's documented runtime registration, checked for both install scopes.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs the Mac app a build job made, and packs it as the installer (a
-# notarized disk image) and the update bundle. For the Release workflow's
+# notarized disk image) and the update bundle. For Desktop Preview's
 # signing job, which gives it Apple's credentials:
 #
 #   scripts/release/sign-macos.sh <TalkMate.app.tar> <version> <output folder>

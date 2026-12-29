@@ -6,6 +6,7 @@
 //   ota.mjs promote   --runtime <version> --certificate <pem> STORE
 //   ota.mjs rollback  --runtime <version> --certificate <pem> KEY STORE
 //   ota.mjs status    STORE
+//   ota.mjs check-store STORE  check access to the runtime index before a TestFlight build
 //   ota.mjs released  --runtime <version> STORE     which released app this is, or a refusal
 //   ota.mjs register  --runtime <version> --version <1.2> --build <34> --commit <sha> STORE
 //   ota.mjs check-release --certificate <pem> --enabled <true|false> [--url <address>]
@@ -578,6 +579,9 @@ async function main([command, ...rest]) {
       confirm,
     });
     console.log(`Phones on ${app(result)} go back to the screens they shipped with at their next launch.`);
+  } else if (command === 'check-store') {
+    // One read, including for a first release where the index does not exist yet.
+    released(store);
   } else if (command === 'status') {
     const apps = status(store);
     if (!apps.length) console.log('No release is registered yet.');

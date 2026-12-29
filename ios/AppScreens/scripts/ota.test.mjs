@@ -393,6 +393,10 @@ if (verb === 'get') {
 }
 
 test('with the real bucket: no unlocked key, no production change without a terminal, no guessing on errors', () => {
+  const first = withFakeBucket(['check-store']);
+  expect(first.status).toBe(0);
+  expect(first.log.at(-1)).toContain('object get talkmate-releases/screens/runtimes/ios/index.json');
+  expect(withFakeBucket(['check-store'], { fail: true }).status).toBe(1);
   const registered = withFakeBucket([
     'register',
     '--runtime',

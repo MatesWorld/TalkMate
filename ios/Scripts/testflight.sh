@@ -1,35 +1,68 @@
 #!/bin/bash
 # Preview release: builds the version on main and uploads it to App Store Connect.
 # The Internal Testers group in TestFlight gets every uploaded build automatically.
-# Run it after the release PR merges.
+# After the release PR merges: testflight.sh [--check-only] <approved merge commit>
 # Signing and upload use the Apple account signed in to Xcode on this Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ "$(git branch --show-current)" != "main" ] || [ -n "$(git status --porcelain)" ]; then
-    echo "Release from a clean main." >&2
-    exit 1
-fi
-git pull --ff-only
+fail() { echo "$*" >&2; exit 1; }
+check_only=no
+if [ "${1:-}" = --check-only ]; then check_only=yes; shift; fi
+[[ $# == 1 && ${1:-} =~ ^[0-9a-f]{40}$ ]] || fail "Usage: testflight.sh [--check-only] <full approved commit>"
+commit="$1"
+check_source() {
+    local changes
+    changes="$(git status --porcelain)"
+    [ "$(git branch --show-current)" = main ] && [ "$(git rev-parse HEAD)" = "$commit" ] &&
+        [ -z "$changes" ] || fail "Use a clean main at the approved commit. Nothing was uploaded."
+}
+check_source
+main="$(gh api repos/MatesWorld/TalkMate/commits/main --jq .sha)"
+[ "$commit" = "$main" ] || fail "The approved commit is not the current TalkMate main. Check the release again."
+
+# Check local signing before compiling. Xcode can manage distribution certificates remotely.
+local_config=Configuration/Local.xcconfig
+[ -f "$local_config" ] && git check-ignore -q "$local_config" ||
+    fail "Set up the ignored Configuration/Local.xcconfig on the release Mac first."
+value() { awk -F= -v key="$1" '{sub(/\/\/.*/, ""); gsub(/[[:space:]]/, "")} $1 == key {print $2}' "$local_config"; }
+team="$(value DEVELOPMENT_TEAM)"
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] && [ "$(value TALKMATE_BUNDLE_ID)" = com.talkmate.ios ] &&
+    [ "$(value TALKMATE_APP_GROUP)" = group.com.talkmate.ios ] ||
+    fail "Check the Apple team, TalkMate app ID and keyboard group in $local_config."
+# A development certificate's name can end in a personal ID. Check the team on the archive.
+identities="$(security find-identity -v -p codesigning)"
+[[ "$identities" == *"Apple Development:"* || "$identities" == *"Apple Distribution:"* ]] ||
+    fail "No valid Apple signing identity. Check Xcode Accounts."
+
+plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1"; }
+version="$(plist Configuration/App-Info.plist CFBundleShortVersionString)"
+build="$(plist Configuration/App-Info.plist CFBundleVersion)"
+check_version() {
+    [ "$(plist "$1" CFBundleShortVersionString)" = "$version" ] &&
+        [ "$(plist "$1" CFBundleVersion)" = "$build" ] || fail "$1 does not match $version ($build)."
+}
+check_version Configuration/Keyboard-Info.plist
+bun ../scripts/release/check-tests.ts ios "$commit"
+certificate=AppScreens/keys/certificate.pem
+git ls-files --error-unmatch "$certificate" >/dev/null 2>&1 && [ -s "$certificate" ] ||
+    fail "Set up screen updates and merge the public certificate first. See AppScreens/keys/README.md."
+openssl x509 -in "$certificate" -checkend 0 -noout >/dev/null || fail "Check the screen update certificate."
+[ -f "$HOME/.config/talkmate/screens-signing-key.sealed" ] || fail "The sealed screen signing key is missing on this Mac."
+node AppScreens/scripts/ota.mjs check-store --bucket talkmate-releases ||
+    fail "Check Cloudflare access before uploading to TestFlight."
+echo "TalkMate $version ($build) at $commit passed the release checks."
+if [ "$check_only" = yes ]; then exit 0; fi
+
 Scripts/prepare-llama.sh
 bash Scripts/prepare-lingoboard.sh
 Scripts/build-bridge.sh
-# This is TalkMate's own release: its screens follow our update service once the signing
-# certificate exists. Any other build of this repository runs the screens it shipped with.
+# Only TalkMate's own release follows our screen update service.
 export TALKMATE_SCREENS_UPDATES=official
 # Never with the test settings of prove-screens.sh, nor with a check's older JavaScript.
-env -u TALKMATE_SCREENS_UPDATES_URL -u TALKMATE_SCREENS_CERTIFICATE -u SCREENS_REUSE_NATIVE \
-    -u EXPO_PUBLIC_PROOF_LABEL -u EXPO_PUBLIC_PROOF_CRASH Scripts/build-screens.sh
-# Nothing is uploaded unless what is about to ship is as intended. Without a certificate in the
-# repository, screen updates are off. With one they are on, and the app follows our own address
-# on production and trusts only that certificate.
-settings="Packages/TalkMateScreens/xcframeworks/TalkMateScreens.xcframework/ios-arm64/TalkMateScreens.framework/Expo.plist"
-setting() { /usr/libexec/PlistBuddy -c "Print :$1" "$settings" 2>/dev/null | tr -d '[:space:]'; }
-[ -f "$settings" ] || { echo "The screens framework has no Expo.plist to check." >&2; exit 1; }
-node AppScreens/scripts/ota.mjs check-release --certificate AppScreens/keys/certificate.pem \
-    --enabled "$(setting EXUpdatesEnabled)" --url "$(setting EXUpdatesURL)" \
-    --built-certificate "$(setting EXUpdatesCodeSigningCertificate)" \
-    --channel "$(setting EXUpdatesRequestHeaders:expo-channel-name)"
+unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE SCREENS_REUSE_NATIVE \
+    EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
+Scripts/build-screens.sh
 
 out="$PWD/.build-support/Release"
 rm -rf "$out"
@@ -37,6 +70,29 @@ mkdir -p "$out"
 
 xcodebuild archive -project TalkMate.xcodeproj -scheme TalkMate -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$out/TalkMate.xcarchive" -allowProvisioningUpdates
+
+# Check what Xcode actually archived, including the keyboard, before the irreversible upload.
+app="$out/TalkMate.xcarchive/Products/Applications/TalkMate.app"
+keyboard="$app/PlugIns/TalkMateKeyboard.appex"
+check_version "$app/Info.plist"
+check_version "$keyboard/Info.plist"
+[ "$(plist "$app/Info.plist" CFBundleIdentifier)" = com.talkmate.ios ] &&
+    [ "$(plist "$keyboard/Info.plist" CFBundleIdentifier)" = com.talkmate.ios.keyboard ] &&
+    [ "$(plist "$out/TalkMate.xcarchive/Info.plist" ApplicationProperties:Team)" = "$team" ] ||
+    fail "The archived app, keyboard or signing team does not match TalkMate."
+framework="$app/Frameworks/TalkMateScreens.framework"
+setting() { plist "$framework/Expo.plist" "$1" | tr -d '[:space:]'; }
+node AppScreens/scripts/ota.mjs check-release --certificate "$certificate" \
+    --enabled "$(setting EXUpdatesEnabled)" --url "$(setting EXUpdatesURL)" \
+    --built-certificate "$(setting EXUpdatesCodeSigningCertificate)" \
+    --channel "$(setting EXUpdatesRequestHeaders:expo-channel-name)"
+# Use the runtime Expo reads on the phone. Recomputing it from the checkout
+# could register a different version or conceal a missing fingerprint file.
+runtime="$(setting EXUpdatesRuntimeVersion)"
+if [ "$runtime" = file:fingerprint ]; then
+    runtime="$(cat "$framework/EXUpdates.bundle/fingerprint")"
+fi
+[[ "$runtime" =~ ^[0-9a-f]{40}$ ]] || fail "Cannot identify the archived screens for updates."
 
 cat > "$out/ExportOptions.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -47,33 +103,21 @@ cat > "$out/ExportOptions.plist" <<'PLIST'
 	<string>app-store-connect</string>
 	<key>destination</key>
 	<string>upload</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
 </dict>
 </plist>
 PLIST
 
+check_source
 xcodebuild -exportArchive -archivePath "$out/TalkMate.xcarchive" \
     -exportOptionsPlist "$out/ExportOptions.plist" -exportPath "$out/Export" -allowProvisioningUpdates
 
-# The upload is in. Its screens' runtime version is registered, so publish-screens.sh accepts
-# updates for this build. The runtime is the one the archived framework carries, which is what
-# phones will send.
-if [ "$(setting EXUpdatesEnabled)" != "false" ]; then
-    info="$out/TalkMate.xcarchive/Info.plist"
-    carried="$(find "$out/TalkMate.xcarchive/Products/Applications" -path '*TalkMateScreens.framework/*' -name fingerprint -type f | head -n 1)"
-    if [ -n "$carried" ]; then
-        runtime="$(cat "$carried")"
-    else
-        runtime="$(cd AppScreens && npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion')"
-    fi
-    version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$info" || true)"
-    build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info" || true)"
-    register=(node AppScreens/scripts/ota.mjs register --bucket talkmate-releases --runtime "$runtime"
-        --version "$version" --build "$build"
-        --commit "$(git rev-parse HEAD)")
-    "${register[@]}" || {
-        # Running this script again would upload the build again.
-        echo "The build is uploaded, but its screens cannot be updated until this works, from $PWD:" >&2
-        echo "  bunx wrangler login && ${register[*]}" >&2
-        exit 1
-    }
-fi
+# Register the uploaded build without sending an update to any phone.
+register=(node AppScreens/scripts/ota.mjs register --bucket talkmate-releases --runtime "$runtime"
+    --version "$version" --build "$build" --commit "$commit")
+"${register[@]}" || {
+    echo "Already uploaded. Retry only screen registration from $PWD:" >&2
+    echo "  bunx wrangler login && ${register[*]}" >&2
+    exit 1
+}

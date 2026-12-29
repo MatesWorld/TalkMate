@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { YAML } from "bun";
+import { checkTests } from "../release/check-tests";
 import {
   compareVersions,
   oldFiles,
@@ -468,6 +469,51 @@ describe("retention", () => {
   });
 });
 
+describe("tests before a preview", () => {
+  const sha = "a".repeat(40);
+  const main = {
+    id: 42,
+    head_sha: sha,
+    head_branch: "main",
+    head_repository: { full_name: "MatesWorld/TalkMate" },
+    event: "push",
+    conclusion: "success",
+  };
+  const api = (runs: unknown[], passed: string[]) => (path: string) =>
+    path === "runs/42/jobs"
+      ? { jobs: passed.map((name) => ({ name, conclusion: "success" })) }
+      : { workflow_runs: runs };
+
+  test("accepts both desktop jobs or the iOS app and keyboard check", () => {
+    const desktop = api([main], ["rust-tests", "rust-tests-windows"]);
+    expect(checkTests("desktop", sha, desktop)).toEndWith("/runs/42");
+    const ios = api([{ ...main, event: "workflow_dispatch" }], ["check"]);
+    expect(checkTests("ios", sha, ios)).toEndWith("/runs/42");
+    expect(() =>
+      checkTests("desktop", sha, api([main], ["rust-tests"])),
+    ).toThrow("rust-tests-windows");
+    expect(() => checkTests("ios", sha, api([main], ["screens-code"]))).toThrow(
+      "check did not pass",
+    );
+  });
+
+  test("rejects an unrelated pass or a newer incomplete or failed run", () => {
+    for (const other of [
+      { event: "pull_request" },
+      { head_branch: "feature" },
+      { head_sha: "b".repeat(40) },
+      { head_repository: { full_name: "fork/TalkMate" } },
+    ])
+      expect(() =>
+        checkTests("ios", sha, api([{ ...main, ...other }], ["check"])),
+      ).toThrow("No tests");
+    for (const conclusion of ["failure", "cancelled", null])
+      expect(() =>
+        checkTests("ios", sha, api([{ ...main, conclusion }, main], ["check"])),
+      ).toThrow("Tests");
+  });
+});
+
 interface Step {
   uses?: string;
   if?: string;
@@ -483,10 +529,13 @@ interface Job {
   environment?: string;
   permissions?: Record<string, string>;
   "runs-on"?: string;
+  strategy?: { matrix: { os: string[] } };
   with?: Record<string, unknown>;
   steps?: Step[];
 }
 interface Workflow {
+  name: string;
+  concurrency: { group: string; "cancel-in-progress": boolean };
   on: Record<string, unknown>;
   permissions: Record<string, string>;
   jobs: Record<string, Job>;
@@ -495,14 +544,49 @@ interface Workflow {
 describe("who can release, and with what", () => {
   const load = (name: string) =>
     YAML.parse(read(`.github/workflows/${name}.yml`)) as Workflow;
-  const workflows = { release: load("release"), promote: load("promote") };
+  const workflows = {
+    release: load("release"),
+    promote: load("promote"),
+    rollback: load("rollback"),
+  };
   const jobs = Object.values(workflows).flatMap(({ jobs }) =>
     Object.entries(jobs),
   );
   const pinned = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 
+  test("release and rollback are separate actions that cannot run together", () => {
+    const { promote, rollback } = workflows;
+    expect(promote.name).toBe("Desktop Release");
+    expect(rollback.name).toBe("Desktop Rollback");
+    expect(rollback.concurrency).toEqual(promote.concurrency);
+    expect(promote.concurrency["cancel-in-progress"]).toBe(false);
+    for (const workflow of [promote, rollback]) {
+      const dispatch = workflow.on.workflow_dispatch as {
+        inputs: Record<string, unknown>;
+      };
+      expect(Object.keys(dispatch.inputs)).toEqual(["version"]);
+      expect(dispatch.inputs.version).toMatchObject({ required: true });
+      expect(workflow.jobs.channel.environment).toBe("desktop-publish");
+    }
+    const steps = (workflow: Workflow) =>
+      Object.values(workflow.jobs)
+        .flatMap((job) => job.steps?.map((step) => step.run))
+        .join("\n");
+    expect(steps(promote)).toContain('cli.ts promote "$VERSION"');
+    expect(steps(promote)).not.toContain("cli.ts roll-back");
+    expect(steps(rollback)).toContain('cli.ts roll-back "$VERSION"');
+    expect(steps(rollback)).not.toMatch(/cli\.ts promote|gh release create/);
+  });
+
   test("both desktop builds wait for the signing and packaging checks", () => {
     const { jobs } = workflows.release;
+    expect(workflows.release.name).toBe("Desktop Preview");
+    expect(jobs.check.permissions?.actions).toBe("read");
+    expect(
+      jobs.check.steps?.some((step) =>
+        step.run?.includes('check-tests.ts desktop "$GITHUB_SHA"'),
+      ),
+    ).toBe(true);
     for (const build of [jobs.macos, jobs.windows]) {
       expect(build.needs).toContain("preflight");
       expect(build.needs).toContain("tools");
@@ -574,8 +658,11 @@ describe("who can release, and with what", () => {
 
   test("every job uses the approved commit and GitHub's machines", () => {
     for (const [, job] of jobs) {
-      const machine = String(job["runs-on"] ?? job.with?.platform);
-      expect(machine).toMatch(/^(ubuntu-24\.04|macos-26|windows-2025)$/);
+      const machine = job["runs-on"] ?? job.with?.platform;
+      const machines =
+        machine === "${{ matrix.os }}" ? job.strategy!.matrix.os : [machine];
+      for (const os of machines)
+        expect(String(os)).toMatch(/^(ubuntu-24\.04|macos-26|windows-2025)$/);
       if (job.uses) expect(job.with?.ref).toBe("${{ github.sha }}");
       for (const step of job.steps ?? []) {
         if (step.uses) expect(step.uses).toMatch(pinned);
@@ -585,6 +672,25 @@ describe("who can release, and with what", () => {
           "persist-credentials": false,
         });
       }
+    }
+  });
+
+  test("both finished installers must start before testers get the preview", () => {
+    const { jobs } = workflows.release;
+    expect(jobs.publish.needs).toContain("try");
+    expect(jobs.try.needs).toContain("sign");
+    expect(jobs.try["runs-on"]).toBe("${{ matrix.os }}");
+    expect(jobs.try.strategy!.matrix.os).toEqual(["macos-26", "windows-2025"]);
+    for (const os of ["macOS", "Windows"]) {
+      const launch = jobs.try.steps!.find(
+        (step) => step.if === `runner.os == '${os}'`,
+      );
+      expect(launch?.run).toContain(
+        `scripts/release/check-${os.toLowerCase()}`,
+      );
+      expect(launch?.env).toEqual({
+        VERSION: "${{ needs.check.outputs.version }}",
+      });
     }
   });
 

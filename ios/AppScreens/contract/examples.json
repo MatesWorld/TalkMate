@@ -1235,6 +1235,11 @@
         }
       }
     ],
+    "devices.paste": [
+      {
+        "result": { "text": "482913" }
+      }
+    ],
     "devices.get": [
       {
         "result": {
@@ -1243,20 +1248,30 @@
               "id": "c-1",
               "name": "Studio PC",
               "state": "upToDate",
-              "lastSynced": "2026-12-23T08:50:00Z"
+              "lastSynced": "2026-12-23T08:50:00Z",
+              "kinds": [
+                "shortcut",
+                "vocabulary",
+                "note",
+                "dictation",
+                "clipboard"
+              ],
+              "transcription": false
             },
             {
               "id": "c-2",
               "name": "Old laptop",
               "state": "offline",
-              "lastSynced": null
+              "lastSynced": null,
+              "kinds": [
+                "shortcut",
+                "vocabulary",
+                "note",
+                "dictation",
+                "clipboard"
+              ],
+              "transcription": null
             }
-          ],
-          "kinds": [
-            "shortcut",
-            "vocabulary",
-            "note",
-            "dictation"
           ]
         }
       }
@@ -1265,7 +1280,8 @@
       {
         "params": {
           "kind": "clipboard",
-          "on": true
+          "on": true,
+          "id": "c-1"
         }
       }
     ],
@@ -1281,14 +1297,19 @@
         "result": {
           "outcome": "paired",
           "name": "Studio PC"
-        }
+        },
+        "params": {}
       },
       {
         "result": {
           "outcome": "cancelled",
           "name": null
-        }
+        },
+        "params": {}
       }
+    ],
+    "devices.refresh": [
+      { "params": { "id": "c-1" } }
     ],
     "devices.syncNow": [
       {}
@@ -1376,37 +1397,7 @@
         }
       }
     ],
-    "computer.setInUse": [
-      {
-        "params": {
-          "on": false
-        }
-      }
-    ],
     "computer.check": [
-      {}
-    ],
-    "computer.pair": [
-      {
-        "params": {
-          "from": "scan"
-        },
-        "result": {
-          "outcome": "paired",
-          "name": "Sam’s MacBook"
-        }
-      },
-      {
-        "params": {
-          "from": "paste"
-        },
-        "result": {
-          "outcome": "notACode",
-          "name": null
-        }
-      }
-    ],
-    "computer.disconnect": [
       {}
     ],
     "computer.chooseSpeech": [
@@ -2297,20 +2288,30 @@
             "id": "c-1",
             "name": "Studio PC",
             "state": "upToDate",
-            "lastSynced": "2026-12-23T08:50:00Z"
+            "lastSynced": "2026-12-23T08:50:00Z",
+            "kinds": [
+              "shortcut",
+              "vocabulary",
+              "note",
+              "dictation",
+              "clipboard"
+            ],
+            "transcription": false
           },
           {
             "id": "c-2",
             "name": "Old laptop",
             "state": "offline",
-            "lastSynced": null
+            "lastSynced": null,
+            "kinds": [
+              "shortcut",
+              "vocabulary",
+              "note",
+              "dictation",
+              "clipboard"
+            ],
+            "transcription": null
           }
-        ],
-        "kinds": [
-          "shortcut",
-          "vocabulary",
-          "note",
-          "dictation"
         ]
       }
     ],

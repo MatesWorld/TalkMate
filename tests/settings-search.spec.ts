@@ -1,6 +1,19 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 import { aiModelsStatus } from "./aiModels";
 
+function setHotkeys(page: Page, actions: Record<string, string[]>) {
+  return page.addInitScript((actions) => {
+    (window as any).testBindings = Object.fromEntries(
+      Object.entries(actions).flatMap(([action, bindings]) =>
+        ["", "_2", "_3"].map((suffix, index) => {
+          const id = action + suffix;
+          return [id, { id, name: id, current_binding: bindings[index] ?? "" }];
+        }),
+      ),
+    );
+  }, actions);
+}
 /** Mounts Settings on General and records closes. */
 async function openSettings(page: Page, platform = "macos", version = "14.2") {
   await page.addInitScript(
@@ -65,15 +78,7 @@ async function openSettings(page: Page, platform = "macos", version = "14.2") {
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       const { useAiModelsStore } = await import('/src/stores/aiModelsStore.ts');
       window.settingsSearchTest.setModels = status => useAiModelsStore.setState({ status });
@@ -317,31 +322,13 @@ test(
   "each action takes up to three shortcuts in same-size fields with Add beside them",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.addInitScript(() => {
-      const slot = (id: string, current_binding = "") => [
-        id,
-        { id, name: id, current_binding },
-      ];
-      (window as any).testBindings = Object.fromEntries([
-        slot("push_to_talk", "alt_left"),
-        slot("push_to_talk_2"),
-        slot("push_to_talk_3"),
-        slot("hands_free"),
-        slot("hands_free_2"),
-        slot("hands_free_3"),
-        slot("write_for_me", "ctrl+alt+w"),
-        slot("write_for_me_2", "f13"),
-        slot("write_for_me_3", "f14"),
-        slot("draw"),
-        slot("draw_2"),
-        slot("draw_3"),
-        slot("cancel", "escape"),
-        slot("cancel_2"),
-        slot("cancel_3"),
-        slot("paste_last_dictation", "ctrl+alt+v"),
-        slot("paste_last_dictation_2"),
-        slot("paste_last_dictation_3"),
-      ]);
+    await setHotkeys(page, {
+      push_to_talk: ["alt_left"],
+      hands_free: [],
+      write_for_me: ["ctrl+alt+w", "f13", "f14"],
+      draw: [],
+      cancel: ["escape"],
+      paste_last_dictation: ["ctrl+alt+v"],
     });
     await openSettings(page, "windows", "11");
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
@@ -406,22 +393,10 @@ test(
   "long shortcuts show every key at rest, with Change and Remove over the end on hover",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.addInitScript(() => {
-      const slot = (id: string, current_binding = "") => [
-        id,
-        { id, name: id, current_binding },
-      ];
-      (window as any).testBindings = Object.fromEntries([
-        slot("push_to_talk", "ctrl+super+space"),
-        slot("push_to_talk_2"),
-        slot("push_to_talk_3"),
-        slot("hands_free", "alt+shift+v"),
-        slot("hands_free_2"),
-        slot("hands_free_3"),
-        slot("write_for_me", "ctrl+alt+shift+super+f13"),
-        slot("write_for_me_2"),
-        slot("write_for_me_3"),
-      ]);
+    await setHotkeys(page, {
+      push_to_talk: ["ctrl+super+space"],
+      hands_free: ["alt+shift+v"],
+      write_for_me: ["ctrl+alt+shift+super+f13"],
     });
     await openSettings(page, "windows", "11");
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
@@ -483,25 +458,11 @@ test(
 test("recording takes mouse buttons and modifiers, cancels cleanly and survives switching fields", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const slot = (id: string, current_binding = "") => [
-      id,
-      { id, name: id, current_binding },
-    ];
-    (window as any).testBindings = Object.fromEntries([
-      slot("push_to_talk", "alt_left"),
-      slot("push_to_talk_2"),
-      slot("push_to_talk_3"),
-      slot("hands_free", "ctrl+space"),
-      slot("hands_free_2"),
-      slot("hands_free_3"),
-      slot("write_for_me", "w"),
-      slot("write_for_me_2"),
-      slot("write_for_me_3"),
-      slot("cancel", "escape"),
-      slot("cancel_2"),
-      slot("cancel_3"),
-    ]);
+  await setHotkeys(page, {
+    push_to_talk: ["alt_left"],
+    hands_free: ["ctrl+space"],
+    write_for_me: ["w"],
+    cancel: ["escape"],
   });
   await openSettings(page, "windows", "11");
   await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
@@ -728,8 +689,8 @@ test("the six categories keep sharing under Devices and About in the footer", as
   await expect(
     page.getByRole("heading", { name: "Devices", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".setting-row-flash h4")).toHaveText(
-    "Model sharing",
+  await expect(page.locator(".setting-row-flash h3")).toHaveText(
+    "Network access",
   );
   await nav
     .getByRole("button", { name: "About TalkMate", exact: true })

@@ -6,7 +6,7 @@ import { About, Notice, Notices } from './About';
 import { APIKeys, CostAndPrivacy } from './api';
 import { Cleanup } from './Cleanup';
 import { Computer, ComputerModels } from './computer';
-import { Devices } from './devices';
+import { DeviceDetails, Devices } from './devices';
 import { Dictation } from './Dictation';
 import { Keyboard } from './Keyboard';
 import { CleanupModelPicker, SpeechModelPicker } from './ModelPicker';
@@ -32,6 +32,7 @@ const routes: Routes<SettingsRoutes> = {
   apiKeys: page(APIKeys, { title: 'API keys' }),
   cost: page(CostAndPrivacy, { title: 'Cost and privacy' }),
   devices: page(Devices, { title: 'Devices' }),
+  device: page<SettingsRoutes['device']>(DeviceDetails, { title: (params) => params?.name ?? 'Device' }),
   computer: page(Computer, { title: 'Computer' }),
   models: page(ComputerModels, { title: 'Models' }),
   usage: page(Usage, { title: 'Usage' }),

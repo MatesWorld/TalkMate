@@ -870,48 +870,14 @@
       "devices": {
         "add": "Aggiungi dispositivo",
         "disconnect": "Disconnetti",
-        "activeNow": "Attivo ora",
-        "activeAgo": "Attivo {{time}}",
-        "phone": "Telefono",
-        "computer": "Computer",
-        "addDevice": {
-          "question": "TalkMate è già sull’altro dispositivo?",
-          "yes": "Sì, collegalo",
-          "yesHint": "Mostra un codice monouso",
-          "no": "No, scarica l’app",
-          "noHint": "iPhone o computer",
-          "gotCode": "Hai un codice da un altro computer?"
-        },
-        "getApp": {
-          "title": "Scarica l’app",
-          "opensAppStore": "Apre l’App Store",
-          "pointCamera": "Inquadra il codice con la fotocamera del telefono.",
-          "openPage": "Apri questa pagina sull’altro computer.",
-          "install": "Installa TalkMate, poi continua."
-        },
         "connect": {
-          "title": "Collega un dispositivo",
-          "scan": "Scansiona nell’app TalkMate",
-          "expiresIn": "Scade tra",
-          "expired": "Questo codice è scaduto",
-          "newCode": "Nuovo codice",
-          "cancelCode": "Annulla codice",
-          "phoneStep1": "Apri TalkMate sul telefono.",
-          "phoneStep2": "Tocca Scan QR code.",
-          "phoneStep3": "Inquadra questo schermo con la fotocamera.",
-          "computerStep1": "Apri TalkMate sull’altro computer.",
-          "computerStep2": "In Impostazioni → Dispositivi, fai clic su Aggiungi dispositivo sotto Condivisione modelli.",
-          "computerStep3": "Fai clic su Inserisci codice e digita questo codice.",
-          "firewall": "Non riesci a collegarti? Consenti TalkMate in Windows Firewall."
+          "newCode": "Nuovo codice"
         },
         "enterCode": {
-          "title": "Inserisci codice",
-          "onYourWifi": "Sulla tua rete Wi‑Fi",
           "looking": "Ricerca di computer…",
           "noneFound": "Nessun computer trovato",
           "code": "Codice",
-          "digit": "Cifra {{number}}",
-          "connect": "Connetti"
+          "digit": "Cifra {{number}}"
         }
       },
       "dictationLanguages": "Lingue di dettatura",
@@ -944,7 +910,13 @@
       "kinds": {
         "title": "Cosa sincronizzare"
       },
-      "models": "Condivisione modelli",
+      "paired": "Dispositivi abbinati",
+      "finish": "Completa abbinamento",
+      "notSyncing": "Sincronizzazione inattiva",
+      "removeDevice": "Rimuovi dispositivo",
+      "transcribe": "Trascrivi per {{device}}",
+      "copy": "Copia codice",
+      "scan": "Apri TalkMate → Impostazioni → Dispositivi",
       "add": {
         "show": "Mostra un codice",
         "showHint": "Per il tuo iPhone o un altro computer",
@@ -1044,11 +1016,7 @@
     "noInputDeviceTitle": "Nessun microfono trovato",
     "noInputDevice": "Non è stato rilevato alcun dispositivo di ingresso audio. Collega un microfono o delle cuffie e riprova.",
     "recordingFailed": "Impossibile avviare la registrazione: {{error}}",
-    "modelLoadFailed": "Impossibile caricare il modello: {{model}}",
-    "modelLoadFailedUnknown": "modello sconosciuto",
-    "pasteFailedTitle": "Impossibile incollare il testo",
-    "pasteFailed": "Non è stato possibile incollare il testo nell'applicazione attiva.",
-    "transcriptionFailedTitle": "Trascrizione non riuscita"
+    "pasteFailedTitle": "Impossibile incollare il testo"
   },
   "theme": {
     "title": "Tema dell'applicazione",

@@ -3,30 +3,6 @@ import Foundation
 import Testing
 @testable import TalkMateCore
 
-private func qwertyLayout() -> LetterLayout {
-    let pitch = CGSize(width: 39, height: 54)
-    let stagger: [CGFloat] = [0.5, 1.0, 2.0]
-    var keys: [LetterKey] = []
-    for (row, letters) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
-        for (column, letter) in letters.enumerated() {
-            let centre = CGPoint(x: (CGFloat(column) + stagger[row]) * pitch.width, y: (CGFloat(row) + 0.5) * pitch.height)
-            let hit = CGRect(x: centre.x - pitch.width / 2, y: centre.y - pitch.height / 2, width: pitch.width, height: pitch.height)
-            keys.append(LetterKey(letter: letter, cap: hit.insetBy(dx: 3, dy: 5.5), hitArea: hit, row: row))
-        }
-    }
-    let space = CGRect(x: 2.5 * pitch.width, y: 3 * pitch.height + 5.5, width: 5 * pitch.width, height: pitch.height - 11)
-    return LetterLayout(keys: keys, space: space, context: "phone")
-}
-
-private func tapPoints(_ letters: String, on layout: LetterLayout, nudges: [Int: (CGFloat, CGFloat)] = [:]) -> [CGPoint] {
-    let pitch = layout.pitch
-    return letters.enumerated().map { index, letter in
-        let cap = layout.keys.first { $0.letter == letter }!.cap
-        let nudge = nudges[index] ?? (0, 0)
-        return CGPoint(x: cap.midX + nudge.0 * pitch.width, y: cap.midY + nudge.1 * pitch.height)
-    }
-}
-
 private func apply(_ edit: RetroactiveWordRepair.EditStep, to text: String) -> String {
     var out = text
     out.removeLast(edit.deleteCount)
@@ -161,54 +137,28 @@ struct RetroactiveWordRepairTests {
             autocorrectEnabled: true, fieldAllowed: true, model: model, keys: nil
         ))
 
-        // 1. Changed document ID.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: UUID(), rawBefore: "were going", after: " end", selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
+        func allowed(token: String = "going", ending: String = " ",
+                     change: (inout RetroactiveWordRepair.ProxySnapshot) -> Void = { _ in }) -> Bool {
+            var proxy = RetroactiveWordRepair.ProxySnapshot(
+                document: doc, rawBefore: "were " + token, after: " end", selectedText: nil, now: 100.5
+            )
+            change(&proxy)
+            return RetroactiveWordRepair.canRewriteFinishedWord(
+                finished, plainToken: token, ending: ending, proxy: proxy, state: state, policy: policy
+            ) != nil
+        }
 
-        // 2. Non-empty selection.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were going", after: " end", selectedText: "x", now: 100.5),
-            state: state, policy: policy
-        ) == nil)
-
-        // 3. Changed after-context.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were going", after: " changed", selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
-
-        // 4. Stale (> 5s).
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were going", after: " end", selectedText: nil, now: 105.1),
-            state: state, policy: policy
-        ) == nil)
-
-        // 5. URL / email / secure field.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were going", after: " end", selectedText: nil, now: 100.5,
-                         traits: .init(fieldKind: .url)),
-            state: state, policy: policy
-        ) == nil)
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were going", after: " end", selectedText: nil, now: 100.5,
-                         traits: .init(isSecure: true)),
-            state: state, policy: policy
-        ) == nil)
-
-        // 6. TLD before `.`.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "com", ending: ".",
-            proxy: .init(document: doc, rawBefore: "were com", after: " end", selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
+        try #require(allowed())
+        #expect(!allowed { $0.document = UUID() })
+        #expect(!allowed { $0.selectedText = "x" })
+        #expect(!allowed { $0.after = " changed" })
+        #expect(!allowed { $0.now = 105.1 })
+        #expect(!allowed { $0.traits.fieldKind = .url })
+        #expect(!allowed { $0.traits.fieldKind = .email })
+        #expect(!allowed { $0.traits.isSecure = true })
+        #expect(!allowed(token: "com", ending: "."))
+        #expect(!allowed(token: "e\u{0301}"))
+        #expect(!allowed(token: "supercalifragilisticexpialidocious"))
 
         // 7. Unsafe left boundary (`@`).
         let mentionFinished = try #require(RetroactiveWordRepair.makeFinishedWord(
@@ -222,12 +172,7 @@ struct RetroactiveWordRepairTests {
             state: state, policy: policy
         ) == nil)
 
-        // 8. Emoji / combining mark in span or odd backticks before span.
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: "e\u{0301}", ending: " ",
-            proxy: .init(document: doc, rawBefore: "were e\u{0301}", after: " end", selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
+        // Only an unmatched backtick blocks the repair.
         for prefix in ["Use `code here ", "Use `code` here "] {
             let before = prefix + "were "
             let codeFinished = try #require(RetroactiveWordRepair.makeFinishedWord(
@@ -242,14 +187,6 @@ struct RetroactiveWordRepairTests {
             )
             #expect((span != nil) == (prefix == "Use `code` here "))
         }
-
-        // 9. Span > 24 UTF-16 code units.
-        let longToken = "supercalifragilisticexpialidocious"
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            finished, plainToken: longToken, ending: " ",
-            proxy: .init(document: doc, rawBefore: "were " + longToken, after: " end", selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
     }
 
     @Test func minimalSharedPrefixUndoReapplyAndSessionSuppression() throws {

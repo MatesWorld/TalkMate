@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useDictationReadiness } from "@/hooks/useDictationReadiness";
-import { Dialog } from "../ui";
+import { Dialog } from "../ui/Dialog";
 import { PrimaryButton } from "../shared/dialogChrome";
 import { SewingHoop } from "./SewingHoop";
 

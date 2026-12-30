@@ -144,7 +144,6 @@ test('a sealed key opens only with its passphrase', () => {
 
 test('publish refuses a runtime no released app has, and says which releases exist', () => {
   const { store: to, written } = store();
-  written.length = 0;
   const attempt = () =>
     publish(to, {
       exported: exported('x'),
@@ -169,7 +168,6 @@ test('publish refuses a runtime no released app has, and says which releases exi
 
 test('what phones are sent names our own address only, where a tester\'s code may go', () => {
   const { store: to, written } = store();
-  written.length = 0;
   const update = { exported: exported('x'), runtime: RUNTIME, commit: 'c', key: ours.key };
   expect(() =>
     publish({ ...to, real: true }, { ...update, certificate: ours.certificate, url: 'https://example.com/screens' }),
@@ -179,7 +177,6 @@ test('what phones are sent names our own address only, where a tester\'s code ma
 
 test('publish refuses a key that does not belong to the certificate', () => {
   const { store: to, written } = store();
-  written.length = 0;
   expect(() => send(to, 'one', theirs)).toThrow('does not belong');
   expect(written).toEqual([]);
 });
@@ -191,7 +188,6 @@ test('publish refuses a file without an extension, which would close the app at 
     join(at, 'metadata.json'),
     JSON.stringify({ fileMetadata: { ios: { bundle: '_expo/main.hbc', assets: [{ path: 'assets/0f3a', ext: '' }] } } }),
   );
-  written.length = 0;
   expect(() =>
     publish(to, { exported: at, runtime: RUNTIME, commit: 'c', key: ours.key, certificate: ours.certificate }),
   ).toThrow('no file extension');
@@ -200,7 +196,6 @@ test('publish refuses a file without an extension, which would close the app at 
 
 test('publish uploads the files, then the update, then the preview pointer', () => {
   const { store: to, written, read, pointer, folder } = store();
-  written.length = 0;
   const { id } = send(to);
   expect(written.length).toBe(4);
   expect(written.slice(0, 2).every((key) => /^screens\/assets\/[A-Za-z0-9_-]{43}$/.test(key))).toBe(true);

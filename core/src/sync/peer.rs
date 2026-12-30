@@ -138,9 +138,12 @@ struct Entry {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Cursor {
     at: u64,
-    /// The kinds the reading covered. A kind outside them was never read, so
-    /// sharing it means reading from the start.
+    /// The kinds covered by the latest exchange.
     kinds: Vec<Kind>,
+    /// Keep the app's place in History and Notes while the keyboard reads
+    /// only the typing lists. Older ledgers have just the latest exchange.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    paused: BTreeMap<Kind, u64>,
     /// The ledger the numbers count in.
     epoch: String,
 }
@@ -148,12 +151,34 @@ struct Cursor {
 impl Cursor {
     /// Where to read from to cover `kinds` in `epoch`.
     fn from(&self, kinds: &[Kind], epoch: &str) -> u64 {
-        let covered = kinds.iter().all(|kind| self.kinds.contains(kind));
-        if covered && self.epoch == epoch {
-            self.at
-        } else {
-            0
+        if self.epoch != epoch {
+            return 0;
         }
+        kinds
+            .iter()
+            .map(|kind| {
+                if self.kinds.contains(kind) {
+                    self.at
+                } else {
+                    self.paused.get(kind).copied().unwrap_or(0)
+                }
+            })
+            .min()
+            .unwrap_or(self.at)
+    }
+
+    fn advance(&mut self, kinds: Vec<Kind>, epoch: String, at: u64) {
+        if self.epoch == epoch {
+            for &kind in &self.kinds {
+                self.paused.insert(kind, self.at);
+            }
+            self.paused.retain(|kind, _| !kinds.contains(kind));
+        } else {
+            self.paused.clear();
+        }
+        self.at = at;
+        self.epoch = epoch;
+        self.kinds = kinds;
     }
 }
 
@@ -273,7 +298,18 @@ impl Ledger {
     /// Records what changed on this device since the last look: a new or
     /// edited item gets a new stamp, and one that is gone a tombstone.
     pub async fn refresh<L: LocalData>(&mut self, local: &L, now: i64) -> Result<(), L::Error> {
-        for kind in Kind::PEER {
+        self.refresh_kinds(local, now, &Kind::PEER).await
+    }
+
+    // A keyboard exchange only needs the typing lists. Unread lists must
+    // remain untouched, including their local expiry and deletion records.
+    async fn refresh_kinds<L: LocalData>(
+        &mut self,
+        local: &L,
+        now: i64,
+        kinds: &[Kind],
+    ) -> Result<(), L::Error> {
+        for &kind in kinds {
             let here = local.versions(kind).await?;
             if kind == Kind::Dictation {
                 // Read after the live list so a concurrent prune can never
@@ -574,15 +610,12 @@ impl Ledger {
         let touched = self.take(local, request.changes, &shared, now).await?;
         // A page that leaves a gap is taken but not counted: the asking
         // device sends again from where this one has read to.
-        state.read = Cursor {
-            at: if request.after <= read_at {
-                read_at.max(request.upto)
-            } else {
-                read_at
-            },
-            kinds: shared.clone(),
-            epoch: request.epoch,
+        let read = if request.after <= read_at {
+            read_at.max(request.upto)
+        } else {
+            read_at
         };
+        state.read.advance(shared.clone(), request.epoch, read);
         let since = if request.since_epoch == self.epoch {
             state.sent = request.since;
             request.since
@@ -590,7 +623,6 @@ impl Ledger {
             0
         };
         let page = self.page(local, since, &shared).await?;
-        let read = state.read.at;
         self.record_peer(peer, state);
         Ok((
             Answer {
@@ -613,14 +645,14 @@ impl Ledger {
         kinds: &[Kind],
         now: i64,
     ) -> Result<Request, L::Error> {
-        self.refresh(local, now).await?;
+        self.refresh_kinds(local, now, kinds).await?;
         let state = self.peers.get(peer).cloned().unwrap_or_default();
         let page = self.page(local, state.sent, kinds).await?;
         Ok(Request {
             offer: false,
             kinds: kinds.to_vec(),
             epoch: self.epoch.clone(),
-            since: state.read.at,
+            since: state.read.from(kinds, &state.read.epoch),
             since_epoch: state.read.epoch.clone(),
             after: state.sent,
             upto: page.upto,
@@ -643,24 +675,14 @@ impl Ledger {
         let shared = both(kinds, &answer.kinds);
         // An edit made while the network was answering must get its own stamp
         // before an older reply can replace it.
-        self.refresh(local, now).await?;
+        self.refresh_kinds(local, now, &shared).await?;
         let touched = self.take(local, answer.changes, &shared, now).await?;
         let mut state = self.peers.get(peer).cloned().unwrap_or_default();
-        // The answer counted from where this device asked. When that was
-        // in another ledger, or left out a kind now shared, read it again
-        // from the start.
-        let valid = request.since == 0
-            || (state.read.epoch == answer.epoch
-                && shared.iter().all(|kind| state.read.kinds.contains(kind)));
-        state.read = Cursor {
-            at: if valid {
-                state.read.from(&shared, &answer.epoch).max(answer.upto)
-            } else {
-                0
-            },
-            kinds: shared,
-            epoch: answer.epoch,
-        };
+        // A reset during the exchange can invalidate the requested position.
+        let read = state.read.from(&shared, &answer.epoch);
+        let valid = request.since <= read;
+        let at = if valid { read.max(answer.upto) } else { 0 };
+        state.read.advance(shared, answer.epoch, at);
         state.sent = answer.read;
         let done = valid && !answer.more && !request.more && answer.read >= request.upto;
         self.record_peer(peer, state);
@@ -1140,6 +1162,36 @@ mod tests {
         for device in [&a, &b] {
             assert_eq!(device.all(Kind::Vocabulary), ["w-a=Kubernetes"]);
         }
+    }
+
+    #[test]
+    fn keyboard_and_app_alternate_without_losing_other_changes() {
+        let (phone, desk) = (Device::new("phone"), Device::new("desk"));
+        desk.set(Kind::Note, "n", "first");
+        phone.sync_with(&desk);
+        let full_read = phone.ledger.lock().unwrap().peers["desk"].read.at;
+        assert!(full_read > 0);
+        phone.share(&[Kind::Shortcut, Kind::Vocabulary]);
+        desk.set(Kind::Note, "n", "second");
+        desk.set(Kind::Vocabulary, "word", "TalkMate");
+        desk.set(Kind::Shortcut, "key", "expand");
+        phone.set(Kind::Dictation, "d", "recorded");
+        assert!(phone.sync_with(&desk).done);
+        assert_eq!(phone.all(Kind::Vocabulary), ["word=TalkMate"]);
+        assert_eq!(phone.all(Kind::Shortcut), ["key=expand"]);
+        assert_eq!(phone.all(Kind::Note), ["n=first"]);
+        assert!(desk.all(Kind::Dictation).is_empty());
+        assert!(!phone.sync_with(&desk).applied);
+        desk.delete(Kind::Shortcut, "key");
+        phone.sync_with(&desk);
+        assert!(phone.all(Kind::Shortcut).is_empty());
+
+        phone.share(&Kind::PEER);
+        let cursor = phone.ledger.lock().unwrap().peers["desk"].read.clone();
+        assert_eq!(cursor.from(&Kind::PEER, &cursor.epoch), full_read);
+        assert!(phone.sync_with(&desk).done);
+        assert_eq!(phone.all(Kind::Note), ["n=second"]);
+        assert_eq!(desk.all(Kind::Dictation), ["d=recorded"]);
     }
 
     #[test]

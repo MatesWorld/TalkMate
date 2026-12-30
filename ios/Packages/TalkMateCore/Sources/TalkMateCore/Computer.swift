@@ -58,7 +58,7 @@ public struct PairingLink: Equatable, Sendable, Identifiable {
     }
 
     /// 16 bytes as 22 characters of URL-safe base64 without padding.
-    private static func isSecret(_ text: String) -> Bool {
+    static func isSecret(_ text: String) -> Bool {
         guard text.count == 22, text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
         let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="
         return Data(base64Encoded: base64)?.count == 16
@@ -74,7 +74,7 @@ public struct PairingLink: Equatable, Sendable, Identifiable {
 }
 
 /// Settings › Computer › **Use computer**: whether dictations may use the paired Connected Computer.
-/// On by default, and on again for each new pairing. Off, the pairing stays saved and this device
+/// Off for new connections. While off, the pairing stays saved and this device
 /// does all the work without asking the computer. Only the user changes it: a computer that does
 /// not answer never turns it off.
 public enum ComputerUse {
@@ -84,9 +84,9 @@ public enum ComputerUse {
         store?.object(forKey: key) as? Bool ?? true
     }
 
-    /// Back to on, for a computer that is forgotten or newly paired.
+    /// Older pairings without a stored preference remain on. New ones start off.
     public static func reset(in store: UserDefaults?) {
-        store?.removeObject(forKey: key)
+        store?.set(false, forKey: key)
     }
 
     /// The paired computer when dictations may use it, otherwise nil.

@@ -159,8 +159,10 @@ struct RootView: View {
             openedByLink = true
             offeredUpdate = nil
             // A code from a computer's TalkMate, scanned with the Camera app.
-            if let link = PairingLink(url.absoluteString) { offeredComputer = .link(link); return }
-            if PairingLink.isOutdated(url.absoluteString) { offeredComputer = .outdated; return }
+            if CodeScanner.acceptsDevice(url.absoluteString) {
+                offeredComputer = SyncPairingLink(url.absoluteString).map(OfferedComputer.link) ?? .outdated
+                return
+            }
             if let step = SetupLink(url: url) { openSetup(step) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -222,7 +224,7 @@ struct RootView: View {
         }
         .sheet(item: $offeredComputer) { link in
             NavigationStack {
-                ComputerView(offered: link.link, offeredOutdated: link.link == nil)
+                DevicesView(network: coordinator.network, offer: link)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { offeredComputer = nil } } }
             }
             .undoBanner()
@@ -401,18 +403,8 @@ private struct NotesSurface: View {
                 // The list draws its own title. The name stays for the editor's back button.
                 .navigationTitle("Notes")
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: NoteRoute.self) { open in
-                    NoteEditorView(coordinator: coordinator, note: note(open), title: title(open)).id(open)
-                }
+                .navigationDestination(for: NoteRoute.self) { $0.editor(coordinator) }
         }
-    }
-
-    private func note(_ open: NoteRoute) -> Note? {
-        if case .note(let id) = open { coordinator.notes.first { $0.id == id } } else { nil }
-    }
-
-    private func title(_ open: NoteRoute) -> String? {
-        if case .new(_, let title) = open { title } else { nil }
     }
 }
 
@@ -461,10 +453,11 @@ private struct Sidebar: View {
 
 /// A computer's code opened from outside TalkMate, such as with the Camera app.
 enum OfferedComputer: Identifiable {
-    case link(PairingLink)
-    /// A code this TalkMate cannot use: the user shows a new one.
+    case link(SyncPairingLink)
     case outdated
 
-    var id: String { link?.id ?? "outdated" }
-    var link: PairingLink? { if case .link(let link) = self { link } else { nil } }
+    var id: String {
+        if case .link(let link) = self { return link.id }
+        return "outdated"
+    }
 }

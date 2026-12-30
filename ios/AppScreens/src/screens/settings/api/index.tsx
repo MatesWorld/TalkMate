@@ -15,9 +15,6 @@ import { Column, Footnote, useChange } from '../parts';
 import type { SettingsRoutes } from '../routes';
 import { costAndPrivacy, keyLine, planAction, planLine, planSignOutNote, planUsagePage } from './words';
 
-// One provider in a model picker, and Gemini's Smart or Verbatim.
-export { GeminiModePicker, ProviderCard } from '../ProviderCard';
-
 type Provider = API['providers'][number];
 
 export function APIKeys() {
@@ -163,11 +160,7 @@ export function APIKeys() {
             </View>
           ))}
         </SettingsCard>
-        {computer ? (
-          <Footnote
-            text={`While Use computer is on and ${computer} answers, it chooses the models. Your keys are used only when it does not.`}
-          />
-        ) : null}
+        {computer ? <Footnote text={`TalkMate uses your keys only when ${computer} is unavailable.`} /> : null}
         {lastFailure ? <Footnote text={`Last request: ${lastFailure}`} /> : null}
         <SettingsCard>
           <LinkRow title="Cost and privacy" icon="chevron-right" onPress={() => nav.open('cost')} />

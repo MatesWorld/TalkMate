@@ -42,8 +42,6 @@ export type Nav<R extends Params = Params> = {
   setTall(tall: boolean): void;
   /** Whether this route is the one in front. Only the front route shows the Undo banner. */
   isFront: boolean;
-  /** Whether this route is a sheet. */
-  isSheet: boolean;
 };
 
 export const NavContext = createContext<Nav | null>(null);

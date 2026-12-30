@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { expect, test, type Page } from "@playwright/test";
 import {
   estimate,
@@ -165,15 +166,7 @@ async function openUsage(
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-    import * as RefreshRuntime from '/@react-refresh';
-    RefreshRuntime.injectIntoGlobalHook(window);
-    window.$RefreshReg$=()=>{};
-    window.$RefreshSig$=()=>type=>type;
-    window.__vite_plugin_react_preamble_installed__=true;
-    const {default: React}=await import('/node_modules/.vite/deps/react.js');
-    const {default: ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js');
-    await import('/src/App.css');
-    await import('/src/i18n/index.ts');
+    ${reactBoot}
     const { TipLayer }=await import('/src/components/ui/TipLayer.tsx');
     const { UsageModal }=await import('/src/components/usage/UsageScreen.tsx');
     const Harness = () => {
@@ -396,7 +389,7 @@ async function openSidebar(
         show_whats_new_on_update: showOnUpdate,
         whats_new_last_seen_version: lastSeen,
       };
-      const sidebarTest = { usage: 0, settings: 0, changes: [] as string[] };
+      const sidebarTest = { usage: 0, changes: [] as string[] };
       Object.assign(window, {
         sidebarTest,
         __TAURI_OS_PLUGIN_INTERNALS__: { os_type: "windows" },
@@ -423,15 +416,7 @@ async function openSidebar(
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root" style="height:100vh;display:flex"></div><script type="module">
-    import * as RefreshRuntime from '/@react-refresh';
-    RefreshRuntime.injectIntoGlobalHook(window);
-    window.$RefreshReg$=()=>{};
-    window.$RefreshSig$=()=>type=>type;
-    window.__vite_plugin_react_preamble_installed__=true;
-    const {default: React}=await import('/node_modules/.vite/deps/react.js');
-    const {default: ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js');
-    await import('/src/App.css');
-    await import('/src/i18n/index.ts');
+    ${reactBoot}
     const { TipLayer }=await import('/src/components/ui/TipLayer.tsx');
     const { Sidebar }=await import('/src/components/Sidebar.tsx');
     const { WhatsNewGate }=await import('/src/components/whats-new/index.ts');
@@ -442,7 +427,7 @@ async function openSidebar(
         React.createElement(WhatsNewGate, { revealed: true }),
         React.createElement(Sidebar, {
           activeSection: 'home', onSectionChange() {},
-          settingsOpen: false, onOpenSettings() { window.sidebarTest.settings++; },
+          settingsOpen: false, onOpenSettings() {},
           usageOpen: usage, onOpenUsage() { window.sidebarTest.usage++; setUsage(true); },
           onOpenSetupAssistant() {},
         }));

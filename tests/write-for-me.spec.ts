@@ -106,7 +106,6 @@ test("a request listens in the Dictation Capsule, with its controls", async ({
   // transcription off.
   await expect(page.locator(".live-card")).toHaveText("Say what to write");
 
-  // ✓ finishes the request; cancel drops it.
   await capsule.locator(".cap-btn.accept").click();
   expect(await calls(page, "finish_operation")).toHaveLength(1);
   await capsule.locator(".cap-btn.cancel").click();
@@ -153,7 +152,6 @@ test("with live transcription, the card says what to say, then that it listens, 
   expect(Math.abs(middle(line) - middle(box))).toBeLessThan(1);
   expect((await card.boundingBox())?.height).toBe(box?.height);
 
-  // Then the words, where live transcription puts them.
   await emit(page, "live-transcript", {
     settled: "make it",
     tentative: " shorter",
@@ -241,7 +239,6 @@ test("a click on the request's card types it instead, with the words so far", as
   expect(
     (await calls(page, "write_type_instead")).map((call) => call.args),
   ).toEqual([{ heard: "reply that Friday works" }]);
-  // Nothing is finished or sent.
   expect(await calls(page, "finish_operation")).toHaveLength(0);
   expect(await calls(page, "write_submit")).toHaveLength(0);
 
@@ -834,7 +831,6 @@ test("an unclear reply is explained centred, without repeating a long request", 
     text: request,
     request,
   });
-  // The request shows at the top.
   await expect(card.locator(".wr-request")).toHaveText(`“${request}”`);
   const message = card.getByRole("alert");
   await expect(message).toHaveText(
@@ -926,13 +922,8 @@ const resultWindow = (lines: number) => ({
 });
 
 /** A result shown in the window the backend makes for it. */
-async function openResult(
-  page: Page,
-  text: string,
-  lines: number,
-  options = {},
-) {
-  const card = await openCard(page, result({ text }), options);
+async function openResult(page: Page, text: string, lines: number) {
+  const card = await openCard(page, result({ text }));
   await page.setViewportSize(resultWindow(lines));
   return card;
 }

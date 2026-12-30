@@ -7,8 +7,6 @@ import UIKit
 /// `settings.*`: what the Settings overview, Dictation and AI Text Cleanup show and change.
 @MainActor
 final class SettingsHandler {
-    private let feed: ChangeFeed<Wire.Settings>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let coordinator = app.coordinator
         let feed = ChangeFeed(.settingsChanged, app) { Self.state(coordinator) }
@@ -25,7 +23,6 @@ final class SettingsHandler {
         feed.follow(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: KeyboardPreferences.store))
         // The keyboard is set up in iOS Settings, so look again on coming back.
         feed.follow(UIApplication.didBecomeActiveNotification)
-        self.feed = feed
 
         handlers.answer(.settingsGet) { feed.value() }
         handlers.run(.settingsSet) { (change: Wire.SettingsChange) in
@@ -78,28 +75,9 @@ final class SettingsHandler {
             keepRecordings: RecordingRetention.current.rawValue,
             keepRecordingsOptions: RecordingRetention.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
             autoSend: KeyboardPreferences.autoSend,
-            stepsLeft: [coordinator.stillNeedsModels, !KeyboardPreferences.isSetUp].count { $0 },
+            stepsLeft: [coordinator.needsModels, !KeyboardPreferences.keyboardSetUp].count { $0 },
             computer: ComputerStore.computer.map { Wire.ComputerInUse(name: $0.name, inUse: ComputerUse.isOn(in: KeyboardPreferences.store)) },
-            devices: coordinator.network.computers.map(\.name),
+            devices: coordinator.network.computers.map(\.name) + coordinator.network.legacyComputers.map(\.name),
             savedKeys: (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(APIKeys.saved.contains).map(\.name))
-    }
-}
-
-// What the overview and its pages say about the models in use, given what the API keys do (`api`).
-// The same three are private to `SettingsView.swift`. These take over when the Swift screens go.
-private extension DictationCoordinator {
-    func speechTitle(_ api: PersonalAPIChoice) -> String {
-        let model = availableSettings.speechModel
-        return api.title(for: .speech) ?? imports.first { $0.model == .speech(model) }?.name
-            ?? (installed.contains(.speech(model)) ? model.title : SettingsSummary.notDownloaded)
-    }
-
-    /// Nil until this device's own model is downloaded, when no provider cleans.
-    func cleanupTitle(_ api: PersonalAPIChoice) -> String? {
-        api.title(for: .cleanup) ?? cleanupInUse.flatMap { chosen in imports.first { $0.model == .cleanup(chosen) }?.name ?? chosen.title }
-    }
-
-    func cleanupFollowsStyle(_ api: PersonalAPIChoice) -> Bool {
-        SettingsSummary.followsStyle(api: api, model: cleanupInUse ?? settings.cleanupModel)
     }
 }

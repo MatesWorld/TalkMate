@@ -19,6 +19,7 @@ import {
   PageHeader,
   RowCard,
   SearchRow,
+  sortCollection,
   type SortOrder,
 } from "../../shared/pageChrome";
 import { VocabularyEditorDialog } from "./VocabularyEditorDialog";
@@ -31,23 +32,6 @@ type ActiveDialog =
   | { kind: "add"; prefill: string }
   | { kind: "edit"; entry: PersonalVocabularyEntry }
   | null;
-
-const sorted = (entries: PersonalVocabularyEntry[], order: SortOrder) => {
-  switch (order) {
-    case "newest":
-      return [...entries].sort((l, r) =>
-        r.createdAt.localeCompare(l.createdAt),
-      );
-    case "oldest":
-      return [...entries].sort((l, r) =>
-        l.createdAt.localeCompare(r.createdAt),
-      );
-    case "alphabetical":
-      return [...entries].sort((l, r) =>
-        l.term.localeCompare(r.term, undefined, { sensitivity: "base" }),
-      );
-  }
-};
 
 export function PersonalVocabularySettings() {
   const { t } = useTranslation();
@@ -99,7 +83,12 @@ export function PersonalVocabularySettings() {
           ),
         )
       : entries;
-    return sorted(matches, order);
+    return sortCollection(
+      matches,
+      order,
+      (item) => item.createdAt,
+      (item) => item.term,
+    );
   }, [entries, search, order]);
 
   // Saves the dialog's term. Returns the backend's message on rejection so the

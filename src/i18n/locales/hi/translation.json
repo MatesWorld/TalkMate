@@ -860,48 +860,14 @@
       "devices": {
         "add": "डिवाइस जोड़ें",
         "disconnect": "डिस्कनेक्ट करें",
-        "activeNow": "अभी सक्रिय",
-        "activeAgo": "{{time}} सक्रिय",
-        "phone": "फ़ोन",
-        "computer": "कंप्यूटर",
-        "addDevice": {
-          "question": "क्या दूसरे डिवाइस पर TalkMate है?",
-          "yes": "हाँ, कनेक्ट करें",
-          "yesHint": "एक बार का कोड दिखाएँ",
-          "no": "नहीं, ऐप लें",
-          "noHint": "iPhone या कंप्यूटर",
-          "gotCode": "दूसरे कंप्यूटर से कोड मिला है?"
-        },
-        "getApp": {
-          "title": "ऐप लें",
-          "opensAppStore": "App Store खुलता है",
-          "pointCamera": "फ़ोन का कैमरा कोड की ओर करें।",
-          "openPage": "दूसरे कंप्यूटर पर यह पेज खोलें।",
-          "install": "TalkMate इंस्टॉल करें, फिर जारी रखें।"
-        },
         "connect": {
-          "title": "डिवाइस कनेक्ट करें",
-          "scan": "TalkMate ऐप में स्कैन करें",
-          "expiresIn": "बचा समय",
-          "expired": "इस कोड की समय-सीमा खत्म हो गई",
-          "newCode": "नया कोड",
-          "cancelCode": "कोड रद्द करें",
-          "phoneStep1": "अपने फ़ोन पर TalkMate खोलें।",
-          "phoneStep2": "Scan QR code पर टैप करें।",
-          "phoneStep3": "कैमरा इस स्क्रीन की ओर करें।",
-          "computerStep1": "दूसरे कंप्यूटर पर TalkMate खोलें।",
-          "computerStep2": "सेटिंग → डिवाइस में, मॉडल शेयरिंग के नीचे “डिवाइस जोड़ें” पर क्लिक करें।",
-          "computerStep3": "“कोड दर्ज करें” पर क्लिक करें और यह कोड टाइप करें।",
-          "firewall": "कनेक्ट नहीं हो रहा? Windows फ़ायरवॉल में TalkMate को अनुमति दें।"
+          "newCode": "नया कोड"
         },
         "enterCode": {
-          "title": "कोड दर्ज करें",
-          "onYourWifi": "आपके Wi‑Fi पर",
           "looking": "कंप्यूटर खोजे जा रहे हैं…",
           "noneFound": "कोई कंप्यूटर नहीं मिला",
           "code": "कोड",
-          "digit": "अंक {{number}}",
-          "connect": "कनेक्ट करें"
+          "digit": "अंक {{number}}"
         }
       },
       "dictationLanguages": "डिक्टेशन की भाषाएँ",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "क्या सिंक करना है"
       },
-      "models": "मॉडल शेयरिंग",
+      "paired": "जुड़े हुए डिवाइस",
+      "finish": "पेयरिंग पूरी करें",
+      "notSyncing": "सिंक नहीं हो रहा है",
+      "removeDevice": "डिवाइस हटाएँ",
+      "transcribe": "{{device}} के लिए ट्रांसक्राइब करें",
+      "copy": "कोड कॉपी करें",
+      "scan": "TalkMate → सेटिंग्स → डिवाइस खोलें",
       "add": {
         "show": "कोड दिखाएँ",
         "showHint": "आपके iPhone या दूसरे कंप्यूटर के लिए",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "कोई माइक्रोफ़ोन नहीं मिला",
     "noInputDevice": "कोई ऑडियो इनपुट डिवाइस नहीं मिला. कृपया माइक्रोफ़ोन या हेडसेट कनेक्ट करके फिर से कोशिश करें.",
     "recordingFailed": "रिकॉर्डिंग शुरू नहीं हो सकी: {{error}}",
-    "modelLoadFailed": "मॉडल लोड नहीं हो सका: {{model}}",
-    "modelLoadFailedUnknown": "अज्ञात मॉडल",
-    "pasteFailedTitle": "टेक्स्ट पेस्ट नहीं हो सका",
-    "pasteFailed": "खुले हुए ऐप्लिकेशन में टेक्स्ट पेस्ट नहीं किया जा सका.",
-    "transcriptionFailedTitle": "ट्रांसक्रिप्शन नहीं हो सका"
+    "pasteFailedTitle": "टेक्स्ट पेस्ट नहीं हो सका"
   },
   "theme": {
     "title": "ऐप्लिकेशन थीम",

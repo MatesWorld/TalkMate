@@ -6,10 +6,6 @@ import TalkMateCore
 
 struct TranscriptionOutput: Sendable {
     let text: String
-    let modelPreparationMilliseconds: Double
-    let transcriptionMilliseconds: Double
-    /// Whether this device's model heard any of it, rather than the Connected Computer's alone.
-    let onDevice: Bool
 }
 
 /// Owns the chosen local speech model (see `SpeechModel`). A recording is transcribed one
@@ -175,48 +171,22 @@ actor SpeechRecognizer {
         }
     }
 
-    /// Transcribes a whole recording. For recording `id`, windows already transcribed ahead are
-    /// reused and only the rest is transcribed now. Only a live recording, one with an `id`, hears
-    /// and joins recent speech: a retried one may be older and unrelated. `vocabulary` keeps saved
-    /// spellings such as "npm" from being capitalized when it is decoded after recent speech.
-    func transcribe(samples: [Float], directory: URL, id: UUID? = nil, vocabulary: [VocabularyTerm] = []) async throws -> TranscriptionOutput {
-        let clock = ContinuousClock()
-        let preparationStarted = clock.now
-        if id == nil || ahead?.id != id { heardOnDevice = false }
+    /// Benchmarks supply the whole recording in memory.
+    func transcribe(samples: [Float], directory: URL) async throws -> TranscriptionOutput {
+        heardOnDevice = false
         // The Connected Computer's model needs none of this device's.
         let onComputer = await ComputerLink.shared.reached()?.status.speechModel != nil
         if !onComputer { _ = try await speechManager(for: directory) }
         let bounds = onComputer ? SpeechWindow.parakeet : Self.windowBounds(for: directory)
-        let transcriptionStarted = clock.now
         var spans: [SpeechSeams.Span] = []
-        var start = 0
-        if let id, let current = ahead, current.id == id {
-            stopPreview(id: id)
-            await current.task?.value
-            if let done = ahead, done.id == id, !done.failed, done.transcribed <= samples.count {
-                spans = done.spans
-                start = done.transcribed
-            }
-        }
         ahead = nil
-        if id != nil, start == 0, let text = await decodeAfterRecentSpeech(samples, vocabulary: vocabulary, directory: directory) {
-            spans.append(SpeechSeams.Span(text: text))
-        } else {
-            var rest = samples[start...]
-            while let cut = SpeechWindow.cut(rest, bounds: bounds) {
-                spans.append(try await decodeSpan(rest, cut: cut, directory: directory))
-                rest = rest[cut...]
-            }
-            spans.append(SpeechSeams.Span(text: try await decode(Array(rest), directory: directory)))
+        var rest = samples[...]
+        while let cut = SpeechWindow.cut(rest, bounds: bounds) {
+            spans.append(try await decodeSpan(rest, cut: cut, directory: directory))
+            rest = rest[cut...]
         }
-        let text = SpeechSeams.join(spans)
-        if id != nil, !text.isEmpty { rememberRecentSpeech(samples) }
-        return TranscriptionOutput(
-            text: text,
-            modelPreparationMilliseconds: Self.milliseconds(preparationStarted.duration(to: transcriptionStarted)),
-            transcriptionMilliseconds: Self.milliseconds(transcriptionStarted.duration(to: clock.now)),
-            onDevice: heardOnDevice
-        )
+        spans.append(SpeechSeams.Span(text: try await decode(Array(rest), directory: directory)))
+        return TranscriptionOutput(text: SpeechSeams.join(spans))
     }
 
     /// Transcribes a disk-backed recording strictly through the Connected Computer.
@@ -231,13 +201,10 @@ actor SpeechRecognizer {
         // The API provider the computer uses: the whole recording at once, as the desktop
         // sends it. A refusal or a provider's failure is not the computer being away.
         if let provider = computer.status.paidSpeech {
-            let clock = ContinuousClock()
-            let started = clock.now
             do {
                 let samples = try pcmFile.readSamples(from: 0, count: pcmFile.sampleCount)
                 let text = try await computer.transcribePaid(samples, provider: provider)
-                return TranscriptionOutput(text: text, modelPreparationMilliseconds: 0,
-                                           transcriptionMilliseconds: Self.milliseconds(started.duration(to: clock.now)), onDevice: false)
+                return TranscriptionOutput(text: text)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -299,17 +266,7 @@ actor SpeechRecognizer {
         guard let manager = speechManager, loadedDirectory == directory else {
             return nil
         }
-        let supportsRecentSpeech = SpeechModel.installed(in: directory)?.isCohere != true
-        return try await transcribeFile(
-            pcmFile: pcmFile,
-            id: id,
-            vocabulary: vocabulary,
-            expectOnDevice: true,
-            supportsRecentSpeech: supportsRecentSpeech,
-            bounds: Self.windowBounds(for: directory)
-        ) { audio, tokenTimes in
-            try await manager.transcribe(audio, tokenTimes: tokenTimes)
-        }
+        return try await transcribeLocal(manager, pcmFile: pcmFile, directory: directory, id: id, vocabulary: vocabulary)
     }
 
     /// Transcribes a disk-backed recording with the local model in `directory`, awaiting or
@@ -321,6 +278,12 @@ actor SpeechRecognizer {
         vocabulary: [VocabularyTerm] = []
     ) async throws -> TranscriptionOutput {
         let manager = try await speechManager(for: directory)
+        return try await transcribeLocal(manager, pcmFile: pcmFile, directory: directory, id: id, vocabulary: vocabulary)
+    }
+
+    private func transcribeLocal(
+        _ manager: SpeechEngine, pcmFile: KeyboardPCMFile, directory: URL, id: UUID?, vocabulary: [VocabularyTerm]
+    ) async throws -> TranscriptionOutput {
         let supportsRecentSpeech = SpeechModel.installed(in: directory)?.isCohere != true
         return try await transcribeFile(
             pcmFile: pcmFile,
@@ -345,8 +308,6 @@ actor SpeechRecognizer {
         bounds: SpeechWindow.Bounds,
         hearWindow: ([Float], Bool) async throws -> Heard
     ) async throws -> TranscriptionOutput {
-        let clock = ContinuousClock()
-        let transcriptionStarted = clock.now
         let totalSamples = pcmFile.sampleCount
         var spans: [SpeechSeams.Span] = []
         var start = 0
@@ -407,12 +368,7 @@ actor SpeechRecognizer {
                 rememberRecentSpeech(tail)
             }
         }
-        return TranscriptionOutput(
-            text: text,
-            modelPreparationMilliseconds: 0,
-            transcriptionMilliseconds: Self.milliseconds(transcriptionStarted.duration(to: clock.now)),
-            onDevice: expectOnDevice
-        )
+        return TranscriptionOutput(text: text)
     }
 
     /// Loads the model ahead of the first dictation and runs a second of silence through it, since
@@ -436,9 +392,6 @@ actor SpeechRecognizer {
         _ = try? await manager.transcribe([Float](repeating: 0, count: SpeechWindow.sampleRate), tokenTimes: false)
     }
 
-    /// Whether the model in `directory` is loaded on this device. Never awaits an in-flight load.
-    func isLoaded(_ directory: URL) -> Bool { speechManager != nil && loadedDirectory == directory }
-
     /// Non-blocking check for whether `directory` is currently loaded, without awaiting actor hops
     /// or any in-flight load task.
     nonisolated func isLoadedSync(_ directory: URL) -> Bool {
@@ -460,9 +413,7 @@ actor SpeechRecognizer {
     }
 
     func unload() async {
-        loadGeneration &+= 1
-        loading?.task.cancel()
-        loading = nil
+        cancelLoad()
         // Windows the page hears ahead never needed this model.
         if ahead?.page == nil { ahead = nil }
         let previous = speechManager
@@ -511,11 +462,11 @@ actor SpeechRecognizer {
     /// Transcribes `audio` as it is. The Connected Computer's speech model does it while the
     /// computer answers; when it fails, it is left alone for a minute and this device's model does
     /// it, here and for the windows that follow. `loads` lets this device's model load first.
-    private func hear(_ audio: [Float], directory: URL, tokenTimes: Bool = false, loads: Bool = true) async throws -> Heard {
+    private func hear(_ audio: [Float], directory: URL, loads: Bool = true) async throws -> Heard {
         if let computer = await ComputerLink.shared.reached(), let model = computer.status.speechModel {
             do {
-                let heard = try await computer.transcribe(audio, model: model, tokenTimes: tokenTimes)
-                return Heard(text: heard.text, tokens: heard.timedTokens)
+                let heard = try await computer.transcribe(audio, model: model, tokenTimes: false)
+                return Heard(text: heard.text)
             } catch {
                 try Task.checkCancellation()
                 await ComputerLink.shared.wentAway()
@@ -532,25 +483,9 @@ actor SpeechRecognizer {
         guard let manager else {
             throw CancellationError()
         }
-        let heard = try await manager.transcribe(audio, tokenTimes: tokenTimes)
+        let heard = try await manager.transcribe(audio, tokenTimes: false)
         heardOnDevice = true
         return heard
-    }
-
-    /// A short recording decoded after the user's recent speech, keeping only its own words. Nil when
-    /// it is too long, there is no recent speech, or no word came out of it, so it is decoded alone.
-    private func decodeAfterRecentSpeech(_ samples: [Float], vocabulary: [VocabularyTerm], directory: URL) async -> String? {
-        guard samples.count <= RecentSpeech.shortRecordingSamples, let leadIn = recentSpeech.leadIn() else { return nil }
-        // Keeping only the recording's words needs token times. The Connected Computer's model may
-        // not have them, such as an audio LLM: the recording is then decoded alone, in one request.
-        // This device's Cohere model keeps word timestamps off to stay within keyboard memory.
-        if let status = await ComputerLink.shared.reached()?.status, status.speechModel != nil {
-            if !status.speechModelTimesTokens { return nil }
-        } else if SpeechModel.installed(in: directory)?.isCohere == true { return nil }
-        guard
-              let heard = try? await hear(leadIn.audio + samples, directory: directory, tokenTimes: true) else { return nil }
-        let kept = RecentSpeech.keptText(tokens: heard.tokens, from: leadIn.keepFrom)
-        return kept.isEmpty ? nil : RecentSpeech.standalone(kept, vocabulary: vocabulary)
     }
 
     /// Raw Float32 samples in Caches, which is never backed up and never shown to the person; if iOS
@@ -679,10 +614,5 @@ actor SpeechRecognizer {
         func cleanup() async {
             if case .parakeet(let manager) = self { await manager.cleanup() }
         }
-    }
-
-    private static func milliseconds(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) * 1_000
-            + Double(duration.components.attoseconds) / 1_000_000_000_000_000
     }
 }

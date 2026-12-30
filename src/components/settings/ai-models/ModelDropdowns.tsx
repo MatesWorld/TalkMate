@@ -898,7 +898,6 @@ const ProviderDetails: React.FC<{
   const [starting, setStarting] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [showingCommand, setShowingCommand] = useState(false);
 
   const footer =
     "mt-2 flex flex-col gap-1.5 border-t border-border pt-2 text-[13px]";
@@ -909,6 +908,7 @@ const ProviderDetails: React.FC<{
   const isCodex = provider.id === CODEX_PROVIDER;
   const isClaude = provider.id === "claude_code";
   const install = paired || !isInstalledCli ? null : (provider.install ?? null);
+  const commandReveal = useCommandReveal(install?.command, true);
   const installing = !!install?.installing;
   useEffect(() => {
     if (installing) setStartFailed(false);
@@ -1014,25 +1014,7 @@ const ProviderDetails: React.FC<{
           <p role="alert" className="m-0 text-small text-error">
             {t("settings.aiModels.plan.update.failed")}
           </p>
-          {install?.command && (
-            <>
-              <Button
-                variant="link"
-                size="inline"
-                className="-ms-1.5 self-start text-small"
-                onClick={() => setShowingCommand(!showingCommand)}
-              >
-                {showingCommand
-                  ? t("settings.aiModels.plan.install.hideCommand")
-                  : t("settings.aiModels.plan.install.showCommand")}
-              </Button>
-              {showingCommand && (
-                <code className="block rounded-md bg-surface-field px-2 py-1.5 text-eyebrow font-normal break-all select-all">
-                  {install.command}
-                </code>
-              )}
-            </>
-          )}
+          {install?.command && commandReveal}
         </>
       )}
     </div>
@@ -1168,6 +1150,32 @@ const ProviderDetails: React.FC<{
   );
 };
 
+function useCommandReveal(command: string | undefined, small = false) {
+  const [showing, setShowing] = useState(false);
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        variant="link"
+        size="inline"
+        className={
+          small ? "-ms-1.5 self-start text-small" : "-ms-1.5 self-start"
+        }
+        onClick={() => setShowing(!showing)}
+      >
+        {showing
+          ? t("settings.aiModels.plan.install.hideCommand")
+          : t("settings.aiModels.plan.install.showCommand")}
+      </Button>
+      {showing && (
+        <code className="block rounded-md bg-surface-field px-2 py-1.5 text-eyebrow font-normal break-all select-all">
+          {command}
+        </code>
+      )}
+    </>
+  );
+}
+
 /** Installs a plan's program with its maker's official installer, as T3
     Code does, with the command to run by hand instead. */
 const InstallStep: React.FC<{
@@ -1178,7 +1186,7 @@ const InstallStep: React.FC<{
   const { t } = useTranslation();
   const run = useRun();
   const [starting, setStarting] = useState(false);
-  const [showing, setShowing] = useState(false);
+  const commandReveal = useCommandReveal(install.command);
   const text = (key: string) => t(`settings.aiModels.plan.install.${key}`);
   const statusText = install.installing
     ? text("installing")
@@ -1209,19 +1217,7 @@ const InstallStep: React.FC<{
           {install.failed ? text("retry") : text("install")}
         </Button>
       )}
-      <Button
-        variant="link"
-        size="inline"
-        className="-ms-1.5 self-start"
-        onClick={() => setShowing(!showing)}
-      >
-        {showing ? text("hideCommand") : text("showCommand")}
-      </Button>
-      {showing && (
-        <code className="block rounded-md bg-surface-field px-2 py-1.5 text-eyebrow font-normal break-all select-all">
-          {install.command}
-        </code>
-      )}
+      {commandReveal}
     </div>
   );
 };

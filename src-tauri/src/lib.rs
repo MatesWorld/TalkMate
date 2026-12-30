@@ -632,6 +632,7 @@ pub fn run(cli_args: CliArgs) {
             commands::network_sync::set_network_access,
             commands::network_sync::set_network_sync_kind,
             commands::network_sync::create_sync_code,
+            commands::network_sync::copy_sync_code,
             commands::network_sync::cancel_sync_code,
             commands::network_sync::find_sync_computers,
             commands::network_sync::pair_sync_computer,
@@ -771,7 +772,6 @@ pub fn run(cli_args: CliArgs) {
             "talkmate-media",
             managers::history::media::serve,
         )
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_macos_permissions::init())
@@ -1089,6 +1089,7 @@ fn desktop_window_permissions() {
             assert!(!allows(window, command), "{window} allowed {command}");
         }
         assert_eq!(allows(window, "get_notes"), window == "main");
+        assert_eq!(allows(window, "copy_sync_code"), window == "main");
         assert_eq!(
             allows(window, "drag_screenshots"),
             matches!(window, "main" | "recording_overlay")

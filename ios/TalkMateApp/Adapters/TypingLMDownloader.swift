@@ -259,7 +259,8 @@ enum TypingLMArchive {
                 stream.next_in = UnsafeMutablePointer<Bytef>(mutating: baseIn)
                 stream.avail_in = uInt(rawIn.count)
 
-                while stream.avail_in > 0 && !reachedEnd {
+                var draining = false
+                while stream.avail_in > 0 || draining {
                     var status: Int32 = Z_OK
                     var produced = 0
                     outBuffer.withUnsafeMutableBufferPointer { outPtr in
@@ -276,26 +277,11 @@ enum TypingLMArchive {
                         try outHandle.write(contentsOf: data)
                     }
                     if status == Z_STREAM_END { reachedEnd = true; break }
-                    if status != Z_OK { throw ArchiveError.invalid("Corrupt deflate stream.") }
-
-                    while produced == chunkSize && !reachedEnd {
-                        produced = 0
-                        outBuffer.withUnsafeMutableBufferPointer { outPtr in
-                            stream.next_out = outPtr.baseAddress
-                            stream.avail_out = uInt(chunkSize)
-                            status = inflate(&stream, Z_NO_FLUSH)
-                            produced = chunkSize - Int(stream.avail_out)
-                        }
-                        if produced > 0 {
-                            written += UInt64(produced)
-                            if written > expectedSize { throw ArchiveError.invalid("Archive entry exceeds declared size.") }
-                            let data = Data(outBuffer[0..<produced])
-                            crc = updateCRC32(crc, data: data)
-                            try outHandle.write(contentsOf: data)
-                        }
-                        if status == Z_STREAM_END { reachedEnd = true; break }
-                        if status != Z_OK && status != Z_BUF_ERROR { throw ArchiveError.invalid("Corrupt deflate stream.") }
+                    if status != Z_OK && !(draining && status == Z_BUF_ERROR) {
+                        throw ArchiveError.invalid("Corrupt deflate stream.")
                     }
+                    // A full buffer may leave output pending even when the input is exhausted.
+                    draining = produced == chunkSize
                 }
             }
         }
@@ -401,7 +387,6 @@ enum TypingLMInstaller {
         preparing()
 
         let staging = stagingURL(in: root)
-        try? fm.removeItem(at: staging)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             try TypingLMArchive.unpack(
@@ -455,19 +440,15 @@ enum TypingLMInstaller {
         guard try sha256(of: archive) == release.sha256 else { throw InstallError.checksumMismatch }
     }
 
-    @discardableResult
     static func remove(
         release: TypingLMModelStore.Release = TypingLMModelStore.release,
         root: URL = SharedModels.typingLMModelsRoot
-    ) -> Int64 {
+    ) {
         let fm = FileManager.default
         let target = TypingLMModelStore.directory(in: root)
         let partial = partialURL(for: release, in: root)
-        let staging = stagingURL(in: root)
-        let freed = bytesOnDisk(target) + bytesOnDisk(staging) + (fileSize(of: partial) ?? 0)
         try? fm.removeItem(at: target.appendingPathComponent(TypingLMModelStore.completeMarker))
-        for url in [target, staging, partial] { try? fm.removeItem(at: url) }
-        return freed
+        for url in [target, partial] { try? fm.removeItem(at: url) }
     }
 
     static func openPartial(_ url: URL, at offset: Int64) throws -> FileHandle {
@@ -680,21 +661,19 @@ final class TypingLMDownloader {
 
     func switchTurnedOn() {
         KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingLoadingKey)
-        KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingRemovedKey)
         if case .failed = state { state = .idle }
         if !isInstalled { start() }
     }
 
     func switchTurnedOff() {
         KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingLoadingKey)
-        stopTask()
+        cancel()
         if case .failed = state { state = .idle }
     }
 
     func start() {
         guard task == nil, !isInstalled, isSupported else { return }
         KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingLoadingKey)
-        KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingRemovedKey)
         TypingLMInstaller.removeAbandonedStaging(in: SharedModels.typingLMModelsRoot)
         if let free = TypingLMInstaller.freeBytes(), free < TypingLMModelStore.requiredFreeSpace {
             let needed = TypingLMInstaller.wholeMegabytes(TypingLMModelStore.requiredFreeSpace)
@@ -735,7 +714,11 @@ final class TypingLMDownloader {
     }
 
     func cancel() {
-        stopTask()
+        runGeneration += 1
+        guard let running = task else { return }
+        task = nil
+        running.cancel()
+        state = .idle
     }
 
     func retry() {
@@ -743,15 +726,12 @@ final class TypingLMDownloader {
         start()
     }
 
-    @discardableResult
-    func remove() -> Int64 {
-        KeyboardPreferences.store?.set(true, forKey: KeyboardPreferences.wholeLineTypingRemovedKey)
+    func remove() {
         KeyboardPreferences.store?.removeObject(forKey: KeyboardPreferences.wholeLineTypingLoadingKey)
-        stopTask()
-        let freed = TypingLMInstaller.remove()
+        cancel()
+        TypingLMInstaller.remove()
         state = .idle
         revision += 1
-        return freed
     }
 
     private func show(_ next: State, generation: Int) {
@@ -768,13 +748,5 @@ final class TypingLMDownloader {
         task = nil
         state = next
         revision += 1
-    }
-
-    private func stopTask() {
-        runGeneration += 1
-        guard let running = task else { return }
-        task = nil
-        running.cancel()
-        state = .idle
     }
 }

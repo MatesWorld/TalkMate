@@ -80,20 +80,10 @@ public enum MicrophoneRoute {
     /// When `allowBluetooth` is true (headset), iOS 26+ asks for full-bandwidth AirPods recording
     /// (`.bluetoothHighQualityRecording` with `.default` mode) and falls back to HFP + `.measurement`.
     public static func plan(allowBluetooth: Bool, highQualityAvailable: Bool = true) -> AudioSessionPlan {
-        guard allowBluetooth else {
-            return AudioSessionPlan(
-                mode: .measurement,
-                allowBluetoothHFP: false,
-                bluetoothHighQualityRecording: false,
-                allowBluetoothA2DP: true,
-                mixWithOthers: true,
-                defaultToSpeaker: true
-            )
-        }
-        let highQuality = highQualityAvailable
+        let highQuality = allowBluetooth && highQualityAvailable
         return AudioSessionPlan(
             mode: highQuality ? .standard : .measurement,
-            allowBluetoothHFP: true,
+            allowBluetoothHFP: allowBluetooth,
             bluetoothHighQualityRecording: highQuality,
             allowBluetoothA2DP: true,
             mixWithOthers: true,

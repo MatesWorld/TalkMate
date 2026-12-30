@@ -26,7 +26,6 @@ import {
   cleanupChanges,
   Filler,
   flightFrames,
-  isSentence,
   landings,
   REVEAL,
   sampleWords,
@@ -576,8 +575,6 @@ export function PracticeStep({
   }, [round, phase, focused]);
 
   const done = phase === "result" && dictation !== null;
-  // Paragraphs and lists take more room than one sentence.
-  const solution = done && !isSentence(dictation.text);
   // The TalkMate Bar can also start a session while setup has focus.
   const fromBar = listening && bindingId === "transcribe";
 
@@ -621,7 +618,6 @@ export function PracticeStep({
         data-state={phase}
         data-round={name}
         data-focused={focused}
-        data-solution={solution}
         data-flying={flights.length > 0}
       >
         <h1 className="setup-heading setup-lesson-title">
@@ -639,7 +635,6 @@ export function PracticeStep({
                 ref={spokenRef}
                 tabIndex={-1}
                 className="setup-spoken"
-                data-solution={solution}
                 dir="auto"
               >
                 {done ? (

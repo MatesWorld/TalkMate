@@ -101,11 +101,8 @@ pub struct ListedModel {
 #[derive(Deserialize)]
 struct Catalogue {
     version: u32,
-    #[serde(default)]
     model_manifest: Option<serde_json::Value>,
-    #[serde(default)]
     chat_instructions: Option<serde_json::Value>,
-    #[serde(default)]
     keyboard_look: Option<serde_json::Value>,
 }
 
@@ -118,7 +115,6 @@ struct Manifest {
 
 #[derive(Deserialize)]
 struct Provider {
-    #[serde(default)]
     default: Option<String>,
     models: Vec<Model>,
 }

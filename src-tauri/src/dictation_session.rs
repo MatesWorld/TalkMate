@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -76,6 +77,12 @@ pub struct DictationSession {
     /// said is never pasted, sent or saved to History. It goes to the
     /// Write for me preview instead.
     pub write: bool,
+    /// Shared across clones and live background tasks so a Write for me
+    /// promotion stays visible even after the recording is removed on stop.
+    pub(crate) promoted_to_write: Arc<AtomicBool>,
+    /// Shared across clones and live background tasks so revoking screen
+    /// consent stays visible even after the recording is removed on stop.
+    pub(crate) screen_revoked: Arc<AtomicBool>,
 }
 
 impl DictationSession {
@@ -121,6 +128,8 @@ impl DictationSession {
             draw_target: None,
             send_after_paste: settings.auto_submit,
             write: false,
+            promoted_to_write: Arc::new(AtomicBool::new(false)),
+            screen_revoked: Arc::new(AtomicBool::new(!settings.screen_vocabulary)),
         }
     }
 
@@ -129,6 +138,7 @@ impl DictationSession {
     /// Phrase are for dictations.
     pub fn for_write(&mut self) {
         self.write = true;
+        self.promoted_to_write.store(true, Ordering::Release);
         self.draw = false;
         self.draw_target = None;
         self.send_after_paste = false;
@@ -139,6 +149,7 @@ impl DictationSession {
     /// A dictation can have read window text before it became a request.
     /// Keep saved vocabulary, but drop hints contributed by that window.
     pub fn omit_window_text(&mut self) {
+        self.screen_revoked.store(true, Ordering::Release);
         self.conversation = None;
         self.screen_image = None;
         self.recognition_vocabulary.retain(|term| !term.shown);
@@ -822,6 +833,8 @@ mod tests {
             draw_target: None,
             send_after_paste: false,
             write: false,
+            promoted_to_write: Arc::new(AtomicBool::new(false)),
+            screen_revoked: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -1221,6 +1234,22 @@ mod tests {
         assert!(taken.screen_image.is_none());
         assert!(taken.model_cursor().is_none());
         assert_eq!(taken.spellings(), ["TalkMate"]);
+        assert!(taken.screen_revoked.load(Ordering::Acquire));
         assert!(store.take("write").unwrap().conversation.is_none());
+
+        // Write-for-me promotion and revocation stay observable via shared flags
+        // even after `take` removes the recording from the store.
+        let mut live = raw_session();
+        let promoted_flag = Arc::clone(&live.promoted_to_write);
+        let revoked_flag = Arc::clone(&live.screen_revoked);
+        live.conversation = Some("context".into());
+        store.begin("ptt", live, None);
+        let mut promoted = store.recording("ptt").unwrap();
+        promoted.for_write();
+        promoted.omit_window_text();
+        assert!(store.rekey("ptt", "write_for_me", promoted));
+        let _ = store.take("write_for_me").unwrap();
+        assert!(promoted_flag.load(Ordering::Acquire));
+        assert!(revoked_flag.load(Ordering::Acquire));
     }
 }

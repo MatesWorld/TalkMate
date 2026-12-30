@@ -680,6 +680,68 @@ fn apply_current_context_consent<'a>(
     std::borrow::Cow::Borrowed(session)
 }
 
+fn screen_consent_check(
+    app: &AppHandle,
+    session: &DictationSession,
+) -> crate::live_api::ConsentCheck {
+    let app = app.clone();
+    let promoted_to_write = Arc::clone(&session.promoted_to_write);
+    let screen_revoked = Arc::clone(&session.screen_revoked);
+    crate::live_api::ConsentCheck::new(move || {
+        if screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
+            return false;
+        }
+        let current = get_settings(&app);
+        let is_write = promoted_to_write.load(std::sync::atomic::Ordering::Acquire);
+        current.screen_vocabulary && (!is_write || current.write_screen_text == Some(true))
+    })
+}
+
+fn image_consent_check(
+    app: &AppHandle,
+    session: &DictationSession,
+) -> crate::live_api::ConsentCheck {
+    let app = app.clone();
+    let paired = session.cloud.paired;
+    let promoted_to_write = Arc::clone(&session.promoted_to_write);
+    let screen_revoked = Arc::clone(&session.screen_revoked);
+    crate::live_api::ConsentCheck::new(move || {
+        if paired || screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
+            return false;
+        }
+        let current = get_settings(&app);
+        let is_write = promoted_to_write.load(std::sync::atomic::Ordering::Acquire);
+        current.screen_vocabulary
+            && current.realtime_screen_image
+            && (!is_write || current.write_screen_text == Some(true))
+    })
+}
+
+fn audio_speech_instructions_without_screen(session: &DictationSession) -> String {
+    let saved = session.protected_terms();
+    if session.write {
+        talkmate_core::cleanup::chat::audio_request_instructions_with_options(
+            &saved,
+            None,
+            "",
+            false,
+            &session.cloud_languages,
+        )
+    } else {
+        let styling = session.cleanup_styling();
+        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_options(
+            styling.style,
+            styling.format,
+            &saved,
+            None,
+            "",
+            false,
+            &session.cloud_languages,
+        );
+        practice::instructions(instructions, session.practice).into_owned()
+    }
+}
+
 fn audio_speech_instructions(session: &DictationSession, has_image: bool) -> String {
     let context = session.model_cursor();
     let spellings = session.spellings();
@@ -721,22 +783,36 @@ pub(crate) async fn cloud_transcript(
     let context = session.model_cursor();
     let allow_image = realtime && screen_image_permitted(session, &current_settings);
     if session.cloud.live(provider) {
+        let screen_check = screen_consent_check(app, session);
+        let image_check = image_consent_check(app, session);
         let end = if realtime {
             let image = allow_image.then(|| session.screen_image.clone()).flatten();
+            let instructions_without_screen = audio_speech_instructions_without_screen(session);
+            let instructions_without_image = audio_speech_instructions(session, false);
+            let instructions = if image.is_some() {
+                audio_speech_instructions(session, true)
+            } else {
+                instructions_without_image.clone()
+            };
             crate::live_api::LiveFinish {
-                instructions: Some(audio_speech_instructions(session, image.is_some())),
+                instructions: Some(instructions),
+                instructions_without_image: Some(instructions_without_image),
+                instructions_without_screen: Some(instructions_without_screen),
                 image,
+                screen_allowed: Some(screen_check.clone()),
+                image_allowed: Some(image_check),
             }
         } else {
-            Default::default()
+            crate::live_api::LiveFinish {
+                screen_allowed: Some(screen_check.clone()),
+                ..Default::default()
+            }
         };
         let heard = if let Some(stream) = &session.api_stream {
             match stream.finish(samples, end.clone()).await {
                 Some(result) => result?,
                 None => {
                     crate::live_api::check_length(provider, samples.len())?;
-                    let app_check = app.clone();
-                    let is_write = session.write;
                     let stream = crate::live_api::LiveApi::start(
                         Arc::clone(&app.state::<Arc<ServerLink>>()),
                         provider,
@@ -744,13 +820,10 @@ pub(crate) async fn cloud_transcript(
                         crate::live_api::LiveConfig {
                             keywords: session.protected_terms(),
                             screen_keywords: session.screen_hints().cloned().collect(),
-                            screen_allowed: Some(Arc::new(move || {
-                                let current = get_settings(&app_check);
-                                current.screen_vocabulary
-                                    && (!is_write || current.write_screen_text == Some(true))
-                            })),
+                            screen_allowed: Some(screen_check.clone()),
                             languages: session.cloud_languages.clone(),
-                            instructions: end.instructions.clone(),
+                            instructions: end.instructions_without_image.clone(),
+                            instructions_without_screen: end.instructions_without_screen.clone(),
                             ..Default::default()
                         },
                         Arc::default(),
@@ -766,8 +839,6 @@ pub(crate) async fn cloud_transcript(
         } else {
             // Reject oversized history and retries before opening a paid connection.
             crate::live_api::check_length(provider, samples.len())?;
-            let app_check = app.clone();
-            let is_write = session.write;
             let stream = crate::live_api::LiveApi::start(
                 Arc::clone(&app.state::<Arc<ServerLink>>()),
                 provider,
@@ -775,13 +846,10 @@ pub(crate) async fn cloud_transcript(
                 crate::live_api::LiveConfig {
                     keywords: session.protected_terms(),
                     screen_keywords: session.screen_hints().cloned().collect(),
-                    screen_allowed: Some(Arc::new(move || {
-                        let current = get_settings(&app_check);
-                        current.screen_vocabulary
-                            && (!is_write || current.write_screen_text == Some(true))
-                    })),
+                    screen_allowed: Some(screen_check),
                     languages: session.cloud_languages.clone(),
-                    instructions: end.instructions.clone(),
+                    instructions: end.instructions_without_image.clone(),
+                    instructions_without_screen: end.instructions_without_screen.clone(),
                     ..Default::default()
                 },
                 Arc::default(),
@@ -2219,9 +2287,6 @@ impl ShortcutAction for TranscribeAction {
                         crate::live_api::limit(route) - Duration::from_secs(10),
                     );
                     let preview = transcript.is_some() || watch.is_some();
-                    let app_for_live = app.clone();
-                    let binding_for_live = binding_id.clone();
-                    let initial_write = write;
                     session.api_stream = Some(crate::live_api::LiveApi::start(
                         Arc::clone(&server),
                         route,
@@ -2229,17 +2294,7 @@ impl ShortcutAction for TranscribeAction {
                         crate::live_api::LiveConfig {
                             keywords: session.protected_terms(),
                             screen_keywords: session.screen_hints().cloned().collect(),
-                            screen_allowed: Some(Arc::new(move || {
-                                let current = get_settings(&app_for_live);
-                                let sessions = app_for_live.state::<Arc<DictationSessionStore>>();
-                                let is_write = initial_write
-                                    || sessions.recording(crate::settings::WRITE_ID).is_some()
-                                    || sessions
-                                        .recording(&binding_for_live)
-                                        .is_some_and(|s| s.write);
-                                current.screen_vocabulary
-                                    && (!is_write || current.write_screen_text == Some(true))
-                            })),
+                            screen_allowed: Some(screen_consent_check(app, &session)),
                             languages: session.cloud_languages.clone(),
                             preview,
                             ..Default::default()

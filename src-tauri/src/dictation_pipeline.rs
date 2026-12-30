@@ -218,6 +218,8 @@ mod tests {
             draw_target: None,
             send_after_paste: false,
             write: false,
+            promoted_to_write: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            screen_revoked: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             insertion_snapshot: Some(FocusedInsertionSnapshot {
                 target_identifier: FocusedTextTargetIdentifier {
                     process_identifier: 1,

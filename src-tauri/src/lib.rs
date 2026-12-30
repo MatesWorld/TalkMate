@@ -186,9 +186,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     // on macOS before the user is ready.
 
     app_handle.manage(commands::microphone_check::MicrophoneCheck::default());
-    let recording_manager = Arc::new(
-        AudioRecordingManager::new(app_handle).expect("Failed to initialize recording manager"),
-    );
+    let recording_manager = Arc::new(AudioRecordingManager::new(app_handle));
     #[cfg(target_os = "macos")]
     AudioRecordingManager::watch_microphone(&recording_manager);
     let history_manager =

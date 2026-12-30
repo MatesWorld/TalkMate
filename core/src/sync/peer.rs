@@ -436,7 +436,7 @@ impl Ledger {
 
         let mut changes = Vec::new();
         let mut bytes = 0;
-        let mut upto = None;
+        let mut last_emitted = 0;
         for entry in &due {
             let payload = match &entry.version {
                 None => None,
@@ -453,10 +453,14 @@ impl Ledger {
                 continue;
             }
             if !changes.is_empty() && bytes + size > MAX_PAGE_BYTES {
-                upto = Some(changes_seq(&due, &changes));
-                break;
+                return Ok(Page {
+                    changes,
+                    upto: last_emitted,
+                    more: true,
+                });
             }
             bytes += size;
+            last_emitted = entry.seq;
             changes.push(Change {
                 kind: entry.kind,
                 id: entry.id.clone(),
@@ -465,15 +469,15 @@ impl Ledger {
                 payload,
             });
         }
-        let (upto, more) = match upto {
-            Some(upto) => (upto, true),
-            None if more_due => (due.last().map_or(self.seq, |entry| entry.seq), true),
-            None => (self.seq, false),
+        let upto = if more_due {
+            due.last().map_or(self.seq, |entry| entry.seq)
+        } else {
+            self.seq
         };
         Ok(Page {
             changes,
             upto,
-            more,
+            more: more_due,
         })
     }
 
@@ -691,16 +695,6 @@ impl Ledger {
             self.changed = true;
         }
     }
-}
-
-/// The change number of the last change in `changes`, as `due` numbers it.
-fn changes_seq(due: &[Entry], changes: &[Change]) -> u64 {
-    let last = changes
-        .last()
-        .expect("a page holds a change before it is cut");
-    due.iter()
-        .find(|entry| entry.kind == last.kind && entry.id == last.id)
-        .map_or(0, |entry| entry.seq)
 }
 
 /// Carries one request to the paired device and brings back its answer.
@@ -1077,12 +1071,7 @@ mod tests {
         a.sync_with(&b);
 
         a.set(Kind::Shortcut, "s1", "a's edit");
-        a.ledger
-            .lock()
-            .unwrap()
-            .refresh(&a, a.now())
-            .now_or_never()
-            .unwrap();
+        pollster::block_on(a.ledger.lock().unwrap().refresh(&a, a.now())).unwrap();
         b.clock.set(a.clock.get() + 50);
         b.set(Kind::Shortcut, "s1", "b's later edit");
         // Whichever device asks, the later edit wins.
@@ -1093,12 +1082,7 @@ mod tests {
 
         // An edit against a delete: the later one wins too.
         b.delete(Kind::Shortcut, "s1");
-        b.ledger
-            .lock()
-            .unwrap()
-            .refresh(&b, b.now())
-            .now_or_never()
-            .unwrap();
+        pollster::block_on(b.ledger.lock().unwrap().refresh(&b, b.now())).unwrap();
         a.clock.set(b.clock.get() + 50);
         a.set(Kind::Shortcut, "s1", "kept by a later edit");
         b.sync_with(&a);
@@ -1444,13 +1428,4 @@ mod tests {
             }
         }
     }
-
-    /// Polls a future that never waits.
-    trait NowOrNever: std::future::Future + Sized {
-        fn now_or_never(self) -> Self::Output {
-            pollster::block_on(self)
-        }
-    }
-
-    impl<F: std::future::Future> NowOrNever for F {}
 }

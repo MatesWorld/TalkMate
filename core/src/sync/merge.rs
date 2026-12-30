@@ -231,24 +231,9 @@ mod tests {
 
     #[test]
     fn a_name_ignores_capitals_and_stray_spaces() {
-        let shortcut = |abbreviation: &str| VoiceShortcut {
-            id: String::new(),
-            abbreviation: abbreviation.into(),
-            typed_version: None,
-            replacement: String::new(),
-            aliases: Vec::new(),
-            created_at: String::new(),
-            updated_at: String::new(),
-        };
-        assert_eq!(shortcut_name(&shortcut(" My  Email ")), "my  email");
-        let entry = |term: &str| PersonalVocabularyEntry {
-            id: String::new(),
-            term: term.into(),
-            aliases: Vec::new(),
-            added_from_suggestion: false,
-            created_at: String::new(),
-            updated_at: String::new(),
-        };
-        assert_eq!(vocabulary_name(&entry(" Talk  Mate\n")), "talk mate");
+        let shortcut = VoiceShortcut::new(" My  Email ", "");
+        assert_eq!(shortcut_name(&shortcut), "my  email");
+        let entry = PersonalVocabularyEntry::new(" Talk  Mate\n", Vec::new(), false);
+        assert_eq!(vocabulary_name(&entry), "talk mate");
     }
 }

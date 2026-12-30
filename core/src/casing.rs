@@ -9,18 +9,25 @@ pub fn correct_initial_casing(
     context: Option<&FocusedTextContext>,
     protected_terms: &[String],
 ) -> String {
+    let Some(context) =
+        context.filter(|context| clearly_continues_sentence(&context.text_before_cursor))
+    else {
+        return text.to_string();
+    };
     match decision {
         CleanupDecision::Cleaned
         | CleanupDecision::CleanedWithContext
         | CleanupDecision::CleanedContextFallback => {
-            let Some(context) =
-                context.filter(|context| clearly_continues_sentence(&context.text_before_cursor))
-            else {
-                return text.to_string();
-            };
             lowercase_ordinary_sentence_starter(text, context, protected_terms)
         }
-        _ => correct_fallback_casing(text, decision, context, protected_terms),
+        CleanupDecision::RawMode
+        | CleanupDecision::NotEnglish
+        | CleanupDecision::FallbackTruncated
+        | CleanupDecision::FallbackOutputContract
+        | CleanupDecision::FallbackVocabularyGuard
+        | CleanupDecision::FallbackTimeout
+        | CleanupDecision::FallbackModelError => correct_fallback_casing(text, protected_terms),
+        CleanupDecision::EmptyTranscript => text.to_string(),
     }
 }
 
@@ -84,31 +91,7 @@ fn appears_capitalized_near_cursor(word: &str, context: &FocusedTextContext) -> 
 
 /// Correct only common English starters in raw/fallback text. Run before
 /// shortcut expansion so replacement text is never recased.
-fn correct_fallback_casing(
-    text: &str,
-    decision: CleanupDecision,
-    context: Option<&FocusedTextContext>,
-    protected_terms: &[String],
-) -> String {
-    let uses_transcript = match decision {
-        CleanupDecision::RawMode
-        | CleanupDecision::NotEnglish
-        | CleanupDecision::FallbackTruncated
-        | CleanupDecision::FallbackOutputContract
-        | CleanupDecision::FallbackVocabularyGuard
-        | CleanupDecision::FallbackTimeout
-        | CleanupDecision::FallbackModelError => true,
-        CleanupDecision::Cleaned
-        | CleanupDecision::CleanedWithContext
-        | CleanupDecision::CleanedContextFallback
-        | CleanupDecision::EmptyTranscript => false,
-    };
-    if !uses_transcript
-        || !context.is_some_and(|context| clearly_continues_sentence(&context.text_before_cursor))
-    {
-        return text.to_string();
-    }
-
+fn correct_fallback_casing(text: &str, protected_terms: &[String]) -> String {
     let first_token = text.split_whitespace().next().unwrap_or("");
     let word = first_token.trim_end_matches(['.', ',', '!', '?', ':', ';']);
     // Exact title case also leaves acronyms, mixed case, names, contractions,

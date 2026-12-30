@@ -333,6 +333,7 @@ fn reconnect_device<'a, Id: Eq, T>(
     matches.next().is_none().then_some(device)
 }
 
+#[derive(Default)]
 pub struct AudioRecorder {
     device: Option<Device>,
     /// The system default this stream opened on Windows or Mac. When the user
@@ -369,25 +370,7 @@ pub struct AudioRecorder {
 
 impl AudioRecorder {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(AudioRecorder {
-            device: None,
-            opened_default_id: None,
-            cmd_tx: None,
-            wake_tx: None,
-            worker_handle: None,
-            vad: None,
-            level_cb: None,
-            selected_channel: None,
-            monitor_levels: false,
-            config_cache: Arc::new(Mutex::new(None)),
-            stream_error: Arc::new(AtomicBool::new(false)),
-            reopen_requested: Arc::new(AtomicBool::new(false)),
-            bluetooth: false,
-            #[cfg(target_os = "macos")]
-            stereo: None,
-            #[cfg(target_os = "macos")]
-            stereo_retry: Default::default(),
-        })
+        Ok(Self::default())
     }
 
     /// A separate paused stream can be validated before replacing this one.
@@ -931,52 +914,25 @@ impl AudioRecorder {
         stream_error: Arc<AtomicBool>,
     ) -> Result<cpal::Stream, String> {
         let channels = config.channels() as usize;
+        macro_rules! build {
+            ($sample:ty) => {
+                Self::build_stream::<$sample>(
+                    device,
+                    config,
+                    sample_tx,
+                    channels,
+                    selected_channel,
+                    stop_flag,
+                    stream_error,
+                )
+            };
+        }
         let stream = match config.sample_format() {
-            cpal::SampleFormat::U8 => Self::build_stream::<u8>(
-                device,
-                config,
-                sample_tx,
-                channels,
-                selected_channel,
-                stop_flag,
-                stream_error,
-            ),
-            cpal::SampleFormat::I8 => Self::build_stream::<i8>(
-                device,
-                config,
-                sample_tx,
-                channels,
-                selected_channel,
-                stop_flag,
-                stream_error,
-            ),
-            cpal::SampleFormat::I16 => Self::build_stream::<i16>(
-                device,
-                config,
-                sample_tx,
-                channels,
-                selected_channel,
-                stop_flag,
-                stream_error,
-            ),
-            cpal::SampleFormat::I32 => Self::build_stream::<i32>(
-                device,
-                config,
-                sample_tx,
-                channels,
-                selected_channel,
-                stop_flag,
-                stream_error,
-            ),
-            cpal::SampleFormat::F32 => Self::build_stream::<f32>(
-                device,
-                config,
-                sample_tx,
-                channels,
-                selected_channel,
-                stop_flag,
-                stream_error,
-            ),
+            cpal::SampleFormat::U8 => build!(u8),
+            cpal::SampleFormat::I8 => build!(i8),
+            cpal::SampleFormat::I16 => build!(i16),
+            cpal::SampleFormat::I32 => build!(i32),
+            cpal::SampleFormat::F32 => build!(f32),
             sample_format => return Err(format!("Unsupported sample format: {sample_format:?}")),
         };
         stream.map_err(|e| format!("Failed to build input stream: {e}"))
@@ -995,7 +951,6 @@ impl AudioRecorder {
         T: Sample + SizedSample + Send + 'static,
         f32: cpal::FromSample<T>,
     {
-        let mut output_buffer = Vec::new();
         let input_channel = effective_input_channel(channels, selected_channel);
 
         let stream_cb = move |data: &[T], _: &cpal::InputCallbackInfo| {
@@ -1018,27 +973,20 @@ impl AudioRecorder {
                 _ => false,
             };
 
-            output_buffer.clear();
-
-            if channels == 1 {
-                output_buffer.extend(data.iter().map(|&sample| sample.to_sample::<f32>()));
+            let samples = if channels == 1 {
+                data.iter()
+                    .map(|&sample| sample.to_sample::<f32>())
+                    .collect()
             } else {
-                let frame_count = data.len() / channels;
-                output_buffer.reserve(frame_count);
-
-                for frame in data.chunks_exact(channels) {
-                    output_buffer.push(frame[input_channel].to_sample::<f32>());
-                }
-            }
+                data.chunks_exact(channels)
+                    .map(|frame| frame[input_channel].to_sample::<f32>())
+                    .collect()
+            };
 
             // A failed send means the consumer thread is gone. During shutdown
             // that is expected (the consumer exits before the stream is
             // dropped), so only report it when capture was supposed to be live.
-            if sample_tx
-                .send(AudioChunk::Samples(output_buffer.clone()))
-                .is_err()
-                && !stopping
-            {
+            if sample_tx.send(AudioChunk::Samples(samples)).is_err() && !stopping {
                 log::error!("Failed to send samples");
             }
             if stopping {
@@ -2090,14 +2038,10 @@ fn run_consumer(
 
     fn handle_frame(
         samples: &[f32],
-        recording: bool,
         vad_policy: VadPolicy,
         vad: &Option<VadConfig>,
         out: &mut CapturedRecording,
     ) {
-        if !recording {
-            return;
-        }
         // Keep every frame; the verdicts only mark where speech is, which
         // gates silent recordings and the silent windows of long ones.
         out.samples.extend_from_slice(samples);
@@ -2174,7 +2118,7 @@ fn run_consumer(
                     last_reconnect_attempt = None;
                     if sample_rate != in_sample_rate {
                         frame_resampler.finish(|frame| {
-                            handle_frame(frame, true, vad_policy, &vad, &mut live.captured())
+                            handle_frame(frame, vad_policy, &vad, &mut live.captured())
                         });
                         in_sample_rate = sample_rate;
                         frame_resampler = asr_resampler(sample_rate);
@@ -2262,7 +2206,7 @@ fn run_consumer(
                     // the recording, so feed it ahead of the drain below.
                     if let Some(AudioChunk::Samples(raw)) = pending.take() {
                         frame_resampler.push(&raw, &mut |frame: &[f32]| {
-                            handle_frame(frame, true, vad_policy, &vad, &mut live.captured())
+                            handle_frame(frame, vad_policy, &vad, &mut live.captured())
                         });
                     }
 
@@ -2285,13 +2229,7 @@ fn run_consumer(
                             match sample_rx.recv_timeout(wait) {
                                 Ok(AudioChunk::Samples(remaining)) => {
                                     frame_resampler.push(&remaining, &mut |frame: &[f32]| {
-                                        handle_frame(
-                                            frame,
-                                            true,
-                                            vad_policy,
-                                            &vad,
-                                            &mut live.captured(),
-                                        )
+                                        handle_frame(frame, vad_policy, &vad, &mut live.captured())
                                     });
                                 }
                                 Ok(AudioChunk::EndOfStream) => {
@@ -2312,7 +2250,7 @@ fn run_consumer(
                     }
 
                     frame_resampler.finish(&mut |frame: &[f32]| {
-                        handle_frame(frame, true, vad_policy, &vad, &mut live.captured())
+                        handle_frame(frame, vad_policy, &vad, &mut live.captured())
                     });
 
                     live.handed_off.store(true, Ordering::Release);
@@ -2380,11 +2318,8 @@ fn run_consumer(
 
         if recording {
             frame_resampler.push(&raw, &mut |frame: &[f32]| {
-                handle_frame(frame, recording, vad_policy, &vad, &mut live.captured())
+                handle_frame(frame, vad_policy, &vad, &mut live.captured())
             });
-        }
-
-        if recording {
             if let Some(started) = awaiting_first_captured_chunk.take() {
                 log::debug!(
                     "first captured chunk ({:.1}ms of audio) processed {:?} after Cmd::Start",

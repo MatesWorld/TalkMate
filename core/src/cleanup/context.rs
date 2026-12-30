@@ -6,7 +6,7 @@
 //! preceding text, and it does not spend time regenerating it. Generation stops
 //! once the text after the cursor resumes.
 
-use crate::formatter::TextInsertionFormatter;
+use crate::formatter::{is_known_abbreviation, TextInsertionFormatter};
 use crate::FocusedTextContext;
 
 /// The sentence-sized text either side of the cursor. Whitespace touching the
@@ -108,34 +108,14 @@ impl ContextualCleanup {
         following: &str,
         transcript: &str,
     ) -> Option<usize> {
-        let anchor: Vec<String> = normalized_words(following)
-            .into_iter()
-            .take(RESUME_ANCHOR_WORDS)
-            .collect();
-        if anchor.len() < RESUME_ANCHOR_WORDS {
-            return None;
-        }
-        let matches = |words: &[String]| {
-            words
-                .iter()
-                .zip(&anchor)
-                .all(|(word, expected)| matches_word(expected, word))
-        };
-        if normalized_words(transcript)
-            .windows(anchor.len())
-            .any(matches)
-        {
-            return None;
-        }
-        let tokens = output_tokens(continuation);
-        tokens
+        let anchor = resume_anchor(following, transcript)?;
+        output_tokens(continuation)
             .windows(anchor.len())
             .find(|window| {
-                let words: Vec<String> = window
+                window
                     .iter()
-                    .map(|token| token.normalized.clone())
-                    .collect();
-                matches(&words)
+                    .zip(&anchor)
+                    .all(|(token, word)| matches_word(word, &token.normalized))
             })
             .map(|window| window[0].start)
     }
@@ -308,14 +288,8 @@ pub struct ResumeWatch {
 
 impl ResumeWatch {
     pub fn new(following: &str, transcript: &str) -> Self {
-        let anchor: Vec<String> = normalized_words(following)
-            .into_iter()
-            .take(RESUME_ANCHOR_WORDS)
-            .collect();
-        let ready = anchor.len() == RESUME_ANCHOR_WORDS
-            && !contains_anchor(&normalized_words(transcript), &anchor);
         Self {
-            anchor: if ready { anchor } else { Vec::new() },
+            anchor: resume_anchor(following, transcript).unwrap_or_default(),
             words: Vec::new(),
             settled: 0,
         }
@@ -356,6 +330,14 @@ impl ResumeWatch {
         self.settled = end;
         contains_anchor(&self.words[earliest..], &self.anchor)
     }
+}
+
+fn resume_anchor(following: &str, transcript: &str) -> Option<Vec<String>> {
+    let mut anchor = normalized_words(following);
+    anchor.truncate(RESUME_ANCHOR_WORDS);
+    (anchor.len() == RESUME_ANCHOR_WORDS
+        && !contains_anchor(&normalized_words(transcript), &anchor))
+    .then_some(anchor)
 }
 
 /// Whether `words` holds the anchor's words in order.
@@ -522,7 +504,7 @@ fn strip_unmatched_closer(span: &mut Vec<char>, preceding: &str, following: &str
     let ends_sentence = span[start..]
         .iter()
         .any(|character| is_sentence_stop(*character));
-    if !ends_sentence || unpaired(following, closer, false) {
+    if !ends_sentence || unpaired(following.chars(), closer, false) {
         span.remove(index);
     }
 }
@@ -541,17 +523,17 @@ fn leaves_open(preceding: &str, closer: char) -> bool {
     } else {
         preceding
     };
-    unpaired(preceding, closer, true)
+    unpaired(preceding.chars(), closer, true)
 }
 
 /// Whether `text` holds half of `closer`'s pair: with `opened`, an opener
 /// left open; otherwise a closer it never opened. A lone straight quote is
 /// either.
-fn unpaired(text: &str, closer: char, opened: bool) -> bool {
+fn unpaired(text: impl Iterator<Item = char> + Clone, closer: char, opened: bool) -> bool {
     let Some(opener) = matching_opener(closer) else {
         return false;
     };
-    let count = |target: char| text.chars().filter(|&c| c == target).count();
+    let count = |target: char| text.clone().filter(|&c| c == target).count();
     if opener == closer {
         count(closer) % 2 == 1
     } else if opened {
@@ -566,24 +548,7 @@ fn is_separator(character: char) -> bool {
 }
 
 fn is_unmatched_closer(span: &[char], closer: char) -> bool {
-    let Some(opener) = matching_opener(closer) else {
-        return false;
-    };
-    if opener == closer {
-        span.iter()
-            .filter(|character| **character == closer)
-            .count()
-            % 2
-            == 1
-    } else {
-        span.iter()
-            .filter(|character| **character == opener)
-            .count()
-            < span
-                .iter()
-                .filter(|character| **character == closer)
-                .count()
-    }
+    unpaired(span.iter().copied(), closer, false)
 }
 
 fn matching_opener(closer: char) -> Option<char> {
@@ -618,11 +583,7 @@ fn is_genuine_sentence_end(characters: &[char], index: usize) -> bool {
     }
     let prev = index.checked_sub(1).and_then(|i| characters.get(i));
     let next = characters.get(index + 1);
-    // Decimals, domains, and in-token punctuation: "3.5", "example.com".
-    if prev.is_some_and(|c| c.is_alphanumeric()) && next.is_some_and(|c| c.is_alphanumeric()) {
-        return false;
-    }
-    // A dot glued to a following letter is part of a token (".NET").
+    // Keep decimals, domains and leading dots inside tokens ("3.5", "example.com", ".NET").
     if next.is_some_and(|c| c.is_alphanumeric()) {
         return false;
     }
@@ -632,7 +593,7 @@ fn is_genuine_sentence_end(characters: &[char], index: usize) -> bool {
     }
     let word = word_before_dot(characters, index);
     // Known abbreviations and single-letter initials ("Dr.", "J.", "p.m.").
-    word.len() != 1 && !is_context_abbreviation(&word)
+    word.len() != 1 && !is_known_abbreviation(&word)
 }
 
 fn word_before_dot(characters: &[char], dot_index: usize) -> String {
@@ -644,10 +605,6 @@ fn word_before_dot(characters: &[char], dot_index: usize) -> String {
         .iter()
         .flat_map(|c| c.to_lowercase())
         .collect()
-}
-
-fn is_context_abbreviation(word: &str) -> bool {
-    crate::formatter::is_known_abbreviation(word)
 }
 
 /// Keeps whitespace touching the cursor; trims only the far edge.

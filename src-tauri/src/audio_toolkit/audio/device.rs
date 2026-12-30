@@ -115,48 +115,35 @@ pub(super) mod macos {
 
 pub fn list_input_devices() -> Result<Vec<CpalDeviceInfo>, Box<dyn std::error::Error>> {
     let host = crate::audio_toolkit::get_cpal_host();
-    let default_name = host
-        .default_input_device()
-        .and_then(|d| device_name(&d).ok());
-
-    let mut out = Vec::<CpalDeviceInfo>::new();
-
-    for (index, device) in host.input_devices()?.enumerate() {
-        let name = device_name(&device).unwrap_or_else(|_| "Unknown".into());
-
-        let is_default = Some(name.clone()) == default_name;
-
-        out.push(CpalDeviceInfo {
-            index: index.to_string(),
-            name,
-            is_default,
-            device,
-        });
-    }
-
-    Ok(out)
+    Ok(device_info(
+        host.default_input_device(),
+        host.input_devices()?,
+    ))
 }
 
 pub fn list_output_devices() -> Result<Vec<CpalDeviceInfo>, Box<dyn std::error::Error>> {
     let host = crate::audio_toolkit::get_cpal_host();
-    let default_name = host
-        .default_output_device()
-        .and_then(|d| device_name(&d).ok());
+    Ok(device_info(
+        host.default_output_device(),
+        host.output_devices()?,
+    ))
+}
 
-    let mut out = Vec::<CpalDeviceInfo>::new();
-
-    for (index, device) in host.output_devices()?.enumerate() {
-        let name = device_name(&device).unwrap_or_else(|_| "Unknown".into());
-
-        let is_default = Some(name.clone()) == default_name;
-
-        out.push(CpalDeviceInfo {
-            index: index.to_string(),
-            name,
-            is_default,
-            device,
-        });
-    }
-
-    Ok(out)
+fn device_info(
+    default: Option<cpal::Device>,
+    devices: impl Iterator<Item = cpal::Device>,
+) -> Vec<CpalDeviceInfo> {
+    let default_name = default.and_then(|d| device_name(&d).ok());
+    devices
+        .enumerate()
+        .map(|(index, device)| {
+            let name = device_name(&device).unwrap_or_else(|_| "Unknown".into());
+            CpalDeviceInfo {
+                index: index.to_string(),
+                is_default: default_name.as_ref() == Some(&name),
+                name,
+                device,
+            }
+        })
+        .collect()
 }

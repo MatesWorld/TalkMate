@@ -20,7 +20,7 @@ pub use vocabulary::{
 };
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use suggestion_policy::{SuggestionOutcome, VocabularySuggestionPolicy};
 use talkmate_core::sync::merge::Kind;
 use talkmate_core::vocabulary::learning::ProposedCorrection;
@@ -32,6 +32,12 @@ pub struct TalkMateStores {
     shortcuts: Mutex<VoiceShortcutStore>,
     suggestion_policy: Mutex<VocabularySuggestionPolicy>,
     clipboard: Mutex<ClipboardStore>,
+}
+
+fn lock<T>(store: &Mutex<T>) -> MutexGuard<'_, T> {
+    store
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl TalkMateStores {
@@ -46,40 +52,19 @@ impl TalkMateStores {
 
     /// The Clipboard list, newest first.
     pub fn clipboard_entries(&self) -> Vec<ClipboardEntry> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries()
-            .to_vec()
+        lock(&self.clipboard).entries().to_vec()
     }
 
     /// When a whole file is missing at startup, ask peers for another copy.
     pub fn missing_lists(&self, notes: &notes::NoteStore) -> Vec<Kind> {
         let mut missing = Vec::new();
-        if !self
-            .clipboard
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .loaded()
-        {
+        if !lock(&self.clipboard).loaded() {
             missing.push(Kind::Clipboard);
         }
-        if self
-            .shortcuts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .load
-            == json_file::Load::Missing
-        {
+        if lock(&self.shortcuts).load == json_file::Load::Missing {
             missing.push(Kind::Shortcut);
         }
-        if self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .load
-            == json_file::Load::Missing
-        {
+        if lock(&self.vocabulary).load == json_file::Load::Missing {
             missing.push(Kind::Vocabulary);
         }
         if notes.load == json_file::Load::Missing {
@@ -89,21 +74,19 @@ impl TalkMateStores {
     }
 
     pub fn sync_vocabulary(&self) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        let store = self.vocabulary.lock().unwrap_or_else(|e| e.into_inner());
+        let store = lock(&self.vocabulary);
         store.load.check()?;
         Ok(store.entries().to_vec())
     }
 
     pub fn sync_shortcuts(&self) -> anyhow::Result<Vec<VoiceShortcut>> {
-        let store = self.shortcuts.lock().unwrap_or_else(|e| e.into_inner());
+        let store = lock(&self.shortcuts);
         store.load.check()?;
         Ok(store.shortcuts().to_vec())
     }
 
     pub fn latest_clipboard_text(&self) -> Option<String> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock(&self.clipboard)
             .entries()
             .first()
             .map(|entry| entry.text.clone())
@@ -111,19 +94,13 @@ impl TalkMateStores {
 
     /// Puts a copied text at the top of the Clipboard list, copied now.
     pub fn add_clipboard_text(&self, text: &str) -> anyhow::Result<()> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .add(text, chrono::Utc::now().timestamp_millis())?;
+        lock(&self.clipboard).add(text, chrono::Utc::now().timestamp_millis())?;
         crate::network_sync::changed();
         Ok(())
     }
 
     pub fn remove_clipboard_entry(&self, id: &str) -> anyhow::Result<()> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id)?;
+        lock(&self.clipboard).remove(id)?;
         crate::network_sync::changed();
         Ok(())
     }
@@ -135,26 +112,15 @@ impl TalkMateStores {
         incoming: Vec<ClipboardEntry>,
         removed: &[String],
     ) -> anyhow::Result<talkmate_core::sync::engine::Applied> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .apply_synced(incoming, removed)
+        lock(&self.clipboard).apply_synced(incoming, removed)
     }
 
     pub fn vocabulary_entries(&self) -> Vec<PersonalVocabularyEntry> {
-        self.vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entries()
-            .to_vec()
+        lock(&self.vocabulary).entries().to_vec()
     }
 
     pub fn voice_shortcuts(&self) -> Vec<VoiceShortcut> {
-        self.shortcuts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .shortcuts()
-            .to_vec()
+        lock(&self.shortcuts).shortcuts().to_vec()
     }
 
     pub fn add_vocabulary(
@@ -163,10 +129,7 @@ impl TalkMateStores {
         aliases: &[String],
         added_from_suggestion: bool,
     ) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        let mut store = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.vocabulary);
         store.add(term, aliases, added_from_suggestion)?;
         Ok(store.entries().to_vec())
     }
@@ -177,10 +140,7 @@ impl TalkMateStores {
         term: &str,
         aliases: &[String],
     ) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        let mut store = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.vocabulary);
         store.update(id, term, aliases)?;
         Ok(store.entries().to_vec())
     }
@@ -190,19 +150,13 @@ impl TalkMateStores {
         heard_text: &str,
         term: &str,
     ) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        let mut store = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.vocabulary);
         store.add_alias(heard_text, term)?;
         Ok(store.entries().to_vec())
     }
 
     pub fn remove_vocabulary(&self, id: &str) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        let mut store = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.vocabulary);
         let term = store
             .entries()
             .iter()
@@ -210,10 +164,7 @@ impl TalkMateStores {
             .map(|e| e.term.clone());
         store.remove(id)?;
         if let Some(term) = term {
-            self.suggestion_policy
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .decline_terms(&[term]);
+            lock(&self.suggestion_policy).decline_terms(&[term]);
         }
         Ok(store.entries().to_vec())
     }
@@ -222,25 +173,15 @@ impl TalkMateStores {
         &self,
         terms: &[String],
     ) -> anyhow::Result<Vec<PersonalVocabularyEntry>> {
-        self.vocabulary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .learn(terms)
+        lock(&self.vocabulary).learn(terms)
     }
 
     /// Takes learned words back and says how many went. One the user edited
     /// since stays: it is theirs now.
     pub fn undo_learning(&self, ids: &[String]) -> anyhow::Result<usize> {
-        let removed = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .undo_learning(ids)?;
+        let removed = lock(&self.vocabulary).undo_learning(ids)?;
         if !removed.is_empty() {
-            self.suggestion_policy
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .decline_terms(&removed);
+            lock(&self.suggestion_policy).decline_terms(&removed);
         }
         Ok(removed.len())
     }
@@ -252,11 +193,7 @@ impl TalkMateStores {
         heard_text: &str,
         term: &str,
     ) -> anyhow::Result<Option<AddedMisspelling>> {
-        let added = self
-            .vocabulary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .add_alias(heard_text, term)?;
+        let added = lock(&self.vocabulary).add_alias(heard_text, term)?;
         if added.is_some() {
             self.record_vocabulary_suggestion(heard_text, term, SuggestionOutcome::Accepted);
         }
@@ -266,14 +203,8 @@ impl TalkMateStores {
     /// Takes a learned misspelling back, and keeps it from being added again
     /// straight away.
     pub fn undo_misspelling(&self, added: &AddedMisspelling) -> anyhow::Result<()> {
-        self.vocabulary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .undo_alias(&added.id, &added.misspelling)?;
-        self.suggestion_policy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .undo_pair(&added.misspelling, &added.term);
+        lock(&self.vocabulary).undo_alias(&added.id, &added.misspelling)?;
+        lock(&self.suggestion_policy).undo_pair(&added.misspelling, &added.term);
         Ok(())
     }
 
@@ -281,20 +212,14 @@ impl TalkMateStores {
         &self,
         batch: &mut Vec<talkmate_core::vocabulary::learning::Candidate>,
     ) {
-        self.suggestion_policy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .filter_declined(batch);
+        lock(&self.suggestion_policy).filter_declined(batch);
     }
 
     pub fn due_corrections(
         &self,
         candidates: impl Iterator<Item = ProposedCorrection>,
     ) -> Vec<ProposedCorrection> {
-        self.suggestion_policy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .due(candidates)
+        lock(&self.suggestion_policy).due(candidates)
     }
 
     pub fn record_vocabulary_suggestion(
@@ -303,10 +228,7 @@ impl TalkMateStores {
         term: &str,
         outcome: SuggestionOutcome,
     ) {
-        self.suggestion_policy
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .record(heard_text, term, outcome);
+        lock(&self.suggestion_policy).record(heard_text, term, outcome);
     }
 
     pub fn add_voice_shortcut(
@@ -316,10 +238,7 @@ impl TalkMateStores {
         aliases: &[String],
         typed_version: Option<&str>,
     ) -> anyhow::Result<Vec<VoiceShortcut>> {
-        let mut store = self
-            .shortcuts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.shortcuts);
         store.add(abbreviation, replacement, aliases, typed_version)?;
         Ok(store.shortcuts().to_vec())
     }
@@ -332,19 +251,13 @@ impl TalkMateStores {
         aliases: &[String],
         typed_version: Option<&str>,
     ) -> anyhow::Result<Vec<VoiceShortcut>> {
-        let mut store = self
-            .shortcuts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.shortcuts);
         store.update(id, abbreviation, replacement, aliases, typed_version)?;
         Ok(store.shortcuts().to_vec())
     }
 
     pub fn remove_voice_shortcut(&self, id: &str) -> anyhow::Result<Vec<VoiceShortcut>> {
-        let mut store = self
-            .shortcuts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock(&self.shortcuts);
         store.remove(id)?;
         Ok(store.shortcuts().to_vec())
     }
@@ -356,10 +269,7 @@ impl TalkMateStores {
         incoming: Vec<PersonalVocabularyEntry>,
         removed: &[String],
     ) -> anyhow::Result<Vec<String>> {
-        self.vocabulary
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .apply_synced(incoming, removed)
+        lock(&self.vocabulary).apply_synced(incoming, removed)
     }
 
     /// Sync: takes other computers' Voice Shortcuts. See
@@ -369,10 +279,7 @@ impl TalkMateStores {
         incoming: Vec<VoiceShortcut>,
         removed: &[String],
     ) -> anyhow::Result<Vec<String>> {
-        self.shortcuts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .apply_synced(incoming, removed)
+        lock(&self.shortcuts).apply_synced(incoming, removed)
     }
 }
 

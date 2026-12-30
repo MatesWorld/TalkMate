@@ -157,20 +157,7 @@ fn digits() -> anyhow::Result<String> {
     }
 }
 
-/// One side's proof in an exchange that it worked out `key` and saw the TLS
-/// key `fingerprint`.
-pub fn confirmation(key: &[u8], side: &[u8], fingerprint: &Fingerprint) -> Vec<u8> {
-    crate::paired_computer::confirmation(key, side, fingerprint)
-}
-
-pub fn confirmation_matches(
-    key: &[u8],
-    side: &[u8],
-    fingerprint: &Fingerprint,
-    sent: &[u8],
-) -> bool {
-    crate::paired_computer::confirmation_matches(key, side, fingerprint, sent)
-}
+pub use crate::paired_computer::{confirmation, confirmation_matches};
 
 /// The Device Key both sides of an exchange work out: from its key and the
 /// answering computer's TLS key. It never travels.

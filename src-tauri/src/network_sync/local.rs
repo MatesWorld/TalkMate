@@ -10,20 +10,22 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use super::data::Data;
 use crate::commands::notes::NOTES_CHANGED_EVENT;
 use crate::managers::history::{HistoryManager, SyncedDictation};
 use crate::stores::notes::NoteStore;
 use crate::stores::TalkMateStores;
-use talkmate_core::sync::engine::{Applied, LocalData, Outgoing};
+use talkmate_core::sync::engine::{Applied, Outgoing};
 use talkmate_core::sync::merge::Kind;
 use talkmate_core::sync::payloads::{screenshot_part_id, ScreenshotPart};
 
 /// Tells open Voice Shortcut and Personal Vocabulary pages to reload.
 const SYNC_APPLIED_EVENT: &str = "sync-applied";
 
-pub struct AppData<'a>(pub &'a AppHandle);
+#[derive(Clone)]
+pub struct AppData(pub AppHandle);
 
-impl AppData<'_> {
+impl AppData {
     fn stores(&self) -> Arc<TalkMateStores> {
         Arc::clone(&self.0.state::<Arc<TalkMateStores>>())
     }
@@ -41,9 +43,7 @@ impl AppData<'_> {
     }
 }
 
-impl LocalData for AppData<'_> {
-    type Error = anyhow::Error;
-
+impl Data for AppData {
     async fn versions(&self, kind: Kind) -> anyhow::Result<Vec<(String, String)>> {
         Ok(match kind {
             Kind::Shortcut => self

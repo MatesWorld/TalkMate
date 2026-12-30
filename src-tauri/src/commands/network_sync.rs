@@ -164,10 +164,3 @@ pub async fn remove_sync_device(sync: Sync<'_>, id: String) -> Result<(), Networ
     }
     Ok(())
 }
-
-/// Syncs with the paired computers now.
-#[tauri::command]
-#[specta::specta]
-pub fn sync_devices_now() {
-    network_sync::changed();
-}

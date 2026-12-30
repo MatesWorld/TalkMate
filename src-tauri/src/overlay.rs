@@ -571,7 +571,7 @@ pub(crate) fn set_overlay_visible(
     }
 }
 
-/// Forces a window to be topmost using Win32 API (Windows only)
+/// Reassert topmost on the UI thread after showing the overlay.
 /// This is more reliable than Tauri's set_always_on_top which can be overridden
 #[cfg(target_os = "windows")]
 fn force_overlay_topmost(overlay_window: &tauri::webview::WebviewWindow) {
@@ -579,26 +579,20 @@ fn force_overlay_topmost(overlay_window: &tauri::webview::WebviewWindow) {
         SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
     };
 
-    // Clone because run_on_main_thread takes 'static
-    let overlay_clone = overlay_window.clone();
-
-    // Make sure the Win32 call happens on the UI thread
-    let _ = overlay_clone.clone().run_on_main_thread(move || {
-        if let Ok(hwnd) = overlay_clone.hwnd() {
-            unsafe {
-                // Force Z-order: make this window topmost without changing size/pos or stealing focus
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOPMOST),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
-            }
+    if let Ok(hwnd) = overlay_window.hwnd() {
+        unsafe {
+            // Force Z-order: make this window topmost without changing size/pos or stealing focus
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
         }
-    });
+    }
 }
 
 /// A rect in the cursor's coordinate space, for `is_mouse_within_monitor`.
@@ -1139,18 +1133,13 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
         return;
     }
 
-    // Background GDK/Xlib queries can corrupt the shared X11 connection.
-    // macOS also requires main-thread access to NSScreen. Tauri runs this
-    // inline when already on the main thread.
-    let handle = app_handle.clone();
-    let state = state.to_string();
-    let _ =
-        app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state, None));
+    show_overlay_presentation(app_handle, state);
 }
 
 /// Safety and suggestion presentations are part of the insertion contract, so
 /// they remain available even when the recording capsule is disabled.
 pub fn show_overlay_presentation(app_handle: &AppHandle, state: &str) {
+    // GDK/Xlib and NSScreen queries must stay on the main thread.
     let handle = app_handle.clone();
     let state = state.to_string();
     let _ =
@@ -1224,76 +1213,20 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, recovery: Opt
         if !pre_drawn && !updating_card {
             let _ = set_overlay_visible(&overlay_window, false);
         }
-        #[cfg(target_os = "linux")]
-        let shown_with_layer_shell = if LAYER_SHELL_ACTIVE.load(Ordering::SeqCst) {
-            let position = settings.overlay_position;
-            match overlay_window.gtk_window() {
-                Ok(gtk_window) => {
-                    configure_layer_shell_surface(&gtk_window, position, state, width, height)
-                }
-                Err(error) => log::error!("Failed to access GTK overlay window: {error}"),
-            }
-            let _ = set_overlay_visible(&overlay_window, true);
-            true
+        // Cards and a capsule taking over from a bar at another edge reveal
+        // themselves once drawn, so the parked capsule never flashes.
+        let reveal = if pre_drawn || cfg!(target_os = "linux") {
+            Reveal::Now
         } else {
-            false
+            Reveal::WhenDrawn
         };
-        #[cfg(not(target_os = "linux"))]
-        let shown_with_layer_shell = false;
-
-        if !shown_with_layer_shell {
-            let size_started = std::time::Instant::now();
-            #[cfg(not(target_os = "windows"))]
-            let _ =
-                overlay_window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
-            let size_elapsed = size_started.elapsed();
-
-            let pos_started = std::time::Instant::now();
-            #[cfg(not(target_os = "windows"))]
-            let set_pos_elapsed = if let Some((x, y)) =
-                calculate_overlay_position(app_handle, width, height, state)
-            {
-                let set_pos_started = std::time::Instant::now();
-                let _ = overlay_window
-                    .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
-                set_pos_started.elapsed()
-            } else {
-                std::time::Duration::ZERO
-            };
-            #[cfg(target_os = "windows")]
-            let set_pos_elapsed = {
-                let set_pos_started = std::time::Instant::now();
-                if let Err(error) =
-                    place_windows_overlay(app_handle, &overlay_window, width, height, state)
-                {
-                    log::error!("Failed to place recording overlay: {error}");
-                }
-                set_pos_started.elapsed()
-            };
-            let pos_calc_elapsed = pos_started.elapsed() - set_pos_elapsed;
-
-            let show_started = std::time::Instant::now();
-            // Only the capsule is pre-drawn in the parked overlay. The rest
-            // reveal themselves once drawn (reveal_overlay), so the parked
-            // capsule never flashes inside them.
-            if !cfg!(any(target_os = "macos", target_os = "windows")) || pre_drawn {
-                let _ = set_overlay_visible(&overlay_window, true);
-            }
-            let show_elapsed = show_started.elapsed();
-
-            // On Windows, aggressively re-assert "topmost" in the native Z-order after showing
-            #[cfg(target_os = "windows")]
-            force_overlay_topmost(&overlay_window);
-
-            log::debug!(
-                "overlay '{}': set_size={:?} pos_calc={:?} set_pos={:?} show={:?}",
-                state,
-                size_elapsed,
-                pos_calc_elapsed,
-                set_pos_elapsed,
-                show_elapsed
-            );
-        }
+        place_at_capsule_spot(
+            &overlay_window,
+            (width, height),
+            state,
+            settings.overlay_position,
+            reveal,
+        );
 
         // Every show carries its generation, including those that supersede
         // a delayed recovery card. A waking page can pull the same snapshot.
@@ -1483,30 +1416,6 @@ fn start_modal_hover_watch(app_handle: &AppHandle) {
     });
 }
 
-/// Notify the visible recording overlay that the input stream has delivered its
-/// first sample chunk. Audio feedback uses the same backend readiness signal,
-/// but this targeted event is skipped when overlays are disabled.
-pub fn emit_recording_ready(app_handle: &AppHandle, generation: u64) {
-    if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
-        return;
-    }
-
-    // Showing the overlay is also queued onto the main thread. Queue readiness
-    // there as well so a quickly resumed stream cannot overtake show-overlay
-    // and then get reset back to the arming state by the frontend.
-    let handle = app_handle.clone();
-    let _ = app_handle.run_on_main_thread(move || {
-        if !handle
-            .state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>()
-            .is_recording_readiness_current(generation)
-        {
-            return;
-        }
-        OVERLAY_CAPTURE_READY.store(true, Ordering::SeqCst);
-        let _ = handle.emit_to("recording_overlay", "recording-ready", ());
-    });
-}
-
 /// What the overlay window holds for Write for me: the capsule, with room
 /// for the card beneath it when `transcript` shows, or a result or notice
 /// that shows about `lines` lines, with a request quoted above it on two
@@ -1667,43 +1576,75 @@ pub fn reveal_overlay(app_handle: &AppHandle, bar: bool) {
     });
 }
 
-/// Sizes the overlay and places it at the capsule's spot on the display under
-/// the cursor. Returns where it went in cursor space, when known. Runs on the
-/// main thread.
+enum Reveal {
+    Rest,
+    Now,
+    WhenDrawn,
+}
+
+/// Sizes and positions the overlay on the main thread. The resting bar
+/// uses the returned rectangle for its hover watcher on macOS and Windows.
 fn place_at_capsule_spot(
     window: &tauri::webview::WebviewWindow,
-    width: f64,
-    height: f64,
+    (width, height): (f64, f64),
     state: &str,
+    _edge: OverlayPosition,
+    reveal: Reveal,
 ) -> Option<CursorRect> {
     let app_handle = window.app_handle();
     #[cfg(target_os = "linux")]
     if LAYER_SHELL_ACTIVE.load(Ordering::SeqCst) {
-        let position = settings::get_settings(app_handle).overlay_position;
         match window.gtk_window() {
             Ok(gtk_window) => {
-                configure_layer_shell_surface(&gtk_window, position, state, width, height)
+                configure_layer_shell_surface(&gtk_window, _edge, state, width, height)
             }
             Err(error) => log::error!("Failed to access GTK overlay window: {error}"),
         }
-        return calculate_overlay_position(app_handle, width, height, state)
-            .map(|(x, y)| logical_rect_to_cursor_space(app_handle, x, y, width, height));
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
-        let position = calculate_overlay_position(app_handle, width, height, state);
-        if let Some((x, y)) = position {
-            let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
+        if matches!(reveal, Reveal::Now) {
+            let _ = set_overlay_visible(window, true);
         }
-        position.map(|(x, y)| logical_rect_to_cursor_space(app_handle, x, y, width, height))
+        return None;
     }
+
+    let size_started = Instant::now();
+    #[cfg(not(target_os = "windows"))]
+    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
+    let size_elapsed = size_started.elapsed();
+
+    let pos_started = Instant::now();
+    #[cfg(not(target_os = "windows"))]
+    let position = calculate_overlay_position(app_handle, width, height, state);
+    let pos_calc_elapsed = pos_started.elapsed();
+    let set_pos_started = Instant::now();
+    #[cfg(not(target_os = "windows"))]
+    let rect = position.map(|(x, y)| {
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
+        logical_rect_to_cursor_space(app_handle, x, y, width, height)
+    });
     #[cfg(target_os = "windows")]
-    {
-        place_windows_overlay(app_handle, window, width, height, state)
-            .map_err(|error| log::error!("Failed to place recording overlay: {error}"))
-            .ok()
+    let rect = place_windows_overlay(app_handle, window, width, height, state)
+        .map_err(|error| log::error!("Failed to place recording overlay: {error}"))
+        .ok();
+    let set_pos_elapsed = set_pos_started.elapsed();
+
+    if !matches!(reveal, Reveal::Rest) {
+        let show_started = Instant::now();
+        if matches!(reveal, Reveal::Now) {
+            let _ = set_overlay_visible(window, true);
+        }
+        let show_elapsed = show_started.elapsed();
+        #[cfg(target_os = "windows")]
+        force_overlay_topmost(window);
+        log::debug!(
+            "overlay '{}': set_size={:?} pos_calc={:?} set_pos={:?} show={:?}",
+            state,
+            size_elapsed,
+            pos_calc_elapsed,
+            set_pos_elapsed,
+            show_elapsed
+        );
     }
+    rect
 }
 
 /// Makes the overlay transparent at the capsule's size and asks the page
@@ -1713,8 +1654,14 @@ fn place_at_capsule_spot(
 fn park_overlay(window: &tauri::webview::WebviewWindow) {
     let _ = set_overlay_visible(window, false);
     // Wait where the next capsule will most likely appear, at its size.
-    let (width, height) = capsule_dimensions(&settings::get_settings(window.app_handle()));
-    place_at_capsule_spot(window, width, height, "recording");
+    let settings = settings::get_settings(window.app_handle());
+    place_at_capsule_spot(
+        window,
+        capsule_dimensions(&settings),
+        "recording",
+        settings.overlay_position,
+        Reveal::Rest,
+    );
 }
 
 /// Puts the overlay at rest between dictations: the TalkMate Bar when it's on,
@@ -1763,8 +1710,9 @@ fn rest_overlay(window: &tauri::webview::WebviewWindow) {
 /// the cursor, and remembers where it is for the hover watcher (macOS,
 /// Windows). Runs on the main thread.
 fn place_bar(window: &tauri::webview::WebviewWindow, layout: BarLayout) {
-    let size = layout.size(settings::get_settings(window.app_handle()).overlay_position);
-    let rect = place_at_capsule_spot(window, size.0, size.1, "bar");
+    let edge = settings::get_settings(window.app_handle()).overlay_position;
+    let size = layout.size(edge);
+    let rect = place_at_capsule_spot(window, size, "bar", edge, Reveal::Rest);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     if let Ok(mut current) = BAR_PLACEMENT.lock() {
         *current = Some(BarPlacement { layout, size, rect });
@@ -1995,12 +1943,11 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
             rest_overlay(&overlay_window);
             return;
         }
-        // A parked overlay waits at the capsule spot, whatever it last showed.
         let state = OVERLAY_STATE
             .lock()
             .ok()
             .map(|value| value.0.clone())
-            .filter(|value| !value.is_empty() && !OVERLAY_PARKED.load(Ordering::SeqCst))
+            .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "recording".to_string());
 
         #[cfg(target_os = "linux")]
@@ -2069,7 +2016,6 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
         current.1 = None;
         OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
     };
-    OVERLAY_CAPTURE_READY.store(false, Ordering::SeqCst);
     OVERLAY_LATCHED.store(false, Ordering::SeqCst);
     crate::shortcut::release_failure_toast_shortcut(app_handle);
     // Always hide the overlay regardless of settings - if setting was changed while recording,
@@ -2110,7 +2056,6 @@ static OVERLAY_ENABLED: AtomicBool = AtomicBool::new(false);
 // On becoming visible the frontend reads this state and hydrates, so a dropped
 // event self-heals (see get_overlay_state).
 static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
-static OVERLAY_CAPTURE_READY: AtomicBool = AtomicBool::new(false);
 static OVERLAY_STATE: Mutex<(String, Option<RecoveryCard>)> = Mutex::new((String::new(), None));
 // Whether the current recording is hands-free: started by a toggle shortcut,
 // or a hold that was double-tap latched. Drives whether the capsule shows the
@@ -2196,7 +2141,6 @@ pub struct OverlayHydration {
     pub state: String,
     pub presentation: u32,
     pub recovery: Option<RecoveryCard>,
-    pub capture_ready: bool,
     pub latched: bool,
     pub parked: bool,
     /// The overlay rests as the TalkMate Bar.
@@ -2228,9 +2172,6 @@ fn remember_overlay_shown(state: &str, recovery: Option<RecoveryCard>) {
     OVERLAY_PARKED.store(false, Ordering::SeqCst);
     OVERLAY_BAR.store(false, Ordering::SeqCst);
     OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst);
-    if state == "recording" {
-        OVERLAY_CAPTURE_READY.store(false, Ordering::SeqCst);
-    }
     *current = (state.to_string(), recovery);
 }
 
@@ -2242,7 +2183,6 @@ pub fn overlay_hydration() -> OverlayHydration {
         state: current.0.clone(),
         presentation: OVERLAY_GENERATION.load(Ordering::SeqCst) as u32,
         recovery: current.1.clone(),
-        capture_ready: OVERLAY_CAPTURE_READY.load(Ordering::SeqCst),
         latched: OVERLAY_LATCHED.load(Ordering::SeqCst),
         parked: OVERLAY_PARKED.load(Ordering::SeqCst),
         bar: OVERLAY_BAR.load(Ordering::SeqCst),

@@ -70,7 +70,7 @@ use stores::TalkMateStores;
 use tauri::image::Image;
 
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Listener, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{Builder as LogBuilder, RotationStrategy, Target, TargetKind};
 
@@ -317,7 +317,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             )
             .unwrap(),
         )
-        .tooltip(tray::tray_tooltip())
+        .tooltip(tray::version_label())
         .icon_as_template(true);
 
     // Windows notification-area convention: left click opens the app, right click
@@ -391,7 +391,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(tray);
 
     // Initialize tray menu with idle state
-    tray::update_tray_menu(app_handle);
+    tray::sync_tray(app_handle);
 
     // Apply show_tray_icon setting
     let settings = settings::get_settings(app_handle);
@@ -399,13 +399,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         tray::set_tray_visibility(app_handle, false);
     }
 
-    // Refresh tray menu when model state changes
-    let app_handle_for_listener = app_handle.clone();
-    app_handle.listen("model-state-changed", move |_| {
-        tray::update_tray_menu(&app_handle_for_listener);
-    });
-
-    // Apply the autostart preference (SMAppService login item on macOS 13+,
+    // Apply the autostart preference (SMAppService login item on macOS,
     // tauri-plugin-autostart elsewhere)
     autostart::apply_autostart(app_handle, settings.autostart_enabled);
 
@@ -500,7 +494,6 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_paste_delay_after_ms_setting,
             shortcut::change_reliable_paste_setting,
             shortcut::change_paste_method_setting,
-            shortcut::get_available_typing_tools,
             shortcut::change_typing_tool_setting,
             shortcut::change_clipboard_handling_setting,
             shortcut::change_auto_submit_setting,
@@ -513,8 +506,6 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_show_whats_new_on_update_setting,
             shortcut::change_whats_new_last_seen_version_setting,
             shortcut::change_update_setup_seen_version_setting,
-            shortcut::change_keyboard_implementation_setting,
-            shortcut::get_keyboard_implementation,
             shortcut::change_show_tray_icon_setting,
             shortcut::change_show_dock_icon_setting,
             shortcut::handy_keys::start_handy_keys_recording,
@@ -616,20 +607,15 @@ pub fn run(cli_args: CliArgs) {
             commands::audio::open_microphone_privacy_settings,
             commands::audio::get_available_microphones,
             commands::audio::set_selected_microphone,
-            commands::audio::get_selected_microphone,
             commands::audio::get_available_output_devices,
             commands::audio::set_selected_output_device,
-            commands::audio::get_selected_output_device,
             commands::audio::set_clamshell_microphone,
-            commands::audio::get_clamshell_microphone,
             commands::audio::is_recording,
             commands::microphone_check::get_microphone_check_input,
             commands::microphone_check::start_microphone_check,
             commands::microphone_check::stop_microphone_check,
-            commands::audio::get_microphone_channels,
             commands::audio::set_selected_channel,
             commands::licensing::get_licensing_status,
-            commands::licensing::activate_licence,
             commands::network_sync::get_network_sync,
             commands::network_sync::set_network_access,
             commands::network_sync::set_network_sync_kind,
@@ -638,7 +624,6 @@ pub fn run(cli_args: CliArgs) {
             commands::network_sync::find_sync_computers,
             commands::network_sync::pair_sync_computer,
             commands::network_sync::remove_sync_device,
-            commands::network_sync::sync_devices_now,
             commands::dictation::retry_failed_dictation,
             commands::dictation::dismiss_failed_dictation,
             commands::dictation::set_onboarding_practice,
@@ -652,7 +637,6 @@ pub fn run(cli_args: CliArgs) {
             commands::history::insert_history_entry,
             commands::history::copy_screenshot,
             commands::history::drag_screenshots,
-            helpers::clamshell::is_laptop,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,
@@ -979,7 +963,7 @@ pub fn run(cli_args: CliArgs) {
             tauri::WindowEvent::ThemeChanged(theme) => {
                 log::info!("Theme changed to: {:?}", theme);
                 // Re-apply the current tray state with the new theme's icon set
-                utils::refresh_tray_icon(window.app_handle());
+                utils::sync_tray(window.app_handle());
             }
             // Returning to the app is the moment permission may have just been
             // granted in System Settings; re-sync so the macOS Accessibility
@@ -988,7 +972,7 @@ pub fn run(cli_args: CliArgs) {
                 if matches!(window.label(), "main" | "setup") {
                     development::select(window.app_handle());
                 }
-                tray::update_tray_menu(window.app_handle());
+                tray::sync_tray(window.app_handle());
             }
             _ => {}
         })

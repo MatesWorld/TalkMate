@@ -32,6 +32,7 @@ import { useSettingsStore } from "./stores/settingsStore";
 import { firstAiModels, missingModels } from "./stores/aiModelsStore";
 import { commands } from "@/bindings";
 import { unwrapCommand } from "@/lib/commandResult";
+import { developmentLabel } from "@/lib/development";
 import { getLanguageDirection, initializeRTL } from "@/lib/utils/rtl";
 
 /** Wizard step index (0 = welcome) to resume at when a returning user is
@@ -295,6 +296,12 @@ function App() {
 
       // A dictation meanwhile waits for its model to get ready.
       if (permitted) setEarlyInput(true);
+      // A fresh preview is also useful before choosing a speech model.
+      // The Setup Assistant remains available from Help.
+      if (developmentLabel) {
+        await completeStartup(null, false);
+        return;
+      }
 
       // Permissions fine but a model in use is missing, such as the default
       // that replaced a removed model: setup downloads it before the app
@@ -332,7 +339,14 @@ function App() {
       </ErrorBoundary>
       {/* Headless: launch + tray-triggered update checks surface as toasts
             now that the About screen (and its inline checker) is gone. */}
-      {initializeMain && <UpdateNotifier />}
+      {initializeMain && !developmentLabel && <UpdateNotifier />}
+      {developmentLabel && (
+        <div className="pointer-events-none fixed inset-x-1/4 top-0 z-[65] flex h-8 items-center justify-center">
+          <span className="truncate rounded-xs bg-nav-selection px-1.5 text-eyebrow text-nav-selection-text">
+            {developmentLabel}
+          </span>
+        </div>
+      )}
       {/* The sidebar sits on the canvas; the screen content is a lifted
             panel inset from the window edges. On macOS the title bar
             is a transparent overlay, so `window-chrome-offset` clears the

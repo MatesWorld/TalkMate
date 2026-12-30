@@ -567,6 +567,9 @@ pub fn tray_tooltip() -> String {
 }
 
 fn version_label() -> String {
+    if tauri::is_dev() {
+        return crate::development::name();
+    }
     if cfg!(debug_assertions) {
         format!("TalkMate v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
@@ -609,7 +612,14 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
         )
         .ok()
         .and_then(|path| Image::from_path(path).ok());
-    let header_i = IconMenuItem::with_id(app, "version", "TalkMate", true, logo, None::<&str>)?;
+    let header_i = IconMenuItem::with_id(
+        app,
+        "version",
+        crate::development::name(),
+        true,
+        logo,
+        None::<&str>,
+    )?;
 
     // Pause TalkMate frees the keyboard, microphone and models, e.g. for a
     // game; the same row then resumes. Clicks are wired in lib.rs.
@@ -675,7 +685,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
         app,
         "check_updates",
         &label(&strings.check_updates, &en.check_updates),
-        true,
+        !tauri::is_dev(),
         None::<&str>,
     )?;
     // Tauri's default macOS menu starts with the application submenu. Keep

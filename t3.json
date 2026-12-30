@@ -1,0 +1,46 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Preview desktop",
+      "command": "bun run dev:desktop",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Open side by side",
+      "command": "bun run dev:compare",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Preview iPhone",
+      "command": "bun run dev:ios",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Preview iPad",
+      "command": "bun run dev:ipad",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Preview physical device",
+      "command": "bun run dev:device:live",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Install standalone build",
+      "command": "bun run dev:device",
+      "icon": "build",
+      "runOnWorktreeCreate": false
+    }
+  ]
+}

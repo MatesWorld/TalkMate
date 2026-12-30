@@ -68,7 +68,7 @@ function Find-DevCommand {
 
 # Changes only this process's environment. No downloads, installs or builds.
 function Initialize-WindowsDevEnvironment {
-    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    param([Parameter(Mandatory = $true)][string]$RepoRoot, [switch]$NativeOnly)
     # Existing terminal windows can predate a tool installation. Keep their
     # overrides first, then include newly saved Windows tool paths.
     $env:Path = ((@($env:Path,
@@ -113,8 +113,8 @@ function Initialize-WindowsDevEnvironment {
     }
 
     $tauriCommand = Join-Path $RepoRoot "node_modules\.bin\tauri.exe"
-    if (-not (Test-Path -LiteralPath $tauriCommand -PathType Leaf) -or
-        -not (Test-Path -LiteralPath (Join-Path $RepoRoot "node_modules\vite\bin\vite.js") -PathType Leaf)) {
+    if (-not $NativeOnly -and (-not (Test-Path -LiteralPath $tauriCommand -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $RepoRoot "node_modules\vite\bin\vite.js") -PathType Leaf))) {
         $issues.Add("Install this repo's packages: run 'bun install' in $RepoRoot.")
     }
     $targetDirectory = Join-Path $RepoRoot "src-tauri\target"

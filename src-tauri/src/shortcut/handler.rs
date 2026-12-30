@@ -30,6 +30,12 @@ pub fn handle_shortcut_event(
     hotkey_string: &str,
     is_pressed: bool,
 ) {
+    if is_pressed
+        && !crate::development::selected(app)
+        && !crate::settings::is_dynamic_binding(binding_id)
+    {
+        return;
+    }
     if let Some(generation) = binding_id.strip_prefix(super::WRITE_SWITCH_PREFIX) {
         if is_pressed {
             if let (Ok(generation), Some(coordinator)) = (

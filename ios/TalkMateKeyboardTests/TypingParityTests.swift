@@ -59,6 +59,7 @@ final class TypedKeyboard {
         field.text = text
         field.textContentType = contentType
         controller.dictionary = dictionary ?? TypingDictionary(journalURL: nil)
+        controller.emojiHistory = KeyboardEmojiHistory(defaults: nil)
         controller.readSettings = {
             Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
         }

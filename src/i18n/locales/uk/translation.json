@@ -1026,11 +1026,7 @@
     "noInputDeviceTitle": "Мікрофон не знайдено",
     "noInputDevice": "Не виявлено жодного пристрою введення звуку. Підключіть мікрофон або гарнітуру та спробуйте знову.",
     "recordingFailed": "Не вдалося розпочати запис: {{error}}",
-    "modelLoadFailed": "Не вдалося завантажити модель: {{model}}",
-    "modelLoadFailedUnknown": "невідома модель",
-    "pasteFailedTitle": "Не вдалося вставити текст",
-    "pasteFailed": "Не вдалося вставити текст до активної програми.",
-    "transcriptionFailedTitle": "Помилка транскрипції"
+    "pasteFailedTitle": "Не вдалося вставити текст"
   },
   "theme": {
     "title": "Тема застосунку",

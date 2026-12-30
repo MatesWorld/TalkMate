@@ -10,7 +10,10 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import { create } from "zustand";
 import { useSettings } from "../../hooks/useSettings";
-import { useSettingsStore } from "../../stores/settingsStore";
+import {
+  useSettingsStore,
+  type BooleanSetting,
+} from "../../stores/settingsStore";
 import { commands } from "@/bindings";
 import { developmentLabel } from "@/lib/development";
 import { applyTheme } from "@/lib/utils/theme";
@@ -331,20 +334,29 @@ const ThemeRow: React.FC = () => {
   );
 };
 
-const SoundFeedbackRow: React.FC = () => {
-  const { t } = useTranslation();
+function SwitchRow({
+  setting,
+  defaultValue,
+  label,
+  description = "",
+}: {
+  setting: BooleanSetting;
+  defaultValue: boolean;
+  label: string;
+  description?: string;
+}) {
   const { getSetting, updateSetting, isUpdating } = useSettings();
   return (
     <ToggleSwitch
-      checked={getSetting("audio_feedback") ?? true}
-      onChange={(enabled) => updateSetting("audio_feedback", enabled)}
-      isUpdating={isUpdating("audio_feedback")}
-      label={t("settings.sound.audioFeedback.label")}
-      description=""
+      checked={getSetting(setting) ?? defaultValue}
+      onChange={(enabled) => updateSetting(setting, enabled)}
+      isUpdating={isUpdating(setting)}
+      label={label}
+      description={description}
       grouped
     />
   );
-};
+}
 
 const DictationSoundRow: React.FC = () => {
   const { t } = useTranslation();
@@ -387,69 +399,6 @@ const DictationSoundRow: React.FC = () => {
         disabled={isUpdating("dictation_sound")}
       />
     </SettingContainer>
-  );
-};
-
-const LaunchAtLoginRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("autostart_enabled") ?? false}
-      onChange={(enabled) => updateSetting("autostart_enabled", enabled)}
-      isUpdating={isUpdating("autostart_enabled")}
-      label={t("settings.advanced.autostart.label")}
-      description=""
-      grouped
-    />
-  );
-};
-
-const KeepRunningOnCloseRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("keep_running_on_close") ?? true}
-      onChange={(enabled) => updateSetting("keep_running_on_close", enabled)}
-      isUpdating={isUpdating("keep_running_on_close")}
-      label={t("settings.general.keepRunningOnClose")}
-      description=""
-      grouped
-    />
-  );
-};
-
-/** Off: TalkMate only checks when asked, and installs nothing by itself. */
-const AutomaticUpdatesRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("update_checks_enabled") ?? true}
-      onChange={(enabled) => updateSetting("update_checks_enabled", enabled)}
-      isUpdating={isUpdating("update_checks_enabled")}
-      label={t("settings.general.automaticUpdates")}
-      description=""
-      grouped
-    />
-  );
-};
-
-/** Live transcript beneath the Dictation Capsule. Not offered while the
-    capsule is hidden, since there is nothing to show it beneath. */
-const LiveTranscriptionRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("live_transcription") ?? false}
-      onChange={(enabled) => updateSetting("live_transcription", enabled)}
-      isUpdating={isUpdating("live_transcription")}
-      label={t("settings.general.liveTranscription")}
-      description=""
-      grouped
-    />
   );
 };
 
@@ -563,7 +512,11 @@ function GeneralSettings() {
       </SettingsGroup>
       {getSetting("overlay_style") !== "none" && (
         <SettingsGroup title={t("settings.general.groups.talkmateBar")}>
-          <ShowTalkmateBarRow />
+          <SwitchRow
+            setting="show_talkmate_bar"
+            defaultValue={true}
+            label={t("settings.general.showTalkmateBar")}
+          />
           <BarPositionRow />
         </SettingsGroup>
       )}
@@ -573,9 +526,25 @@ function GeneralSettings() {
         </SettingsGroup>
       )}
       <SettingsGroup title={t("settings.general.groups.startup")}>
-        {!developmentLabel && <LaunchAtLoginRow />}
-        <KeepRunningOnCloseRow />
-        {!developmentLabel && <AutomaticUpdatesRow />}
+        {!developmentLabel && (
+          <SwitchRow
+            setting="autostart_enabled"
+            defaultValue={false}
+            label={t("settings.advanced.autostart.label")}
+          />
+        )}
+        <SwitchRow
+          setting="keep_running_on_close"
+          defaultValue={true}
+          label={t("settings.general.keepRunningOnClose")}
+        />
+        {!developmentLabel && (
+          <SwitchRow
+            setting="update_checks_enabled"
+            defaultValue={true}
+            label={t("settings.general.automaticUpdates")}
+          />
+        )}
       </SettingsGroup>
     </>
   );
@@ -589,17 +558,34 @@ function DictationSettings() {
       <SettingsGroup title={t("settings.general.groups.audio")}>
         <MicrophoneSelector grouped />
         <DictationSoundRow />
-        <SoundFeedbackRow />
+        <SwitchRow
+          setting="audio_feedback"
+          defaultValue={true}
+          label={t("settings.sound.audioFeedback.label")}
+        />
       </SettingsGroup>
       {getSetting("overlay_style") !== "none" && (
         <SettingsGroup title={t("settings.general.groups.onScreen")}>
           <DictationIndicatorRow />
-          <LiveTranscriptionRow />
+          <SwitchRow
+            setting="live_transcription"
+            defaultValue={false}
+            label={t("settings.general.liveTranscription")}
+          />
         </SettingsGroup>
       )}
       <SettingsGroup title={t("settings.general.groups.formatting")}>
-        <SpokenFormattingRow />
-        <EndWithFullStopRow />
+        <SwitchRow
+          setting="spoken_formatting"
+          defaultValue={false}
+          label={t("settings.general.spokenFormatting")}
+          description={t("settings.general.spokenExample")}
+        />
+        <SwitchRow
+          setting="end_with_full_stop"
+          defaultValue={false}
+          label={t("settings.general.endWithFullStop")}
+        />
       </SettingsGroup>
     </>
   );
@@ -650,23 +636,6 @@ function PrivacySettings() {
   );
 }
 
-/** The TalkMate Bar: the capsule kept on screen between dictations. Not
-    offered while the capsule is hidden, since the bar is the capsule. */
-const ShowTalkmateBarRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("show_talkmate_bar") ?? true}
-      onChange={(enabled) => updateSetting("show_talkmate_bar", enabled)}
-      isUpdating={isUpdating("show_talkmate_bar")}
-      label={t("settings.general.showTalkmateBar")}
-      description=""
-      grouped
-    />
-  );
-};
-
 const BAR_POSITIONS: readonly OverlayPosition[] = [
   "bottom",
   "top",
@@ -699,40 +668,6 @@ const BarPositionRow: React.FC = () => {
         disabled={isUpdating("overlay_position")}
       />
     </SettingContainer>
-  );
-};
-
-/** Off by default: the dictation's final full stop is dropped. */
-const EndWithFullStopRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("end_with_full_stop") ?? false}
-      onChange={(enabled) => updateSetting("end_with_full_stop", enabled)}
-      isUpdating={isUpdating("end_with_full_stop")}
-      label={t("settings.general.endWithFullStop")}
-      description=""
-      grouped
-    />
-  );
-};
-
-/** Spoken Formatting. Off by default. On, a spoken "comma", "hashtag",
-    "new line" or "twenty five" becomes its symbol, line break or digits,
-    with no AI. */
-const SpokenFormattingRow: React.FC = () => {
-  const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
-  return (
-    <ToggleSwitch
-      checked={getSetting("spoken_formatting") ?? false}
-      onChange={(enabled) => updateSetting("spoken_formatting", enabled)}
-      isUpdating={isUpdating("spoken_formatting")}
-      label={t("settings.general.spokenFormatting")}
-      description={t("settings.general.spokenExample")}
-      grouped
-    />
   );
 };
 

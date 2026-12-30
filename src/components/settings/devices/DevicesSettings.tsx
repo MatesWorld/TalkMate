@@ -1,15 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@ui-sdk/react/toast";
 import { commands } from "@/bindings";
-import type {
-  FoundComputer,
-  Kind,
-  NetworkSyncError,
-  Result,
-  SyncCode,
-  SyncDevice,
-} from "@/bindings";
+import type { FoundComputer, Kind, SyncCode, SyncDevice } from "@/bindings";
 import { useAiModelsStore } from "../../../stores/aiModelsStore";
 import {
   followNetworkSync,
@@ -42,7 +35,7 @@ import {
   QrCode,
   linkClass,
 } from "../ai-models/OtherDevices";
-import { useRun as useModelRun } from "../ai-models/parts";
+import { useRun } from "../ai-models/parts";
 import { LaptopIcon, PhoneIcon } from "../ai-models/icons";
 
 /** What paired devices can sync, in the order Settings lists it. */
@@ -53,32 +46,6 @@ const KINDS: { kind: Kind; labelKey: string }[] = [
   { kind: "dictation", labelKey: "talkmateBar.recentDictations" },
   { kind: "clipboard", labelKey: "talkmateBar.clipboard" },
 ];
-
-type Outcome = Result<unknown, NetworkSyncError> | NetworkSyncError | null;
-
-/** Runs a change and says so when it fails. Resolves to whether it worked. */
-function useRun() {
-  const { t } = useTranslation();
-  return useCallback(
-    async (change: Promise<Outcome>) => {
-      const outcome = await change;
-      const error =
-        outcome && "status" in outcome
-          ? outcome.status === "error"
-            ? outcome.error
-            : null
-          : outcome;
-      if (!error) return true;
-      toast.error(
-        t(`settings.devices.problems.${error.problem}`, {
-          defaultValue: t("settings.devices.problems.failed"),
-        }),
-      );
-      return false;
-    },
-    [t],
-  );
-}
 
 function deviceStatus(
   device: SyncDevice,
@@ -101,8 +68,8 @@ function deviceStatus(
 
 export const DevicesSettings: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const run = useRun();
-  const runModel = useModelRun();
+  const run = useRun("devices");
+  const runModel = useRun();
   const status = useNetworkSyncStore((state) => state.status);
   const models = useAiModelsStore((state) => state.status);
   const [selected, select] = useState<string | null>(null);
@@ -408,7 +375,7 @@ function ShowCodeStep({
   onAdded: () => void;
 }) {
   const { t } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   const [code, setCode] = useState<SyncCode | null>(null);
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -524,7 +491,7 @@ const EnterCodeStep: React.FC<{ onBack: () => void; onDone: () => void }> = ({
   onDone,
 }) => {
   const { t } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   // Null while looking.
   const [found, setFound] = useState<FoundComputer[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type IconComponent,
-  MagnifyingGlassIconLarge,
+  MagnifyingGlassIcon,
   PencilIcon,
   PlusIcon,
   SortIcon,
@@ -25,6 +25,26 @@ import {
 
 export const SORT_ORDERS = ["newest", "oldest", "alphabetical"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
+
+export function sortCollection<T>(
+  items: readonly T[],
+  order: SortOrder,
+  date: (item: T) => string,
+  title: (item: T) => string,
+) {
+  return [...items].sort((a, b) => {
+    switch (order) {
+      case "newest":
+        return date(b).localeCompare(date(a));
+      case "oldest":
+        return date(a).localeCompare(date(b));
+      case "alphabetical":
+        return title(a).localeCompare(title(b), undefined, {
+          sensitivity: "base",
+        });
+    }
+  });
+}
 
 /** The page's outer padding, matching the native content panel. */
 export const CollectionPage: React.FC<{ children: React.ReactNode }> = ({
@@ -85,7 +105,7 @@ export const SearchRow: React.FC<{
         <div
           className={`${fieldChrome} flex h-8 w-[260px] max-w-full items-center gap-2 px-2.5`}
         >
-          <MagnifyingGlassIconLarge className="shrink-0 text-text-muted" />
+          <MagnifyingGlassIcon className="shrink-0 text-text-muted" />
           <input
             autoFocus
             value={value}
@@ -115,7 +135,7 @@ export const SearchRow: React.FC<{
             aria-label={placeholder}
             className={toolButtonClass}
           >
-            <MagnifyingGlassIconLarge />
+            <MagnifyingGlassIcon />
           </button>
         )}
         <SortMenu order={order} onSelect={onOrderChange} />
@@ -229,15 +249,12 @@ export const mappedRowClass =
     an icon when the list has never had anything in it. */
 export const EmptyState: React.FC<{
   title: string;
-  message?: string;
-  minHeight?: number;
   icon?: IconComponent;
-}> = ({ title, message, minHeight, icon: Icon }) => (
+}> = ({ title, icon: Icon }) => (
   <div
     className={`flex flex-col items-center justify-center gap-1 px-6 py-12 text-center text-caption text-text-muted ${
       Icon ? "min-h-[50vh]" : "min-h-[120px]"
     }`}
-    style={{ minHeight }}
   >
     {Icon && (
       <span className="mb-3 flex size-12 items-center justify-center rounded-lg bg-surface-hover-tile text-text-secondary [&>svg]:size-6">
@@ -245,6 +262,5 @@ export const EmptyState: React.FC<{
       </span>
     )}
     <p>{title}</p>
-    {message && <p>{message}</p>}
   </div>
 );

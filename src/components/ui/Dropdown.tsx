@@ -15,7 +15,6 @@ import { fieldChrome } from "../shared/dialogChrome";
 export interface DropdownOption {
   value: string;
   label: string;
-  suffix?: string;
   disabled?: boolean;
 }
 
@@ -29,8 +28,6 @@ interface DropdownProps {
   onRefresh?: () => void;
   label?: string;
   describedBy?: string;
-  /** Shown before the selected option, as in "Style: Formal". */
-  prefix?: string;
 }
 
 // A compact value picker shared by Settings and onboarding, on the UI SDK's
@@ -46,7 +43,6 @@ export const Dropdown: React.FC<DropdownProps> = ({
   onRefresh,
   label,
   describedBy,
-  prefix,
 }) => {
   const { t } = useTranslation();
   const selectedOption = options.find(
@@ -81,14 +77,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
           }`}
         >
           <span className="min-w-0 flex-1 truncate">
-            {prefix}
             {selectedOption?.label || placeholder}
           </span>
-          {selectedOption?.suffix && (
-            <span className="shrink-0 text-small tabular-nums text-text-muted">
-              {selectedOption.suffix}
-            </span>
-          )}
           <ChevronUpDownIcon size={12} className="text-text-muted" />
         </SelectTrigger>
         <SelectContent
@@ -110,13 +100,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 disabled={option.disabled}
                 className={menuItemClass}
               >
-                <span className="flex min-w-0 flex-1 items-center justify-between gap-2 whitespace-normal break-words">
-                  <span>{option.label}</span>
-                  {option.suffix && (
-                    <span className="shrink-0 text-small tabular-nums text-text-muted">
-                      {option.suffix}
-                    </span>
-                  )}
+                <span className="min-w-0 flex-1 whitespace-normal break-words">
+                  {option.label}
                 </span>
                 <SelectItemIndicator>
                   <CheckmarkIcon className="text-accent" />

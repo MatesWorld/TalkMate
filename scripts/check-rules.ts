@@ -144,7 +144,7 @@ function checkDocPaths() {
 /** No new hard-coded text sizes: use a text style from src/App.css. The
  * count only goes down, as old ones are replaced. */
 function checkTextSizes() {
-  const allowed = 27;
+  const allowed = 26;
   let found = 0;
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(path.join(root, dir), {

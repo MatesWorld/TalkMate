@@ -3,6 +3,7 @@
 //! it is secret. The secrets (this computer's TLS key and each pairing's
 //! Device Key) are in the system's keychain, through [`Vault`].
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -69,14 +70,86 @@ impl PairedDevice {
     }
 }
 
-/// The kinds a computer shares until the user changes them: everything but
-/// the Clipboard list, which is off until turned on.
+/// Each change advances just its own counter. Independent offline edits
+/// survive, and an equal revision with different values resolves to off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    pub revision: u64,
+    pub on: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Choices(pub BTreeMap<String, Choice>);
+
+pub const TRANSCRIPTION: &str = "transcription";
+
+impl Choices {
+    pub fn from_kinds(kinds: &[Kind]) -> Self {
+        let mut choices = Self::default();
+        for kind in default_kinds() {
+            choices.0.insert(
+                kind.as_str().into(),
+                Choice {
+                    revision: 0,
+                    on: kinds.contains(&kind),
+                },
+            );
+        }
+        choices.0.insert(
+            TRANSCRIPTION.into(),
+            Choice {
+                revision: 0,
+                on: false,
+            },
+        );
+        choices
+    }
+
+    pub fn enabled(&self, field: &str) -> bool {
+        self.0.get(field).is_some_and(|choice| choice.on)
+    }
+
+    pub fn set(&mut self, field: &str, on: bool) -> anyhow::Result<()> {
+        let choice = self
+            .0
+            .get_mut(field)
+            .ok_or_else(|| anyhow::anyhow!("unknown device setting"))?;
+        choice.revision = choice
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("invalid revision"))?;
+        choice.on = on;
+        Ok(())
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        for (field, ours) in &mut self.0 {
+            if let Some(theirs) = other.0.get(field) {
+                if theirs.revision > ours.revision
+                    || (theirs.revision == ours.revision && !theirs.on)
+                {
+                    *ours = *theirs;
+                }
+            }
+        }
+    }
+
+    pub fn synced(&self) -> Vec<Kind> {
+        Kind::PEER
+            .into_iter()
+            .filter(|kind| self.enabled(kind.screenshot_owner().unwrap_or(*kind).as_str()))
+            .collect()
+    }
+}
+
 pub fn default_kinds() -> Vec<Kind> {
     vec![
         Kind::Shortcut,
         Kind::Vocabulary,
         Kind::Note,
         Kind::Dictation,
+        Kind::Clipboard,
     ]
 }
 
@@ -91,6 +164,8 @@ pub struct Config {
     pub port: u16,
     pub kinds: Vec<Kind>,
     pub devices: Vec<PairedDevice>,
+    pub choices: BTreeMap<String, Choices>,
+    pub model_devices: BTreeMap<String, String>,
     /// Devices the user had switched off, when a device could be: taken off
     /// the list as the file is read, and forgotten once sync starts.
     #[serde(skip)]
@@ -105,6 +180,8 @@ impl Default for Config {
             port: 0,
             kinds: default_kinds(),
             devices: Vec::new(),
+            choices: BTreeMap::new(),
+            model_devices: BTreeMap::new(),
             switched_off: Vec::new(),
         }
     }
@@ -162,16 +239,11 @@ impl Config {
             .collect()
     }
 
-    /// The kinds this computer syncs with paired devices: what it shares,
-    /// and only the screenshots belonging to those kinds.
-    pub fn synced(&self) -> Vec<Kind> {
-        Kind::PEER
-            .into_iter()
-            .filter(|kind| {
-                self.kinds
-                    .contains(&kind.screenshot_owner().unwrap_or(*kind))
-            })
-            .collect()
+    pub fn choices_for(&self, id: &str) -> Choices {
+        self.choices
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| Choices::from_kinds(&self.kinds))
     }
 }
 
@@ -332,16 +404,28 @@ mod tests {
         let mut config = Config::load(&file);
         assert!(!config.enabled);
         assert_eq!(config.kinds, default_kinds());
-        assert!(!config.kinds.contains(&Kind::Clipboard));
+        assert!(config.kinds.contains(&Kind::Clipboard));
         // Screenshots go with dictations; they have no switch of their own.
         assert!(!config.shared().contains(&Kind::Screenshot));
-        assert!(config.synced().contains(&Kind::Screenshot));
+        assert!(config
+            .choices_for("old")
+            .synced()
+            .contains(&Kind::Screenshot));
         let mut without = config.clone();
         without.kinds.retain(|kind| *kind != Kind::Dictation);
-        assert!(!without.synced().contains(&Kind::Screenshot));
-        assert!(without.synced().contains(&Kind::NoteScreenshot));
+        assert!(!without
+            .choices_for("old")
+            .synced()
+            .contains(&Kind::Screenshot));
+        assert!(without
+            .choices_for("old")
+            .synced()
+            .contains(&Kind::NoteScreenshot));
         without.kinds.retain(|kind| *kind != Kind::Note);
-        assert!(!without.synced().contains(&Kind::NoteScreenshot));
+        assert!(!without
+            .choices_for("old")
+            .synced()
+            .contains(&Kind::NoteScreenshot));
         assert_eq!(config.device.len(), 32);
         config.devices.push(PairedDevice {
             id: "phone-1".into(),

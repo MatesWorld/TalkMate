@@ -239,13 +239,13 @@ private let pairedComputer = ConnectedComputer(id: "abc", name: "Mac", port: 478
     #expect(ComputerUse.active(pairedComputer, in: store) == pairedComputer)
 }
 
-@Test func forgettingOrPairingAgainTurnsUseComputerBackOn() {
+@Test func forgettingOrPairingAgainStartsWithTranscriptionOff() {
     let suite = "ComputerUseTests.\(UUID().uuidString)"
     let store = UserDefaults(suiteName: suite)!
     defer { store.removePersistentDomain(forName: suite) }
     store.set(false, forKey: ComputerUse.key)
     ComputerUse.reset(in: store)
-    #expect(ComputerUse.isOn(in: store))
+    #expect(!ComputerUse.isOn(in: store))
 }
 
 @Test func aStandaloneComputerRecognizesOnlyTheStylesItsOwnerChanged() throws {

@@ -15,10 +15,9 @@ export function SettingsGroup({
 }) {
   const titleId = useId();
   return (
-    // Named, so two groups' "Add device" are told apart. Settings search
-    // finds a group with an action by its title, as it finds a row.
+    // Settings search finds a group with an action by its title, as it finds a row.
     <section
-      aria-labelledby={action ? titleId : undefined}
+      aria-labelledby={title ? titleId : undefined}
       data-setting-row={action ? "" : undefined}
     >
       {title && (

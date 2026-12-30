@@ -25,8 +25,7 @@ export type Request = { t: 'req'; id: number; m: string; p?: unknown };
 
 /** Swift to JavaScript, answering a request. */
 export type Response =
-  | { t: 'res'; id: number; ok: true; r?: unknown }
-  | { t: 'res'; id: number; ok: false; e: { code: string } };
+  { t: 'res'; id: number; ok: true; r?: unknown } | { t: 'res'; id: number; ok: false; e: { code: string } };
 
 /** Swift to JavaScript, unasked. */
 export type Event = { t: 'evt'; n: string; p?: unknown };
@@ -390,16 +389,28 @@ export const Devices = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      state: z.enum(['waiting', 'syncing', 'upToDate', 'failed', 'offline', 'offThere', 'removed']),
+      state: z.enum(['waiting', 'syncing', 'upToDate', 'failed', 'offline', 'offThere', 'removed', 'notSyncing']),
       lastSynced: date.nullable(),
+      kinds: z.array(SyncKind),
+      transcription: z.boolean().nullable(),
     }),
   ),
-  kinds: z.array(SyncKind),
 });
 
 /** `name` is the computer the code named, once a code was read. */
 export const DevicePairing = z.object({
-  outcome: z.enum(['paired', 'cancelled', 'cameraDenied', 'notACode', 'unreachable', 'wrongCode', 'failed']),
+  outcome: z.enum([
+    'paired',
+    'modelsOnly',
+    'syncOnly',
+    'multiple',
+    'cancelled',
+    'cameraDenied',
+    'notACode',
+    'unreachable',
+    'wrongCode',
+    'failed',
+  ]),
   name: z.string().nullable(),
 });
 
@@ -440,20 +451,6 @@ export const Computer = z.object({
   busy: z.boolean(),
   /** Why the last change did not happen, in the app's words. */
   problem: z.string().nullable(),
-});
-
-export const ComputerPairing = z.object({
-  outcome: z.enum([
-    'paired',
-    'cancelled',
-    'cameraDenied',
-    'notACode',
-    'outdated',
-    'noAnswer',
-    'wrongCode',
-    'failed',
-  ]),
-  name: z.string().nullable(),
 });
 
 // MARK: usage
@@ -639,21 +636,21 @@ export const methods = {
     result: none,
   },
 
+  'devices.paste': { params: none, result: z.object({ text: z.string() }) },
   'devices.get': { params: none, result: Devices },
-  'devices.setKind': { params: z.object({ kind: SyncKind, on: z.boolean() }), result: none },
+  'devices.setKind': {
+    params: z.object({ id: z.string(), kind: z.union([SyncKind, z.literal('transcription')]), on: z.boolean() }),
+    result: none,
+  },
   'devices.remove': { params: z.object({ id: z.string() }), result: none },
   /** Scans a code from a computer's Settings › Devices and pairs, all in Swift. */
-  'devices.pair': { params: none, result: DevicePairing },
+  'devices.pair': { params: z.object({ digits: z.string().optional() }), result: DevicePairing },
+  'devices.refresh': { params: z.object({ id: z.string() }), result: none },
   'devices.syncNow': { params: none, result: none },
 
   'computer.get': { params: none, result: Computer },
-  'computer.setInUse': { params: z.object({ on: z.boolean() }), result: none },
   /** Asks the computer now. Call it when the page shows and when TalkMate comes back. */
   'computer.check': { params: none, result: none },
-  /** Scans a Pairing Code, or reads one from the clipboard, and pairs, all in Swift. */
-  'computer.pair': { params: z.object({ from: z.enum(['scan', 'paste']) }), result: ComputerPairing },
-  /** Forget computer. */
-  'computer.disconnect': { params: none, result: none },
   'computer.chooseSpeech': { params: z.object({ id: z.string() }), result: none },
   'computer.chooseCleanup': { params: z.object({ id: z.string() }), result: none },
   'computer.downloadModel': { params: z.object({ id: z.string() }), result: none },
@@ -762,7 +759,6 @@ export type DevicePairing = z.infer<typeof DevicePairing>;
 export type ComputerPicker = z.infer<typeof ComputerPicker>;
 export type ComputerModel = z.infer<typeof ComputerModel>;
 export type Computer = z.infer<typeof Computer>;
-export type ComputerPairing = z.infer<typeof ComputerPairing>;
 export type UsageTotals = z.infer<typeof UsageTotals>;
 export type Usage = z.infer<typeof Usage>;
 export type PrefValue = z.infer<typeof PrefValue>;

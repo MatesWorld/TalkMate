@@ -223,17 +223,11 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     shownWhen: ({ modelsElsewhere }) => !modelsElsewhere,
   },
   {
-    labelKey: "settings.devices.models",
-    shownWhen: ({ modelsElsewhere }) => !modelsElsewhere,
-    category: "devices",
-    keywords:
-      "phone iphone computer pair connect code share models sharing network other devices",
-  },
-  {
     labelKey: "settings.devices.networkAccess.title",
     category: "devices",
+    innerKeys: ["settings.devices.paired", "settings.aiModels.devices.add"],
     keywords:
-      "sync pair phone iphone computer wifi ethernet lan local tailscale vpn clipboard notes vocabulary shortcuts",
+      "sync pairing paired devices connect code share models sharing phone iphone ipad computer wifi ethernet lan local tailscale vpn clipboard notes vocabulary shortcuts",
   },
   {
     labelKey: "settings.general.contextAwareness.title",

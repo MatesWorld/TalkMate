@@ -870,48 +870,14 @@
       "devices": {
         "add": "Adicionar dispositivo",
         "disconnect": "Desconectar",
-        "activeNow": "Ativo agora",
-        "activeAgo": "Ativo {{time}}",
-        "phone": "Celular",
-        "computer": "Computador",
-        "addDevice": {
-          "question": "O outro dispositivo tem o TalkMate?",
-          "yes": "Sim, conectar",
-          "yesHint": "Mostrar um código de uso único",
-          "no": "Não, baixar o app",
-          "noHint": "iPhone ou computador",
-          "gotCode": "Recebeu um código de outro computador?"
-        },
-        "getApp": {
-          "title": "Baixar o app",
-          "opensAppStore": "Abre a App Store",
-          "pointCamera": "Aponte a câmera do celular para o código.",
-          "openPage": "Abra esta página no outro computador.",
-          "install": "Instale o TalkMate e continue."
-        },
         "connect": {
-          "title": "Conectar um dispositivo",
-          "scan": "Escaneie no app TalkMate",
-          "expiresIn": "Expira em",
-          "expired": "Este código expirou",
-          "newCode": "Novo código",
-          "cancelCode": "Cancelar código",
-          "phoneStep1": "Abra o TalkMate no celular.",
-          "phoneStep2": "Toque em Scan QR code.",
-          "phoneStep3": "Aponte a câmera para esta tela.",
-          "computerStep1": "Abra o TalkMate no outro computador.",
-          "computerStep2": "Em Configurações → Dispositivos, clique em Adicionar dispositivo, em Compartilhar modelos.",
-          "computerStep3": "Clique em Inserir código e digite este código.",
-          "firewall": "Não conecta? Permita o TalkMate no Firewall do Windows."
+          "newCode": "Novo código"
         },
         "enterCode": {
-          "title": "Inserir código",
-          "onYourWifi": "No seu Wi‑Fi",
           "looking": "Procurando computadores…",
           "noneFound": "Nenhum computador encontrado",
           "code": "Código",
-          "digit": "Dígito {{number}}",
-          "connect": "Conectar"
+          "digit": "Dígito {{number}}"
         }
       },
       "dictationLanguages": "Idiomas de ditado",
@@ -944,7 +910,13 @@
       "kinds": {
         "title": "O que sincronizar"
       },
-      "models": "Compartilhar modelos",
+      "paired": "Dispositivos emparelhados",
+      "finish": "Concluir emparelhamento",
+      "notSyncing": "Sem sincronização",
+      "removeDevice": "Remover dispositivo",
+      "transcribe": "Transcrever para {{device}}",
+      "copy": "Copiar código",
+      "scan": "Abra TalkMate → Configurações → Dispositivos",
       "add": {
         "show": "Mostrar um código",
         "showHint": "Para seu iPhone ou outro computador",

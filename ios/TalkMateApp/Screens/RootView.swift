@@ -159,8 +159,10 @@ struct RootView: View {
             openedByLink = true
             offeredUpdate = nil
             // A code from a computer's TalkMate, scanned with the Camera app.
-            if let link = PairingLink(url.absoluteString) { offeredComputer = .link(link); return }
-            if PairingLink.isOutdated(url.absoluteString) { offeredComputer = .outdated; return }
+            if CodeScanner.acceptsDevice(url.absoluteString) {
+                offeredComputer = SyncPairingLink(url.absoluteString).map(OfferedComputer.link) ?? .outdated
+                return
+            }
             if let step = SetupLink(url: url) { openSetup(step) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -219,7 +221,7 @@ struct RootView: View {
         }
         .sheet(item: $offeredComputer) { link in
             NavigationStack {
-                ComputerView(offered: link.link, offeredOutdated: link.link == nil)
+                DevicesView(network: coordinator.network, offer: link)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { offeredComputer = nil } } }
             }
             .undoBanner()
@@ -458,10 +460,11 @@ private struct Sidebar: View {
 
 /// A computer's code opened from outside TalkMate, such as with the Camera app.
 enum OfferedComputer: Identifiable {
-    case link(PairingLink)
-    /// A code this TalkMate cannot use: the user shows a new one.
+    case link(SyncPairingLink)
     case outdated
 
-    var id: String { link?.id ?? "outdated" }
-    var link: PairingLink? { if case .link(let link) = self { link } else { nil } }
+    var id: String {
+        if case .link(let link) = self { return link.id }
+        return "outdated"
+    }
 }

@@ -870,48 +870,14 @@
       "devices": {
         "add": "הוספת מכשיר",
         "disconnect": "ניתוק",
-        "activeNow": "פעיל עכשיו",
-        "activeAgo": "פעיל {{time}}",
-        "phone": "טלפון",
-        "computer": "מחשב",
-        "addDevice": {
-          "question": "האם TalkMate מותקן במכשיר השני?",
-          "yes": "כן, לחבר אותו",
-          "yesHint": "הצגת קוד חד-פעמי",
-          "no": "לא, להוריד את האפליקציה",
-          "noHint": "iPhone או מחשב",
-          "gotCode": "יש לכם קוד ממחשב אחר?"
-        },
-        "getApp": {
-          "title": "הורדת האפליקציה",
-          "opensAppStore": "פותח את ה-App Store",
-          "pointCamera": "כוונו את מצלמת הטלפון אל הקוד.",
-          "openPage": "פתחו את הדף הזה במחשב השני.",
-          "install": "התקינו את TalkMate ואז המשיכו."
-        },
         "connect": {
-          "title": "חיבור מכשיר",
-          "scan": "סרקו באפליקציית TalkMate",
-          "expiresIn": "יפוג בעוד",
-          "expired": "תוקף הקוד פג",
-          "newCode": "קוד חדש",
-          "cancelCode": "ביטול הקוד",
-          "phoneStep1": "פתחו את TalkMate בטלפון.",
-          "phoneStep2": "הקישו על Scan QR code.",
-          "phoneStep3": "כוונו את המצלמה אל המסך הזה.",
-          "computerStep1": "פתחו את TalkMate במחשב השני.",
-          "computerStep2": "בהגדרות ← מכשירים, לחצו על ”הוספת מכשיר“ תחת ”שיתוף מודלים“.",
-          "computerStep3": "לחצו על ”הזנת קוד“ והקלידו את הקוד הזה.",
-          "firewall": "לא מצליחים להתחבר? אפשרו את TalkMate בחומת האש של Windows."
+          "newCode": "קוד חדש"
         },
         "enterCode": {
-          "title": "הזנת קוד",
-          "onYourWifi": "ברשת ה-Wi‑Fi שלכם",
           "looking": "מחפש מחשבים…",
           "noneFound": "לא נמצא מחשב",
           "code": "קוד",
-          "digit": "ספרה {{number}}",
-          "connect": "התחברות"
+          "digit": "ספרה {{number}}"
         }
       },
       "dictationLanguages": "שפות הכתבה",
@@ -944,7 +910,13 @@
       "kinds": {
         "title": "מה לסנכרן"
       },
-      "models": "שיתוף מודלים",
+      "paired": "מכשירים מקושרים",
+      "finish": "השלמת הקישור",
+      "notSyncing": "אין סנכרון",
+      "removeDevice": "הסרת מכשיר",
+      "transcribe": "תמלול עבור {{device}}",
+      "copy": "העתקת קוד",
+      "scan": "פתיחת TalkMate ← הגדרות ← מכשירים",
       "add": {
         "show": "הצגת קוד",
         "showHint": "ל-iPhone שלכם או למחשב אחר",

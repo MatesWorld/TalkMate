@@ -9,6 +9,7 @@ public actor TransportStore {
     let connection: Connection
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
+    var peerSession: UUID?
 
     public init(url: URL) throws {
         connection = try Connection(url: url)

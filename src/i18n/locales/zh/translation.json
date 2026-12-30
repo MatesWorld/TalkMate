@@ -860,48 +860,14 @@
       "devices": {
         "add": "添加设备",
         "disconnect": "断开连接",
-        "activeNow": "当前活跃",
-        "activeAgo": "{{time}}活跃",
-        "phone": "手机",
-        "computer": "电脑",
-        "addDevice": {
-          "question": "另一台设备上有 TalkMate 吗？",
-          "yes": "有，连接它",
-          "yesHint": "显示一次性代码",
-          "no": "没有，获取 App",
-          "noHint": "iPhone 或电脑",
-          "gotCode": "有另一台电脑显示的代码？"
-        },
-        "getApp": {
-          "title": "获取 App",
-          "opensAppStore": "将打开 App Store",
-          "pointCamera": "用手机相机对准二维码。",
-          "openPage": "在另一台电脑上打开此页面。",
-          "install": "安装 TalkMate，然后继续。"
-        },
         "connect": {
-          "title": "连接设备",
-          "scan": "在 TalkMate App 中扫描",
-          "expiresIn": "剩余有效时间",
-          "expired": "此代码已过期",
-          "newCode": "新代码",
-          "cancelCode": "取消代码",
-          "phoneStep1": "在手机上打开 TalkMate。",
-          "phoneStep2": "轻点“Scan QR code”。",
-          "phoneStep3": "将相机对准此屏幕。",
-          "computerStep1": "在另一台电脑上打开 TalkMate。",
-          "computerStep2": "在“设置 → 设备”中，点击“模型共享”下的“添加设备”。",
-          "computerStep3": "点击“输入代码”，然后输入此代码。",
-          "firewall": "连接不上？请在 Windows 防火墙中允许 TalkMate。"
+          "newCode": "新代码"
         },
         "enterCode": {
-          "title": "输入代码",
-          "onYourWifi": "在你的 Wi‑Fi 上",
           "looking": "正在查找电脑…",
           "noneFound": "未找到电脑",
           "code": "代码",
-          "digit": "第 {{number}} 位",
-          "connect": "连接"
+          "digit": "第 {{number}} 位"
         }
       },
       "dictationLanguages": "听写语言",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "同步内容"
       },
-      "models": "模型共享",
+      "paired": "已配对的设备",
+      "finish": "完成配对",
+      "notSyncing": "未同步",
+      "removeDevice": "移除设备",
+      "transcribe": "为这台 {{device}} 转录语音",
+      "copy": "复制代码",
+      "scan": "打开 TalkMate → 设置 → 设备",
       "add": {
         "show": "显示代码",
         "showHint": "用于你的 iPhone 或另一台电脑",

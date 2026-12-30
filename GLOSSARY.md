@@ -39,7 +39,7 @@ The owner's secret for a **ServeMate**: what the owner's own programs send to us
 _Avoid_: password
 
 **Pairing Code**:
-The one-time code that adds another device to a **ServeMate**, or pairs two devices for **Network access**: six digits that work once, for two minutes. A phone scans it as a QR code and a computer types it.
+A one-time code that works for two minutes. Turn on **Network access** in Settings › Devices on the computer and choose **Add device**. A phone or tablet can scan the QR code or enter the six digits. Computers use the digits.
 _Avoid_: PIN, invite
 
 **Device Key**:
@@ -47,7 +47,7 @@ The secret a device gets in trade for a **Pairing Code**, from a **ServeMate** o
 _Avoid_: token
 
 **Network access**:
-The setting in Settings › Devices that lets the user's paired devices sync Shortcuts, Vocabulary, notes, Recent Dictations and, if chosen, the **Clipboard list**, straight between them: no account and no cloud, over Wi‑Fi, a cable or a VPN. Off by default. Each device chooses what it shares, and only what both share travels. Sharing a **ServeMate**'s models is separate and shares nothing personal.
+The switch in Settings › Devices that lets paired devices sync directly over Wi-Fi, a cable or a VPN. It starts off. New pairs sync Shortcuts, Vocabulary, notes, Recent Dictations and the **Clipboard list**. Each pair shares one set of switches. Computer transcription starts off.
 
 **Writing style**:
 How formal **AI Text Cleanup** writes, from the least formal: **very casual** (less caps, less punctuation), **Casual** (caps and punctuation) and **Formal.** (caps, punctuation and full words). In code they are `semi_casual`, `semi_formal` and `formal`; an old saved `casual` reads as very casual.

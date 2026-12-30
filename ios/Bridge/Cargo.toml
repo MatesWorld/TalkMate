@@ -21,6 +21,9 @@ required-features = ["bindgen"]
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
+spake2 = "0.4"
 minisign-verify = "0.3"
 serde = "1"
 serde_json = "1"

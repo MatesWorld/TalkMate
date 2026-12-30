@@ -634,6 +634,7 @@ pub fn run(cli_args: CliArgs) {
             commands::network_sync::set_network_access,
             commands::network_sync::set_network_sync_kind,
             commands::network_sync::create_sync_code,
+            commands::network_sync::copy_sync_code,
             commands::network_sync::cancel_sync_code,
             commands::network_sync::find_sync_computers,
             commands::network_sync::pair_sync_computer,
@@ -1091,6 +1092,7 @@ fn desktop_window_permissions() {
             assert!(!allows(window, command), "{window} allowed {command}");
         }
         assert_eq!(allows(window, "get_notes"), window == "main");
+        assert_eq!(allows(window, "copy_sync_code"), window == "main");
         assert_eq!(
             allows(window, "drag_screenshots"),
             matches!(window, "main" | "recording_overlay")

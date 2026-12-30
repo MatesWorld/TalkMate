@@ -58,7 +58,7 @@ public struct PairingLink: Equatable, Sendable, Identifiable {
     }
 
     /// 16 bytes as 22 characters of URL-safe base64 without padding.
-    private static func isSecret(_ text: String) -> Bool {
+    static func isSecret(_ text: String) -> Bool {
         guard text.count == 22, text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
         let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="
         return Data(base64Encoded: base64)?.count == 16

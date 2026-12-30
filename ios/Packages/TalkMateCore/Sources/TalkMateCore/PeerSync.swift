@@ -39,7 +39,7 @@ public struct SyncPairingLink: Equatable, Sendable, Identifiable {
         let items = (parts.percentEncodedQueryItems ?? []).map { ($0.name, $0.value?.removingPercentEncoding ?? "") }
         func first(_ name: String) -> String? { items.first { $0.0 == name }?.1 }
         guard first("v") == "1",
-              let code = first("code"), Self.isSecret(code),
+              let code = first("code"), PairingLink.isSecret(code),
               let fingerprint = first("fp"), ServerKey.isFingerprint(fingerprint),
               let port = first("port").flatMap(Int.init), (1...65535).contains(port),
               let computer = first("id"), !computer.isEmpty,
@@ -53,13 +53,6 @@ public struct SyncPairingLink: Equatable, Sendable, Identifiable {
             models = nil
         }
         (self.code, self.fingerprint, self.port, self.computer, self.name, self.hosts) = (code, fingerprint, port, computer, name, hosts)
-    }
-
-    /// 16 bytes as 22 characters of URL-safe base64 without padding.
-    private static func isSecret(_ text: String) -> Bool {
-        guard text.count == 22, text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
-        let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="
-        return Data(base64Encoded: base64)?.count == 16
     }
 }
 

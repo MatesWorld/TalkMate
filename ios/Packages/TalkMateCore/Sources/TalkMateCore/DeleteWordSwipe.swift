@@ -49,9 +49,7 @@ public struct DeleteWordSwipe: Equatable, Sendable {
             changed = true
         }
         while deleted.count < wanted {
-            guard let before = readBefore(),
-                  let count = Self.wordLength(before: before),
-                  count > 0 else { break }
+            guard let before = readBefore(), let count = Self.wordLength(before: before) else { break }
             let removed = String(before.suffix(count))
             deleteBackward(count)
             deleted.append(removed)
@@ -63,7 +61,7 @@ public struct DeleteWordSwipe: Equatable, Sendable {
             onStep()
             changed = true
         }
-        if wanted == 0, deleted.isEmpty, !initialRestored, let initial = initialDeleted {
+        if wanted == 0, !initialRestored, let initial = initialDeleted {
             insertText(initial)
             initialRestored = true
             onStep()

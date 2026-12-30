@@ -123,16 +123,13 @@ public actor TransportStore {
     }
 
     public func prune(now: Date) throws {
-        try transaction { try removeExpired(now: now) }
-    }
-
-    /// Runs inside the caller's transaction.
-    private func removeExpired(now: Date) throws {
-        // Expiry is local. Peers must not mistake it for a user deletion.
-        try connection.execute("INSERT OR IGNORE INTO peer_expired SELECT lower(id) FROM history WHERE expires<=? AND EXISTS (SELECT 1 FROM records WHERE key='peerLedger')",
-                               [.number(now.timeIntervalSince1970)])
-        for table in ["records", "history"] {
-            try connection.execute("DELETE FROM \(table) WHERE expires<=?", [.number(now.timeIntervalSince1970)])
+        try transaction {
+            // Expiry is local. Peers must not mistake it for a user deletion.
+            try connection.execute("INSERT OR IGNORE INTO peer_expired SELECT lower(id) FROM history WHERE expires<=? AND EXISTS (SELECT 1 FROM records WHERE key='peerLedger')",
+                                   [.number(now.timeIntervalSince1970)])
+            for table in ["records", "history"] {
+                try connection.execute("DELETE FROM \(table) WHERE expires<=?", [.number(now.timeIntervalSince1970)])
+            }
         }
     }
 
@@ -228,12 +225,5 @@ final class Connection {
         }
         guard code == SQLITE_DONE else { throw StorageError.sqlite(code) }
         return rows
-    }
-    func exists(_ sql: String, _ bindings: [Binding]) throws -> Bool {
-        let stmt = try statement(sql, bindings)
-        defer { sqlite3_finalize(stmt) }
-        let code = sqlite3_step(stmt)
-        guard code == SQLITE_ROW || code == SQLITE_DONE else { throw StorageError.sqlite(code) }
-        return code == SQLITE_ROW
     }
 }

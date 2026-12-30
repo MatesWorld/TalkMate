@@ -4,15 +4,7 @@ import Testing
 @testable import TalkMateCore
 
 /// An upright iPhone's letter keys: 39-point pitch, 54-point rows, Apple's row stagger.
-private let keys: TypingDecoder.Keys = {
-    var centres: [Character: CGPoint] = [:]
-    for (row, letters) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
-        for (column, letter) in letters.enumerated() {
-            centres[letter] = CGPoint(x: (CGFloat(column) + [0.5, 1.0, 2.0][row]) * 39, y: (CGFloat(row) + 0.5) * 54)
-        }
-    }
-    return TypingDecoder.Keys(centres: centres, pitch: CGSize(width: 39, height: 54), bottomRowY: 2.5 * 54)
-}()
+private let keys = TypingDecoder.Keys(layout: qwertyLayout(includeSpace: false))
 
 /// A finger's path through `word`'s keys, a few points between each, wobbling off the centres.
 private func path(_ word: String, wobble: CGFloat = 4) -> [CGPoint] {

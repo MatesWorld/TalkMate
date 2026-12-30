@@ -92,7 +92,6 @@ public final class CoreHapticsKeyTickDriver {
     private var engine: CHHapticEngine?
     private var players: [KeyHapticStrength: CHHapticPatternPlayer] = [:]
     private var needsStart = true
-    private var needsRebuild = false
     private var retry = KeyHapticRetry()
     private var fallbackGenerator: UIImpactFeedbackGenerator?
     private var fallbackStyle: KeyHapticStrength.UIKitFallbackStyle?
@@ -141,7 +140,6 @@ public final class CoreHapticsKeyTickDriver {
         engine?.stop(completionHandler: nil)
         engine = nil
         needsStart = true
-        needsRebuild = false
     }
 
     private func playUIKitFallback(strength: KeyHapticStrength) {
@@ -204,12 +202,11 @@ public final class CoreHapticsKeyTickDriver {
                 }
                 engine = created
                 needsStart = true
-                needsRebuild = true
             } catch {
                 return false
             }
         }
-        if needsRebuild || players.isEmpty {
+        if players.isEmpty {
             guard let engine else { return false }
             var built: [KeyHapticStrength: CHHapticPatternPlayer] = [:]
             do {
@@ -227,10 +224,8 @@ public final class CoreHapticsKeyTickDriver {
                     built[strength] = try engine.makePlayer(with: pattern)
                 }
                 players = built
-                needsRebuild = false
             } catch {
                 players.removeAll()
-                needsRebuild = true
                 return false
             }
         }
@@ -239,7 +234,6 @@ public final class CoreHapticsKeyTickDriver {
 
     private func handleReset() {
         players.removeAll()
-        needsRebuild = true
         needsStart = true
     }
 }

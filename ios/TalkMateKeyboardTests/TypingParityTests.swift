@@ -297,7 +297,7 @@ struct KeyboardResponsivenessTests {
             keys.onDeleteSwipeMoved?(100)
             #expect(keyboard.field.text == inserted)
         }
-        keys.onDeleteSwipeEnded?()
+        keys.onDeleteEnded?()
         #expect(keyboard.field.text == inserted)
     }
 
@@ -756,6 +756,19 @@ struct ReturnSelectionTests {
 
 @MainActor
 struct TypingParityTests {
+    @Test func nativeKeyboardTypesMatchFieldRoutes() {
+        let types: [(UIKeyboardType, KeyboardInputType)] = [
+            (.default, .default), (.asciiCapable, .asciiCapable), (.numbersAndPunctuation, .numbersAndPunctuation),
+            (.URL, .url), (.numberPad, .numberPad), (.phonePad, .phonePad), (.namePhonePad, .namePhonePad),
+            (.emailAddress, .emailAddress), (.decimalPad, .decimalPad), (.twitter, .twitter),
+            (.webSearch, .webSearch), (.asciiCapableNumberPad, .asciiCapableNumberPad)
+        ]
+        for (native, input) in types {
+            #expect(KeyboardFieldRouting.route(for: native) == KeyboardFieldRouting.route(for: input))
+        }
+        #expect(KeyboardFieldRouting.route(for: UIKeyboardType?.none) == KeyboardFieldRouting.route(for: KeyboardInputType?.none))
+    }
+
     private func typed(_ text: String, after context: String = "we saw ") throws -> String {
         let keyboard = try TypedKeyboard(context)
         keyboard.type(text)

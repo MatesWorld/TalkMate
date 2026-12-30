@@ -162,8 +162,7 @@ extension TransportStore: PeerSyncLocal {
                                                local: entries, id: \.id, name: \.syncName)
             entries.removeAll { entry in merged.losers.contains(entry.id) || merged.keep.contains { $0.id == entry.id } }
             entries += merged.keep
-            settings[keyPath: list] = entries.enumerated()
-                .sorted { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }.map(\.element)
+            settings[keyPath: list] = entries.sorted { $0.createdAt < $1.createdAt }
             try put(settings, key: "settings", expires: .distantFuture)
             return SyncApplied(stored: merged.keep.map { SyncVersion(id: $0.id, version: SyncMerge.version(of: $0.syncPayload)) },
                                losers: merged.losers)

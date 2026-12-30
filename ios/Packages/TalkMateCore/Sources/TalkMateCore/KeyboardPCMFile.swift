@@ -25,7 +25,6 @@ public final class KeyboardPCMFile: @unchecked Sendable {
     private let rateHz: UInt32
     private var fd: Int32
     private var writtenSamples = 0
-    private var isFinalized = false
     private var scratch: [Int16]
 
     public var sampleCount: Int {
@@ -79,7 +78,6 @@ public final class KeyboardPCMFile: @unchecked Sendable {
         self.fd = -1
         self.scratch = []
         self.writtenSamples = Int((size - Int64(Self.wavHeaderBytes)) / 2)
-        self.isFinalized = true
     }
 
     public static var recordingsDirectory: URL {
@@ -122,7 +120,7 @@ public final class KeyboardPCMFile: @unchecked Sendable {
     public func append(_ samples: [Float]) throws {
         guard !samples.isEmpty else { return }
         try lock.withLock {
-            guard !isFinalized, fd >= 0 else { throw FileError.alreadyFinalized }
+            guard fd >= 0 else { throw FileError.alreadyFinalized }
             let writtenBytes = Int64(writtenSamples) * 2
             let remainingSamples = (Self.maxDataBytes - writtenBytes) / 2
             guard Int64(samples.count) <= remainingSamples else {
@@ -152,8 +150,6 @@ public final class KeyboardPCMFile: @unchecked Sendable {
     /// descriptor. Idempotent across repeated calls.
     public func finalize() throws {
         try lock.withLock {
-            guard !isFinalized else { return }
-            isFinalized = true
             guard fd >= 0 else { return }
             let descriptor = fd
             fd = -1
@@ -215,7 +211,6 @@ public final class KeyboardPCMFile: @unchecked Sendable {
     /// Closes any open descriptor and deletes the temporary WAV file from disk. Idempotent.
     public func remove() {
         lock.withLock {
-            isFinalized = true
             if fd >= 0 {
                 _ = Darwin.close(fd)
                 fd = -1

@@ -351,7 +351,7 @@ public extension KeyboardClipboardTracker {
         now: Date = Date()
     ) -> KeyboardClipboardOffer? {
         let contentKind: KeyboardContentKind = textContentType == .oneTimeCode ? .oneTimeCode : .other
-        let inputType = keyboardType.map(Self.inputType(for:))
+        let inputType = keyboardType.map(KeyboardInputType.from)
         let autocorrection: KeyboardAutocorrectionMode = switch autocorrectionType {
         case .yes?: .yes
         case .no?: .no
@@ -384,24 +384,6 @@ public extension KeyboardClipboardTracker {
     @MainActor
     func recordSilentPaste(pasteboard: UIPasteboard = .general) {
         recordSilentPaste(changeCount: pasteboard.changeCount)
-    }
-
-    private static func inputType(for keyboardType: UIKeyboardType) -> KeyboardInputType {
-        switch keyboardType {
-        case .default: .default
-        case .asciiCapable: .asciiCapable
-        case .numbersAndPunctuation: .numbersAndPunctuation
-        case .URL: .url
-        case .numberPad: .numberPad
-        case .phonePad: .phonePad
-        case .namePhonePad: .namePhonePad
-        case .emailAddress: .emailAddress
-        case .decimalPad: .decimalPad
-        case .twitter: .twitter
-        case .webSearch: .webSearch
-        case .asciiCapableNumberPad: .asciiCapableNumberPad
-        @unknown default: .default
-        }
     }
 }
 #endif

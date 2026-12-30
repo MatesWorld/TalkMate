@@ -1,9 +1,10 @@
 import Foundation
 internal import TalkMateBridge
 
-/// A keyboard cannot query the marked range. Keep the composition selected
-/// so even a host that commits it early must confirm the entire replacement
-/// range. Never infer ownership from a matching suffix or use Backspace.
+/// Tracks live-preview text marked directly in the host text field with a
+/// collapsed caret at the end (`selectedRange: (length, 0)`), so iOS shows
+/// its marked-text highlight without selecting the text or showing selection
+/// handles. Never infers ownership from a partial mismatch or uses Backspace.
 public final class DictationDraft {
     public struct Field: Equatable {
         public let document: UUID
@@ -41,30 +42,89 @@ public final class DictationDraft {
         .init(before: original.before, after: original.after, selection: original.selection)
     }
     private let words = StableWords()
-    private var expected: Field
-    private var previous: Field?
-    public var pending: Bool { active && previous != nil }
+    /// The text currently expected to be marked in the host field, or nil before any mark.
+    public private(set) var shown: String?
+    /// What was marked immediately before an in-flight `setMarkedText` call.
+    private var previousShown: String?
+    /// The host snapshot observed right before an in-flight `setMarkedText` call.
+    private var previousField: Field?
+    public var pending: Bool { active && previousField != nil }
     public private(set) var active = true
     private var stopped = false
-    public private(set) var marked = false
+    public var marked: Bool { shown != nil }
     public private(set) var firstConfirmedAt: ContinuousClock.Instant?
 
     public init(_ field: Field) {
         original = field
-        expected = field
+    }
+
+    /// Whether `text` already matches the draft currently marked in the field.
+    public func matchesShown(_ text: String) -> Bool {
+        guard let shown else { return false }
+        return shown.utf16.elementsEqual(text.utf16)
+    }
+
+    /// Whether `field` shows `text` immediately before a collapsed caret,
+    /// preceded by `original.before` and followed by `original.after`, allowing
+    /// for a host that exposes only a bounded prefix window or the current line.
+    private func matchesBeforeCaret(_ text: String, in field: Field,
+                                    requireWholeText: Bool, allowDroppedPrefix: Bool) -> Bool {
+        guard field.document == original.document, field.selection.isEmpty,
+              field.after.utf16.elementsEqual(original.after.utf16),
+              !text.isEmpty else { return false }
+        let actual = field.before.utf16
+        let inserted = text.utf16
+        let origBefore = original.before.utf16
+        if actual.count >= inserted.count {
+            guard actual.suffix(inserted.count).elementsEqual(inserted) else { return false }
+            let prefix = actual.dropLast(inserted.count)
+            if origBefore.isEmpty {
+                return prefix.isEmpty
+            }
+            if prefix.count >= origBefore.count {
+                return prefix.suffix(origBefore.count).elementsEqual(origBefore)
+            }
+            guard origBefore.suffix(prefix.count).elementsEqual(prefix) else { return false }
+            return allowDroppedPrefix || actual.count >= origBefore.count
+                || (prefix.isEmpty && original.before.last?.isNewline == true)
+                || (!requireWholeText && text.contains(where: \.isNewline))
+        }
+        guard !requireWholeText, inserted.suffix(actual.count).elementsEqual(actual) else { return false }
+        if actual.count >= 32 || (text.first == " " && actual.count == inserted.count - 1) { return true }
+        guard let newline = text.lastIndex(where: \.isNewline) else { return false }
+        return text[newline...].utf16.elementsEqual(actual)
+            || text[text.index(after: newline)...].utf16.elementsEqual(actual)
+    }
+
+    private func matchesExpected(_ field: Field) -> Bool {
+        guard let shown else { return field == original }
+        return matchesBeforeCaret(shown, in: field, requireWholeText: false, allowDroppedPrefix: false)
     }
 
     @discardableResult
     public func verify(_ field: Field?) -> Bool {
         guard active else { return false }
-        if field == expected {
+        guard let field else {
+            active = false
+            return false
+        }
+        if let previousField {
+            // The host can still report the previous snapshot while UIKit
+            // delivers our marked text. Never write again during that transition.
+            if field == previousField { return false }
+            if matchesExpected(field) {
+                if marked, firstConfirmedAt == nil { firstConfirmedAt = .now }
+                self.previousField = nil
+                self.previousShown = nil
+                return true
+            }
+            active = false
+            return false
+        }
+        if matchesExpected(field) {
             if marked, firstConfirmedAt == nil { firstConfirmedAt = .now }
-            previous = nil
             return true
         }
-        // The host can still report the previous selection while UIKit
-        // delivers our marked text. Never write again during that transition.
-        if let previous, field == previous { return false }
         active = false
         return false
     }
@@ -72,7 +132,7 @@ public final class DictationDraft {
     /// A nil time is the transcript at Stop, before cleanup. Later partials
     /// can never move the field back to a listening draft.
     public func preview(_ text: String, milliseconds: UInt64?, in field: Field?) -> String? {
-        guard verify(field) else { return nil }
+        guard verify(field), let field else { return nil }
         let next: String
         if let milliseconds {
             guard !stopped, let stable = words.hear(text: text, milliseconds: milliseconds) else { return nil }
@@ -82,20 +142,21 @@ public final class DictationDraft {
             next = text
         }
         let formatted = InsertionFormatter.format(next, context: context)
-        guard !formatted.isEmpty, !formatted.utf16.elementsEqual(expected.selection.utf16) else { return nil }
-        previous = expected
-        marked = true
-        expected = Field(document: original.document, before: original.before, selection: formatted, after: original.after)
+        let current = shown ?? original.selection
+        guard !formatted.isEmpty, !formatted.utf16.elementsEqual(current.utf16) else { return nil }
+        previousShown = shown
+        previousField = field
+        shown = formatted
         return formatted
     }
 
     /// After a grace period, only a completely ignored first mark can
     /// fall back to normal insertion. Never retry a confirmed write.
     public func retirePendingMark(in field: Field?) {
-        guard pending, !verify(field), active, let previous else { return }
-        expected = previous
-        self.previous = nil
-        marked = expected != original
+        guard pending, !verify(field), active else { return }
+        shown = previousShown
+        previousShown = nil
+        previousField = nil
         stopped = true
     }
 
@@ -108,29 +169,30 @@ public final class DictationDraft {
         defer { active = false }
         // A pending mark and its restoration are ordered on the same proxy.
         // The keyboard may disappear before another callback can arrive.
-        guard active, marked, let field, field == expected || field == previous else { return nil }
-        return original.selection
+        guard active, marked, let field else { return nil }
+        if matchesExpected(field) { return original.selection }
+        if let previousField, field == previousField { return original.selection }
+        return nil
     }
 
-    public func awaitingCommit(in field: Field?) -> Bool { field == expected }
+    /// Whether the host has not yet reflected the final insertion of `text`.
+    /// When the live preview already showed `text`, `unmarkText()` leaves the
+    /// proxy text unchanged so nothing needs to settle.
+    public func awaitingCommit(for text: String, in field: Field?) -> Bool {
+        guard let field else { return false }
+        if let shown {
+            if shown.utf16.elementsEqual(text.utf16) { return false }
+            return !matchesBeforeCaret(text, in: field, requireWholeText: false, allowDroppedPrefix: true)
+                && matchesBeforeCaret(shown, in: field, requireWholeText: false, allowDroppedPrefix: false)
+        }
+        return field == original
+    }
 
     /// A host may expose just the current line or a bounded context window.
     /// A partial readback can keep Undo, but cannot authorize Send.
     public func confirms(_ text: String, in field: Field?, requireWholeText: Bool = false) -> Bool {
-        guard let field, field.document == original.document, field.selection.isEmpty,
-              field.after.utf16.elementsEqual(original.after.utf16), field != expected,
-              !text.isEmpty else { return false }
-        let shown = field.before.utf16
-        let inserted = text.utf16
-        if shown.count >= inserted.count {
-            guard shown.suffix(inserted.count).elementsEqual(inserted) else { return false }
-            let prefix = shown.dropLast(inserted.count)
-            let overlap = min(prefix.count, original.before.utf16.count)
-            return prefix.suffix(overlap).elementsEqual(original.before.utf16.suffix(overlap))
-        }
-        guard !requireWholeText, inserted.suffix(shown.count).elementsEqual(shown) else { return false }
-        if shown.count >= 32 || (text.first == " " && shown.count == inserted.count - 1) { return true }
-        guard let newline = text.lastIndex(where: \.isNewline) else { return false }
-        return text[newline...].utf16.elementsEqual(shown) || text[text.index(after: newline)...].utf16.elementsEqual(shown)
+        guard let field else { return false }
+        if shown == nil, field == original { return false }
+        return matchesBeforeCaret(text, in: field, requireWholeText: requireWholeText, allowDroppedPrefix: true)
     }
 }

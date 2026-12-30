@@ -530,4 +530,53 @@ struct SpeechPreviewTests {
         }
         #expect(result.text == "first last")
     }
+
+    @Test func gpuPagePreviewsSubSecondChunksCatchUpAndSkipProlongedSilence() async throws {
+        let speech = SpeechRecognizer()
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(SpeechModel.cohereNano.folder)
+        let chunk = SpeechWindow.sampleRate / 10 // 0.1 s (1,600 samples)
+        let voice = [Float](repeating: 0.25, count: chunk)
+        let silence = [Float](repeating: 0, count: chunk)
+
+        actor Recorder {
+            var calls: [(samples: Int, key: String?)] = []
+            func record(samples: Int, key: String?) { calls.append((samples, key)) }
+        }
+        let recorder = Recorder()
+        let (done, signal) = AsyncStream.makeStream(of: Int.self)
+        let page: SpeechRecognizer.WindowHearer = { audio in
+            let key = SpeechRecognizer.previewSessionKey
+            await recorder.record(samples: audio.count, key: key)
+            signal.yield(audio.count)
+            return "words \(audio.count)"
+        }
+
+        // First 0.3 s of speech crosses the 0.25 s floor and starts Pass 1 immediately.
+        for i in 0..<3 {
+            await speech.transcribeAhead(voice, from: i * chunk, id: id, directory: directory, page: page, preview: { _ in })
+        }
+        for await count in done where count >= 3 * chunk { break }
+
+        // Next 0.1 s of speech triggers another preview with the same window session key.
+        await speech.transcribeAhead(voice, from: 3 * chunk, id: id, directory: directory, page: page, preview: { _ in })
+        for await count in done where count >= 4 * chunk { break }
+
+        // 1.0 s of trailing silence runs only enough passes to cover 0.4 s of settle time, then stops.
+        for i in 4..<14 {
+            await speech.transcribeAhead(silence, from: i * chunk, id: id, directory: directory, page: page, preview: { _ in })
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        let afterSilence = await recorder.calls
+        #expect(afterSilence.count >= 3)
+        #expect(afterSilence.count < 10)
+        let expectedKey = "\(id.uuidString):0"
+        #expect(afterSilence.allSatisfy { $0.key == expectedKey })
+
+        // Resuming speech wakes previews immediately.
+        await speech.transcribeAhead(voice, from: 14 * chunk, id: id, directory: directory, page: page, preview: { _ in })
+        for await count in done where count >= 15 * chunk { break }
+        await speech.discardAhead(id: id)
+    }
 }

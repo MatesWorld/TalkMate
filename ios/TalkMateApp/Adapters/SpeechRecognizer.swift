@@ -71,7 +71,12 @@ actor SpeechRecognizer {
         /// Samples received in all, including those already transcribed.
         var received = 0
         var task: Task<Void, Never>?
-        var lastNativePreview = 0
+        var preview: Preview?
+        var lastPreviewReceived = 0
+        var lastPreviewDuration: Double = 0
+        var lastPreviewTranscribed = -1
+        var loudest: Float = 0
+        var lastSpeechReceived = 0
         var previewing = false
         var stopped = false
         var failed = false
@@ -80,6 +85,9 @@ actor SpeechRecognizer {
 
     /// Identifies just the speculative page call, including across actor hops.
     @TaskLocal static var previewID: String?
+    /// Identifies the unfinished window across preview passes so the GPU page can
+    /// append only new audio and reuse the previous pass's tokens as draft guesses.
+    @TaskLocal static var previewSessionKey: String?
 
     /// Finished spans are reused by the final pass. Only the unfinished
     /// preview can be cancelled, even if Stop arrives during a span.
@@ -98,15 +106,16 @@ actor SpeechRecognizer {
         guard id != stoppedPreviewID else { return }
         if ahead?.id != id {
             guard offset == 0 else { return }
-            ahead = Ahead(id: id, page: page)
+            ahead = Ahead(id: id, page: page, preview: preview)
             heardOnDevice = false
         }
         guard ahead?.stopped == false else { return }
         guard ahead?.received == offset, (ahead?.page != nil) == (page != nil) else { ahead?.failed = true; return }
         ahead?.pending += samples
         ahead?.received += samples.count
+        if let preview { ahead?.preview = preview }
         guard ahead?.task == nil else { return }
-        ahead?.task = Task { await finishWindows(id: id, directory: directory, preview: preview) }
+        ahead?.task = Task { await finishWindows(id: id, directory: directory) }
     }
 
     /// Window bounds for the local speech model in `directory`. Cohere Transcribe 2 natively
@@ -115,59 +124,150 @@ actor SpeechRecognizer {
         SpeechWindow.bounds(for: SpeechModel.installed(in: directory))
     }
 
+    /// Peak 20 ms frame RMS across `samples`, matching cohere-metal's speech/silence check.
+    private static func peakFrameRMS(_ samples: ArraySlice<Float>) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        let frame = SpeechWindow.sampleRate / 50 // 20 ms
+        var peak: Float = 0
+        var i = samples.startIndex
+        while i < samples.endIndex {
+            let end = min(i + frame, samples.endIndex)
+            var sum: Float = 0
+            for v in samples[i..<end] { sum += v * v }
+            let rms = (sum / Float(end - i)).squareRoot()
+            if rms > peak { peak = rms }
+            i = end
+        }
+        return peak
+    }
+
+    /// Minimum new samples before the next GPU page preview pass: 0.1 s when fast,
+    /// self-pacing to the last pass duration (capped at 1 s) so the GPU stays responsive.
+    private static func pagePreviewStep(lastDuration: Double) -> Int {
+        min(
+            SpeechWindow.sampleRate,
+            max(SpeechWindow.sampleRate / 10, Int(lastDuration * Double(SpeechWindow.sampleRate)))
+        )
+    }
+
     /// Never loads the model: after a release under memory pressure, Stop transcribes it all instead.
-    private func finishWindows(id: UUID, directory: URL, preview: Preview?) async {
+    private func finishWindows(id: UUID, directory: URL) async {
         // The page hears with this device's model's windows.
         let onComputer = ahead?.page == nil ? await ComputerLink.shared.reached()?.status.speechModel != nil : false
         let bounds = onComputer ? SpeechWindow.parakeet : Self.windowBounds(for: directory)
-        var completedWindow = false
-        while let current = ahead, current.id == id, !current.failed, let cut = SpeechWindow.cut(current.pending[...], bounds: bounds) {
-            do {
-                let span = if let page = current.page {
-                    try await pageSpan(current.pending[...], cut: cut, page: page)
-                } else {
-                    try await decodeSpan(current.pending[...], cut: cut, directory: directory, loads: false)
-                }
-                guard ahead?.id == id else { return }
-                ahead?.spans.append(span)
-                ahead?.pending.removeFirst(cut)
-                completedWindow = true
-            } catch {
-                // Stop transcribes the whole recording instead.
-                if ahead?.id == id { ahead?.failed = true }
+        defer {
+            if ahead?.id == id {
+                ahead?.previewing = false
+                ahead?.task = nil
             }
         }
-        // Re-read only the unfinished window on an already loaded device model.
-        // No speculative network calls and no changes to the cached final spans.
-        if let preview, let current = ahead, current.id == id, !current.failed, !current.stopped {
-            ahead?.previewing = true
-            let needsTail = !onComputer && !current.pending.isEmpty
-            var tail: String?
-            // Core ML can only yield between predictions. Space out expensive
-            // re-reads as the unfinished window grows, without delaying the
-            // first two passes needed to show stable words.
-            let nativeReady = current.pending.count <= 5 * SpeechWindow.sampleRate
-                || current.received - current.lastNativePreview >= 3 * SpeechWindow.sampleRate
-            if needsTail, current.page != nil || nativeReady {
-                let audio = Self.padded(current.pending)
-                if let page = current.page {
-                    tail = try? await Self.$previewID.withValue(UUID().uuidString) {
-                        try await page(audio)
+        while let current = ahead, current.id == id, !current.failed, !Task.isCancelled {
+            var completedWindow = false
+            while let state = ahead, state.id == id, !state.failed,
+                  let cut = SpeechWindow.cut(state.pending[...], bounds: bounds) {
+                do {
+                    let span = if let page = state.page {
+                        try await pageSpan(state.pending[...], cut: cut, page: page)
+                    } else {
+                        try await decodeSpan(state.pending[...], cut: cut, directory: directory, loads: false)
                     }
-                } else if let speechManager, loadedDirectory == directory {
-                    ahead?.lastNativePreview = current.received
-                    tail = try? await speechManager.transcribe(audio, tokenTimes: false).text
+                    guard ahead?.id == id else { return }
+                    ahead?.spans.append(span)
+                    ahead?.pending.removeFirst(cut)
+                    completedWindow = true
+                } catch {
+                    // Stop transcribes the whole recording instead.
+                    if ahead?.id == id { ahead?.failed = true }
                 }
             }
-            if ahead?.id == id, !Task.isCancelled,
-               let text = DictationDraft.reading(windows: current.spans, completedWindow: completedWindow,
+            guard let state = ahead, state.id == id, !state.failed else { return }
+            guard let preview = state.preview, !state.stopped, !Task.isCancelled else {
+                if SpeechWindow.cut(state.pending[...], bounds: bounds) != nil { continue }
+                return
+            }
+            // Re-read only the unfinished window on an already loaded device model.
+            // No speculative network calls and no changes to the cached final spans.
+            let needsTail = !onComputer && !state.pending.isEmpty
+            let newSamples = state.received - state.lastPreviewReceived
+            let windowMoved = state.transcribed != state.lastPreviewTranscribed
+            let tailReady: Bool
+            if !needsTail {
+                tailReady = false
+            } else if state.page != nil {
+                let minStep = Self.pagePreviewStep(lastDuration: state.lastPreviewDuration)
+                let minWindow = SpeechWindow.sampleRate / 4 // 0.25 s
+                tailReady = state.pending.count >= minWindow && (windowMoved || newSamples >= minStep)
+            } else {
+                // Core ML can only yield between predictions. Space out expensive
+                // re-reads as the unfinished window grows, without delaying the
+                // first two passes needed to show stable words.
+                let earlyStep = max(
+                    SpeechWindow.sampleRate / 2,
+                    Int(state.lastPreviewDuration * 1.5 * Double(SpeechWindow.sampleRate))
+                )
+                tailReady = state.pending.count <= 5 * SpeechWindow.sampleRate
+                    ? (state.pending.count >= SpeechWindow.sampleRate / 2 && (windowMoved || newSamples >= earlyStep))
+                    : newSamples >= 3 * SpeechWindow.sampleRate
+            }
+
+            var tail: String?
+            var ranTail = false
+            if tailReady {
+                let checkedCount = windowMoved ? state.pending.count : min(state.pending.count, max(newSamples, 0))
+                let level = Self.peakFrameRMS(state.pending.suffix(checkedCount))
+                let loudest = max(state.loudest, level)
+                ahead?.loudest = loudest
+                let quiet = max(Float(1e-3), 0.08 * loudest)
+                let hasSpeech = level >= quiet
+                if hasSpeech { ahead?.lastSpeechReceived = state.received }
+                let lastSpeech = ahead?.lastSpeechReceived ?? 0
+                // Skip pure silence before speech starts, and stop re-reading once
+                // 0.4 s of trailing silence has passed (enough for the 0.3 s filter to settle).
+                let trailingSettle = SpeechWindow.sampleRate * 4 / 10
+                let shouldDecode = hasSpeech || (loudest >= 1e-3 && state.lastPreviewReceived < lastSpeech + trailingSettle)
+                if shouldDecode {
+                    ranTail = true
+                    ahead?.previewing = true
+                    let audioEnd = state.received
+                    let windowStart = state.transcribed
+                    let started = ContinuousClock.now
+                    if let page = state.page {
+                        // Pass unpadded pending samples so delta appends stay exact;
+                        // cohere.js pads audio under 0.5 s internally.
+                        let audio = state.pending
+                        let sessionKey = "\(id.uuidString):\(windowStart)"
+                        tail = try? await Self.$previewID.withValue(UUID().uuidString) {
+                            try await Self.$previewSessionKey.withValue(sessionKey) {
+                                try await page(audio)
+                            }
+                        }
+                    } else if let speechManager, loadedDirectory == directory {
+                        let audio = Self.padded(state.pending)
+                        tail = try? await speechManager.transcribe(audio, tokenTimes: false).text
+                    }
+                    if ahead?.id == id {
+                        ahead?.previewing = false
+                        ahead?.lastPreviewReceived = audioEnd
+                        ahead?.lastPreviewTranscribed = windowStart
+                        ahead?.lastPreviewDuration = Self.milliseconds(started.duration(to: .now)) / 1_000.0
+                    }
+                } else {
+                    ahead?.lastPreviewReceived = state.received
+                }
+            }
+            if let after = ahead, after.id == id, !after.stopped, !Task.isCancelled,
+               let text = DictationDraft.reading(windows: after.spans, completedWindow: completedWindow,
                                                  needsTail: needsTail, tail: tail) {
                 await preview(text)
             }
-        }
-        if ahead?.id == id {
-            ahead?.previewing = false
-            ahead?.task = nil
+
+            // Catch up if another window cut or enough new audio arrived during the pass.
+            guard let latest = ahead, latest.id == id, !latest.failed, !Task.isCancelled else { return }
+            if SpeechWindow.cut(latest.pending[...], bounds: bounds) != nil { continue }
+            guard ranTail, !latest.stopped, latest.page != nil else { return }
+            let nextStep = Self.pagePreviewStep(lastDuration: latest.lastPreviewDuration)
+            if latest.received - latest.lastPreviewReceived >= nextStep { continue }
+            return
         }
     }
 

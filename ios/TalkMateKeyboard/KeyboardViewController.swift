@@ -296,7 +296,7 @@ final class KeyboardViewController: UIInputViewController {
         local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
         local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
         local.documentContext = { [weak self] in self?.draft?.context ?? DocumentContext(before: nil, after: nil) }
-        local.canPreview = { [weak self] in self?.canPreview == true }
+        local.canPreview = { [weak self] in self?.canPreviewField == true }
         local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
         let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
@@ -806,10 +806,16 @@ final class KeyboardViewController: UIInputViewController {
                      selection: textDocumentProxy.selectedText, after: textDocumentProxy.documentContextAfterInput)
     }
 
-    private var canPreview: Bool {
-        guard localInsertion, allowsDraft, let draft, draft.active, !draft.pending else { return false }
+    /// Whether live preview is allowed for this dictation, even while a recent
+    /// `setMarkedText` call is still settling through UIKit.
+    private var canPreviewField: Bool {
+        guard localInsertion, allowsDraft, let draft, draft.active else { return false }
         let field = draft.original
         return draft.marked || !textDocumentProxy.hasText || !field.before.isEmpty || !field.after.isEmpty || !field.selection.isEmpty
+    }
+
+    private var canPreview: Bool {
+        canPreviewField && draft?.pending == false
     }
 
     private func beginDraft() {
@@ -835,10 +841,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func showDraft(_ text: String, beforeCleanup: Bool) {
+        checkDraft()
         guard canPreview, !keysHeld, let draft,
               let next = draft.preview(text, milliseconds: beforeCleanup ? nil : elapsedMilliseconds, in: draftField) else { return }
         markDeadline = .now + .milliseconds(300)
-        textDocumentProxy.setMarkedText(next, selectedRange: NSRange(location: 0, length: next.utf16.count))
+        textDocumentProxy.setMarkedText(next, selectedRange: NSRange(location: next.utf16.count, length: 0))
     }
 
     private func cancelDraft() {
@@ -886,7 +893,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, saved: Bool, deadline: ContinuousClock.Instant) {
         let field = draftField
-        if draft.awaitingCommit(in: field), ContinuousClock.now < deadline {
+        if draft.awaitingCommit(for: text, in: field), ContinuousClock.now < deadline {
             settling = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(20))
                 guard !Task.isCancelled, let self, self.isVisible else { return }
@@ -939,7 +946,9 @@ final class KeyboardViewController: UIInputViewController {
         // Setup needs the id immediately before the field changes.
         KeyboardPreferences.insertedDictation = id
         if draft.marked {
-            textDocumentProxy.setMarkedText(formatted, selectedRange: NSRange(location: formatted.utf16.count, length: 0))
+            if !draft.matchesShown(formatted) {
+                textDocumentProxy.setMarkedText(formatted, selectedRange: NSRange(location: formatted.utf16.count, length: 0))
+            }
             textDocumentProxy.unmarkText()
         } else {
             textDocumentProxy.insertText(formatted)

@@ -43,25 +43,40 @@ final class TypedKeyboard {
         enum Marking { case select, ignore, insertPlain }
         var marking = Marking.select
         var hasMark = false
+        var markedText: String?
         func setMarkedText(_ markedText: String, selectedRange: NSRange) {
             guard marking != .ignore else { return }
             if marking == .insertPlain { text += markedText; return }
+            if let existing = self.markedText, selectedText == nil, text.hasSuffix(existing) {
+                text.removeLast(existing.count)
+            }
             if selectedRange.length > 0 {
                 hasMark = true
+                self.markedText = markedText
                 selectedText = markedText
             } else {
+                hasMark = !markedText.isEmpty
+                self.markedText = markedText.isEmpty ? nil : markedText
                 selectedText = nil
                 text += markedText
             }
         }
-        func unmarkText() { hasMark = false }
-        func insertText(_ text: String) {
+        func unmarkText() {
             hasMark = false
+            markedText = nil
+        }
+        func insertText(_ text: String) {
+            if let existing = markedText, selectedText == nil, self.text.hasSuffix(existing) {
+                self.text.removeLast(existing.count)
+            }
+            hasMark = false
+            markedText = nil
             selectedText = nil
             self.text += text
         }
         func deleteBackward() {
             hasMark = false
+            markedText = nil
             if selectedText?.isEmpty == false { selectedText = nil }
             else { _ = text.popLast() }
         }
@@ -1260,5 +1275,102 @@ struct KeyboardSpacingTests {
             }
             #expect(typed == "c  ")
         }
+    }
+}
+
+@MainActor
+struct LivePreviewMarkedTextTests {
+    @Test func livePreviewMarksWithoutSelectingInRealTextView() throws {
+        let textView = UITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        window.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer {
+            textView.resignFirstResponder()
+            textView.removeFromSuperview()
+            window.isHidden = true
+        }
+        textView.text = "Hi "
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        textView.becomeFirstResponder()
+
+        let document = UUID()
+        func snapshot() -> DictationDraft.Field {
+            let selected = textView.selectedRange
+            let ns = textView.text as NSString
+            let before = ns.substring(to: selected.location)
+            let sel = selected.length > 0 ? ns.substring(with: selected) : nil
+            let after = ns.substring(from: selected.location + selected.length)
+            return DictationDraft.Field(document: document, before: before, selection: sel, after: after)
+        }
+
+        let draft = DictationDraft(snapshot())
+        #expect(draft.preview("Try Open Whisper", milliseconds: 0, in: snapshot()) == nil)
+        let first = try #require(draft.preview("Try Open Whisper", milliseconds: 300, in: snapshot()))
+        textView.setMarkedText(first, selectedRange: NSRange(location: first.utf16.count, length: 0))
+        #expect(textView.markedTextRange != nil)
+        #expect(textView.selectedRange == NSRange(location: ("Hi " + first).utf16.count, length: 0))
+        #expect(textView.text == "Hi " + first)
+        #expect(draft.verify(snapshot()))
+
+        let raw = try #require(draft.preview("Try Open Whisper", milliseconds: nil, in: snapshot()))
+        textView.setMarkedText(raw, selectedRange: NSRange(location: raw.utf16.count, length: 0))
+        #expect(textView.markedTextRange != nil)
+        #expect(textView.selectedRange == NSRange(location: ("Hi " + raw).utf16.count, length: 0))
+        #expect(textView.text == "Hi " + raw)
+        #expect(draft.finish(in: snapshot()))
+
+        let final = "Try OpenWhispr "
+        textView.setMarkedText(final, selectedRange: NSRange(location: final.utf16.count, length: 0))
+        textView.unmarkText()
+        #expect(textView.markedTextRange == nil)
+        #expect(textView.selectedRange == NSRange(location: ("Hi " + final).utf16.count, length: 0))
+        #expect(textView.text == "Hi " + final)
+        #expect(draft.confirms(final, in: snapshot(), requireWholeText: true))
+
+        // Unchanged final text commits with unmarkText() alone.
+        let unchanged = DictationDraft(snapshot())
+        let same = try #require(unchanged.preview("same words", milliseconds: nil, in: snapshot()))
+        let prefixBeforeSame = textView.text!
+        textView.setMarkedText(same, selectedRange: NSRange(location: same.utf16.count, length: 0))
+        #expect(textView.markedTextRange != nil)
+        #expect(textView.selectedRange.length == 0)
+        #expect(unchanged.matchesShown(same))
+        #expect(unchanged.finish(in: snapshot()))
+        textView.unmarkText()
+        #expect(textView.markedTextRange == nil)
+        #expect(textView.text == prefixBeforeSame + same)
+        #expect(!unchanged.awaitingCommit(for: same, in: snapshot()))
+        #expect(unchanged.confirms(same, in: snapshot(), requireWholeText: true))
+
+        // Cancelling an unselected marked draft removes the preview and leaves no mark.
+        let cancelled = DictationDraft(snapshot())
+        let beforeCancel = textView.text!
+        let preview = try #require(cancelled.preview("draft words", milliseconds: nil, in: snapshot()))
+        textView.setMarkedText(preview, selectedRange: NSRange(location: preview.utf16.count, length: 0))
+        #expect(textView.markedTextRange != nil)
+        #expect(textView.selectedRange.length == 0)
+        let restored = try #require(cancelled.cancel(in: snapshot()))
+        textView.setMarkedText(restored, selectedRange: NSRange(location: 0, length: restored.utf16.count))
+        textView.unmarkText()
+        #expect(textView.markedTextRange == nil)
+        #expect(textView.text == beforeCancel)
+
+        // Replacing an existing selection keeps the live preview unselected,
+        // and cancelling puts the original text back cleanly without a mark.
+        textView.text = "Before old after"
+        textView.selectedRange = NSRange(location: 7, length: 3)
+        let replacing = DictationDraft(snapshot())
+        let replacement = try #require(replacing.preview("new words", milliseconds: nil, in: snapshot()))
+        textView.setMarkedText(replacement, selectedRange: NSRange(location: replacement.utf16.count, length: 0))
+        #expect(textView.markedTextRange != nil)
+        #expect(textView.selectedRange == NSRange(location: ("Before " + replacement).utf16.count, length: 0))
+        #expect(textView.text == "Before " + replacement + " after")
+        let originalSelection = try #require(replacing.cancel(in: snapshot()))
+        #expect(originalSelection == "old")
+        textView.setMarkedText(originalSelection, selectedRange: NSRange(location: 0, length: originalSelection.utf16.count))
+        textView.unmarkText()
+        #expect(textView.markedTextRange == nil)
+        #expect(textView.text == "Before old after")
     }
 }

@@ -270,9 +270,6 @@ impl LocalData for Phone {
         let Some(kind) = SyncItemKind::of(kind) else {
             return Ok(engine::Applied::default());
         };
-        if incoming.is_empty() && removed.is_empty() {
-            return Ok(engine::Applied::default());
-        }
         let incoming = incoming
             .into_iter()
             .map(|(id, payload)| SyncIncomingItem {

@@ -1866,24 +1866,23 @@ enum KeyboardMemory {
 
     /// The memory iOS counts against the limit now.
     static var footprint: Int {
+        Int(memoryInfo()?.phys_footprint ?? 0)
+    }
+
+    private static func memoryInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
-        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+        return result == KERN_SUCCESS ? info : nil
     }
 
     #if DEBUG
     /// Memory in use, what is left before the limit, and the Neural Engine's, which iOS does not
     /// count against the limit.
     static var summary: String {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-        }
-        guard result == KERN_SUCCESS else { return "memory unknown" }
+        guard let info = memoryInfo() else { return "memory unknown" }
         let neural = Int(info.ledger_tag_neural_nofootprint + info.ledger_tag_neural_nofootprint_compressed)
         return "footprint=\(Int(info.phys_footprint) / megabyte) available=\(os_proc_available_memory() / megabyte) neural=\(neural / megabyte) MB"
     }

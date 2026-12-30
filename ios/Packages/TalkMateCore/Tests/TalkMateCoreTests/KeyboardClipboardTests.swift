@@ -107,57 +107,19 @@ struct KeyboardClipboardTests {
         let snap = plainSnapshot(changeCount: 7)
         let now = Date(timeIntervalSince1970: 3_000)
 
-        // Non-empty field never offers Paste or Code.
-        let nonEmpty = tracker.offer(
-            contentKind: .oneTimeCode,
-            inputType: .numberPad,
-            autocorrection: .no,
-            fieldIsEmpty: false,
-            hasFullAccess: true,
-            appleKeyboardRoute: { _ in .next },
-            pasteboard: snap,
-            now: now
-        )
-        #expect(nonEmpty == nil)
+        func offer(_ kind: KeyboardContentKind, _ input: KeyboardInputType, empty: Bool = true,
+                   access: Bool, autocorrection: KeyboardAutocorrectionMode = .default,
+                   route: (Bool) -> KeyboardInputModes.Route? = { _ in .next }) -> KeyboardClipboardOffer? {
+            tracker.offer(contentKind: kind, inputType: input, autocorrection: autocorrection,
+                          fieldIsEmpty: empty, hasFullAccess: access, appleKeyboardRoute: route,
+                          pasteboard: snap, now: now)
+        }
 
-        // Code from Messages works without Full Access (canPaste is false).
-        let codeNoFullAccess = tracker.offer(
-            contentKind: .oneTimeCode,
-            inputType: .numberPad,
-            autocorrection: .default,
-            fieldIsEmpty: true,
-            hasFullAccess: false,
-            appleKeyboardRoute: { numberPad in numberPad ? .next : .list },
-            pasteboard: snap,
-            now: now
-        )
-        #expect(codeNoFullAccess == .code(canPaste: false, opensList: false))
-
-        // Regular Paste requires Full Access.
-        let pasteNoFullAccess = tracker.offer(
-            contentKind: .other,
-            inputType: .default,
-            autocorrection: .default,
-            fieldIsEmpty: true,
-            hasFullAccess: false,
-            appleKeyboardRoute: { _ in .next },
-            pasteboard: snap,
-            now: now
-        )
-        #expect(pasteNoFullAccess == nil)
-
-        // Regular Paste with Full Access and fresh copy.
-        let pasteWithFullAccess = tracker.offer(
-            contentKind: .other,
-            inputType: .default,
-            autocorrection: .default,
-            fieldIsEmpty: true,
-            hasFullAccess: true,
-            appleKeyboardRoute: { _ in .next },
-            pasteboard: snap,
-            now: now
-        )
-        #expect(pasteWithFullAccess == .paste)
+        #expect(offer(.oneTimeCode, .numberPad, empty: false, access: true, autocorrection: .no) == nil)
+        let code = offer(.oneTimeCode, .numberPad, access: false) { numberPad in numberPad ? .next : .list }
+        #expect(code == .code(canPaste: false, opensList: false))
+        #expect(offer(.other, .default, access: false) == nil)
+        #expect(offer(.other, .default, access: true) == .paste)
 
         // KeyboardInputModes routing: .next vs .list vs nil.
         let appleEN = KeyboardInputModes.Mode(primaryLanguage: "en-US", className: "UIKeyboardInputMode")

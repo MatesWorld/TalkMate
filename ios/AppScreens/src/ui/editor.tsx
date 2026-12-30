@@ -17,7 +17,7 @@ import type { KeyboardEvent, TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNav } from '../nav';
-import { corner, growth, heading, moveVoiceOverTo, palette, sans, useTextSize } from '../theme';
+import { corner, growth, heading, palette, sans, useTextSize } from '../theme';
 import type { IconName } from '../theme';
 import { PrimaryButton } from './buttons';
 import { Icon } from './Icon';
@@ -286,15 +286,6 @@ export function EditorBoxButton({
       <Icon name={icon} size={size} color={palette.muted} />
     </Press>
   );
-}
-
-/** Moves VoiceOver to a view when it appears, as `accessibilityFocused` set in `onAppear`: `<View ref={useFocusOnAppear()}>`. */
-export function useFocusOnAppear() {
-  const ref = useRef<React.ComponentRef<typeof View>>(null);
-  useEffect(() => {
-    moveVoiceOverTo(ref.current);
-  }, []);
-  return ref;
 }
 
 const styles = StyleSheet.create({

@@ -1,4 +1,3 @@
-import AVFAudio
 import Combine
 import Foundation
 import TalkMateCore
@@ -13,7 +12,7 @@ final class HistoryHandler {
     private static let activityDays = 35
 
     private let app: BridgeApp
-    private let playback = RecordingPlayback()
+    private let playback = HistoryPlayback()
     private var following: [AnyCancellable] = []
     /// Events start once the screens have asked for History.
     private var asked = false
@@ -99,51 +98,5 @@ final class HistoryHandler {
         return Wire.DictationStats(today: day(stats.today), week: stats.week.map(day), weekWords: stats.weekWords,
                                    weekDictations: stats.weekDictations, activity: stats.activity.map(day),
                                    currentStreak: stats.currentStreak, bestStreak: stats.bestStreak)
-    }
-}
-
-/// Plays one local recording at a time, as Home's `HistoryPlayback` does for the Swift screen.
-/// The keyboard can use the recording again as soon as playback ends.
-@MainActor
-private final class RecordingPlayback: NSObject, AVAudioPlayerDelegate {
-    private(set) var playing: UUID?
-    /// Tells what plays now, and whether a recording just could not be played.
-    var changed: (UUID?, Bool) -> Void = { _, _ in }
-    private var player: AVAudioPlayer?
-    private var access: DictationRecordings.Access?
-
-    func toggle(_ id: UUID) {
-        let wasPlaying = playing == id
-        stop()
-        guard !wasPlaying else { return }
-        guard let recordings = DictationRecordings.shared, let access = recordings.acquire(id),
-              let player = try? AVAudioPlayer(contentsOf: recordings.recording(id)) else { changed(nil, true); return }
-        player.delegate = self
-        guard player.play() else { changed(nil, true); return }
-        self.access = access
-        self.player = player
-        playing = id
-        changed(id, false)
-    }
-
-    func stop() {
-        guard player != nil || playing != nil else { return }
-        end(failed: false)
-    }
-
-    private func end(failed: Bool) {
-        player?.stop()
-        player = nil
-        access = nil
-        playing = nil
-        changed(nil, failed)
-    }
-
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        let finished = ObjectIdentifier(player)
-        Task { @MainActor in
-            guard let current = self.player, ObjectIdentifier(current) == finished else { return }
-            self.end(failed: !flag)
-        }
     }
 }

@@ -59,9 +59,8 @@ function Item({
       close: () => closeFrom(entry.key),
       setTall: (tall) => sheetRef.current?.selectDetent(tall ? 'last' : 0),
       isFront,
-      isSheet,
     }),
-    [open, closeFrom, entry.key, isFront, isSheet],
+    [open, closeFrom, entry.key, isFront],
   );
   const Component = route.component;
   return (

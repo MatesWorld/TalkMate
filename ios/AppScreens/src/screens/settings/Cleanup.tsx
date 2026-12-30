@@ -46,28 +46,25 @@ export function Cleanup() {
   return (
     <Screen>
       <Column gap={22}>
-        {/* A card with no row is not drawn. */}
-        {choice.speech === 'gemini' || !usesSmart ? (
-          <SettingsCard>
-            {choice.speech === 'gemini' ? (
-              <GeminiModePicker
-                mode={choice.geminiMode}
-                onChange={(geminiMode) => change(bridge.call('api.change', { patch: { geminiMode } }))}
-              />
-            ) : null}
-            {usesSmart ? null : (
-              <AccentSwitch label="AI Text Cleanup" value={data.cleanup} onChange={(cleanup) => set({ cleanup })} />
-            )}
-            {!usesSmart && data.cleanup ? (
-              <NavRow
-                title="Model"
-                value={data.cleanupTitle ?? notDownloaded}
-                disabled={!prepared}
-                onPress={chooseModel}
-              />
-            ) : null}
-          </SettingsCard>
-        ) : null}
+        <SettingsCard>
+          {choice.speech === 'gemini' ? (
+            <GeminiModePicker
+              mode={choice.geminiMode}
+              onChange={(geminiMode) => change(bridge.call('api.change', { patch: { geminiMode } }))}
+            />
+          ) : null}
+          {usesSmart ? null : (
+            <AccentSwitch label="AI Text Cleanup" value={data.cleanup} onChange={(cleanup) => set({ cleanup })} />
+          )}
+          {!usesSmart && data.cleanup ? (
+            <NavRow
+              title="Model"
+              value={data.cleanupTitle ?? notDownloaded}
+              disabled={!prepared}
+              onPress={chooseModel}
+            />
+          ) : null}
+        </SettingsCard>
         {usesSmart ? (
           <Footnote text="Gemini Smart cleans up speech as you dictate. Choose Verbatim to use your own cleanup model and writing style." />
         ) : data.cleanup ? (

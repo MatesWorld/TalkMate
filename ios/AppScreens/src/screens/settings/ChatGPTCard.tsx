@@ -6,9 +6,10 @@ import { StyleSheet, View } from 'react-native';
 import type { ChatGPT } from '../../../contract/bridge';
 import { useBridge } from '../../bridge';
 import { palette, sans } from '../../theme';
-import { CompactButtonFace, Divider, Icon, Press, SettingPicker, Txt } from '../../ui';
+import { Icon, Press, SettingPicker, Txt } from '../../ui';
 import { planAction, planUsagePage, planUsageWords } from './api/words';
-import { ChoiceCard, Radio, useChange } from './parts';
+import { useChange } from './parts';
+import { ProviderChoice } from './ProviderCard';
 
 /**
  * A radio, OpenAI's mark and the name, drawn like a provider card. Not connected, the whole card
@@ -19,60 +20,27 @@ export function ChatGPTCard({ plan }: { plan: ChatGPT }) {
   const run = useChange();
   const action = planAction(plan.status);
   const selected = action === null && plan.selected;
-  const name = (
-    <View style={styles.name}>
-      <Radio selected={selected} />
-      <Icon name="openai" size={20} />
-      <Txt font={sans('body', 'semibold')}>ChatGPT</Txt>
-    </View>
-  );
   return (
-    <ChoiceCard selected={selected}>
-      {action === null ? (
-        <Press
-          feel="plain"
-          dim={0.6}
-          onPress={() => run(bridge.call('api.change', { patch: { chatgpt: true } }))}
-          accessibilityState={{ selected }}
-          style={styles.row}
-        >
-          {name}
-        </Press>
-      ) : (
-        // Large text moves the button under the name, where both stay whole.
-        <Press
-          feel="plain"
-          dim={0.6}
-          onPress={() => run(bridge.call('api.connectChatGPT'))}
-          // No sign-in starts while a disconnect is finishing.
-          disabled={plan.signOut === 'ending'}
-          accessibilityLabel={action.label}
-          style={[styles.row, styles.wraps]}
-        >
-          {name}
-          <CompactButtonFace title={action.title} quiet />
-        </Press>
-      )}
-      {selected ? (
-        <View style={styles.settings}>
-          <Divider />
-          {plan.models.length > 0 ? (
-            <>
-              <View style={styles.setting}>
-                <SettingPicker
-                  label="Model"
-                  value={plan.model}
-                  options={plan.models}
-                  onChange={(id) => run(bridge.call('api.change', { patch: { chatgptModel: id } }))}
-                />
-              </View>
-              <Divider />
-            </>
-          ) : null}
-          <PlanUsage plan={plan} />
-        </View>
+    <ProviderChoice
+      icon="openai"
+      name="ChatGPT"
+      selected={selected}
+      action={action}
+      disabled={action ? plan.signOut === 'ending' : undefined}
+      onPress={() =>
+        action ? run(bridge.call('api.connectChatGPT')) : run(bridge.call('api.change', { patch: { chatgpt: true } }))
+      }
+      footer={<PlanUsage plan={plan} />}
+    >
+      {plan.models.length > 0 ? (
+        <SettingPicker
+          label="Model"
+          value={plan.model}
+          options={plan.models}
+          onChange={(id) => run(bridge.call('api.change', { patch: { chatgptModel: id } }))}
+        />
       ) : null}
-    </ChoiceCard>
+    </ProviderChoice>
   );
 }
 
@@ -103,12 +71,6 @@ export function PlanUsage({ plan }: { plan: Pick<ChatGPT, 'limitReached'> }) {
 }
 
 const styles = StyleSheet.create({
-  name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  // As tall with Connect as without.
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 60, padding: 14 },
-  wraps: { flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8, rowGap: 8 },
-  settings: { paddingLeft: 42, paddingRight: 14 },
-  setting: { minHeight: 56, paddingVertical: 6, justifyContent: 'center' },
   usage: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -6,6 +6,12 @@
   "scripts": {
     "prepare": "bun scripts/install-git-hooks.ts",
     "dev": "vite",
+    "dev:desktop": "bun scripts/dev/desktop.ts",
+    "dev:compare": "bun scripts/dev/desktop.ts --side-by-side",
+    "dev:ios": "bun ios/Scripts/dev.ts",
+    "dev:ipad": "bun ios/Scripts/dev.ts --ipad",
+    "dev:device": "bash ios/Scripts/install-on-iphone.sh",
+    "dev:device:live": "bash ios/Scripts/install-on-iphone.sh --live",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "bun scripts/tauri.ts",

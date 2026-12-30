@@ -29,7 +29,15 @@ export function getTauriCommand(
       ];
 }
 
-if (import.meta.main) {
+if (
+  import.meta.main &&
+  process.argv.length === 3 &&
+  process.argv[2] === "dev" &&
+  process.env.GITHUB_ACTIONS !== "true"
+) {
+  const { desktop } = await import("./dev/desktop");
+  await desktop();
+} else if (import.meta.main) {
   const processResult = Bun.spawnSync(
     getTauriCommand(
       process.platform,

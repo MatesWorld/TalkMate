@@ -23,6 +23,14 @@ ios="$PWD"
 screens="$ios/AppScreens"
 out="$ios/Packages/TalkMateScreens"
 work="$ios/.build-support/screens"
+flavour=--release
+if [ "${1:-}" = --debug ]; then
+    # Live previews use Metro. Standalone and TestFlight builds always
+    # carry their JavaScript with them.
+    flavour=--debug
+    work="$ios/.build-support/screens-debug"
+    unset TALKMATE_SCREENS_UPDATES TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE
+fi
 
 missing=()
 for tool in node bun pod xcodebuild; do
@@ -64,6 +72,9 @@ xcode="$(xcodebuild -version | xargs)"
 stamp="$native $sources $settings $xcode"
 # What the compiled frameworks are made from, leaving out the JavaScript inside them.
 native_stamp="$native $settings $xcode"
+if [ "$flavour" = --debug ]; then
+    stamp="metro $native_stamp"
+fi
 
 # Copies the finished package to where the app looks for it, unless that copy is already it.
 place() {
@@ -141,7 +152,7 @@ fi
 # The framework is left unsigned here: Xcode signs it when it puts it in the app.
 printf 'CODE_SIGNING_ALLOWED = NO\n' > "$work/build.xcconfig"
 rm -rf "$work/artifacts"
-XCODE_XCCONFIG_FILE="$work/build.xcconfig" npx expo-brownfield build:ios --release --verbose \
+XCODE_XCCONFIG_FILE="$work/build.xcconfig" npx expo-brownfield build:ios "$flavour" --verbose \
     --scheme TalkMateScreens --xcworkspace ios/TalkMateScreensShell.xcworkspace \
     --package TalkMateScreens --artifacts "$work/artifacts"
 

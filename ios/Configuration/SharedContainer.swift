@@ -267,15 +267,20 @@ extension DictationRecordings {
 enum SetupLink: String {
     case speechModel = "speech-model", microphone, fullAccess = "full-access", pasteSettings = "paste"
 
+    // Each development keyboard opens only its own app.
+    private static var scheme: String {
+        Bundle.main.object(forInfoDictionaryKey: "TalkMateURLScheme") as? String ?? "talkmate"
+    }
+
     var url: URL {
         switch self {
-        case .pasteSettings: URL(string: "talkmate://settings/paste")!
-        case .speechModel, .microphone, .fullAccess: URL(string: "talkmate://setup/\(rawValue)")!
+        case .pasteSettings: URL(string: "\(Self.scheme)://settings/paste")!
+        case .speechModel, .microphone, .fullAccess: URL(string: "\(Self.scheme)://setup/\(rawValue)")!
         }
     }
 
     init?(url: URL) {
-        guard url.scheme == "talkmate" else { return nil }
+        guard url.scheme == Self.scheme else { return nil }
         if url.host == "settings", url.lastPathComponent == "paste" {
             self = .pasteSettings
             return

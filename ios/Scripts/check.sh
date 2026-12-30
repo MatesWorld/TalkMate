@@ -22,7 +22,11 @@ swift test ${jobs:+--jobs "$jobs"} --package-path Packages/TalkMateScreenContrac
 
 xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -target TalkMate -configuration Debug -sdk iphoneos \
     SYMROOT="$build_root/TargetBuild" OBJROOT="$build_root/Intermediates" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
-Scripts/check-keyboard-clean.sh "$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
+app="$build_root/TargetBuild/Debug-iphoneos/TalkMate.app"
+Scripts/check-keyboard-clean.sh "$app"
+# Without a scene configuration, React Native calls delegate.window during background snapshots.
+plutil -extract UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0 \
+    raw -expect dictionary "$app/Info.plist" >/dev/null
 
 # The test scheme builds the simulator app and keyboard as well as the tests.
 # Use our own simulator so the checks never touch a developer's open device.

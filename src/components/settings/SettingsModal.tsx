@@ -12,6 +12,7 @@ import { create } from "zustand";
 import { useSettings } from "../../hooks/useSettings";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { commands } from "@/bindings";
+import { developmentLabel } from "@/lib/development";
 import { applyTheme } from "@/lib/utils/theme";
 import type {
   DictationSound,
@@ -232,7 +233,7 @@ function SidebarFooter({
         </span>
         <ChevronRightIcon className="rtl:rotate-180" />
       </button>
-      <UpdateButton />
+      {!developmentLabel && <UpdateButton />}
     </div>
   );
 }
@@ -570,9 +571,9 @@ function GeneralSettings() {
         </SettingsGroup>
       )}
       <SettingsGroup title={t("settings.general.groups.startup")}>
-        <LaunchAtLoginRow />
+        {!developmentLabel && <LaunchAtLoginRow />}
         <KeepRunningOnCloseRow />
-        <AutomaticUpdatesRow />
+        {!developmentLabel && <AutomaticUpdatesRow />}
       </SettingsGroup>
     </>
   );

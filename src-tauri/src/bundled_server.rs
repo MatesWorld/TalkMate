@@ -155,7 +155,14 @@ impl BundledServer {
         // The server keeps its port from one run to the next, so the devices
         // that were added find it again. When it cannot have that port, it
         // takes any free one.
-        let mut port = Port::Saved;
+        // A local development copy must leave the usual port free, even
+        // when it starts before the installed app.
+        let initial = if tauri::is_dev() {
+            Port::AnyFree
+        } else {
+            Port::Saved
+        };
+        let mut port = initial;
         while !self.state().stopping {
             let started = Instant::now();
             let ended = match self.running_server() {
@@ -182,7 +189,7 @@ impl BundledServer {
             }
             port = match &ended {
                 Err(Ended::BeforeItListened(_)) if port == Port::Saved => Port::AnyFree,
-                _ => Port::Saved,
+                _ => initial,
             };
             failures = if failures == 0 {
                 0
@@ -194,7 +201,9 @@ impl BundledServer {
             // Another port is tried at once: nothing was wrong but the port.
             // A server the app did not start ended as it should: the app
             // starts its own at once.
-            let delay = if (port == Port::AnyFree && failures == 1) || failures == 0 {
+            let delay = if (initial == Port::Saved && port == Port::AnyFree && failures == 1)
+                || failures == 0
+            {
                 Duration::ZERO
             } else {
                 restart_delay(failures)

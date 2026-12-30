@@ -99,17 +99,16 @@ impl ClipboardStore {
         let Some(entries) = adding(&self.entries, text, now) else {
             return Ok(());
         };
-        self.entries = entries;
-        self.save()
+        self.save(entries)
     }
 
     pub fn remove(&mut self, id: &str) -> anyhow::Result<()> {
-        let count_before = self.entries.len();
-        self.entries.retain(|entry| entry.id != id);
-        if self.entries.len() == count_before {
+        let mut entries = self.entries.clone();
+        entries.retain(|entry| entry.id != id);
+        if entries.len() == self.entries.len() {
             return Ok(());
         }
-        self.save()
+        self.save(entries)
     }
 
     /// Network sync: takes paired devices' entries and removes the `removed`
@@ -159,20 +158,41 @@ impl ClipboardStore {
             .map(|entry| (entry.id.clone(), entry.copied_at.to_string()))
             .collect();
         if entries != self.entries {
-            self.entries = entries;
-            self.save()?;
+            self.save(entries)?;
         }
         Ok(Applied { stored, losers })
     }
 
-    fn save(&self) -> anyhow::Result<()> {
-        json_file::save(&self.entries, &self.file_path)
+    fn save(&mut self, entries: Vec<ClipboardEntry>) -> anyhow::Result<()> {
+        json_file::save(&entries, &self.file_path)?;
+        self.entries = entries;
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_writes_preserve_the_saved_list_and_identical_sync_retries() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = ClipboardStore::load(dir.path());
+        store.add("first", 1).unwrap();
+        let before = store.entries.clone();
+        let blocked = store.file_path.with_extension("json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(store.add("second", 2).is_err());
+        assert_eq!(store.entries, before);
+        assert!(store.remove(&before[0].id).is_err());
+        assert_eq!(store.entries, before);
+        let incoming = adding(&[], "remote", 3).unwrap();
+        assert!(store.apply_synced(incoming.clone(), &[]).is_err());
+        assert_eq!(store.entries, before);
+        std::fs::remove_dir(blocked).unwrap();
+        store.apply_synced(incoming.clone(), &[]).unwrap();
+        assert_eq!(ClipboardStore::load(dir.path()).entries[0], incoming[0]);
+    }
 
     fn texts(entries: &[ClipboardEntry]) -> Vec<&str> {
         entries.iter().map(|entry| entry.text.as_str()).collect()

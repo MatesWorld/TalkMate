@@ -976,9 +976,10 @@ actor TypingAssistant {
         guard !Task.isCancelled else { return [] }
         return decoder?.decode(points, keys: keys, previous: previous, limit: limit) ?? []
     }
-    func searchEmoji(_ query: String, preferredTones: [String: String] = [:]) -> [EmojiLibrary.SearchResult] {
+    func searchEmoji(_ query: String, preferredTones: [String: String], usage: EmojiUsage, inline: Bool = false) -> [EmojiLibrary.SearchResult] {
+        guard !Task.isCancelled else { return [] }
         if let library = EmojiLibrary.shared {
-            return library.search(query, preferredTones: preferredTones)
+            return library.search(query, preferredTones: preferredTones, usage: usage, inline: inline)
         }
         return KeyboardResources.searchEmoji(query, in: supportedEmoji()).map {
             EmojiLibrary.SearchResult(symbol: $0.symbol, name: $0.name)

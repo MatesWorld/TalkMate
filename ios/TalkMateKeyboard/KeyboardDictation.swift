@@ -34,8 +34,8 @@ final class KeyboardDictation {
 
     /// How a dictation ended.
     enum Ending {
-        /// The text as delivered, after it was saved to History as dictation `id`.
-        case text(String, id: UUID, isRetry: Bool)
+        /// Text can still go into the field while History is unavailable.
+        case text(String, id: UUID, isRetry: Bool, saved: Bool)
         /// Nothing to deliver, and why.
         case message(String)
         /// Nothing to deliver, as Talk cannot dictate now, for this reason.
@@ -353,37 +353,52 @@ final class KeyboardDictation {
         // One the Dictation Screen offers Retry for is the user's to retry.
         let waiting = recordings.waiting().filter { !inFlight.contains($0.id) && !triedSinceAppearing.contains($0.id) && $0.id != kept?.id }
         guard !waiting.isEmpty else { return }
-        triedSinceAppearing.formUnion(waiting.map(\.id))
         resuming = Task { [weak self] in
-            defer { self?.resuming = nil }
-            for entry in waiting {
-                guard let self, !Task.isCancelled else { return }
-                // A manual retry may have finished since waiting() was read.
-                guard let access = recordings.acquire(entry.id), recordings.isWaiting(entry.id) else { continue }
-                guard let file = try? KeyboardPCMFile(reading: recordings.recording(entry.id)), file.sampleCount > 0 else {
-                    recordings.remove(entry.id)
-                    continue
-                }
+            guard let self else { return }
+            defer { self.resuming = nil }
+            await Self.resume(waiting, recordings: recordings, store: store, begin: { id in
+                guard !self.isActive, self.keyboardHost != nil else { return false }
+                self.triedSinceAppearing.insert(id)
+                return true
+            }) { entry, file, existing in
                 var recording = Recording(id: entry.id, store: store, root: root, speechDirectory: directory, pcmFile: file)
-                recording.access = access
-                let existing = try? await store.historyEntry(entry.id)
-                guard recordings.isWaiting(entry.id) else { continue }
-                if existing?.hasTranscript == true {
-                    recordings.textSaved(entry.id)
-                    continue
-                }
                 recording.inHistory = existing != nil
                 recording.createdAt = existing?.createdAt ?? entry.createdAt
                 recording.purpose = .waiting
                 self.inFlight.insert(entry.id)
+                defer { self.inFlight.remove(entry.id) }
                 KeyboardDictationLog.write("resuming a waiting dictation of \(String(format: "%.1f", file.durationSeconds)) s")
-                let ending = try? await self.process(recording, context: nil)
-                self.inFlight.remove(entry.id)
-                guard ending != nil else {
-                    KeyboardDictationLog.write("resumed dictation not heard yet: it waits for later")
-                    return
+                _ = try await self.process(recording, context: nil)
+            }
+        }
+    }
+
+    /// Claim one recording at a time. A busy file or a failed attempt leaves the others eligible.
+    static func resume(_ waiting: [DictationRecordings.Waiting], recordings: DictationRecordings, store: TransportStore,
+                       begin: (UUID) -> Bool,
+                       process: (DictationRecordings.Waiting, KeyboardPCMFile, HistoryEntry?) async throws -> Void) async {
+        for entry in waiting {
+            guard !Task.isCancelled else { return }
+            let id = entry.id
+            guard let access = recordings.acquire(id), recordings.isWaiting(id) else { continue }
+            defer { withExtendedLifetime(access) {} }
+            guard begin(id) else { return }
+            do {
+                let file = try KeyboardPCMFile(reading: recordings.recording(id))
+                guard file.sampleCount > 0 else {
+                    recordings.remove(id)
+                    continue
                 }
-                KeyboardDictationLog.write("resumed dictation saved in History")
+                let existing = try await store.historyEntry(id)
+                guard recordings.isWaiting(id) else { continue }
+                if existing?.hasTranscript == true {
+                    recordings.textSaved(id)
+                    continue
+                }
+                try Task.checkCancellation()
+                try await process(entry, file, existing)
+            } catch {
+                KeyboardDictationLog.write("could not resume dictation: it waits for later")
             }
         }
     }
@@ -781,6 +796,31 @@ final class KeyboardDictation {
         return cleanupLoaded == model || KeyboardMemory.hasRoom(model.keyboardRoom) ? model : nil
     }
 
+    enum AudioWriteFailure {
+        case empty, saved, unknown
+
+        var message: String {
+            switch self {
+            case .empty: "Recording stopped. No audio saved."
+            case .saved: "Recording stopped. Audio kept for retry."
+            case .unknown: "Recording stopped. Couldn't check the audio."
+            }
+        }
+    }
+
+    /// A short write can leave complete samples on disk before append advances its count.
+    static func writeAudio(_ file: KeyboardPCMFile, _ write: (KeyboardPCMFile) throws -> Void) -> AudioWriteFailure? {
+        do {
+            try write(file)
+            return nil
+        } catch {
+            do { try file.finalize() }
+            catch { KeyboardDictationLog.write("could not finish interrupted recording") }
+            guard let saved = try? KeyboardPCMFile(reading: file.url) else { return .unknown }
+            return saved.sampleCount > 0 ? .saved : .empty
+        }
+    }
+
     private func handle(_ event: KeyboardMicrophone.Event) {
         switch event {
         case .started(let sampleRate, let device):
@@ -790,10 +830,13 @@ final class KeyboardDictation {
             let own = device.isEmpty || device.range(of: "iphone|ipad|built-in", options: [.regularExpression, .caseInsensitive]) != nil
             microphoneName = MicrophonePreference.current == .builtIn || own ? MicrophonePreference.builtIn.title : device
         case .samples(let data):
-            guard phase == .starting || phase == .recording, let resampler = recording?.resampler else { return }
+            guard phase == .starting || phase == .recording, let resampler = recording?.resampler,
+                  let file = recording?.pcmFile else { return }
             let samples = resampler.convert(data)
             guard !samples.isEmpty else { return }
-            try? recording?.pcmFile.append(samples)
+            if let failure = Self.writeAudio(file, { try $0.append(samples) }) {
+                return end(.message(failure.message), writeFailure: failure)
+            }
             let level = samples.withUnsafeBufferPointer {
                 recording?.level.measure($0, seconds: Float($0.count) / Float(SpeechWindow.sampleRate)) ?? 0
             }
@@ -899,6 +942,9 @@ final class KeyboardDictation {
     /// Stop: switches the microphone off, then transcribes, cleans and delivers what was heard.
     func stop() {
         guard phase == .recording, var recording else { return }
+        if let failure = Self.writeAudio(recording.pcmFile, { try $0.finalize() }) {
+            return end(.message(failure.message), writeFailure: failure)
+        }
         let timing = DictationTiming()
         recording.timing = timing
         fieldTiming = (recording.id, timing)
@@ -913,8 +959,6 @@ final class KeyboardDictation {
         let context = documentContext?()
         phase = .transcribing
         onChange?()
-        // The recording waits for its text, even should iOS end the keyboard meanwhile.
-        try? recording.pcmFile.finalize()
         inFlight.insert(recording.id)
         work = Task { [weak self] in
             guard let self else { return }
@@ -990,35 +1034,76 @@ final class KeyboardDictation {
         return saved
     }
 
+    /// Only a new dictation whose first insert didn't succeed can insert at the end.
+    /// Once a row has existed, a missing row means it was deleted.
+    @MainActor
+    final class TranscriptSave {
+        let store: TransportStore
+        let recordings: DictationRecordings?
+        let isRetry: Bool
+        private(set) var savedFirst = false
+
+        init(store: TransportStore, recordings: DictationRecordings?, isRetry: Bool) {
+            self.store = store
+            self.recordings = recordings
+            self.isRetry = isRetry
+        }
+
+        func first(_ entry: HistoryEntry, storageLow: Bool) async {
+            guard !isRetry, entry.hasTranscript else { return }
+            do {
+                try await store.saveHistory(entry)
+                savedFirst = true
+                if storageLow { recordings?.remove(entry.id) } else { recordings?.textSaved(entry.id) }
+            } catch {
+                KeyboardDictationLog.write("could not save first transcript")
+            }
+        }
+
+        func finish(_ entry: HistoryEntry) async -> Ending {
+            let saved: Bool
+            do {
+                if isRetry || savedFirst {
+                    saved = try await store.updateHistory(entry)
+                } else {
+                    try await store.saveHistory(entry)
+                    saved = true
+                }
+                // A deliberate deletion also ends retries.
+                recordings?.textSaved(entry.id)
+            } catch {
+                KeyboardDictationLog.write("could not save final transcript")
+                saved = false
+            }
+            return .text(entry.finalText, id: entry.id, isRetry: isRetry, saved: saved)
+        }
+    }
+
     private func process(_ recording: Recording, context: DocumentContext?) async throws -> Ending {
+        let save = TranscriptSave(store: recording.store, recordings: recordings, isRetry: recording.inHistory)
         let entry: HistoryEntry?
         do {
-            entry = try await transcript(recording, context: context)
+            entry = try await transcript(recording, context: context, save: save)
         } catch {
             // A failed model can recover when the keyboard returns. Leave it waiting.
-            if !(error is CancellationError) {
+            if !(error is CancellationError), !save.savedFirst {
                 try await saveWithoutTranscript(recording, waiting: true)
             }
             throw error
         }
         try Task.checkCancellation()
         guard let entry, entry.hasTranscript else {
-            try await saveWithoutTranscript(recording, waiting: false)
+            if !save.savedFirst { try await saveWithoutTranscript(recording, waiting: false) }
             return .message("No speech detected")
         }
-        if recording.inHistory {
-            try await recording.store.updateHistory(entry)
-            recordings?.textSaved(recording.id)
-        } else {
-            try? await recording.store.updateHistory(entry)
-        }
+        let ending = await save.finish(entry)
         try Task.checkCancellation()
-        return .text(entry.finalText, id: recording.id, isRetry: recording.inHistory)
+        return ending
     }
 
     private func saveWithoutTranscript(_ recording: Recording, waiting: Bool) async throws {
         try Task.checkCancellation()
-        guard recording.pcmFile.sampleCount > 0, recordings?.contains(recording.id) == true else { return }
+        guard recordings?.contains(recording.id) == true else { return }
         if !recording.inHistory {
             try await recording.store.saveHistory(.noTranscript(id: recording.id, createdAt: recording.createdAt))
         }
@@ -1026,7 +1111,7 @@ final class KeyboardDictation {
         try Task.checkCancellation()
     }
 
-    private func transcript(_ recording: Recording, context: DocumentContext?) async throws -> HistoryEntry? {
+    private func transcript(_ recording: Recording, context: DocumentContext?, save: TranscriptSave? = nil) async throws -> HistoryEntry? {
         // As saved now: the style can change while recording, and a quick Stop can come before
         // the settings read at Talk.
         var steps = StopSteps()
@@ -1039,7 +1124,6 @@ final class KeyboardDictation {
         let started = Date()
         await recording.ahead?.value
         try Task.checkCancellation()
-        try? recording.pcmFile.finalize()
         steps.mark("ahead")
         let terms = VocabularyMatcher.recognitionTerms(vocabulary: settings.vocabulary, shortcuts: settings.shortcuts)
         let audioSeconds = recording.pcmFile.durationSeconds
@@ -1090,6 +1174,7 @@ final class KeyboardDictation {
         /// Whether a speech model ran on the whole recording, even if it heard no words. Only then
         /// is it "No speech detected"; otherwise the dictation failed.
         var heard = false
+        var appleText: String?
         /// The page ran on the recording. The keyboard's own copy is the same model, so it does
         /// not load to hear the recording again.
         var pageHeard = false
@@ -1207,13 +1292,12 @@ final class KeyboardDictation {
                 // After the page heard no words in quiet audio, that is the answer. In loud audio,
                 // Apple Speech, another model that needs no room here, has a try.
                 if pageHeard, !loud { continue }
-                // Nil for no words as well as for a failure, which it does not tell apart.
-                heard = true
-                if let text = await AppleSpeechRecognizer.transcribe(
+                appleText = await AppleSpeechRecognizer.transcribe(
                     wavURL: recording.pcmFile.url,
                     hints: terms.map(\.term),
                     audioSeconds: audioSeconds
-                ) {
+                )
+                if let text = appleText {
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
                         transcript = trimmed
@@ -1275,9 +1359,8 @@ final class KeyboardDictation {
                     engineUsed = .gpuPage
                 }
             }
-            try Task.checkCancellation()
         }
-        // Apple Speech's nil may be a failure as well as no words: it does not stand in the way.
+        try Task.checkCancellation()
         if engineUsed == nil, deferred, !ownModelHeard {
             KeyboardDictationLog.write("speech: waits, to be transcribed on the GPU page when the keyboard is back")
             throw SpeechDeferred()
@@ -1285,10 +1368,9 @@ final class KeyboardDictation {
         if engineUsed == nil, let refusal { throw refusal }
         // Every route failed: the dictation fails, rather than saying no speech was heard. Its
         // recording waits, and is tried again when the keyboard next appears.
-        if engineUsed == nil, !heard {
-            if !installed, !computerAvailable, api.speech == nil { throw SpeechRefused(blocker: .speechModel) }
-            KeyboardDictationLog.write("speech: nothing could transcribe this dictation")
-            throw SpeechNotHeard()
+        if engineUsed == nil {
+            try Self.confirmSilence(appleText: appleText, heardByOtherEngine: heard,
+                                    modelAvailable: installed || computerAvailable || api.speech != nil)
         }
         let route: DictationTiming.Speech = switch engineUsed {
         case .personalAPI?: recording.live == nil ? .upload : .live
@@ -1333,17 +1415,9 @@ final class KeyboardDictation {
             onPreview?(original, true)
         }
         var outcome: CleanupOutcome = place == .included ? .cleaned : .raw
-        if !replacing, !recording.inHistory {
-            // Save new speech before cleanup. A retry keeps its original entry until it finishes.
+        if let save, !recording.inHistory {
             let first = HistoryEntry(id: recording.id, createdAt: recording.createdAt, rawText: original, finalText: original, outcome: outcome)
-            if first.hasTranscript {
-                do {
-                    try await recording.store.saveHistory(first)
-                    keepRecording(recording)
-                } catch {
-                    KeyboardDictationLog.write("could not save first transcript")
-                }
-            }
+            await save.first(first, storageLow: storageLow)
         }
         try Task.checkCancellation()
         var cleaned = raw
@@ -1465,6 +1539,14 @@ final class KeyboardDictation {
         return HistoryEntry(id: recording.id, createdAt: recording.createdAt, rawText: original, finalText: final, outcome: outcome)
     }
 
+    /// Only a completed recognition can confirm silence. A failed route leaves the audio waiting.
+    static func confirmSilence(appleText: String?, heardByOtherEngine: Bool, modelAvailable: Bool) throws {
+        guard appleText == nil, !heardByOtherEngine else { return }
+        if !modelAvailable { throw SpeechRefused(blocker: .speechModel) }
+        KeyboardDictationLog.write("speech: nothing could transcribe this dictation")
+        throw SpeechNotHeard()
+    }
+
     /// The page can run speech for the next dictation: the keyboard's own copy, such as one loaded
     /// when the page failed this dictation, lets go, so the keyboard never holds both. A page that
     /// closed too often to run again (`KeyboardGPUEngine.usable`) leaves it loaded.
@@ -1551,13 +1633,21 @@ final class KeyboardDictation {
         end(.cancelled)
     }
 
-    private func end(_ ending: Ending) {
+    private func end(_ result: Ending, writeFailure: AudioWriteFailure? = nil) {
         guard phase != nil else { return }
+        var ending = result
         if phase == .starting || phase == .recording { releaseMicrophone() }
         if work == nil, let recording {
             // A model can become unavailable after the microphone started.
-            if case .blocked = ending, recording.pcmFile.sampleCount > 0 {
-                try? recording.pcmFile.finalize()
+            var keep = writeFailure == .saved || writeFailure == .unknown
+            if case .blocked = result, recording.pcmFile.sampleCount > 0 {
+                keep = true
+                if let failure = Self.writeAudio(recording.pcmFile, { try $0.finalize() }) {
+                    ending = .message(failure.message)
+                    keep = failure != .empty
+                }
+            }
+            if keep {
                 Task { try? await saveWithoutTranscript(recording, waiting: true) }
             } else {
                 recording.pcmFile.remove()

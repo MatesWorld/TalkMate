@@ -9,10 +9,23 @@ import WebKit
 final class TypedKeyboard {
     final class Field: NSObject, UITextDocumentProxy {
         var text = ""
-        @objc let documentIdentifier = UUID()
-        var documentContextBeforeInput: String? { text.isEmpty ? nil : text }
-        var documentContextAfterInput: String? { nil }
-        var selectedText: String? { nil }
+        @objc var documentIdentifier = UUID()
+        var contextLimit: Int?
+        var documentContextBeforeInput: String? {
+            guard !text.isEmpty else { return nil }
+            return contextLimit.map { String(text.suffix($0)) } ?? text
+        }
+        var returnKeyType = UIReturnKeyType.default
+        private var after: String?
+        var contents: String { text + (selectedText ?? "") + (after ?? "") }
+        var documentContextAfterInput: String? {
+            get {
+                guard let after, let contextLimit else { return after }
+                return String(after.prefix(contextLimit))
+            }
+            set { after = newValue }
+        }
+        var selectedText: String?
         var documentInputMode: UITextInputMode? { nil }
         var hasText: Bool { !text.isEmpty }
         var autocapitalizationType = UITextAutocapitalizationType.sentences
@@ -20,11 +33,38 @@ final class TypedKeyboard {
         var spellCheckingType = UITextSpellCheckingType.default
         var keyboardType = UIKeyboardType.default
         var textContentType: UITextContentType! = nil
-        func adjustTextPosition(byCharacterOffset offset: Int) {}
-        func setMarkedText(_ markedText: String, selectedRange: NSRange) {}
-        func unmarkText() {}
-        func insertText(_ text: String) { self.text += text }
-        func deleteBackward() { _ = text.popLast() }
+        func adjustTextPosition(byCharacterOffset offset: Int) {
+            let value = contents
+            let position = String.Index(utf16Offset: text.utf16.count + offset, in: value)
+            text = String(value[..<position])
+            selectedText = nil
+            documentContextAfterInput = String(value[position...])
+        }
+        enum Marking { case select, ignore, insertPlain }
+        var marking = Marking.select
+        var hasMark = false
+        func setMarkedText(_ markedText: String, selectedRange: NSRange) {
+            guard marking != .ignore else { return }
+            if marking == .insertPlain { text += markedText; return }
+            if selectedRange.length > 0 {
+                hasMark = true
+                selectedText = markedText
+            } else {
+                selectedText = nil
+                text += markedText
+            }
+        }
+        func unmarkText() { hasMark = false }
+        func insertText(_ text: String) {
+            hasMark = false
+            selectedText = nil
+            self.text += text
+        }
+        func deleteBackward() {
+            hasMark = false
+            if selectedText?.isEmpty == false { selectedText = nil }
+            else { _ = text.popLast() }
+        }
     }
 
     final class Touch: UITouch {
@@ -53,14 +93,17 @@ final class TypedKeyboard {
     let bar: KeyboardBarView
 
     init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil,
-         lingoboard: Bool = false) throws {
+         lingoboard: Bool = false, returnSelection: Bool = false) throws {
         _ = Self.installed
         Self.fields[ObjectIdentifier(controller)] = field
         field.text = text
         field.textContentType = contentType
         controller.dictionary = dictionary ?? TypingDictionary(journalURL: nil)
+        controller.emojiHistory = KeyboardEmojiHistory(defaults: nil)
         controller.readSettings = {
-            Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
+            var settings = Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
+            if returnSelection { settings.insert(.returnSelection) }
+            return settings
         }
         let view = try #require(controller.view)
         let stack = try #require(view.subviews.compactMap { $0 as? UIStackView }.first)
@@ -274,6 +317,375 @@ struct KeyboardResponsivenessTests {
         try await Task.sleep(for: .milliseconds(500))
         keyboard.bar.onSuggestion?(1)
         #expect(keyboard.field.text.trimmingCharacters(in: .whitespaces) == "we latest")
+    }
+}
+
+@MainActor
+struct ReturnSelectionTests {
+    private func press(_ label: String, on keyboard: TypedKeyboard) throws -> TypedKeyboard.Touch {
+        let controls = try #require(keyboard.keys.accessibilityElements as? [UIView])
+        let key = try #require(controls.first { $0.accessibilityLabel == label })
+        return keyboard.press(CGPoint(x: key.frame.midX, y: key.frame.midY))
+    }
+
+    private func waitForSelection(_ text: String?, on keyboard: TypedKeyboard) async throws {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while keyboard.field.selectedText != text, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(keyboard.field.selectedText == text)
+    }
+
+    @Test(arguments: [UIReturnKeyType.default, .go, .send])
+    func selectionIsOffByDefaultAndReturnStillActsOnRelease(type: UIReturnKeyType) async throws {
+        #expect(!KeyboardSetting.returnSelection.appleDefault)
+        let keyboard = try TypedKeyboard("Hello world")
+        keyboard.field.returnKeyType = type
+        keyboard.controller.textDidChange(nil)
+        let label = type == .go ? "Go" : type == .send ? "Send" : "Return"
+        let touch = try press(label, on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        #expect(!keyboard.keys.isDraggingCursor)
+        #expect(!keyboard.bar.showsDeselect)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.contents == "Hello world\n")
+        #expect(keyboard.field.selectedText == nil)
+    }
+
+    @Test func reopeningTheKeyboardReadsTheUpdatedSettingAndHint() throws {
+        let keyboard = try TypedKeyboard("Hello world")
+        for enabled in [false, true, false] {
+            keyboard.controller.viewWillDisappear(false)
+            keyboard.controller.readSettings = { enabled ? [.returnSelection] : [] }
+            keyboard.controller.viewWillAppear(false)
+            keyboard.controller.view.layoutIfNeeded()
+            let controls = try #require(keyboard.keys.accessibilityElements as? [UIView])
+            let key = try #require(controls.first { $0.accessibilityLabel == "Return" })
+            #expect((key.accessibilityHint != nil) == enabled)
+        }
+    }
+
+    @Test(arguments: [UIReturnKeyType.default, .go, .send])
+    func tapActsNormallyButHoldSelectsWithoutSubmitting(type: UIReturnKeyType) async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        keyboard.field.returnKeyType = type
+        keyboard.controller.textDidChange(nil)
+        let label = type == .go ? "Go" : type == .send ? "Send" : "Return"
+        let touch = try press(label, on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        try #require(keyboard.keys.isSelectingText)
+        touch.point.x -= 45
+        keyboard.keys.touchesMoved([touch], with: nil)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        try await waitForSelection("world", on: keyboard)
+        #expect(keyboard.field.contents == "Hello world")
+        keyboard.type("a")
+        #expect(keyboard.field.contents == "Hello a")
+        let tap = try press(label, on: keyboard)
+        keyboard.keys.touchesEnded([tap], with: nil)
+        #expect(keyboard.field.contents == "Hello a\n")
+    }
+
+    private func selectWord(on keyboard: TypedKeyboard, suffix: String = "world") async throws {
+        let original = keyboard.field.contents
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        try #require(keyboard.keys.isSelectingText)
+        touch.point.x -= CGFloat(9 * suffix.count)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        try await waitForDeselect(on: keyboard)
+        #expect(keyboard.field.selectedText == suffix)
+        #expect(keyboard.field.contents == original)
+    }
+
+    private func waitForDeselect(on keyboard: TypedKeyboard) async throws {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !keyboard.bar.showsDeselect, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(keyboard.bar.showsDeselect)
+    }
+
+    @Test func deselectRestoresInlineEmojiSearch() async throws {
+        let keyboard = try TypedKeyboard("Try this! ", returnSelection: true)
+        func waitForResults() async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !keyboard.bar.subviews.contains(where: { $0 is InlineEmojiStrip && !$0.isHidden }) {
+                try #require(ContinuousClock.now < deadline)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        keyboard.type(":smil")
+        try await waitForResults()
+        try await selectWord(on: keyboard, suffix: "smil")
+        #expect(!keyboard.bar.subviews.contains { $0 is InlineEmojiStrip && !$0.isHidden })
+        keyboard.bar.onDeselect?()
+        try await waitForResults()
+        #expect(keyboard.field.contents == "Try this! :smil")
+    }
+
+    @Test func selectingTheWholeVisibleWindowAllowsDeselectAndReselect() async throws {
+        let original = "Earlier text Hello world"
+        let keyboard = try TypedKeyboard(original, returnSelection: true)
+        keyboard.field.contextLimit = 10
+        for _ in 0..<2 {
+            try await selectWord(on: keyboard, suffix: "ello world")
+            keyboard.bar.onDeselect?()
+            #expect(!keyboard.bar.showsDeselect)
+            #expect(!keyboard.field.hasMark)
+            #expect(keyboard.field.text == original)
+        }
+    }
+
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func deselectKeepsTextAndAllowsReselection(style: UIUserInterfaceStyle) async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        keyboard.controller.view.overrideUserInterfaceStyle = style
+        try await selectWord(on: keyboard)
+        keyboard.controller.view.layoutIfNeeded()
+        let point = CGPoint(x: keyboard.bar.bounds.midX, y: KeyboardBarView.rowCenter)
+        let button = try #require(keyboard.bar.hitTest(point, with: nil) as? UIButton)
+        #expect(button.accessibilityLabel == "Deselect")
+        button.sendActions(for: .touchUpInside)
+        #expect(!keyboard.bar.showsDeselect)
+        #expect(!keyboard.field.hasMark)
+        #expect(keyboard.field.selectedText == nil)
+        #expect(keyboard.field.text == "Hello world")
+        try await selectWord(on: keyboard)
+        keyboard.bar.onDeselect?()
+        keyboard.type("x")
+        #expect(keyboard.field.contents == "Hello worldx")
+    }
+
+    @Test func anotherHoldClearsThePreviousMarkEvenWhenIOSStillReportsItSelected() async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        try await selectWord(on: keyboard)
+        try await selectWord(on: keyboard)
+        keyboard.type("x")
+        #expect(keyboard.field.contents == "Hello x")
+        #expect(!keyboard.bar.showsDeselect)
+    }
+
+    @Test func hostDismissalClearsTheMarkAndHonoursTheNewCaret() async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        try await selectWord(on: keyboard)
+        keyboard.field.selectedText = nil
+        keyboard.field.text = "Hello w"
+        keyboard.field.documentContextAfterInput = "orld"
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.field.hasMark)
+        #expect(!keyboard.bar.showsDeselect)
+        #expect(keyboard.field.contents == "Hello world")
+        #expect(keyboard.field.text == "Hello w")
+    }
+
+    @Test func deselectCannotWriteIntoADifferentDocument() async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        try await selectWord(on: keyboard)
+        keyboard.field.documentIdentifier = UUID()
+        keyboard.bar.onDeselect?()
+        #expect(keyboard.field.selectedText == "world")
+        #expect(keyboard.field.text == "Hello ")
+        #expect(!keyboard.bar.showsDeselect)
+    }
+
+    @Test func forwardSelectionCanReachTheEndOfTheVisibleWindow() async throws {
+        let keyboard = try TypedKeyboard("Hello", returnSelection: true)
+        keyboard.field.contextLimit = 5
+        keyboard.field.documentContextAfterInput = "world again"
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.x += 45
+        keyboard.keys.touchesEnded([touch], with: nil)
+        try await waitForSelection("world", on: keyboard)
+        try await waitForDeselect(on: keyboard)
+        keyboard.bar.onDeselect?()
+        #expect(keyboard.field.text == "Helloworld")
+        #expect(keyboard.field.contents == "Helloworld again")
+    }
+
+    @Test func forwardSelectionFollowsTheMovingContextWindow() async throws {
+        let keyboard = try TypedKeyboard("Earlier text Hello world", returnSelection: true)
+        keyboard.field.contextLimit = 10
+        keyboard.field.documentContextAfterInput = " again"
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        let start = touch.point
+        for (offset, expected) in [(1, " "), (4, " aga"), (2, " a"), (-1, "d")] {
+            touch.point.x = start.x + CGFloat(9 * offset)
+            keyboard.keys.touchesMoved([touch], with: nil)
+            try await waitForSelection(expected, on: keyboard)
+            #expect(keyboard.field.contents == "Earlier text Hello world again")
+        }
+        keyboard.keys.touchesEnded([touch], with: nil)
+        keyboard.bar.onDeselect?()
+        #expect(keyboard.field.text == "Earlier text Hello world")
+        #expect(keyboard.field.documentContextAfterInput == " again")
+    }
+
+    @Test func selectionCrossesTheAnchorInEitherDirection() async throws {
+        let keyboard = try TypedKeyboard("Hi 👋🏽", returnSelection: true)
+        keyboard.field.documentContextAfterInput = " 🐈 there"
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        let start = touch.point
+        for (offset, expected) in [(-3, "i 👋🏽"), (-1, "👋🏽"), (2, " 🐈"), (0, nil)] {
+            touch.point.x = start.x + CGFloat(9 * offset)
+            keyboard.keys.touchesMoved([touch], with: nil)
+            try await waitForSelection(expected, on: keyboard)
+            #expect(keyboard.field.contents == "Hi 👋🏽 🐈 there")
+        }
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "Hi 👋🏽")
+    }
+
+    @Test func verticalMotionMatchesSpaceAndCancellationRestoresTheCaret() async throws {
+        let keyboard = try TypedKeyboard("First\nabc", returnSelection: true)
+        keyboard.field.documentContextAfterInput = "def\nlast"
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.y -= 22
+        keyboard.keys.touchesMoved([touch], with: nil)
+        try await waitForSelection("st\nabc", on: keyboard)
+        touch.point.y += 44
+        keyboard.keys.touchesMoved([touch], with: nil)
+        try await waitForSelection("def\nlas", on: keyboard)
+        keyboard.keys.touchesCancelled([touch], with: nil)
+        try await waitForSelection(nil, on: keyboard)
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(keyboard.field.text == "First\nabc")
+        #expect(keyboard.field.contents == "First\nabcdef\nlast")
+    }
+
+    @Test func holdWithoutMovementAndPrivateFieldsNeverSubmit() async throws {
+        for content in [nil, UITextContentType.oneTimeCode] {
+            let keyboard = try TypedKeyboard("123456", contentType: content, returnSelection: true)
+            let touch = try press("Return", on: keyboard)
+            try await Task.sleep(for: .milliseconds(450))
+            if content != nil { touch.point.x -= 20 }
+            keyboard.keys.touchesEnded([touch], with: nil)
+            #expect(keyboard.field.contents == "123456")
+            #expect(keyboard.field.selectedText == nil)
+        }
+    }
+
+    @Test func sendKeepsItsHoldWhenTheKeysWereRebuiltBehindDictation() async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        keyboard.field.returnKeyType = .send
+        keyboard.controller.textDidChange(nil)
+        // Model the last configuration while covered, then reveal those keys.
+        keyboard.keys.configure(.init(returnTitle: "send", returnSelectionEnabled: true, dictating: true))
+        let touch = try press("Send", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        try #require(keyboard.keys.isSelectingText)
+        touch.point.x -= 45
+        keyboard.keys.touchesEnded([touch], with: nil)
+        try await waitForSelection("world", on: keyboard)
+        #expect(keyboard.field.contents == "Hello world")
+    }
+
+    @Test(arguments: ["A long sentence before Hello world", "A long sentence before aaaaaaaaaaaaaaa"])
+    func limitedContextNeverLosesOrDuplicatesARejectedSelection(text: String) async throws {
+        for marking in [TypedKeyboard.Field.Marking.ignore, .insertPlain] {
+            let keyboard = try TypedKeyboard(text, returnSelection: true)
+            keyboard.field.contextLimit = 10
+            keyboard.field.marking = marking
+            let touch = try press("Return", on: keyboard)
+            try await Task.sleep(for: .milliseconds(450))
+            touch.point.x -= 45
+            keyboard.keys.touchesEnded([touch], with: nil)
+            try await Task.sleep(for: .milliseconds(350))
+            #expect(keyboard.field.contents == text)
+            #expect(keyboard.field.selectedText == nil)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func rejectedSelectionIsRepairedBeforeMovingTheCaretOrChangingFields(switchFields: Bool) async throws {
+        for marking in [TypedKeyboard.Field.Marking.ignore, .insertPlain] {
+            let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+            keyboard.field.marking = marking
+            let touch = try press("Return", on: keyboard)
+            try await Task.sleep(for: .milliseconds(450))
+            touch.point.x -= 45
+            keyboard.keys.touchesMoved([touch], with: nil)
+            try #require(keyboard.field.contents == "Hello world")
+            if switchFields {
+                keyboard.field.documentIdentifier = UUID()
+                keyboard.field.text = "Another field"
+            } else {
+                keyboard.field.adjustTextPosition(byCharacterOffset: -1)
+            }
+            keyboard.controller.selectionDidChange(nil)
+            keyboard.keys.touchesEnded([touch], with: nil)
+            try await Task.sleep(for: .milliseconds(350))
+            #expect(keyboard.field.contents == (switchFields ? "Another field" : "Hello world"))
+            #expect(keyboard.field.text == (switchFields ? "Another field" : "Hello worl"))
+            #expect(keyboard.field.selectedText == nil)
+        }
+    }
+
+    @Test func movingInsideRepeatedTextAfterPlainInsertionNeverDuplicatesIt() async throws {
+        let keyboard = try TypedKeyboard("Hello a", returnSelection: true)
+        keyboard.field.contextLimit = 5
+        keyboard.field.documentContextAfterInput = "aaaaa"
+        keyboard.field.marking = .insertPlain
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.x -= 9
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.contents == "Hello aaaaaa")
+        keyboard.field.adjustTextPosition(byCharacterOffset: -1)
+        keyboard.controller.selectionDidChange(nil)
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(keyboard.field.contents == "Hello aaaaaa")
+        #expect(keyboard.field.text == "Hello ")
+        #expect(!keyboard.bar.showsDeselect)
+    }
+
+    @Test func spaceStillMovesWithoutSelecting() async throws {
+        let keyboard = try TypedKeyboard("Hello world")
+        let touch = keyboard.press(keyboard.centre(" "))
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.x -= 45
+        keyboard.keys.touchesMoved([touch], with: nil)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "Hello ")
+        #expect(keyboard.field.documentContextAfterInput == "world")
+        #expect(keyboard.field.selectedText == nil)
+    }
+
+    @Test func rejectedSelectionIsRepairedBeforeTheNextKey() async throws {
+        let keyboard = try TypedKeyboard("Hello world", returnSelection: true)
+        keyboard.field.marking = .ignore
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.x -= 45
+        keyboard.keys.touchesEnded([touch], with: nil)
+        keyboard.type("x")
+        #expect(keyboard.field.contents == "Hello worldx")
+    }
+
+    @Test func selectingAcrossAnAttachmentLeavesItUntouched() async throws {
+        let keyboard = try TypedKeyboard("Hi\u{FFFC}ok", returnSelection: true)
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        touch.point.x -= 45
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.contents == "Hi\u{FFFC}ok")
+        #expect(keyboard.field.selectedText == nil)
+    }
+
+    @Test func changedDocumentNeverReceivesAnEdit() async throws {
+        let keyboard = try TypedKeyboard("Original", returnSelection: true)
+        let touch = try press("Return", on: keyboard)
+        try await Task.sleep(for: .milliseconds(450))
+        keyboard.field.documentIdentifier = UUID()
+        keyboard.field.text = "Another field"
+        touch.point.x -= 36
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.contents == "Another field")
+        #expect(keyboard.field.selectedText == nil)
     }
 }
 
@@ -664,7 +1076,8 @@ struct KeyboardSpacingTests {
     func roundActionsKeepTheirSizeAndColours(appearance: UIUserInterfaceStyle) throws {
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 265)
         let screen = DictationScreenView()
-        screen.overrideUserInterfaceStyle = appearance
+        screen.traitOverrides.userInterfaceStyle = appearance
+        screen.updateTraitsIfNeeded()
         screen.frame = bounds
         var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
         listening.send = true
@@ -679,12 +1092,15 @@ struct KeyboardSpacingTests {
         let state = DictationButtonState()
         state.mode = .ready
         let bar = KeyboardBarView(state: state)
-        bar.overrideUserInterfaceStyle = appearance
+        bar.traitOverrides.userInterfaceStyle = appearance
         keyboard.addSubview(bar)
+        bar.updateTraitsIfNeeded()
         bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: KeyboardBarView.height)
         keyboard.layoutIfNeeded()
         let options = try #require(bar.subviews.first { $0.accessibilityLabel == "Options" } as? BarButton)
         let talk = try #require(bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        #expect(options.traitCollection.userInterfaceStyle == appearance)
+        #expect(done.traitCollection.userInterfaceStyle == appearance)
         #expect(talk.frame == done.frame)
         #expect(options.frame == cancel.frame)
         for button in [cancel, send, talk, options, screen.globe] {
@@ -698,20 +1114,35 @@ struct KeyboardSpacingTests {
         state.pressed = false
         cancel.isHighlighted = false
         let glyph = try #require(options.subviews.compactMap { $0 as? UIImageView }.first)
+        func expectSymbol(_ view: UIImageView, _ name: String) throws {
+            let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+            let symbol = try #require(UIImage(systemName: name, withConfiguration: config))
+            #expect(view.image == symbol.withRenderingMode(.alwaysTemplate))
+            #expect(view.contentMode == .center)
+        }
+        try expectSymbol(glyph, "square.grid.2x2")
         #expect(glyph.transform.isIdentity)
         options.sendActions(for: .touchUpInside)
         #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.accessibilityLabel == "Close options")
-        #expect(glyph.image?.isSymbolImage == true && glyph.contentMode == .center)
+        try expectSymbol(glyph, "xmark")
         #expect(options.transform.isIdentity)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)
         bar.closeOptions()
+        try expectSymbol(glyph, "square.grid.2x2")
         #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)
+
+        let actionGlyph = try #require(done.subviews.compactMap { $0 as? UIImageView }.first)
+        try expectSymbol(actionGlyph, "checkmark")
+        screen.content = .init(action: .replay, message: "Try again")
+        try expectSymbol(actionGlyph, "arrow.clockwise")
+        screen.content = .init(action: .open, message: "Allow microphone access")
+        try expectSymbol(actionGlyph, "arrow.up.right.square")
     }
 
     @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {

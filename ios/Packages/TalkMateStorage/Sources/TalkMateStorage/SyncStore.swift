@@ -40,10 +40,14 @@ extension TransportStore: PeerSyncLocal {
         switch kind {
         case .shortcut: try savedSettings().shortcuts.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
         case .vocabulary: try savedSettings().vocabulary.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
-        case .note: try notes().map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
+        // Display reads can skip a damaged row. Sync would send its absence as a deletion.
+        case .note:
+            try connection.blobs("SELECT payload FROM notes")
+                .map { try decoder.decode(Note.self, from: $0) }
+                .map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
         case .dictation:
             try connection.blobs("SELECT payload FROM history ORDER BY created")
-                .compactMap { try? decoder.decode(HistoryEntry.self, from: $0) }
+                .map { try decoder.decode(HistoryEntry.self, from: $0) }
                 // As on desktop, recordings stay on this device. Send the dictation once it has words.
                 .filter(\.hasTranscript)
                 .map { SyncOutgoing(id: $0.syncID, payload: $0.syncPayload) }
@@ -157,7 +161,7 @@ extension TransportStore: PeerSyncLocal {
             for item in incoming {
                 guard let id = UUID(uuidString: item.id) else { continue }
                 let existing = try connection.blobs("SELECT payload FROM history WHERE id=?", [.text(id.uuidString)]).first
-                    .flatMap { try? decoder.decode(HistoryEntry.self, from: $0) }
+                    .map { try decoder.decode(HistoryEntry.self, from: $0) }
                 guard let entry = HistoryEntry(syncID: item.id, payload: item.payload, replacing: existing),
                       entry.hasTranscript,
                       existing != nil || entry.createdAt.addingTimeInterval(HistoryEntry.retention) > now else { continue }

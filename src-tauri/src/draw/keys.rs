@@ -1,7 +1,7 @@
 //! The Draw shortcut on macOS and Windows.
 //!
 //! While a dictation records, hold the Draw shortcut (Shift by default) and
-//! move the pointer to draw. Releasing it takes the screenshot. Drawing
+//! move the pointer to draw. Releasing it ends one stroke. Drawing
 //! observes keys. The same listener handles a copied Draw paste.
 
 use std::collections::HashMap;
@@ -21,6 +21,9 @@ const HELD_KEY_MEMORY: Duration = Duration::from_secs(10);
 
 /// Wait between attempts to start the keyboard listener.
 const RETRY_INTERVAL: Duration = Duration::from_secs(2);
+
+/// A stationary shortcut press should not interrupt a pending screenshot.
+const POINTER_IDLE: Duration = Duration::from_millis(400);
 
 /// Every modifier group, as its left and right flags together.
 const GROUPS: [Modifiers; 4] = [
@@ -70,34 +73,24 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
                 waiting = false;
                 log::info!("Draw keys are listening");
                 let mut gesture = Gesture::default();
-                let mut last_point = None;
+                let mut cursor = Cursor::default();
                 loop {
                     // Non-activating panels cannot rely on hover events, and
-                    // a held mouse button belongs to the app under it. Sample
-                    // only while the pen is down, about once per 120 Hz frame.
-                    let tracking = gesture.pen_down;
-                    let event = listener.recv_timeout(Duration::from_millis(if tracking {
-                        8
-                    } else {
-                        500
-                    }));
+                    // a held mouse button belongs to the app under it.
+                    let event =
+                        listener.recv_timeout(cursor.timeout(gesture.pen_down, Instant::now()));
+                    let now = Instant::now();
+                    if cursor.deadline.is_some_and(|at| now >= at) {
+                        cursor.commit(app, now);
+                    }
                     if !running.load(Ordering::Acquire) {
-                        if gesture.pen_down {
-                            super::pen(app, Pen::Cancel);
-                        }
-                        return;
+                        break;
                     }
                     let event = match event {
                         Ok(event) => event,
                         Err(handy_keys::Error::Timeout) => {
-                            if tracking {
-                                let point = crate::input::get_cursor_position(app);
-                                if point != last_point {
-                                    last_point = point;
-                                    if let Some(point) = point {
-                                        super::windows::pointer(app, point);
-                                    }
-                                }
+                            if gesture.pen_down || cursor.deadline.is_some() {
+                                cursor.sample(app, gesture.pen_down, now);
                             }
                             continue;
                         }
@@ -109,13 +102,33 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
                         }
                     }
                     let context = super::context(app);
-                    if let Some(pen) = gesture.on_event(&event, Instant::now(), context) {
-                        last_point = None;
-                        super::pen(app, pen);
+                    if context.is_some_and(|c| Some(c.generation) != gesture.generation) {
+                        cursor = Cursor::default();
+                    }
+                    match gesture.on_event(&event, now, context) {
+                        Some(Pen::Down) => {
+                            let point = crate::input::get_cursor_position(app);
+                            if cursor.press(point, now) {
+                                super::begin_stroke(app, point, now);
+                            }
+                        }
+                        Some(pen) => {
+                            if cursor.deferred.take().is_none() {
+                                cursor.deadline = super::lift(app, pen, now);
+                            } else if pen == Pen::Cancel {
+                                cursor.commit(app, now);
+                            }
+                        }
+                        None if gesture.commits_picture(&event) => cursor.commit(app, now),
+                        None => {}
                     }
                 }
                 if gesture.pen_down {
-                    super::pen(app, Pen::Cancel);
+                    super::lift(app, Pen::Cancel, Instant::now());
+                }
+                cursor.commit(app, Instant::now());
+                if !running.load(Ordering::Acquire) {
+                    return;
                 }
                 log::warn!("Draw keys stopped listening and will restart");
             }
@@ -131,10 +144,77 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
     }
 }
 
+#[derive(Default)]
+struct Cursor {
+    point: Option<(i32, i32)>,
+    moved: Option<Instant>,
+    /// Start from this point on the first movement after an idle press.
+    deferred: Option<(i32, i32)>,
+    deadline: Option<Instant>,
+}
+
+impl Cursor {
+    fn timeout(&self, held: bool, now: Instant) -> Duration {
+        // Track at 120 Hz while drawing. Between strokes we only need to
+        // distinguish a moving pointer from an idle one.
+        let interval = Duration::from_millis(if held {
+            8
+        } else if self.deadline.is_some() {
+            32
+        } else {
+            500
+        });
+        self.deadline.map_or(interval, |at| {
+            interval.min(at.saturating_duration_since(now))
+        })
+    }
+
+    /// Whether this press starts a stroke right away. When the pointer has
+    /// been idle, leave the existing deadline alone until it moves.
+    fn press(&mut self, point: Option<(i32, i32)>, now: Instant) -> bool {
+        if self.deadline.is_some()
+            && point == self.point
+            && self
+                .moved
+                .is_none_or(|at| now.duration_since(at) >= POINTER_IDLE)
+            && point.is_some()
+        {
+            self.deferred = point;
+            return false;
+        }
+        self.deadline = None;
+        self.point = point;
+        true
+    }
+
+    fn sample(&mut self, app: &tauri::AppHandle, held: bool, now: Instant) {
+        let Some(point) = crate::input::get_cursor_position(app) else {
+            return;
+        };
+        if self.point.replace(point) == Some(point) {
+            return;
+        }
+        self.moved = Some(now);
+        if held {
+            if let Some(start) = self.deferred.take() {
+                self.deadline = None;
+                super::begin_stroke(app, Some(start), now);
+            }
+            super::windows::pointer(app, point);
+        }
+    }
+
+    fn commit(&mut self, app: &tauri::AppHandle, now: Instant) {
+        if let Some(at) = self.deadline.take() {
+            super::commit(app, at, now);
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pen {
     Down,
-    /// The shortcut came up: take the screenshot.
+    /// The shortcut came up: keep this stroke.
     Up,
     /// Typing or another shortcut joined: drop the stroke.
     Cancel,
@@ -189,6 +269,15 @@ impl Default for Gesture {
 }
 
 impl Gesture {
+    /// A click or typing can change the page. Ignore repeats of a held
+    /// Push to talk key between strokes. Escape cancels the dictation.
+    fn commits_picture(&self, event: &KeyEvent) -> bool {
+        event.is_key_down
+            && !self.pen_down
+            && event.key != self.starting_key
+            && event.key.is_some_and(|key| key != Key::Escape)
+    }
+
     fn on_event(
         &mut self,
         event: &KeyEvent,
@@ -196,6 +285,8 @@ impl Gesture {
         context: Option<Context>,
     ) -> Option<Pen> {
         if let Some(context) = context.filter(|c| self.generation != Some(c.generation)) {
+            self.pen_down = false;
+            self.active = None;
             self.generation = Some(context.generation);
             self.mask = context
                 .dictation
@@ -396,7 +487,35 @@ mod tests {
     const STROKE: [Pen; 2] = [Pen::Down, Pen::Up];
 
     #[test]
-    fn holding_shift_draws_and_its_release_takes_the_screenshot() {
+    fn only_a_moving_pen_interrupts_the_pending_picture_after_idle() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_millis(800);
+        let cursor = || Cursor {
+            point: Some((10, 20)),
+            moved: Some(now),
+            deadline: Some(deadline),
+            ..Cursor::default()
+        };
+        let mut moving = cursor();
+        assert!(moving.press(Some((10, 20)), now + Duration::from_millis(399)));
+        assert_eq!(moving.deadline, None);
+
+        let mut idle = cursor();
+        assert!(!idle.press(Some((10, 20)), now + Duration::from_millis(400)));
+        assert_eq!(idle.deadline, Some(deadline));
+        assert_eq!(idle.deferred, Some((10, 20)));
+        let tick = Duration::from_millis(1);
+        assert_eq!(idle.timeout(true, deadline - tick), tick);
+        assert_eq!(idle.timeout(false, deadline - tick), tick);
+        assert_eq!(idle.timeout(true, deadline), Duration::ZERO);
+
+        let mut moved = cursor();
+        assert!(moved.press(Some((40, 20)), deadline - tick));
+        assert_eq!(moved.deadline, None);
+    }
+
+    #[test]
+    fn holding_shift_draws_and_its_release_ends_the_stroke() {
         let mut run = Run::new(Some("ctrl+space"));
         run.at(0, shift_down(NONE));
         assert_eq!(run.pens, [Pen::Down]);
@@ -517,6 +636,29 @@ mod tests {
             .at(300, key(Key::MouseLeft, false, SHIFT));
         run.at(350, shift_up(SHIFT));
         assert_eq!(run.pens, [Pen::Down, Pen::Cancel]);
+    }
+
+    #[test]
+    fn push_to_talk_repeats_leave_the_picture_open_between_strokes() {
+        let ctrl = Modifiers::CTRL_LEFT;
+        let mut run = Run::new(Some("ctrl+space"));
+        run.at(0, key(Key::Space, true, ctrl)).stroke(100, ctrl);
+        let repeat = key(Key::Space, true, ctrl);
+        run.at(533, repeat);
+        assert!(!run.gesture.commits_picture(&repeat));
+        assert!(run.gesture.commits_picture(&key(Key::A, true, ctrl)));
+        assert!(run
+            .gesture
+            .commits_picture(&key(Key::MouseLeft, true, ctrl)));
+        assert!(!run.gesture.commits_picture(&key(Key::Escape, true, ctrl)));
+
+        run.stroke(600, ctrl)
+            .at(1010, key(Key::Space, false, ctrl))
+            .at(1020, modifier(ctrl, false, NONE));
+        assert_eq!(run.pens, [STROKE, STROKE].concat());
+        let space = key(Key::Space, true, NONE);
+        run.at(1030, space);
+        assert!(run.gesture.commits_picture(&space));
     }
 
     #[test]

@@ -11,29 +11,47 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 const IDLE_MS = 3 * 24 * 60 * 60 * 1000;
+const DERIVED_DATA_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The worktrees of a thread and its sub-agents, or none while one of them is
  * still open: a sub-agent often settles before the main agent has used its
  * work. */
 export function settledWorktrees(t3: Database, worktree: string): string[] {
+  type Thread = {
+    family: string | null;
+    worktree: string | null;
+    settledAt: string | null;
+  };
   const rows = t3
-    .query<{ worktree: string | null; settledAt: string | null }, [string]>(
-      `WITH threads AS (
-         SELECT payload_json ->> '$.lineage.rootThreadId' AS family,
-                payload_json ->> '$.worktreePath' AS worktree,
-                payload_json ->> '$.settledAt' AS settledAt
-         FROM orchestration_v2_projection_threads
-         WHERE deleted_at IS NULL
-       )
-       SELECT worktree, settledAt FROM threads
-       WHERE family IN (SELECT family FROM threads WHERE worktree = ?)`,
+    .query<Thread, []>(
+      `SELECT payload_json ->> '$.lineage.rootThreadId' AS family,
+              payload_json ->> '$.worktreePath' AS worktree,
+              payload_json ->> '$.settledAt' AS settledAt
+       FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL`,
     )
-    .all(worktree);
-  if (rows.some((row) => row.settledAt === null)) return [];
-  return [...new Set(rows.flatMap((row) => row.worktree ?? []))];
+    .all();
+  const key = (path: string) =>
+    process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+  const families = new Set<string>();
+  const open = new Set<string | null>();
+  for (const row of rows) {
+    if (row.family && row.worktree && key(row.worktree) === key(worktree))
+      families.add(row.family);
+    if (row.settledAt === null) open.add(row.family);
+  }
+  // A secondary worktree may also belong to a different, still open family.
+  const busy = new Set<string>();
+  const candidates = new Set<string>();
+  for (const row of rows) {
+    if (!row.worktree) continue;
+    if (open.has(row.family)) busy.add(key(row.worktree));
+    if (row.family && families.has(row.family)) candidates.add(row.worktree);
+  }
+  if (busy.has(key(worktree))) return [];
+  return [...candidates].filter((path) => !busy.has(key(path)));
 }
 
 function run(command: string[], cwd?: string): string {
@@ -127,6 +145,55 @@ function subfolders(folder: string): string[] {
   }
 }
 
+function isRealDirectory(path: string): boolean {
+  try {
+    const stat = lstatSync(path);
+    return !stat.isSymbolicLink() && stat.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isIdleTree(
+  root: string,
+  maxAgeMs: number,
+  includeRoot: boolean,
+): boolean {
+  const cutoff = Date.now() - maxAgeMs;
+  const rootStat = lstatSync(root);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return false;
+  if (includeRoot && rootStat.mtimeMs > cutoff) return false;
+  const stack = [root];
+  const dirs: string[] = [root];
+  const files: string[] = [];
+  while (stack.length) {
+    const dir = stack.pop();
+    if (!dir) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const stat = lstatSync(path);
+      if (stat.mtimeMs > cutoff) return false;
+      if (!stat.isSymbolicLink() && stat.isDirectory()) {
+        stack.push(path);
+        dirs.push(path);
+      } else {
+        files.push(path);
+      }
+    }
+  }
+  if (includeRoot) {
+    const latestCutoff = Date.now() - maxAgeMs;
+    for (const dir of dirs) {
+      const stat = lstatSync(dir);
+      if (stat.isSymbolicLink() || stat.mtimeMs > latestCutoff) return false;
+    }
+    for (const file of files) {
+      if (lstatSync(file).mtimeMs > latestCutoff) return false;
+    }
+  }
+  return true;
+}
+
 /** The Cargo build folders up to two levels below `root` that nothing was
  * built in for a few days. */
 export function idleBuildFolders(root: string): string[] {
@@ -136,11 +203,39 @@ export function idleBuildFolders(root: string): string[] {
       const tag = join(folder, "CACHEDIR.TAG");
       if (!existsSync(tag) || !readFileSync(tag, "utf8").includes("by cargo"))
         return false;
-      return readdirSync(folder, { recursive: true }).every(
-        (file) =>
-          Date.now() - lstatSync(join(folder, String(file))).mtimeMs > IDLE_MS,
-      );
+      return isIdleTree(folder, IDLE_MS, false);
     });
+}
+
+export function isStaleDerivedData(folder: string): boolean {
+  if (!/^TalkMate-[a-z]{28}$/.test(basename(folder))) return false;
+  try {
+    return isIdleTree(folder, DERIVED_DATA_IDLE_MS, true);
+  } catch {
+    return false;
+  }
+}
+
+/** TalkMate Xcode DerivedData folders untouched for a week. */
+export function staleDerivedDataFolders(root: string): string[] {
+  if (!isRealDirectory(root)) return [];
+  return subfolders(root).filter(isStaleDerivedData);
+}
+
+export function deleteStaleDerivedData(
+  root = join(homedir(), "Library/Developer/Xcode/DerivedData"),
+  confirmIdle: (folder: string) => boolean = isStaleDerivedData,
+) {
+  if (!isRealDirectory(root)) return;
+  for (const folder of subfolders(root)) {
+    if (!isStaleDerivedData(folder)) continue;
+    try {
+      if (!isRealDirectory(root) || !confirmIdle(folder)) continue;
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      // The next cleanup tries again.
+    }
+  }
 }
 
 /** Windows builds fail when paths are long, so agents build in short folders
@@ -163,6 +258,9 @@ function deleteIdleBuilds() {
 if (import.meta.main) {
   cleanWorktrees();
   deleteMergedBranches();
-  if (process.platform === "darwin") resetIdleSimulators();
+  if (process.platform === "darwin") {
+    resetIdleSimulators();
+    deleteStaleDerivedData();
+  }
   if (process.platform === "win32") deleteIdleBuilds();
 }

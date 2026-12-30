@@ -735,12 +735,20 @@ pub(crate) async fn cloud_transcript(
                 Some(result) => result?,
                 None => {
                     crate::live_api::check_length(provider, samples.len())?;
+                    let app_check = app.clone();
+                    let is_write = session.write;
                     let stream = crate::live_api::LiveApi::start(
                         Arc::clone(&app.state::<Arc<ServerLink>>()),
                         provider,
                         session.cloud.clone(),
                         crate::live_api::LiveConfig {
-                            keywords: session.spellings(),
+                            keywords: session.protected_terms(),
+                            screen_keywords: session.screen_hints().cloned().collect(),
+                            screen_allowed: Some(Arc::new(move || {
+                                let current = get_settings(&app_check);
+                                current.screen_vocabulary
+                                    && (!is_write || current.write_screen_text == Some(true))
+                            })),
                             languages: session.cloud_languages.clone(),
                             instructions: end.instructions.clone(),
                             ..Default::default()
@@ -758,12 +766,20 @@ pub(crate) async fn cloud_transcript(
         } else {
             // Reject oversized history and retries before opening a paid connection.
             crate::live_api::check_length(provider, samples.len())?;
+            let app_check = app.clone();
+            let is_write = session.write;
             let stream = crate::live_api::LiveApi::start(
                 Arc::clone(&app.state::<Arc<ServerLink>>()),
                 provider,
                 session.cloud.clone(),
                 crate::live_api::LiveConfig {
-                    keywords: session.spellings(),
+                    keywords: session.protected_terms(),
+                    screen_keywords: session.screen_hints().cloned().collect(),
+                    screen_allowed: Some(Arc::new(move || {
+                        let current = get_settings(&app_check);
+                        current.screen_vocabulary
+                            && (!is_write || current.write_screen_text == Some(true))
+                    })),
                     languages: session.cloud_languages.clone(),
                     instructions: end.instructions.clone(),
                     ..Default::default()
@@ -2203,12 +2219,27 @@ impl ShortcutAction for TranscribeAction {
                         crate::live_api::limit(route) - Duration::from_secs(10),
                     );
                     let preview = transcript.is_some() || watch.is_some();
+                    let app_for_live = app.clone();
+                    let binding_for_live = binding_id.clone();
+                    let initial_write = write;
                     session.api_stream = Some(crate::live_api::LiveApi::start(
                         Arc::clone(&server),
                         route,
                         session.cloud.clone(),
                         crate::live_api::LiveConfig {
-                            keywords: session.spellings(),
+                            keywords: session.protected_terms(),
+                            screen_keywords: session.screen_hints().cloned().collect(),
+                            screen_allowed: Some(Arc::new(move || {
+                                let current = get_settings(&app_for_live);
+                                let sessions = app_for_live.state::<Arc<DictationSessionStore>>();
+                                let is_write = initial_write
+                                    || sessions.recording(crate::settings::WRITE_ID).is_some()
+                                    || sessions
+                                        .recording(&binding_for_live)
+                                        .is_some_and(|s| s.write);
+                                current.screen_vocabulary
+                                    && (!is_write || current.write_screen_text == Some(true))
+                            })),
                             languages: session.cloud_languages.clone(),
                             preview,
                             ..Default::default()

@@ -38,7 +38,12 @@ struct Finish {
 /// Hints and options sent on the initial frame when the live socket opens.
 #[derive(Clone, Default)]
 pub(crate) struct LiveConfig {
+    /// Saved vocabulary and Voice Shortcut spellings (never screen text).
     pub keywords: Vec<String>,
+    /// Screen-derived spelling hints, sent only if `screen_allowed` still
+    /// holds right before the start frame is transmitted.
+    pub screen_keywords: Vec<String>,
+    pub screen_allowed: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     pub languages: Vec<String>,
     pub instructions: Option<String>,
     pub preview: bool,
@@ -175,8 +180,20 @@ async fn stream(
     let request = server.live_socket(route, options)?;
     let (mut socket, _) =
         tokio::time::timeout(Duration::from_secs(12), connect_async(request)).await??;
+    if cancelled() {
+        anyhow::bail!("Recording cancelled");
+    }
+    let mut all_keywords = config.keywords;
+    if !config.screen_keywords.is_empty()
+        && config
+            .screen_allowed
+            .as_ref()
+            .is_none_or(|allowed| allowed())
+    {
+        all_keywords.extend(config.screen_keywords);
+    }
     let start_frame = serde_json::json!({
-        "keywords": talkmate_core::recognition::speech_keywords(&config.keywords),
+        "keywords": talkmate_core::recognition::speech_keywords(&all_keywords),
         "languages": talkmate_core::recognition::speech_languages(&config.languages),
         "instructions": config.instructions,
         "preview": config.preview,
@@ -496,6 +513,58 @@ mod tests {
         let preview_json = serde_json::to_value(preview_row).unwrap();
         assert_eq!(preview_json["model"], "gpt-live-transcribe");
         assert_eq!(preview_json["activity"], "speech");
+        fake.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn revoked_screen_consent_before_start_frame_omits_screen_keywords() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let link = Arc::new(link_to(Some(Connection {
+            address: format!("http://{}", listener.local_addr().unwrap()),
+            key: None,
+            pin: None,
+        })));
+        let allowed = Arc::new(AtomicBool::new(true));
+        let allowed_check = Arc::clone(&allowed);
+        let fake = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let start: serde_json::Value =
+                serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                    .unwrap();
+            // Only saved vocabulary must be sent; screen hints were revoked.
+            assert_eq!(start["keywords"], serde_json::json!(["TalkMate"]));
+            let _ = socket.next().await;
+            let _ = socket.next().await;
+            socket
+                .send(Message::text(r#"{"text":"TalkMate","done":true}"#))
+                .await
+                .unwrap();
+        });
+        // Revoke consent before the socket finishes connecting and transmits start_frame.
+        allowed.store(false, Ordering::SeqCst);
+        let stream = LiveApi::start(
+            link,
+            CloudSpeech::OpenaiApi,
+            CloudSettings::default(),
+            LiveConfig {
+                keywords: vec!["TalkMate".into()],
+                screen_keywords: vec!["SecretProjectName".into()],
+                screen_allowed: Some(Arc::new(move || allowed_check.load(Ordering::SeqCst))),
+                ..Default::default()
+            },
+            Arc::default(),
+            LiveUpdates::default(),
+            || false,
+        );
+        let result = stream
+            .finish(&Arc::new(vec![0.25]), LiveFinish::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result, "TalkMate");
         fake.await.unwrap();
     }
 }

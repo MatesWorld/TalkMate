@@ -1147,10 +1147,10 @@ final class KeyboardDictation {
             api.openaiRealtime = live.realtime
         }
         let window = context.flatMap(ContextualCleanup.window)
-        let realtimeWindow = context.flatMap(ContextualCleanup.realtimeWindow)
+        let cloudWindow = context.flatMap(ContextualCleanup.realtimeWindow)
         let keywords = terms.map(\.term)
         let realtimeInstructions = (api.usesRealtime || (computerAvailable && computerStatus?.openaiRealtime == true))
-            ? CleanupPrompt.audioInstructions(for: settings, context: realtimeWindow) : nil
+            ? CleanupPrompt.audioInstructions(for: settings, context: cloudWindow) : nil
         let installed = SharedModels.speech == model
         let localLoaded = installed && speech.isLoadedSync(recording.speechDirectory)
         // Before a load, memory the cleanup model holds counts: the load unloads it first (`speechMayLoad`).
@@ -1241,7 +1241,7 @@ final class KeyboardDictation {
                                                                  realtime: api.usesRealtime, keywords: keywords,
                                                                  instructions: api.usesRealtime ? realtimeInstructions : nil)
                     }
-                    let text = api.usesRealtime ? CleanupPrompt.audioText(reply, context: realtimeWindow) : reply
+                    let text = api.usesRealtime ? CleanupPrompt.audioText(reply, context: cloudWindow) : reply
                     heard = true
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
@@ -1264,7 +1264,7 @@ final class KeyboardDictation {
                 ) {
                     (heard, ownModelHeard) = (true, true)
                     let text = computerStatus?.openaiRealtime == true
-                        ? CleanupPrompt.audioText(output.text, context: realtimeWindow)
+                        ? CleanupPrompt.audioText(output.text, context: cloudWindow)
                         : output.text
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
@@ -1447,7 +1447,7 @@ final class KeyboardDictation {
         if place == .computer {
             try stillCurrent(recording)
             showCleaning(recording)
-            if let computer, let done = try await ComputerLink.shared.clean(raw, settings: settings, context: window, on: computer) { (cleaned, outcome) = done }
+            if let computer, let done = try await ComputerLink.shared.clean(raw, settings: settings, context: cloudWindow, on: computer) { (cleaned, outcome) = done }
             KeyboardDictationLog.write("cleanup on the computer: \(outcome.rawValue)")
             if outcome != .raw { cleanupRan = "the computer" }
             // Should the computer stop answering or fail, this device cleans, as when it is away.
@@ -1460,7 +1460,7 @@ final class KeyboardDictation {
             showCleaning(recording)
             let cleanupStarted = Date()
             do {
-                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: window, with: cloud, choice: api)
+                (cleaned, outcome) = try await PersonalAPI.clean(raw, settings: settings, context: cloudWindow, with: cloud, choice: api)
                 cleanupRan = cloud.title
             } catch {
                 if Task.isCancelled { throw CancellationError() }

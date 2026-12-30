@@ -89,18 +89,6 @@ struct TypingLMTests {
         return try JSONSerialization.data(withJSONObject: root)
     }
 
-    private static func qwertyKeys() -> TypingDecoder.Keys {
-        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        let offsets: [CGFloat] = [0, 18, 54]
-        var centres: [Character: CGPoint] = [:]
-        for (rowIdx, row) in rows.enumerated() {
-            for (colIdx, ch) in row.enumerated() {
-                centres[ch] = CGPoint(x: offsets[rowIdx] + CGFloat(colIdx) * 36 + 18, y: CGFloat(rowIdx) * 54 + 27)
-            }
-        }
-        return TypingDecoder.Keys(centres: centres, pitch: CGSize(width: 36, height: 54), bottomRowY: 135)
-    }
-
     // MARK: - TypingLMTokenizer
 
     @Test func compilesMapsAndEncodesSyntheticTokenizer() throws {
@@ -222,7 +210,7 @@ struct TypingLMTests {
 
     @Test func neuralSnapshotReranksSpatialAutocorrectHonorsMarginsRarityAndOwnWords() throws {
         let model = try #require(TypingModel.english)
-        let keys = Self.qwertyKeys()
+        let keys = TypingDecoder.Keys(layout: qwertyLayout(pitch: CGSize(width: 36, height: 54), includeSpace: false))
 
         // Blend formula check: 0.35 * hextm + 0.65 * min(18, max(0, -logProb)).
         #expect(abs(TypingLMBlend.cost(hextm: 10.0, logProb: -2.0) - (0.35 * 10.0 + 0.65 * 2.0)) < 1e-9)

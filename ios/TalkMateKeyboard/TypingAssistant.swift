@@ -507,15 +507,10 @@ final class TypingDictionary {
     /// lowercase list holds names ("gs", "kent") a loose swipe of a common word could read as, and
     /// they would go in capitalised mid-sentence. Common ones ("john", "york") cost nothing more.
     func ranked(_ candidates: [SwipeDecoder.Candidate], snapshot: TypingLMSnapshot? = nil) -> [String] {
+        guard let model = TypingModel.english else { return [] }
         func rareName(_ text: String) -> Bool {
             guard readsAsName(text), !lexiconTerms.contains(where: { $0.caseInsensitiveCompare(text) == .orderedSame }) else { return false }
-            return (TypingModel.english?.unigramCost(of: text) ?? .infinity) > 10
-        }
-        guard let model = TypingModel.english else {
-            return candidates.enumerated()
-                .map { (index: $0.offset, text: $0.element.text, cost: $0.element.cost + (rareName($0.element.text) ? 4 : 0)) }
-                .sorted { $0.cost != $1.cost ? $0.cost < $1.cost : $0.index < $1.index }
-                .map(\.text)
+            return (model.unigramCost(of: text) ?? .infinity) > 10
         }
         return SwipeNeuralBlend.rank(
             candidates,
@@ -880,11 +875,7 @@ final class TouchLearning {
     }
 
     /// Loads the process's instance off `@MainActor` so `viewWillAppear` never blocks on disk I/O.
-    static func loadCurrent(enabled: Bool, persistent: Bool) async -> TouchLearning? {
-        guard enabled else {
-            disable()
-            return nil
-        }
+    static func loadCurrent(persistent: Bool) async -> TouchLearning {
         if let existing = cached(persistent: persistent) {
             return existing
         }

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "@ui-sdk/react/toast";
 import { commands, type VoiceShortcut } from "@/bindings";
-import { ArrowRightIconSmall, BoltIcon, KeyboardIcon } from "../../icons/sf";
+import { ArrowRightIcon, BoltIcon, KeyboardIcon } from "../../icons/sf";
 import {
   deleteKey,
   deleteWithUndo,
@@ -20,12 +20,10 @@ import {
   RowCard,
   SearchRow,
   mappedRowClass,
+  sortCollection,
   type SortOrder,
 } from "../../shared/pageChrome";
-import {
-  VoiceShortcutEditorDialog,
-  type ShortcutExample,
-} from "./VoiceShortcutEditorDialog";
+import { VoiceShortcutEditorDialog } from "./VoiceShortcutEditorDialog";
 import {
   VoiceShortcutPromoBanner,
   type ShortcutStarter,
@@ -38,32 +36,6 @@ type ActiveDialog =
   | { kind: "add"; starter?: ShortcutStarter }
   | { kind: "edit"; shortcut: VoiceShortcut }
   | null;
-
-const sorted = (shortcuts: VoiceShortcut[], order: SortOrder) => {
-  switch (order) {
-    case "newest":
-      return [...shortcuts].sort((l, r) =>
-        r.createdAt.localeCompare(l.createdAt),
-      );
-    case "oldest":
-      return [...shortcuts].sort((l, r) =>
-        l.createdAt.localeCompare(r.createdAt),
-      );
-    case "alphabetical":
-      return [...shortcuts].sort((l, r) =>
-        l.abbreviation.localeCompare(r.abbreviation, undefined, {
-          sensitivity: "base",
-        }),
-      );
-  }
-};
-
-const exampleOf = (starter: ShortcutStarter): ShortcutExample => ({
-  trigger: starter.abbreviation,
-  spoken: starter.spokenExample,
-  insertion: starter.replacement,
-  inserted: starter.insertedExample,
-});
 
 // Set by the TalkMate Bar's "Add a Shortcut", which opens TalkMate on
 // this page: the page opens its add dialog once mounted.
@@ -149,7 +121,12 @@ export function VoiceShortcutsSettings() {
             shortcut.replacement.toLowerCase().includes(query),
         )
       : shortcuts;
-    return sorted(matches, order);
+    return sortCollection(
+      matches,
+      order,
+      (item) => item.createdAt,
+      (item) => item.abbreviation,
+    );
   }, [shortcuts, search, order]);
 
   // Saves the dialog's shortcut. Returns the backend's message on rejection so
@@ -307,7 +284,7 @@ export function VoiceShortcutsSettings() {
                       </span>
                     )}
                   </span>
-                  <ArrowRightIconSmall className="text-text-muted rtl:-scale-x-100" />
+                  <ArrowRightIcon className="text-text-muted rtl:-scale-x-100" />
                   <span className="truncate text-text-secondary">
                     {/* One line here, so breaks show as a mark. */}
                     <span aria-hidden="true">
@@ -347,11 +324,7 @@ export function VoiceShortcutsSettings() {
           initialTypedVersion={
             dialog.kind === "edit" ? dialog.shortcut.typedVersion : null
           }
-          example={
-            dialog.kind === "add" && dialog.starter
-              ? exampleOf(dialog.starter)
-              : undefined
-          }
+          example={dialog.kind === "add" ? dialog.starter : undefined}
           onCancel={() => setDialog(null)}
           onSave={save}
         />

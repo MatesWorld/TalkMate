@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { Computer } from '../../../../contract/bridge';
 import examples from '../../../../contract/examples.json';
-import { computerStatus, modelAction, modelState, pairingProblem, pickerOptions, showsShared } from './words';
+import { computerStatus, modelAction, modelState, pickerOptions, showsShared } from './words';
 
 test('the computer’s row says whether it answers, unless it is off', () => {
   expect(computerStatus({ inUse: false, reachable: null })).toBe('Off');
@@ -40,20 +40,6 @@ test('names the owner’s API model and no model', () => {
     ],
   });
   expect(options.map((option) => option.title)).toEqual(['API model', 'None', 'MiniDictate 01']);
-});
-
-test('a pairing that failed says why, in the Computer page’s words', () => {
-  expect(pairingProblem({ outcome: 'paired', name: 'Sam’s MacBook' }, 'iPhone')).toBeNull();
-  expect(pairingProblem({ outcome: 'cancelled', name: null }, 'iPhone')).toBeNull();
-  expect(pairingProblem({ outcome: 'noAnswer', name: 'Sam’s MacBook' }, 'iPad')).toBe(
-    'Sam’s MacBook did not answer. Check that TalkMate is open on it, and that it is on the same Wi-Fi as this iPad.',
-  );
-  expect(pairingProblem({ outcome: 'failed', name: 'Sam’s MacBook' }, 'iPhone')).toBe(
-    'TalkMate could not connect to Sam’s MacBook.',
-  );
-  expect(pairingProblem({ outcome: 'outdated', name: null }, 'iPhone')).toBe(
-    'This code is out of date. Show a new code on your computer and scan it.',
-  );
 });
 
 test('a model says its download, its use and its size', () => {

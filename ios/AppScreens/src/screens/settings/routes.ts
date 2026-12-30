@@ -23,6 +23,7 @@ export type SettingsRoutes = {
   /** API keys › Cost and privacy. */
   cost: undefined;
   devices: undefined;
+  device: { id: string; name: string };
   computer: undefined;
   /** Computer › Models: the computer's own models. */
   models: undefined;

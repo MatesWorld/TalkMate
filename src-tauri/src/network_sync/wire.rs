@@ -4,7 +4,10 @@
 //! - `GET /peer/v1/hello` names the device. Anyone may ask.
 //! - `POST /peer/v1/pair/start` and `/pair/finish`: a computer's pairing,
 //!   with the six digits (see `pairing.rs`).
+//! - `POST /peer/v1/pair/redeem`: a phone exchanges the digits for a one-use link.
 //! - `POST /peer/v1/pair/link`: a phone's pairing, with the QR code.
+//! - `POST /peer/v1/settings`: reconcile this pair’s switches before moving data.
+//! - `POST /peer/v1/received`: acknowledge saved changes.
 //! - `POST /peer/v1/sync`: one exchange of changes (`talkmate_core::sync::peer`).
 //! - `POST /peer/v1/forget`: the asking device removed this one.
 //!
@@ -55,6 +58,8 @@ pub struct PairStarted {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PairFinish {
+    #[serde(default)]
+    pub fresh: bool,
     pub session: String,
     /// The asking side's confirmation, in base64.
     pub confirm: String,
@@ -63,6 +68,8 @@ pub struct PairFinish {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PairFinished {
+    #[serde(default)]
+    pub fresh: bool,
     pub confirm: String,
     pub device: Hello,
 }
@@ -71,11 +78,18 @@ pub struct PairFinished {
 pub struct PairLink {
     /// The QR code's secret.
     pub secret: String,
+    /// A phone that removed its old pairing requests fresh defaults.
+    #[serde(default)]
+    pub fresh: bool,
+    #[serde(default)]
+    pub model_device: Option<String>,
     pub device: Hello,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PairLinked {
+    #[serde(default)]
+    pub fresh: bool,
     /// The Device Key for the phone to send.
     pub key: String,
     pub device: Hello,
@@ -105,7 +119,7 @@ pub struct Problem {
 }
 
 /// What a phone scans: `talkmate://sync?v=1&code=…&fp=…&port=…&id=…&name=…&host=…`.
-pub fn link(secret: &str, hello: &Hello) -> String {
+pub fn link(secret: &str, hello: &Hello, models: Option<&str>) -> String {
     let mut query = format!(
         "v=1&code={}&fp={}&port={}&id={}&name={}",
         encode(secret),
@@ -120,6 +134,10 @@ pub fn link(secret: &str, hello: &Hello) -> String {
     for host in &hello.hosts {
         query.push_str("&host=");
         query.push_str(&encode(host));
+    }
+    if let Some(link) = models {
+        query.push_str("&models=");
+        query.push_str(&encode(link));
     }
     format!("talkmate://sync?{query}")
 }
@@ -187,7 +205,7 @@ mod tests {
             fingerprint: Some(Fingerprint([0xab; 32])),
             api: API,
         };
-        let link = link("abc-_DEF", &hello);
+        let link = link("abc-_DEF", &hello, None);
         assert_eq!(
             link,
             format!(

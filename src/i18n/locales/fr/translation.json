@@ -870,48 +870,14 @@
       "devices": {
         "add": "Ajouter un appareil",
         "disconnect": "Déconnecter",
-        "activeNow": "Actif maintenant",
-        "activeAgo": "Actif {{time}}",
-        "phone": "Téléphone",
-        "computer": "Ordinateur",
-        "addDevice": {
-          "question": "TalkMate est-il installé sur l’autre appareil ?",
-          "yes": "Oui, le connecter",
-          "yesHint": "Afficher un code à usage unique",
-          "no": "Non, obtenir l’app",
-          "noHint": "iPhone ou ordinateur",
-          "gotCode": "Vous avez un code d’un autre ordinateur ?"
-        },
-        "getApp": {
-          "title": "Obtenir l’app",
-          "opensAppStore": "Ouvre l’App Store",
-          "pointCamera": "Pointez l’appareil photo du téléphone vers le code.",
-          "openPage": "Ouvrez cette page sur l’autre ordinateur.",
-          "install": "Installez TalkMate, puis continuez."
-        },
         "connect": {
-          "title": "Connecter un appareil",
-          "scan": "Scannez dans l’app TalkMate",
-          "expiresIn": "Expire dans",
-          "expired": "Ce code a expiré",
-          "newCode": "Nouveau code",
-          "cancelCode": "Annuler le code",
-          "phoneStep1": "Ouvrez TalkMate sur votre téléphone.",
-          "phoneStep2": "Touchez Scan QR code.",
-          "phoneStep3": "Pointez l’appareil photo vers cet écran.",
-          "computerStep1": "Ouvrez TalkMate sur l’autre ordinateur.",
-          "computerStep2": "Dans Paramètres → Appareils, cliquez sur Ajouter un appareil sous Partage de modèles.",
-          "computerStep3": "Cliquez sur Saisir le code et tapez ce code.",
-          "firewall": "Connexion impossible ? Autorisez TalkMate dans le Pare-feu Windows."
+          "newCode": "Nouveau code"
         },
         "enterCode": {
-          "title": "Saisir le code",
-          "onYourWifi": "Sur votre Wi‑Fi",
           "looking": "Recherche d’ordinateurs…",
           "noneFound": "Aucun ordinateur trouvé",
           "code": "Code",
-          "digit": "Chiffre {{number}}",
-          "connect": "Connecter"
+          "digit": "Chiffre {{number}}"
         }
       },
       "dictationLanguages": "Langues de dictée",
@@ -944,7 +910,13 @@
       "kinds": {
         "title": "Éléments à synchroniser"
       },
-      "models": "Partage de modèles",
+      "paired": "Appareils associés",
+      "finish": "Terminer l’association",
+      "notSyncing": "Non synchronisé",
+      "removeDevice": "Retirer l’appareil",
+      "transcribe": "Transcrire pour cet {{device}}",
+      "copy": "Copier le code",
+      "scan": "Ouvrez TalkMate → Réglages → Appareils",
       "add": {
         "show": "Afficher un code",
         "showHint": "Pour votre iPhone ou un autre ordinateur",
@@ -1044,11 +1016,7 @@
     "noInputDeviceTitle": "Aucun microphone trouvé",
     "noInputDevice": "Aucun périphérique d'entrée audio n'a été détecté. Veuillez connecter un microphone ou un casque et réessayer.",
     "recordingFailed": "Échec du démarrage de l'enregistrement : {{error}}",
-    "modelLoadFailed": "Échec du chargement du modèle : {{model}}",
-    "modelLoadFailedUnknown": "modèle inconnu",
-    "pasteFailedTitle": "Échec du collage du texte",
-    "pasteFailed": "Le texte n'a pas pu être collé dans l'application active.",
-    "transcriptionFailedTitle": "Échec de la transcription"
+    "pasteFailedTitle": "Échec du collage du texte"
   },
   "theme": {
     "title": "Thème de l'application",

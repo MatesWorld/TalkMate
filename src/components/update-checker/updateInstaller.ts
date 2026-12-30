@@ -24,6 +24,13 @@ function unwrap<T>(result: Result<T, string>): T {
   return result.data;
 }
 
+export const releaseUpdate = (update: Update) =>
+  void update
+    .close()
+    .catch((error) =>
+      logInternalError("Could not release update download", error),
+    );
+
 const logRetry = (error: unknown, attempt: number) =>
   logInternalError(
     `Update download attempt ${attempt} failed; retrying`,
@@ -56,11 +63,7 @@ export async function prepareUpdate(
     if (failed) throw new UpdateInstallError(failed.message);
   } finally {
     // The backend has its own copy by now.
-    void update
-      .close()
-      .catch((error) =>
-        logInternalError("Could not release update download", error),
-      );
+    releaseUpdate(update);
   }
   return {
     version,

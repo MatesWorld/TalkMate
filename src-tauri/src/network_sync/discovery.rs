@@ -61,7 +61,7 @@ pub struct Advert {
 
 impl Advert {
     /// Best effort: without it, a device is still added with an address.
-    pub fn start(id: &str, name: &str, port: u16) -> Option<Self> {
+    pub fn start(id: &str, name: &str, port: u16, fingerprint: &str) -> Option<Self> {
         if !crate::paired_computer::lan_enabled() {
             return None;
         }
@@ -71,6 +71,7 @@ impl Advert {
             let system = crate::paired_computer::this_system();
             let properties = [
                 ("id", id),
+                ("fp", fingerprint),
                 ("name", name),
                 ("system", system),
                 ("api", &api),
@@ -115,7 +116,7 @@ mod tests {
     #[test]
     fn tests_never_discover_or_advertise_real_network_interfaces() {
         assert!(addresses().is_empty());
-        assert!(Advert::start("test", "Test", 9000).is_none());
+        assert!(Advert::start("test", "Test", 9000, "test").is_none());
         assert!(browse("test").is_empty());
     }
 }

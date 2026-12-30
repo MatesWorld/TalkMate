@@ -228,16 +228,20 @@ struct RetroactiveWordRepairTests {
             proxy: .init(document: doc, rawBefore: "were e\u{0301}", after: " end", selectedText: nil, now: 100.5),
             state: state, policy: policy
         ) == nil)
-        let codeFinished = try #require(RetroactiveWordRepair.makeFinishedWord(
-            typed: "were", taps: nil, rawBefore: "`were ", after: nil,
-            document: doc, selectionEpoch: 0, now: 100.0,
-            autocorrectEnabled: true, fieldAllowed: true, model: model, keys: nil
-        ))
-        #expect(RetroactiveWordRepair.canRewriteFinishedWord(
-            codeFinished, plainToken: "going", ending: " ",
-            proxy: .init(document: doc, rawBefore: "`were going", after: nil, selectedText: nil, now: 100.5),
-            state: state, policy: policy
-        ) == nil)
+        for prefix in ["Use `code here ", "Use `code` here "] {
+            let before = prefix + "were "
+            let codeFinished = try #require(RetroactiveWordRepair.makeFinishedWord(
+                typed: "were", taps: nil, rawBefore: before, after: nil,
+                document: doc, selectionEpoch: 0, now: 100.0,
+                autocorrectEnabled: true, fieldAllowed: true, model: model, keys: nil
+            ))
+            let span = RetroactiveWordRepair.canRewriteFinishedWord(
+                codeFinished, plainToken: "going", ending: " ",
+                proxy: .init(document: doc, rawBefore: before + "going", after: nil, selectedText: nil, now: 100.5),
+                state: state, policy: policy
+            )
+            #expect((span != nil) == (prefix == "Use `code` here "))
+        }
 
         // 9. Span > 24 UTF-16 code units.
         let longToken = "supercalifragilisticexpialidocious"
@@ -259,6 +263,8 @@ struct RetroactiveWordRepairTests {
             document: doc, selectionEpoch: 0, now: 10.0,
             autocorrectEnabled: true, fieldAllowed: true, model: model, keys: nil
         ))
+        // Rejecting "where" still allows the contraction in "were going".
+        state.suppress(wrong: "were", right: "where")
         let plan = try #require(RetroactiveWordRepair.evaluate(
             finished: finished, plainToken: "going", nextWord: "going", ending: " ",
             proxy: .init(document: doc, rawBefore: "were going", after: nil, selectedText: nil, now: 10.4),

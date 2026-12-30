@@ -13,18 +13,23 @@ struct KeyboardAutocorrectTests {
         while dictionary.lingoboardPrediction == nil && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
+        #expect(keyboard.controller.requestedWord == Lingoboard.Request(before: "muchas gracais"))
         #expect(dictionary.lingoboardPrediction?.candidate == "gracias")
         keyboard.type(" ")
         #expect(keyboard.field.text == "muchas gracias ")
         keyboard.delete()
         keyboard.bar.onSuggestion?(0)
         #expect(keyboard.field.text == "muchas gracais")
-        keyboard.controller.viewWillDisappear(false)
-        keyboard.controller.readSettings = { [.autocorrect, .spatialAutocorrect] }
-        keyboard.controller.viewWillAppear(false)
-        #expect(dictionary.lingoboardPrediction == nil)
-        keyboard.type(" teh ")
-        #expect(keyboard.field.text.hasSuffix(" the "))
+
+        // Start fresh so Undo's keep-as-typed preference cannot mask a request.
+        let disabled = try TypedKeyboard("muchas ", lingoboard: false)
+        disabled.type("gracais")
+        #expect(Lingoboard.Request(before: disabled.field.text) != nil)
+        #expect(disabled.controller.requestedWord == nil)
+        disabled.type(" ")
+        #expect(disabled.field.text != "muchas gracias ")
+        disabled.type("teh ")
+        #expect(disabled.field.text.hasSuffix(" the "))
     }
 
     @Test func lingoboardIgnoresPrivateTokensAndUnrelatedResults() throws {
@@ -34,10 +39,34 @@ struct KeyboardAutocorrectTests {
         let dictionary = TypingDictionary(journalURL: nil)
         let request = try #require(Lingoboard.Request(before: "i need some wster"))
         let baseline = dictionary.suggestions(for: "wster", completing: true, before: "other wster").autocorrection
-        dictionary.lingoboardPrediction = .init(request: request, candidate: "water", keep: false)
+        // Pick a different valid candidate from the built-in spelling guess.
+        let matching = dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection
+        let candidate = matching == "water" || baseline == "water" ? "winter" : "water"
+        try #require(candidate != matching && candidate != baseline)
+        dictionary.lingoboardPrediction = .init(request: request, candidate: candidate, keep: false)
+        #expect(dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection == candidate)
         #expect(dictionary.suggestions(for: "wster", completing: true, before: "other wster").autocorrection == baseline)
         dictionary.recordKept("wster")
         #expect(dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection == nil)
+    }
+
+    @Test func dismissingTheKeyboardEndsRetroactiveSuppression() throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.readSettings = { [.autocorrect, .spatialAutocorrect] }
+        keyboard.controller.viewWillAppear(false)
+        keyboard.type("were going ")
+        try #require(SmartPunctuation.plain(keyboard.field.text) == "we're going ")
+        keyboard.delete()
+        #expect(keyboard.field.text == "were going ")
+        keyboard.field.text = ""
+        keyboard.controller.selectionDidChange(nil)
+        keyboard.type("were going ")
+        #expect(keyboard.field.text == "were going ")
+        keyboard.controller.viewWillDisappear(false)
+        keyboard.field.text = ""
+        keyboard.controller.viewWillAppear(false)
+        keyboard.type("were going ")
+        #expect(SmartPunctuation.plain(keyboard.field.text) == "we're going ")
     }
 
     @Test func repeatedWordsAreProtectedOnlyAfterThreeEligibleSessions() throws {

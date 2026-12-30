@@ -284,7 +284,7 @@ impl GestureMachine {
         }
         self.binding_active = true;
 
-        if self.busy {
+        if self.busy && self.shape != HotkeyShape::DoubleTapModifier {
             // A press while the pipeline is still processing would previously
             // be dropped, desyncing toggle parity: the next press then starts
             // a recording nobody stops. Remember at most one press instead; a
@@ -299,6 +299,10 @@ impl GestureMachine {
                 .is_some_and(|deadline| now <= deadline)
             {
                 self.pending_tap_deadline = None;
+                if self.busy {
+                    self.pending_busy_press = !self.pending_busy_press;
+                    return vec![];
+                }
                 return self.toggle();
             }
             self.pending_tap_deadline = Some(now + DOUBLE_TAP_INTERVAL);
@@ -388,6 +392,9 @@ impl GestureMachine {
             self.press_started_at = None;
             // handleHotkeyInterrupted: hold mode + trigger down → reset and
             // cancel. Toggle mode ignores the interrupt.
+            if self.mode == TriggerMode::Hold {
+                self.pending_busy_press = false;
+            }
             if self.mode == TriggerMode::Hold && self.hold_down {
                 self.reset_hold_gesture();
                 out.extend(self.emit_cancel());
@@ -568,7 +575,14 @@ mod tests {
 
     /// Run a script, returning every emitted action as (ms, action).
     fn run(machine: &mut GestureMachine, steps: &[Step]) -> Vec<(u64, GestureAction)> {
-        let base = Instant::now();
+        run_at(Instant::now(), machine, steps)
+    }
+
+    fn run_at(
+        base: Instant,
+        machine: &mut GestureMachine,
+        steps: &[Step],
+    ) -> Vec<(u64, GestureAction)> {
         let mut out = Vec::new();
         for step in steps {
             let (ms, actions) = match step {
@@ -682,27 +696,34 @@ mod tests {
 
     #[test]
     fn quick_tap_starts_then_cancels_at_deadline() {
+        let base = Instant::now();
         let mut m = hold_machine();
-        let out = run(&mut m, &[In(0, BindingPressed), In(100, BindingReleased)]);
+        let out = run_at(
+            base,
+            &mut m,
+            &[In(0, BindingPressed), In(100, BindingReleased)],
+        );
         assert_eq!(out, vec![(0, START_HOLD)]);
         // Cancel is scheduled at press start + interval, not release + interval.
-        assert!(m.next_deadline().is_some());
-        let out = run(&mut m, &[Tick(349), Tick(350), Tick(400)]);
+        assert_eq!(m.next_deadline(), Some(base + DOUBLE_TAP_INTERVAL));
+        let out = run_at(base, &mut m, &[Tick(349), Tick(350), Tick(400)]);
         assert_eq!(out, vec![(350, CancelDictation)], "fires once, at deadline");
         assert_eq!(m.next_deadline(), None);
     }
 
     #[test]
     fn double_tap_latches_and_single_tap_stops() {
+        let base = Instant::now();
         let mut m = hold_machine();
-        let out = run(
+        let out = run_at(
+            base,
             &mut m,
             &[
                 In(0, BindingPressed),
                 In(100, BindingReleased),
                 In(200, BindingPressed),  // second tap within window: latch
-                Tick(400),                // quick-tap cancel was pre-empted
                 In(300, BindingReleased), // latched: release does nothing
+                Tick(400),                // quick-tap cancel was pre-empted
                 Tick(700),
             ],
         );
@@ -710,11 +731,11 @@ mod tests {
         assert!(m.is_latched());
         assert_eq!(m.next_deadline(), None);
         // A later single tap stops the latched recording.
-        let out = run(&mut m, &[In(2000, BindingPressed)]);
+        let out = run_at(base, &mut m, &[In(2000, BindingPressed)]);
         assert_eq!(out, vec![(2000, StopDictation)]);
         assert!(!m.is_latched());
         // The stopping tap's release is inert at the coordinator layer.
-        assert!(run(&mut m, &[In(2100, BindingReleased)]).is_empty());
+        assert!(run_at(base, &mut m, &[In(2100, BindingReleased)]).is_empty());
     }
 
     #[test]
@@ -873,6 +894,37 @@ mod tests {
     }
 
     #[test]
+    fn typing_during_a_queued_modifier_hold_cancels_the_queued_start() {
+        assert!(run(
+            &mut hold_machine(),
+            &[
+                In(0, PipelineBusy(true)),
+                In(10, BindingPressed),
+                In(20, OtherKeyDown),
+                In(100, PipelineBusy(false)),
+            ]
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn a_busy_double_tap_binding_requires_a_complete_pair() {
+        for (presses, expected) in [(1, vec![]), (2, vec![(300, START_FREE)])] {
+            let mut m = GestureMachine::new(HotkeyShape::DoubleTapModifier, TriggerMode::Toggle);
+            let mut steps = vec![
+                In(0, PipelineBusy(true)),
+                In(10, BindingPressed),
+                In(40, BindingReleased),
+            ];
+            if presses == 2 {
+                steps.extend([In(120, BindingPressed), In(150, BindingReleased)]);
+            }
+            steps.push(In(300, PipelineBusy(false)));
+            assert_eq!(run(&mut m, &steps), expected);
+        }
+    }
+
+    #[test]
     fn toggle_press_while_busy_starts_on_drain() {
         // Toggle presses are complete events: press, release, drain, and the
         // remembered press starts a recording with parity intact.
@@ -911,11 +963,13 @@ mod tests {
 
     #[test]
     fn pipeline_busy_resets_latch() {
+        let base = Instant::now();
         // External stop (capsule check mark, max duration) while latched: the
         // coordinator reports busy, which clears the latch like Swift's
         // resetHoldGestureState on every stop path.
         let mut m = hold_machine();
-        run(
+        run_at(
+            base,
             &mut m,
             &[
                 In(0, BindingPressed),
@@ -924,7 +978,8 @@ mod tests {
             ],
         );
         assert!(m.is_latched());
-        let out = run(
+        let out = run_at(
+            base,
             &mut m,
             &[
                 In(1000, PipelineBusy(true)),

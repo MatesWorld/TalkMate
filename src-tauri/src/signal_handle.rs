@@ -15,24 +15,7 @@ use std::thread;
 /// Used by signal handlers, CLI flags, and any other external trigger.
 pub fn send_transcription_input(app: &AppHandle, binding_id: &str, source: &str) {
     if let Some(c) = app.try_state::<TranscriptionCoordinator>() {
-        c.send_input(
-            binding_id,
-            source,
-            true,
-            false,
-            crate::settings::TranscribeHotkeyKind::Standard,
-        );
-        // Tray and editor actions have no physical release. Complete the
-        // press so the next Write for me shortcut can end this recording.
-        if binding_id == crate::settings::WRITE_ID {
-            c.send_input(
-                binding_id,
-                source,
-                false,
-                false,
-                crate::settings::TranscribeHotkeyKind::Standard,
-            );
-        }
+        c.toggle(binding_id, source);
     } else {
         warn!("TranscriptionCoordinator not initialized");
     }

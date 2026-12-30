@@ -74,3 +74,11 @@ test('no method or event is named for a secret', () => {
     expect(names.includes(word), word).toBe(false);
   }
 });
+
+test('a model import keeps the picker busy in both the initial list and subsequent changes', () => {
+  const lists = examples.methods['models.list'].map(({ result }) => result);
+  const changes = examples.events['models.changed'].flatMap(({ speech, cleanup }) => [speech, cleanup]);
+  for (const models of [...lists, ...changes]) {
+    if (models.importing) expect(models.busy).toBe(true);
+  }
+});

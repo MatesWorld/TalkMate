@@ -8,9 +8,15 @@ public struct DictationUndo: Equatable, Sendable {
     public let before: String
     public let after: String
     /// Document identity captured at insertion so Undo never deletes text in another field.
-    public let documentID: UUID?
+    public let documentID: UUID
+    private var cursorMoved = false
 
-    public init(text: String, before: String, after: String, documentID: UUID? = nil) {
+    /// After a selection change, a matching line or suffix could belong to another paragraph.
+    public mutating func noteCursorMovement() {
+        cursorMoved = true
+    }
+
+    public init(text: String, before: String, after: String, documentID: UUID) {
         self.text = text
         self.before = before
         self.after = after
@@ -42,11 +48,11 @@ public struct DictationUndo: Equatable, Sendable {
         before current: String,
         after following: String,
         selected: String?,
-        documentID currentDocumentID: UUID? = nil
+        documentID currentDocumentID: UUID?
     ) -> Plan? {
         guard selected?.isEmpty ?? true, !text.isEmpty else { return nil }
-        if let expected = documentID, currentDocumentID != expected { return nil }
-        if following.hasPrefix(after) || after.hasPrefix(following) {
+        guard currentDocumentID == documentID else { return nil }
+        if !cursorMoved, following.hasPrefix(after) || after.hasPrefix(following) {
             if current.hasSuffix(text) {
                 let prefixBefore = String(current.dropLast(text.count))
                 if prefixBefore.hasSuffix(before) || before.hasSuffix(prefixBefore) {
@@ -75,10 +81,10 @@ public struct DictationUndo: Equatable, Sendable {
         before current: String,
         after following: String,
         selected: String?,
-        documentID currentDocumentID: UUID? = nil
+        documentID currentDocumentID: UUID?
     ) -> Plan? {
         guard selected?.isEmpty ?? true, !text.isEmpty else { return nil }
-        if let expected = documentID, currentDocumentID != expected { return nil }
+        guard currentDocumentID == documentID else { return nil }
         let window = Array(current) + Array(following)
         let cursor = current.count
         let dictation = Array(text)
@@ -92,7 +98,7 @@ public struct DictationUndo: Equatable, Sendable {
             // Hosts that show only the cursor's sentence leave out the space before it: the
             // sentence must start what they show.
             let core = Array(text.drop(while: \.isWhitespace))
-            guard core.count < n, Self.only(core, in: window) == 0 else { return nil }
+            guard !cursorMoved, core.count < n, Self.only(core, in: window) == 0 else { return nil }
             end = core.count
         }
         let shownBefore = String(window[..<start])

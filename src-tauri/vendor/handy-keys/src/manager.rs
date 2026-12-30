@@ -636,6 +636,31 @@ mod tests {
             assert!(!state.pressed_hotkeys.contains(&id));
         }
 
+        #[cfg(windows)]
+        #[test]
+        fn windows_listener_recovers_a_missed_release_through_the_manager() {
+            use crate::platform::windows::listener::tests::missed_release_events;
+            use HotkeyState::{Pressed, Released};
+            let mut state = ManagerState::new();
+            let hotkey = Hotkey::new(Modifiers::CMD, Key::K).unwrap();
+            state.hotkeys.insert(HotkeyId(0), hotkey);
+            let input = missed_release_events(hotkey);
+            assert_eq!(
+                input
+                    .iter()
+                    .filter(|e| e.key == Some(Key::K) && e.is_key_down)
+                    .count(),
+                2
+            );
+            let edges: Vec<_> = input
+                .iter()
+                .flat_map(|e| state.process_event(e))
+                .map(|e| e.state)
+                .collect();
+            assert_eq!(edges, [Pressed, Released, Pressed, Released]);
+            assert!(state.pressed_hotkeys.is_empty());
+        }
+
         #[test]
         fn keyed_hotkey_recovers_from_a_missed_key_up() {
             let mut state = ManagerState::new();

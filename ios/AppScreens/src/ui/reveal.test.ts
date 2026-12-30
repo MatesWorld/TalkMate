@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { revealOffset } from './reveal';
+import { keyboardCover, revealOffset } from './reveal';
 
 const word = { y: 48, height: 44 };
 
@@ -18,4 +18,12 @@ test('a field under the button or over the top is brought into view, within the 
   expect(revealOffset({ y: 100, height: 44 }, { offset: 180, room: 200, content: 400 })).toBe(88);
   expect(revealOffset({ y: 350, height: 44 }, { offset: 0, room: 200, content: 400 })).toBe(200);
   expect(revealOffset({ y: 100, height: 44 }, { offset: 50, room: 200, content: 400 })).toBeNull();
+});
+
+test('a floating iPad keyboard leaves Save in place, a docked keyboard lifts it', () => {
+  expect(keyboardCover(1024, { screenY: 180, height: 260 })).toBe(0);
+  expect(keyboardCover(1024, { screenY: 664, height: 360 })).toBe(360);
+  expect(keyboardCover(1024, { screenY: 900, height: 360 })).toBe(124);
+  expect(keyboardCover(1024, { screenY: 1024, height: 360 })).toBe(0);
+  expect(keyboardCover(844, { screenY: 510, height: 334 })).toBe(334);
 });

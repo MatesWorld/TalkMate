@@ -22,7 +22,7 @@ import type { IconName } from '../theme';
 import { PrimaryButton } from './buttons';
 import { Icon } from './Icon';
 import { Press } from './Press';
-import { revealOffset } from './reveal';
+import { keyboardCover, revealOffset } from './reveal';
 import { Txt, useFaceStyle } from './Txt';
 import { UndoBanner } from './UndoBanner';
 
@@ -46,7 +46,7 @@ function useKeyboardCover(sheetHeight: number): { covered: number; duration: num
     const subscriptions = [
       // Nothing for a keyboard that floats over the screen or is not there.
       Keyboard.addListener('keyboardWillChangeFrame', (event) =>
-        move(event, Math.max(0, Dimensions.get('screen').height - event.endCoordinates.screenY)),
+        move(event, keyboardCover(Dimensions.get('screen').height, event.endCoordinates)),
       ),
       Keyboard.addListener('keyboardWillHide', (event) => move(event, 0)),
     ];

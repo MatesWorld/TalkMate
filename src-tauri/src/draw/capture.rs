@@ -30,6 +30,23 @@ pub(super) fn permission() -> bool {
     native::permission()
 }
 
+/// Start once a real mark appears. No permission prompt, file or preview
+/// until the user finishes the picture. A cancelled mark drops the receiver.
+pub(super) fn prepare(monitor: tauri::Monitor) -> tokio::sync::oneshot::Receiver<RgbaImage> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    tauri::async_runtime::spawn_blocking(move || {
+        if send.is_closed() {
+            return;
+        }
+        if let Ok(screen) = capture(&monitor) {
+            if !send.is_closed() {
+                let _ = send.send(super::compose::background(screen));
+            }
+        }
+    });
+    receive
+}
+
 pub(super) fn capture(monitor: &tauri::Monitor) -> Result<RgbaImage, String> {
     let display = Display {
         x: monitor.position().x,

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { NoteRow } from '../../../contract/bridge';
+import { deletionMessage } from '../words/text';
 import { noteDay, noteName, shownNotes } from './notes';
 
 const note = (id: string, title: string, searchText = title.toLowerCase()): NoteRow => ({
@@ -42,4 +43,15 @@ test('a note says when it last changed', () => {
   expect(noteDay(at(2025, 10, 3), now)).toContain('2025');
   // The first of the month still has a yesterday.
   expect(noteDay(at(2026, 10, 30), new Date(2026, 11, 1))).toBe('Yesterday');
+});
+
+test('long titles and names still fit in an Undo offer without cutting a character', () => {
+  const name = 'a'.repeat(290);
+  expect(deletionMessage(name, 'note')).toBe(`Deleted “${name}”`);
+  const long = noteName(note('n', name + 'b'));
+  expect(long).toHaveLength(291);
+  for (const kind of ['note', 'word', 'shortcut', 'model'] as const) {
+    expect(deletionMessage(long, kind)).toBe(`Deleted ${kind}`);
+    expect(deletionMessage('👩🏽‍💻'.repeat(500), kind)).toBe(`Deleted ${kind}`);
+  }
 });

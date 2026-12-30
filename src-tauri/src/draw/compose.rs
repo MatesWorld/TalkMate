@@ -8,6 +8,18 @@ pub(super) fn letter(id: u32) -> char {
     char::from(b'A' + ((id - 1) % 26) as u8)
 }
 
+/// Fit the whole display to the saved picture while the user is drawing.
+/// This also bounds the background kept in memory between strokes.
+pub(super) fn background(screen: RgbaImage) -> RgbaImage {
+    if screen.width().max(screen.height()) > MAX_SIDE {
+        image::DynamicImage::ImageRgba8(screen)
+            .resize(MAX_SIDE, MAX_SIDE, imageops::FilterType::Triangle)
+            .into_rgba8()
+    } else {
+        screen
+    }
+}
+
 // Composite the same transparent artwork that was visible on screen.
 // The webview never receives the full desktop.
 pub(super) fn render(screen: RgbaImage, ink: &[u8]) -> Result<RgbaImage, String> {
@@ -18,15 +30,9 @@ pub(super) fn render(screen: RgbaImage, ink: &[u8]) -> Result<RgbaImage, String>
     limits.max_image_height = Some(MAX_SIDE);
     reader.limits(limits);
     let ink = reader.decode().map_err(|e| e.to_string())?.into_rgba8();
-    // Both images span the full display. Scale the desktop once, then
-    // overlay at the origin so window edges cannot clip or shift the mark.
-    let mut pixels = if screen.width().max(screen.height()) > MAX_SIDE {
-        image::DynamicImage::ImageRgba8(screen)
-            .resize(MAX_SIDE, MAX_SIDE, imageops::FilterType::Triangle)
-            .into_rgba8()
-    } else {
-        screen
-    };
+    // Both images span the full display. Overlay at the origin so
+    // window edges cannot clip or shift the mark.
+    let mut pixels = background(screen);
     let (width, height) = pixels.dimensions();
     let layer = if ink.dimensions() == (width, height) {
         ink

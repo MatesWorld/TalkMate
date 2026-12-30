@@ -48,23 +48,21 @@ impl LocalData for AppData<'_> {
         Ok(match kind {
             Kind::Shortcut => self
                 .stores()
-                .voice_shortcuts()
+                .sync_shortcuts()?
                 .into_iter()
                 .map(|shortcut| (shortcut.id, shortcut.updated_at))
                 .collect(),
             Kind::Vocabulary => self
                 .stores()
-                .vocabulary_entries()
+                .sync_vocabulary()?
                 .into_iter()
                 .map(|entry| (entry.id, entry.updated_at))
                 .collect(),
-            Kind::Note => self.with_notes(|notes| {
-                notes
-                    .notes()
-                    .into_iter()
-                    .map(|note| (note.id, note.updated_at))
-                    .collect()
-            }),
+            Kind::Note => self
+                .with_notes(|notes| notes.sync_notes())?
+                .into_iter()
+                .map(|note| (note.id, note.updated_at))
+                .collect(),
             Kind::Dictation => self.history().sync_versions()?,
             Kind::Screenshot | Kind::NoteScreenshot => {
                 self.history().screenshot_sync_versions(kind)?
@@ -83,20 +81,20 @@ impl LocalData for AppData<'_> {
         match kind {
             Kind::Shortcut => self
                 .stores()
-                .voice_shortcuts()
+                .sync_shortcuts()?
                 .into_iter()
                 .filter(|shortcut| wanted(&shortcut.id))
                 .map(|shortcut| outgoing(&shortcut.id, &shortcut.updated_at, &shortcut))
                 .collect(),
             Kind::Vocabulary => self
                 .stores()
-                .vocabulary_entries()
+                .sync_vocabulary()?
                 .into_iter()
                 .filter(|entry| wanted(&entry.id))
                 .map(|entry| outgoing(&entry.id, &entry.updated_at, &entry))
                 .collect(),
             Kind::Note => self
-                .with_notes(|notes| notes.notes())
+                .with_notes(|notes| notes.sync_notes())?
                 .into_iter()
                 .filter(|note| wanted(&note.id))
                 .map(|note| outgoing(&note.id, &note.updated_at, &note))
@@ -168,24 +166,10 @@ impl LocalData for AppData<'_> {
                 });
                 let history = self.history();
                 let stored = self.with_notes(|store| {
-                    for id in removed {
-                        if let Err(error) = store.remove(id) {
-                            log::warn!("Sync could not remove a note: {error:#}");
-                        }
-                        if let Err(error) = history.delete_note_screenshots(id) {
-                            log::warn!("Sync could not remove a note's screenshots: {error:#}");
-                        }
-                    }
-                    let mut stored = Vec::new();
-                    for note in notes {
-                        let version = (note.id.clone(), note.updated_at.clone());
-                        match store.apply_synced(note) {
-                            Ok(()) => stored.push(version),
-                            Err(error) => log::warn!("Sync could not store a note: {error:#}"),
-                        }
-                    }
-                    stored
-                });
+                    apply_notes(store, notes, removed, |id| {
+                        history.delete_note_screenshots(id)
+                    })
+                })?;
                 let _ = self.0.emit(NOTES_CHANGED_EVENT, ());
                 Ok(applied(stored, Vec::new()))
             }
@@ -224,6 +208,25 @@ impl LocalData for AppData<'_> {
     }
 }
 
+fn apply_notes(
+    store: &mut NoteStore,
+    notes: Vec<crate::stores::notes::Note>,
+    removed: &[String],
+    delete_screenshots: impl Fn(&str) -> anyhow::Result<()>,
+) -> anyhow::Result<Vec<(String, String)>> {
+    for id in removed {
+        store.remove(id)?;
+        delete_screenshots(id)?;
+    }
+    let mut stored = Vec::new();
+    for note in notes {
+        let version = (note.id.clone(), note.updated_at.clone());
+        store.apply_synced(note)?;
+        stored.push(version);
+    }
+    Ok(stored)
+}
+
 fn outgoing(id: &str, version: &str, item: &impl Serialize) -> anyhow::Result<Outgoing> {
     Ok(Outgoing {
         id: id.to_string(),
@@ -251,5 +254,63 @@ fn applied(stored: Vec<(String, String)>, losers: Vec<String>) -> Applied {
             .filter(|(id, _)| !losers.contains(id))
             .collect(),
         losers,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn an_unreadable_note_leaves_others_visible_but_stops_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = NoteStore::load(dir.path());
+        let kept = store.create("kept").unwrap();
+        let other = store.create("other").unwrap();
+        let path = dir.path().join("notes").join(format!("{}.json", other.id));
+        fs::write(&path, "{").unwrap();
+        let store = NoteStore::load(dir.path());
+        assert_eq!(store.notes(), [kept.clone()]);
+        assert!(store.sync_notes().is_err());
+        fs::remove_file(path).unwrap();
+        assert_eq!(NoteStore::load(dir.path()).sync_notes().unwrap(), [kept]);
+    }
+
+    #[test]
+    fn note_failures_are_retried_before_deleting_screenshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = NoteStore::load(dir.path());
+        let note = store.create("original").unwrap();
+        let path = dir.path().join("notes").join(format!("{}.json", note.id));
+        let mut edited = note.clone();
+        edited.html = "edited".into();
+        fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        assert!(apply_notes(&mut store, vec![edited.clone()], &[], |_| unreachable!()).is_err());
+        assert_eq!(store.notes(), [note]);
+        fs::remove_dir(path.with_extension("json.tmp")).unwrap();
+        apply_notes(&mut store, vec![edited.clone()], &[], |_| unreachable!()).unwrap();
+        assert_eq!(NoteStore::load(dir.path()).notes(), [edited.clone()]);
+
+        let removed = std::slice::from_ref(&edited.id);
+        fs::rename(&path, path.with_extension("bak")).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(apply_notes(&mut store, vec![], removed, |_| panic!(
+            "screenshots deleted"
+        ))
+        .is_err());
+        assert_eq!(store.notes(), [edited.clone()]);
+        fs::remove_dir(&path).unwrap();
+        fs::rename(path.with_extension("bak"), &path).unwrap();
+        let deleted = std::cell::Cell::new(false);
+        apply_notes(&mut store, vec![], removed, |id| {
+            assert_eq!(id, edited.id);
+            assert!(!path.exists());
+            deleted.set(true);
+            Ok(())
+        })
+        .unwrap();
+        assert!(deleted.get());
+        assert!(NoteStore::load(dir.path()).notes().is_empty());
     }
 }

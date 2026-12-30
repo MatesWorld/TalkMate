@@ -1,7 +1,7 @@
 import { createBridge } from './client';
 import { appTransport } from './transport';
 
-export { BridgeError } from './client';
+export { BridgeError, canCoverUndo } from './client';
 export type { Bridge } from './client';
 export { ask, SurfaceContext, useBridge, useSnapshot, useSurface } from './snapshot';
 export type { Snapshot } from './snapshot';

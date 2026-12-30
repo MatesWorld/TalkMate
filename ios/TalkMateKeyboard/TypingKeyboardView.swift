@@ -29,6 +29,7 @@ struct KeyModel {
     var alternates: [String] = []
     var style = Style.character
     var latched = false
+    var selectsText = false
     /// iPad keys: the frame's width in key pitches. Nil takes the rest of the row, as the space bar does.
     var units: CGFloat? = nil
     /// iPad keys: the character typed by pulling the key down, drawn above the label.
@@ -158,6 +159,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         var symbolShift = false
         var returnTitle = "return"
         var returnEnabled = true
+        var returnSelectionEnabled = false
         var needsGlobe = false
         var variant = KeyboardVariant.standard
         /// Field kind driving the iPhone 3x4 number/decimal pad.
@@ -189,11 +191,11 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     var onSwipe: (([CGPoint]) -> Void)?
     /// The swipe's path so far, as the finger moves, for the bar's preview.
     var onSwipeMoved: (([CGPoint]) -> Void)?
-    var onCursorDragBegan: (() -> Void)?
-    /// The space-bar trackpad moved the cursor by characters (positive is forward) and lines
+    var onCursorDragBegan: ((_ selecting: Bool) -> Bool)?
+    /// The trackpad moved the cursor by characters (positive is forward) and lines
     /// (positive is down).
     var onCursorMove: ((_ characters: Int, _ lines: Int) -> Void)?
-    var onCursorDragEnded: (() -> Void)?
+    var onCursorDragEnded: ((_ cancelled: Bool) -> Void)?
     /// Holding the emoji key hides the keys and reports the finger until it lifts.
     var onEmojiHold: ((EmojiHold) -> Void)?
     /// Keeps the keys hidden through any relayout while the emoji key is held.
@@ -222,6 +224,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// Space above this view that popups may draw into: the suggestion bar.
     var popupHeadroom: CGFloat = 0
     private(set) var isDraggingCursor = false
+    private(set) var isSelectingText = false
     var isTouching: Bool { !tracks.isEmpty }
     private var lastInput: ContinuousClock.Instant?
 
@@ -666,7 +669,11 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         } else {
             primary ? .primary : .utility
         }
-        return KeyModel(kind: .enter, label: configuration.returnTitle, symbol: symbol, style: style)
+        // Dictation covers the keys. The controller checks its live state
+        // when a hold begins, so a cached Return key never loses the gesture.
+        let selectsText = configuration.returnSelectionEnabled && configuration.returnEnabled
+            && configuration.variant != .emojiSearch
+        return KeyModel(kind: .enter, label: configuration.returnTitle, symbol: symbol, style: style, selectsText: selectsText)
     }
 
     /// Long-press alternatives from Apple's English (US) keyboard. The base character comes first.
@@ -745,8 +752,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // The keys are hidden while the emoji key is held.
-        guard !tracks.values.contains(where: \.emojiHold) else { return }
+        // Neither a held emoji nor an active selection should type through hidden keys.
+        guard !tracks.values.contains(where: { $0.emojiHold || ($0.trackpad && $0.origin == .enter) }) else { return }
         for touch in touches {
             dismissPreview()
             let point = touch.location(in: self)
@@ -791,6 +798,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
                 onDeleteBegan?()
             case .space:
                 if cursorDraggingEnabled { scheduleTrackpad(track) }
+            case .enter where key.selectsText:
+                if cursorDraggingEnabled { scheduleTrackpad(track) }
             case .emoji:
                 scheduleEmojiHold(track)
             default: break
@@ -810,13 +819,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             // Bound retained samples even when a finger is dragged for a long time.
             if track.points.count > 512 { track.points = track.points.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) }
             if track.trackpad {
-                let characters = Int((point.x - track.trackpadAnchor.x) / Self.trackpadColumn)
-                let lines = Int((point.y - track.trackpadAnchor.y) / Self.trackpadLine)
-                if characters != 0 || lines != 0 {
-                    track.trackpadAnchor.x += CGFloat(characters) * Self.trackpadColumn
-                    track.trackpadAnchor.y += CGFloat(lines) * Self.trackpadLine
-                    onCursorMove?(characters, lines)
-                }
+                moveTrackpad(track, to: point)
                 continue
             }
             if track.emojiHold {
@@ -897,7 +900,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             defer { finishVisuals(track) }
             let point = touch.location(in: self)
             if track.trackpad {
-                endTrackpad()
+                if track.origin == .enter { moveTrackpad(track, to: point) }
+                endTrackpad(cancelled: false)
                 continue
             }
             if track.emojiHold {
@@ -952,7 +956,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// Ends a gesture without acting on it. `track` is already out of `tracks`.
     private func cancel(_ track: TouchTrack) {
         guard !track.consumed else { return }
-        if track.trackpad { endTrackpad() }
+        if track.trackpad { endTrackpad(cancelled: true) }
         if track.emojiHold { endEmojiHold(at: nil) }
         if track.origin == .delete {
             if track.deleteSwiping { onDeleteSwipeEnded?() } else { onDeleteEnded?() }
@@ -1057,13 +1061,31 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         track.timer = Task { [weak self, weak track] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self, let track, !track.consumed, self.cursorDraggingEnabled else { return }
+            let selecting = track.origin == .enter
+            // A held action key must never send on lift, even in a field
+            // that cannot support selection.
+            let otherKeyHeld = self.tracks.values.contains { $0 !== track && !$0.consumed }
+            if (selecting && otherKeyHeld) || self.onCursorDragBegan?(selecting) == false {
+                track.consumed = true
+                self.finishVisuals(track)
+                return
+            }
             track.trackpad = true
             track.trackpadAnchor = track.points.last ?? track.start
             self.isDraggingCursor = true
+            self.isSelectingText = selecting
             for cap in self.caps { cap.blank = true }
             UISelectionFeedbackGenerator().selectionChanged()
-            self.onCursorDragBegan?()
         }
+    }
+
+    private func moveTrackpad(_ track: TouchTrack, to point: CGPoint) {
+        let characters = Int((point.x - track.trackpadAnchor.x) / Self.trackpadColumn)
+        let lines = Int((point.y - track.trackpadAnchor.y) / Self.trackpadLine)
+        guard characters != 0 || lines != 0 else { return }
+        track.trackpadAnchor.x += CGFloat(characters) * Self.trackpadColumn
+        track.trackpadAnchor.y += CGFloat(lines) * Self.trackpadLine
+        onCursorMove?(characters, lines)
     }
 
     private func scheduleEmojiHold(_ track: TouchTrack) {
@@ -1092,11 +1114,12 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// How far an iPad key is pulled down before it types its secondary character.
     private static let flickDistance: CGFloat = 18
 
-    private func endTrackpad() {
+    private func endTrackpad(cancelled: Bool) {
         guard isDraggingCursor else { return }
         isDraggingCursor = false
+        isSelectingText = false
         for cap in caps { cap.blank = false }
-        onCursorDragEnded?()
+        onCursorDragEnded?(cancelled)
     }
 
     private func showPopup(for track: TouchTrack) {
@@ -1276,6 +1299,7 @@ private final class KeyCapView: UIView {
         }
         layoutLabels()
         accessibilityLabel = Self.accessibilityLabel(for: model)
+        accessibilityHint = model.selectsText ? "Hold and slide to select text" : nil
         accessibilityValue = switch model.kind {
         case .shift: model.symbol == "capslock.fill" ? "Caps Lock" : (model.latched ? "On" : "Off")
         case .capsLock: model.latched ? "On" : "Off"

@@ -1,21 +1,14 @@
 //! Splits long recordings into windows the speech model decodes in one pass.
 //!
-//! Parakeet decodes at most ~15 s at a time. Recordings up to
-//! [`WHOLE_RECORDING_SAMPLES`] go to the engine whole, which windows them
-//! itself. Longer audio is cut at pauses into spans of at most
-//! [`KEEP_MAX_SAMPLES`]; each span is decoded with a few seconds of
-//! neighbouring audio on both sides, and only the words that start inside the
-//! span are kept. The context keeps casing and punctuation natural across
-//! cuts, and cutting in a pause keeps every word on one side.
+//! Cohere uses neighbouring audio on both sides of a pause cut and keeps
+//! only the words that start inside the span. Fluid Speech and audio LLMs
+//! decode each span on its own and use lookaheads for punctuation and casing.
 //!
+//! The 30 s whole-recording limit for Fluid Speech comes from Parakeet tests.
 //! Measured on LibriSpeech: whole decoding is more accurate up to ~30 s
 //! (3.2% vs 3.6% words wrong on 15–30 s clips), pause cuts from ~45 s on
 //! (2.1% vs 2.3% at 90 s, 2.2% vs 2.6% at 9 min), and long engine-windowed
 //! recordings occasionally lose a whole window of speech.
-//!
-//! Those are [`SegmentPolicy::PARAKEET`]'s values. Models without word timings
-//! use [`SegmentPolicy::pause_cut`]: spans cut at pauses, decoded without
-//! context, and cut even in short dictations so most decode while recording.
 //!
 //! Cut decisions only look at audio up to `span start + keep_max_samples`, so a
 //! cut made while recording never moves when more audio arrives. That lets
@@ -37,13 +30,9 @@ use talkmate_core::seams;
 use crate::audio_toolkit::constants::ASR_SAMPLE_RATE;
 
 const SAMPLES_PER_SECOND: usize = ASR_SAMPLE_RATE as usize;
-/// Recordings up to this length are decoded whole, without cuts.
-pub(crate) const WHOLE_RECORDING_SAMPLES: usize = SAMPLES_PER_SECOND * 30;
 /// Longest audio FluidAudio decodes in one model pass (14.96 s); windows
 /// stay within it so the engine never splits and re-merges them.
 pub(super) const SINGLE_PASS_SAMPLES: usize = 239_360;
-/// Longest span kept from one window.
-const KEEP_MAX_SAMPLES: usize = SAMPLES_PER_SECOND * 9;
 /// A cut lands in the last part of each span, where a pause is searched for.
 const PAUSE_SEARCH_SAMPLES: usize = SAMPLES_PER_SECOND * 4;
 /// Audio decoded before and after a span, so words near a cut keep context.
@@ -152,9 +141,7 @@ impl Segment {
     }
 }
 
-/// How a recording is cut into windows. Parakeet decodes each span with
-/// context on both sides and keeps words by timestamp; a model without word
-/// timings decodes each pause-cut span on its own instead.
+/// How a recording is cut into windows for a particular speech model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SegmentPolicy {
     /// Recordings up to this length are decoded whole, without cuts.
@@ -172,14 +159,6 @@ pub(crate) struct SegmentPolicy {
 }
 
 impl SegmentPolicy {
-    pub(crate) const PARAKEET: Self = Self {
-        whole_recording_samples: WHOLE_RECORDING_SAMPLES,
-        keep_max_samples: KEEP_MAX_SAMPLES,
-        context: true,
-        skip_silent_windows: false,
-        lookahead: false,
-    };
-
     /// Context-free spans of at most `keep_max_seconds`, cut at pauses, for
     /// recordings longer than `whole_seconds`.
     pub(crate) const fn pause_cut(keep_max_seconds: usize, whole_seconds: usize) -> Self {
@@ -207,12 +186,6 @@ pub(crate) struct Segmenter {
     cuts: Vec<usize>,
     /// The level below which a frame counted as quiet when each cut was made.
     quiet_below_db: Vec<f32>,
-}
-
-impl Default for Segmenter {
-    fn default() -> Self {
-        Self::new(SegmentPolicy::PARAKEET)
-    }
 }
 
 impl Segmenter {
@@ -386,12 +359,6 @@ fn percentile(values: &[f32], fraction: f32) -> f32 {
     let below = position.floor() as usize;
     let above = position.ceil() as usize;
     sorted[below] + (sorted[above] - sorted[below]) * (position - below as f32)
-}
-
-/// Splits a recording into segments in one go.
-#[cfg(test)]
-pub(crate) fn segment(samples: &[f32]) -> Vec<Segment> {
-    segment_with(samples, SegmentPolicy::PARAKEET)
 }
 
 #[cfg(test)]
@@ -589,6 +556,7 @@ impl SegmentCache {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{COHERE_SEGMENT_POLICY, FLUID_SPEECH_SEGMENT_POLICY};
     use super::*;
 
     const SECOND: usize = SAMPLES_PER_SECOND;
@@ -609,20 +577,23 @@ mod tests {
 
     #[test]
     fn short_recordings_decode_whole() {
-        let audio = speech_with_pauses(30, &[8.0, 16.0]);
-        assert_eq!(segment(&audio), vec![Segment::whole(0..audio.len())]);
-        assert!(lookahead_segmenter(&audio)
-            .lookaheads(audio.len(), true)
-            .is_empty());
+        for (policy, seconds) in [
+            (FLUID_SPEECH_SEGMENT_POLICY, 30),
+            (COHERE_SEGMENT_POLICY, 13),
+        ] {
+            let audio = speech_with_pauses(seconds, &[8.0, 16.0]);
+            assert_eq!(
+                segment_with(&audio, policy),
+                vec![Segment::whole(0..audio.len())]
+            );
+            let mut segmenter = Segmenter::new(policy);
+            segmenter.push(&audio);
+            assert!(segmenter.lookaheads(audio.len(), true).is_empty());
+        }
     }
 
-    const LOOKAHEAD: SegmentPolicy = SegmentPolicy {
-        lookahead: true,
-        ..SegmentPolicy::pause_cut(10, 30)
-    };
-
     fn lookahead_segmenter(audio: &[f32]) -> Segmenter {
-        let mut segmenter = Segmenter::new(LOOKAHEAD);
+        let mut segmenter = Segmenter::new(FLUID_SPEECH_SEGMENT_POLICY);
         segmenter.push(audio);
         segmenter
     }
@@ -659,7 +630,7 @@ mod tests {
     fn lookaheads_made_while_recording_match_the_final_ones() {
         let audio = speech_with_pauses(60, &[5.0, 8.0, 16.0, 24.5, 31.0, 40.0, 47.0, 55.0]);
         let finished = lookahead_segmenter(&audio).lookaheads(audio.len(), true);
-        let mut live = Segmenter::new(LOOKAHEAD);
+        let mut live = Segmenter::new(FLUID_SPEECH_SEGMENT_POLICY);
         let mut heard = 0;
         for chunk in audio.chunks(SECOND / 3) {
             live.push(chunk);
@@ -700,7 +671,7 @@ mod tests {
     #[test]
     fn long_recordings_cut_in_pauses_and_cover_every_sample_once() {
         let audio = speech_with_pauses(40, &[7.0, 13.5, 21.0, 29.0, 36.0]);
-        let segments = segment(&audio);
+        let segments = segment_with(&audio, COHERE_SEGMENT_POLICY);
         let starts: Vec<usize> = segments.iter().map(|s| s.keep_samples.start).collect();
         // Each cut lands inside a pause.
         for start in &starts[1..] {
@@ -716,7 +687,13 @@ mod tests {
             assert_eq!(pair[0].keep_samples.end, pair[1].keep_samples.start);
         }
         for s in &segments {
-            assert!(s.window.len() <= SINGLE_PASS_SAMPLES);
+            assert!(
+                s.window.len()
+                    <= LEFT_CONTEXT_SAMPLES
+                        + COHERE_SEGMENT_POLICY.keep_max_samples
+                        + RIGHT_CONTEXT_SAMPLES
+            );
+            assert!(s.window.end - s.keep_samples.end <= RIGHT_CONTEXT_SAMPLES);
             assert!(s.keep_samples.start - s.window.start <= LEFT_CONTEXT_SAMPLES);
         }
         assert_eq!(segments.last().unwrap().keep.unwrap().end, None);
@@ -725,7 +702,7 @@ mod tests {
     #[test]
     fn cuts_made_while_recording_match_the_final_ones() {
         let audio = speech_with_pauses(60, &[5.0, 8.0, 16.0, 24.5, 31.0, 40.0, 47.0, 55.0]);
-        let mut live = Segmenter::default();
+        let mut live = Segmenter::new(COHERE_SEGMENT_POLICY);
         let mut decoded_live = Vec::new();
         for chunk in audio.chunks(SECOND / 3) {
             live.push(chunk);
@@ -736,7 +713,7 @@ mod tests {
                 }
             }
         }
-        let finished = segment(&audio);
+        let finished = segment_with(&audio, COHERE_SEGMENT_POLICY);
         assert!(decoded_live.len() >= finished.len() - 2);
         for segment in &decoded_live {
             assert!(finished.contains(segment), "{segment:?} was not final");
@@ -746,8 +723,11 @@ mod tests {
     #[test]
     fn continuous_speech_still_cuts_within_the_limit() {
         let audio = speech_with_pauses(40, &[]);
-        for s in segment(&audio) {
-            assert!(s.keep_samples.end.min(audio.len()) - s.keep_samples.start <= KEEP_MAX_SAMPLES);
+        for s in segment_with(&audio, COHERE_SEGMENT_POLICY) {
+            assert!(
+                s.keep_samples.end.min(audio.len()) - s.keep_samples.start
+                    <= COHERE_SEGMENT_POLICY.keep_max_samples
+            );
         }
     }
 
@@ -788,7 +768,7 @@ mod tests {
     #[test]
     fn windows_after_the_start_fade_in() {
         let audio = vec![1.0; 40 * SECOND];
-        let segments = segment(&audio);
+        let segments = segment_with(&audio, COHERE_SEGMENT_POLICY);
         let second = segments[1].audio(&audio);
         assert_eq!(second[0], 0.0);
         assert!(second[FADE_IN_SAMPLES] == 1.0);
@@ -799,7 +779,7 @@ mod tests {
     fn cache_decodes_each_segment_once() {
         let cache = SegmentCache::new(Default::default());
         let audio = speech_with_pauses(40, &[8.0, 16.0, 24.0, 32.0]);
-        let segment = segment(&audio).remove(0);
+        let segment = segment_with(&audio, COHERE_SEGMENT_POLICY).remove(0);
         let mut calls = 0;
         for _ in 0..2 {
             let decoded = cache

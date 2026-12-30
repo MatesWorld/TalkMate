@@ -266,12 +266,15 @@ public struct DictationEditWatch: Sendable {
     /// is new writing, never an edit of it.
     public mutating func observe(
         document: UUID?, eligible: Bool, now: TimeInterval,
+        selecting: @autoclosure () -> Bool = false,
         before readBefore: @autoclosure () -> String?, after readAfter: @autoclosure () -> String?
     ) -> Edit? {
         guard var current = tracked else { return nil }
         guard eligible, current.document == document, now >= current.at, now - current.at < Self.editWindow else {
             return settle()
         }
+        // The host omits selected text from both sides. Wait for the actual edit.
+        guard !selecting() else { return nil }
         let before = readBefore(), after = readAfter()
         if current.latest != nil, (before ?? "").isEmpty, (after ?? "").isEmpty { return settle() }
         if let span = Self.locate(current, before: before, after: after) { current.latest = span }

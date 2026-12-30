@@ -162,7 +162,8 @@ public enum EmojiGroup: String, CaseIterable, Sendable {
 
     /// Moves `emoji` to the front of the recent list, keeping at most 30.
     public static func recording(_ emoji: String, in recents: [String]) -> [String] {
-        Array(([emoji] + recents.filter { $0 != emoji }).prefix(30))
+        let base = EmojiText.withoutSkinTone(emoji)
+        return Array(([emoji] + recents.filter { EmojiText.withoutSkinTone($0) != base }).prefix(30))
     }
 }
 

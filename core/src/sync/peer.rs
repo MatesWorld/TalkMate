@@ -343,13 +343,13 @@ impl Ledger {
 
     /// A missing or unreadable file at launch is different from a saved
     /// empty list, even if there was only one item.
-    pub fn recover_clipboard(&mut self) {
+    pub fn recover_missing(&mut self, kind: Kind) {
         if self
             .entries
             .values()
-            .any(|entry| entry.kind == Kind::Clipboard && entry.version.is_some())
+            .any(|entry| entry.kind == kind && entry.version.is_some())
         {
-            self.lose(Kind::Clipboard);
+            self.lose(kind);
         }
     }
 
@@ -1192,6 +1192,27 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_file_recovers_even_one_item_but_a_saved_empty_list_deletes_it() {
+        let (a, b) = (Device::new("a"), Device::new("b"));
+        for kind in [
+            Kind::Shortcut,
+            Kind::Vocabulary,
+            Kind::Note,
+            Kind::Clipboard,
+        ] {
+            a.set(kind, "item", "saved");
+            a.sync_with(&b);
+            b.delete(kind, "item");
+            b.ledger.lock().unwrap().recover_missing(kind);
+            b.sync_with(&a);
+            assert_eq!(b.all(kind), ["item=saved"]);
+            b.delete(kind, "item");
+            b.sync_with(&a);
+            assert!(a.all(kind).is_empty());
+        }
+    }
+
+    #[test]
     fn a_list_lost_on_one_device_comes_back_instead_of_emptying_the_other() {
         let (a, b) = (Device::new("a"), Device::new("b"));
         a.set(Kind::Vocabulary, "v1", "Kubernetes");
@@ -1306,14 +1327,19 @@ mod tests {
     #[test]
     fn a_forgotten_peer_starts_again_from_the_start() {
         let (a, b) = (Device::new("a"), Device::new("b"));
-        b.set(Kind::Note, "n1", "one");
+        a.set(Kind::Note, "n1", "one");
+        b.set(Kind::Note, "n2", "two");
         a.sync_with(&b);
-        a.delete(Kind::Note, "n1");
-        b.ledger.lock().unwrap().forget_peer("a");
+        let request = || {
+            let mut ledger = a.ledger.lock().unwrap();
+            pollster::block_on(ledger.request(&a, "b", &Kind::PEER, a.now())).unwrap()
+        };
+        let before = request();
+        assert!(before.after > 0 && before.since > 0);
         a.ledger.lock().unwrap().forget_peer("b");
-        a.sync_with(&b);
-        // The delete still arrives: a tombstone travels like an edit.
-        assert!(b.all(Kind::Note).is_empty());
+        let after = request();
+        assert_eq!((after.after, after.since), (0, 0));
+        assert_eq!(after.changes.len(), 2);
     }
 
     /// Edits, deletes and syncs in a random order on three devices, with

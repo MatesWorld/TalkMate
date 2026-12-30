@@ -18,6 +18,33 @@ pub fn load_or<T: DeserializeOwned>(path: &Path, default: T) -> T {
         .unwrap_or(default)
 }
 
+/// A missing list can be recreated from peers. A damaged one must not be
+/// overwritten or advertised as empty.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Load {
+    Missing,
+    Complete,
+    Failed,
+}
+
+impl Load {
+    pub(super) fn check(self) -> anyhow::Result<()> {
+        anyhow::ensure!(self != Self::Failed, "Could not read all saved items");
+        Ok(())
+    }
+}
+
+pub(super) fn load_list<T: DeserializeOwned>(path: &Path) -> (Vec<T>, Load) {
+    match fs::read(path) {
+        Ok(data) => match serde_json::from_slice(&data) {
+            Ok(items) => (items, Load::Complete),
+            Err(_) => (Vec::new(), Load::Failed),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), Load::Missing),
+        Err(_) => (Vec::new(), Load::Failed),
+    }
+}
+
 /// Saves `value` as pretty-printed JSON with sorted keys, atomically.
 /// Parent directories are created as needed (callers hand us a path inside
 /// the Tauri app data directory, which may not exist on first run).

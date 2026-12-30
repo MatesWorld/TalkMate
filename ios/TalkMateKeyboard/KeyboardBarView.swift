@@ -26,6 +26,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onPage: ((OptionsScreenModel.Page) -> Void)?
     var onHide: (() -> Void)?
     var onUndoDictation: (() -> Void)?
+    var onDeselect: (() -> Void)?
+    var showsDeselect = false {
+        didSet { if showsDeselect != oldValue { updateVisibility() } }
+    }
     var onPaste: (() -> Void)?
     var onNextKeyboard: (() -> Void)?
     var onKeyboardListTouch: ((UIButton, UIEvent) -> Void)?
@@ -56,6 +60,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private let optionsButton = BarButton()
     private var optionsMenu: KeyboardDropdown?
     private let slots = UIStackView()
+    private var emojiStrip: InlineEmojiStrip?
     private var buttons: [UIButton] = []
     private var dividers: [UIView] = []
     private var equalSlotWidths: [NSLayoutConstraint] = []
@@ -64,6 +69,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private var announcedShortcut: String?
     private let message = UILabel()
     private var flashText: String?
+    private var isSetupHint = false
     /// Actionable two-line notice with a trailing pill button (such as Allow Paste › Settings).
     var actionNotice: KeyboardClipboardNotice? {
         didSet {
@@ -110,6 +116,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         set { middleTop.constant = newValue }
     }
     private let undoButton = UIButton(type: .custom)
+    private let deselectButton = UIButton(type: .custom)
     private let clipboardRow = UIStackView()
     private let pasteButton = UIButton(type: .custom)
     private let codeButton = UIButton(type: .custom)
@@ -201,6 +208,15 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         undoButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         undoButton.addAction(UIAction { [weak self] _ in self?.onUndoDictation?() }, for: .touchUpInside)
 
+        var deselectConfig = undoConfig
+        deselectConfig.title = "Deselect"
+        deselectConfig.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12.5, weight: .medium))
+        deselectButton.configuration = deselectConfig
+        deselectButton.accessibilityLabel = "Deselect"
+        deselectButton.accessibilityHint = "Keeps the text and places the cursor after it"
+        deselectButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
+        deselectButton.addAction(UIAction { [weak self] _ in self?.onDeselect?() }, for: .touchUpInside)
+
         var pasteConfig = UIButton.Configuration.plain()
         pasteConfig.image = UIImage(
             systemName: "doc.on.clipboard",
@@ -284,14 +300,14 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, clipboardRow, talkFace, talkButton] {
+        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
         // Taller suggestions and notices can extend above the buttons. Move just those
         // controls down far enough to clear the edge of the keyboard extension.
-        let centered = [slots, message, actionNoticeRow, undoButton, clipboardRow].flatMap { control in
+        let centered = [slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
             [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
@@ -328,6 +344,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             undoButton.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             undoButton.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
             undoButton.heightAnchor.constraint(equalToConstant: pillHeight),
+            deselectButton.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
+            deselectButton.widthAnchor.constraint(lessThanOrEqualTo: middleBand.widthAnchor, constant: -8),
+            deselectButton.heightAnchor.constraint(equalToConstant: pillHeight),
             clipboardRow.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             clipboardRow.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             clipboardRow.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
@@ -390,7 +409,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     /// Options, Talk and the Dictation Screen use the same icon size as Done.
     nonisolated static let iconSize = KeyboardAppearance.size(.iconSize)
     static let closeSymbol = "xmark"
-    static let closeIcon = UIImage(systemName: closeSymbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
     static let talkIcon = UIImage(systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
         ?? KeyboardAppearance.icon(.talk).image(filled: true, size: iconSize)
     /// Extra padding on the emoji keyboard and Options Screens.
@@ -406,9 +424,41 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
     )
 
-    /// Up to three suggestions. A typed word appears in quotes; a pending autocorrection or
-    /// retroactive revert pill is highlighted; an emoji uses a larger font.
-    func show(_ suggestions: [Suggestion]) {
+    func endEmojiSearch() {
+        if emojiStrip != nil { show([]) }
+    }
+
+    /// A colon search uses the whole row. Ordinary suggestions keep their three slots.
+    func show(_ suggestions: [Suggestion], emojiSearch: Bool = false) {
+        if emojiSearch, !suggestions.isEmpty {
+            // Only the passive hint from keyboard launch yields to an explicit search.
+            if isSetupHint {
+                messageTask?.cancel()
+                flashText = nil
+                isSetupHint = false
+            }
+            if emojiStrip == nil {
+                let strip = InlineEmojiStrip()
+                strip.onSelect = { [weak self] index in
+                    self?.onPress?()
+                    self?.onSuggestion?(index)
+                }
+                strip.translatesAutoresizingMaskIntoConstraints = false
+                addSubview(strip)
+                NSLayoutConstraint.activate([
+                    strip.leadingAnchor.constraint(equalTo: slots.leadingAnchor),
+                    strip.trailingAnchor.constraint(equalTo: slots.trailingAnchor),
+                    strip.topAnchor.constraint(equalTo: slots.topAnchor),
+                    strip.bottomAnchor.constraint(equalTo: slots.bottomAnchor)
+                ])
+                emojiStrip = strip
+            }
+            emojiStrip?.matches = suggestions
+            updateVisibility()
+            return
+        }
+        emojiStrip?.removeFromSuperview()
+        emojiStrip = nil
         let shortcut = suggestions.last?.kind == .shortcut
         if showingShortcut != shortcut {
             showingShortcut = shortcut
@@ -459,9 +509,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     /// A short message in place of the suggestions, such as "Still transcribing. Try again in a moment.".
-    func flash(_ text: String, seconds: Double = 2.5) {
+    func flash(_ text: String, seconds: Double = 2.5, setupHint: Bool = false) {
         closeOptions()
         messageTask?.cancel()
+        isSetupHint = setupHint
         flashText = text
         UIAccessibility.post(notification: .announcement, argument: text)
         updateVisibility()
@@ -476,8 +527,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private func updateOptionsButton() {
         let open = optionsMenu != nil
         optionsButton.accessibilityLabel = open ? "Close options" : "Options"
-        if open { optionsButton.setCloseIcon() }
-        else { optionsButton.setIcon(KeyboardAppearance.icon(.options).image(filled: true, size: Self.iconSize)) }
+        optionsButton.setSymbol(open ? Self.closeSymbol : "square.grid.2x2")
     }
 
     func closeOptions() {
@@ -561,15 +611,17 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private enum Middle {
-        case flash, actionNotice, notice, undo, clipboard, slots, empty
+        case deselect, flash, actionNotice, notice, undo, clipboard, slots, emoji, empty
     }
 
     private var activeMiddle: Middle {
+        if showsDeselect { return .deselect }
         if flashText != nil { return .flash }
         if actionNotice != nil { return .actionNotice }
         if notice != nil { return .notice }
         if showsUndo { return .undo }
         if clipboardOffer != nil { return .clipboard }
+        if emojiStrip != nil { return .emoji }
         if buttons[0].isEnabled { return .slots }
         return .empty
     }
@@ -583,8 +635,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         }
         message.isHidden = active != .flash && active != .notice
         actionNoticeRow.isHidden = active != .actionNotice
+        deselectButton.isHidden = active != .deselect
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
+        emojiStrip?.isHidden = active != .emoji
         slots.isHidden = active != .slots
     }
 
@@ -601,7 +655,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             button.tintColor = color
             button.backgroundColor = button.tag == 1 ? pillFill : .clear
         }
-        for button in [undoButton, pasteButton, codeButton] {
+        for button in [undoButton, deselectButton, pasteButton, codeButton] {
             var config = button.configuration ?? .plain()
             config.baseForegroundColor = .label
             config.background.backgroundColor = pillFill
@@ -616,6 +670,60 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         optionsButton.setQuietColors(dark: dark)
         talkFace.setQuietColors(dark: dark)
         message.textColor = .label
+    }
+}
+
+/// The live results for :name fit between Options and Talk, without moving the keys.
+@MainActor
+final class InlineEmojiStrip: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegate {
+    var onSelect: ((Int) -> Void)?
+    var matches: [KeyboardBarView.Suggestion] = [] {
+        didSet {
+            guard matches != oldValue else { return }
+            reloadData()
+            setContentOffset(.zero, animated: false)
+        }
+    }
+
+    init() {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 0
+        layout.minimumInteritemSpacing = 0
+        layout.itemSize = CGSize(width: 40, height: KeyboardBarView.controlHeight)
+        super.init(frame: .zero, collectionViewLayout: layout)
+        backgroundColor = .clear
+        showsHorizontalScrollIndicator = false
+        topEdgeEffect.isHidden = true
+        register(UICollectionViewCell.self, forCellWithReuseIdentifier: "emoji")
+        dataSource = self
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        matches.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = dequeueReusableCell(withReuseIdentifier: "emoji", for: indexPath)
+        let match = matches[indexPath.item]
+        var content = UIListContentConfiguration.cell()
+        content.directionalLayoutMargins = .zero
+        content.textProperties.alignment = .center
+        content.textProperties.font = .systemFont(ofSize: KeyboardAppearance.size(.suggestionEmojiFont))
+        content.text = match.title
+        cell.contentConfiguration = content
+        cell.isAccessibilityElement = true
+        cell.accessibilityTraits = .button
+        cell.accessibilityLabel = match.accessibilityLabel
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        deselectItem(at: indexPath, animated: false)
+        onSelect?(indexPath.item)
     }
 }
 
@@ -734,7 +842,11 @@ class BarButton: UIButton {
     }
 
     func setCloseIcon() {
-        setIcon(KeyboardBarView.closeIcon)
+        setSymbol(KeyboardBarView.closeSymbol)
+    }
+
+    func setSymbol(_ name: String) {
+        setIcon(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
         // Keep the symbol at its native size, as SwiftUI does alongside Search and Filter.
         icon.contentMode = .center
     }
@@ -1115,19 +1227,18 @@ final class DictationScreenView: UIView {
             actionButton.accessibilityTraits = [.button, .notEnabled]
             spinner.startAnimating()
         case .done:
-            actionButton.setIcon(KeyboardAppearance.icon(.done).image(filled: true, size: KeyboardBarView.iconSize))
+            actionButton.setSymbol("checkmark")
             actionButton.tintColor = onAccent
             actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
             actionButton.accessibilityLabel = "Done"
             actionButton.accessibilityTraits = .button
             spinner.stopAnimating()
         case .retry, .replay, .open:
-            let icon = switch content.action {
-            case .retry: KeyboardBarView.talkIcon
-            case .replay: KeyboardAppearance.icon(.retry).image(filled: true, size: KeyboardBarView.iconSize)
-            default: KeyboardAppearance.icon(.open).image(filled: true, size: KeyboardBarView.iconSize)
+            switch content.action {
+            case .retry: actionButton.setIcon(KeyboardBarView.talkIcon)
+            case .replay: actionButton.setSymbol("arrow.clockwise")
+            default: actionButton.setSymbol("arrow.up.right.square")
             }
-            actionButton.setIcon(icon)
             actionButton.tintColor = onAccent
             actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
             actionButton.accessibilityLabel = switch content.action { case .retry: "Talk"; case .replay: "Retry"; default: "Open TalkMate" }

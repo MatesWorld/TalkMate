@@ -166,6 +166,17 @@ import Testing
     }
 }
 
+@Test func selectingTextDoesNotCountAsDeletingIt() {
+    var watch = DictationEditWatch()
+    let document = UUID()
+    _ = watch.willInsert("talk mate works", document: document, before: "", after: "", now: 0)
+    _ = watch.observe(document: document, eligible: true, now: 1, selecting: true, before: "", after: " works")
+    #expect(watch.isWatching)
+    _ = watch.observe(document: document, eligible: true, now: 2, before: "TalkMate works", after: "")
+    _ = watch.observe(document: document, eligible: true, now: 3, selecting: true, before: "TalkMate", after: "")
+    #expect(watch.finish()?.final == "TalkMate works")
+}
+
 @Test func aDictationIsFollowedToWhereTheUserLeftIt() {
     let document = UUID()
     var watch = DictationEditWatch()

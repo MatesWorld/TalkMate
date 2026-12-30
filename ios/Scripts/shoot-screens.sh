@@ -30,28 +30,7 @@ app="${1:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
 out="${2:?Usage: shoot-screens.sh <TalkMate.app> <folder>}"
 routes_file="$(cd "$(dirname "$0")" && pwd)/screens-proof/routes.txt"
 
-# One page that puts the three kinds of each screen beside each other.
-write_page() {
-    local name route look kind picture
-    echo '<!doctype html><meta charset="utf-8"><title>TalkMate screens</title>'
-    echo '<style>body{font:14px -apple-system,sans-serif;margin:24px;background:#f5f5f5;color:#1c1c1c}'
-    echo 'table{border-collapse:collapse;margin-bottom:32px}td,th{padding:8px;vertical-align:top;text-align:left}'
-    echo 'img{width:300px;border:1px solid #ccc;display:block}.ipad img{width:420px}</style>'
-    for name in $devices; do
-        echo "<h1>$name</h1><table class=\"$name\"><tr><th></th><th>Swift</th><th>React Native</th><th>React Native, example data</th></tr>"
-        for route in $routes; do
-            for look in light dark largest; do
-                echo "<tr><th>$route<br>$look</th>"
-                for kind in swift react react-fixtures; do
-                    picture="$name/$(echo "$route" | tr '/' '-')-$kind-$look.png"
-                    if [ -f "$out/$picture" ]; then echo "<td><img src=\"$picture\" alt=\"$route, $kind, $look\"></td>"; else echo '<td></td>'; fi
-                done
-                echo '</tr>'
-            done
-        done
-        echo '</table>'
-    done
-}
+source "$(dirname "$0")/screens-proof/pictures.sh" || exit 1
 if [ "$app" = --page ]; then
     devices="iphone ipad"
     routes="${SHOOT_SCREENS_ROUTES:-$(grep -v '^ *#' "$routes_file" | grep .)}"
@@ -156,7 +135,6 @@ shoot_device() {
     never_opened() {
         echo "$name $route $kind, $look: did not open within $open_seconds s (process ${pid:-not started}; last note: $(notes | grep "^pid=${pid:-none} " | tail -n 1 | cut -c 1-300))" >>"$out/$name-failures.txt"
     }
-    picture() { sleep 1; xcrun simctl io "$device" screenshot "$folder/$file-$1.png" >/dev/null 2>&1; }
 
     # All the screens in light, then all in dark, then all at the largest text size. Each change
     # makes the simulator draw its own wallpapers and widgets again, which takes most of a hosted
@@ -176,7 +154,7 @@ shoot_device() {
             for kind in swift react react-fixtures; do
                 # Swift has one screen per tab to compare with.
                 [ "$kind" = swift ] && [ "$route" != "$tab" ] && continue
-                file="$(echo "$route" | tr '/' '-')-$kind"
+                file="${route//\//-}-$kind"
                 set -- -onboardingComplete YES -updatePrompt.live "<$no_update>" -openScreen "$route"
                 case "$kind" in
                     swift) set -- "$@" -swiftScreens ;;
@@ -204,7 +182,10 @@ shoot_device() {
                         echo "$name $route $kind: the field with the caret shows (${line#* field })" >>"$out/$name-times.txt"
                     fi ;;
                 esac
-                picture "$look"
+                sleep 1
+                if ! capture_picture "$device" "$folder/$file-$look.png"; then
+                    echo "Failed to capture $name/$file-$look.png" >>"$out/$name-failures.txt"
+                fi
                 if [ "$kind" != swift ] && line="$(notes | grep "^pid=$pid " | grep "jsError" | tail -n 1)" && [ -n "$line" ]; then
                     # What it said stays in the log, which is cleaned of this Mac's names before it is kept.
                     echo "$name $route $kind, $look: the screen reported an error ($name-screens.log)" >>"$out/$name-failures.txt"
@@ -233,13 +214,12 @@ for name in $devices; do
     shooting="$shooting $!"
 done
 # Only the devices: the time limit runs beside them until the run ends.
-for each in $shooting; do wait "$each"; done
+wait_workers
 [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
 
-write_page >"$out/index.html"
+write_page >"$out/index.html" || exit 1
 
 cat "$out"/*-times.txt 2>/dev/null
-pictures="$(find "$out" -name '*.png' | wc -l | xargs)"
 if cat "$out"/*-failures.txt 2>/dev/null | grep . >&2; then
     echo "$pictures pictures in $out. Some screens failed." >&2
     exit 1

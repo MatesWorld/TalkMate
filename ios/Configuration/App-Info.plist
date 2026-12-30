@@ -67,6 +67,21 @@
 	<string>$(TALKMATE_APP_GROUP)</string>
 	<key>TalkMateChatGPTSignIn</key>
 	<string>$(CHATGPT_SIGN_IN)</string>
+	<!-- React Native needs a scene configuration to recognize SwiftUI's window
+	     lifecycle when iPadOS takes a snapshot without a key window. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Fonts/Inter-Regular.ttf</string>

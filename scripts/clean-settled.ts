@@ -19,21 +19,38 @@ const IDLE_MS = 3 * 24 * 60 * 60 * 1000;
  * still open: a sub-agent often settles before the main agent has used its
  * work. */
 export function settledWorktrees(t3: Database, worktree: string): string[] {
+  type Thread = {
+    family: string | null;
+    worktree: string | null;
+    settledAt: string | null;
+  };
   const rows = t3
-    .query<{ worktree: string | null; settledAt: string | null }, [string]>(
-      `WITH threads AS (
-         SELECT payload_json ->> '$.lineage.rootThreadId' AS family,
-                payload_json ->> '$.worktreePath' AS worktree,
-                payload_json ->> '$.settledAt' AS settledAt
-         FROM orchestration_v2_projection_threads
-         WHERE deleted_at IS NULL
-       )
-       SELECT worktree, settledAt FROM threads
-       WHERE family IN (SELECT family FROM threads WHERE worktree = ?)`,
+    .query<Thread, []>(
+      `SELECT payload_json ->> '$.lineage.rootThreadId' AS family,
+              payload_json ->> '$.worktreePath' AS worktree,
+              payload_json ->> '$.settledAt' AS settledAt
+       FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL`,
     )
-    .all(worktree);
-  if (rows.some((row) => row.settledAt === null)) return [];
-  return [...new Set(rows.flatMap((row) => row.worktree ?? []))];
+    .all();
+  const key = (path: string) =>
+    process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+  const families = new Set<string>();
+  const open = new Set<string | null>();
+  for (const row of rows) {
+    if (row.family && row.worktree && key(row.worktree) === key(worktree))
+      families.add(row.family);
+    if (row.settledAt === null) open.add(row.family);
+  }
+  // A secondary worktree may also belong to a different, still open family.
+  const busy = new Set<string>();
+  const candidates = new Set<string>();
+  for (const row of rows) {
+    if (!row.worktree) continue;
+    if (open.has(row.family)) busy.add(key(row.worktree));
+    if (row.family && families.has(row.family)) candidates.add(row.worktree);
+  }
+  if (busy.has(key(worktree))) return [];
+  return [...candidates].filter((path) => !busy.has(key(path)));
 }
 
 function run(command: string[], cwd?: string): string {

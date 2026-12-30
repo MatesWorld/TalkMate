@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_each_copy_made_while_the_bar_is_on_once() {
+    fn skips_the_clipboard_at_launch_then_reads_each_copy_once_while_the_bar_is_on() {
         let mut watch = watching();
         assert!(!watch.should_read(1, true, false, NO_OWN));
         assert!(watch.should_read(2, true, false, NO_OWN));
@@ -339,12 +339,6 @@ mod tests {
         assert!(!watch.should_read(3, false, false, NO_OWN));
         assert!(!watch.should_read(4, true, false, NO_OWN));
         assert!(watch.should_read(5, true, false, NO_OWN));
-    }
-
-    #[test]
-    fn the_clipboard_at_launch_is_not_read() {
-        let mut watch = Watch::default();
-        assert!(!watch.should_read(7, true, false, NO_OWN));
     }
 
     #[test]

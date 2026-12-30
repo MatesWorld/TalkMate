@@ -1,4 +1,4 @@
-use enigo::{Enigo, Key, Keyboard, Settings};
+use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 // macOS reads the cursor without enigo (macos::cursor_position).
@@ -67,10 +67,6 @@ mod macos {
         }
     }
 
-    fn find_keycode(mut matches: impl FnMut(u16) -> bool) -> Option<u16> {
-        (0..KEYCODE_COUNT).find(|&keycode| matches(keycode))
-    }
-
     /// Resolves the physical key that macOS interprets as `v` while Command is
     /// held. Including Command is important: non-Latin layouts commonly map
     /// Cmd shortcuts to their ANSI equivalents, while standard Dvorak does not.
@@ -103,32 +99,35 @@ mod macos {
         // SAFETY: LMGetKbdType has no arguments and returns the current physical
         // keyboard type used by UCKeyTranslate.
         let keyboard_type = unsafe { LMGetKbdType() } as u32;
-        let keycode = find_keycode(|keycode| {
-            let mut dead_key_state = 0;
-            let mut chars = [0_u16; 4];
-            let mut length = 0_usize;
+        let keycode = (0..KEYCODE_COUNT)
+            .find(|&keycode| {
+                let mut dead_key_state = 0;
+                let mut chars = [0_u16; 4];
+                let mut length = 0_usize;
 
-            // SAFETY: layout points to valid UCKeyboardLayout bytes while source
-            // is retained. All output pointers reference initialized local
-            // storage of the declared sizes.
-            let status = unsafe {
-                UCKeyTranslate(
-                    layout,
-                    keycode,
-                    UC_KEY_ACTION_DISPLAY,
-                    COMMAND_MODIFIER_STATE,
-                    keyboard_type,
-                    UC_KEY_TRANSLATE_NO_DEAD_KEYS_MASK,
-                    &mut dead_key_state,
-                    chars.len(),
-                    &mut length,
-                    chars.as_mut_ptr(),
-                )
-            };
+                // SAFETY: layout points to valid UCKeyboardLayout bytes while source
+                // is retained. All output pointers reference initialized local
+                // storage of the declared sizes.
+                let status = unsafe {
+                    UCKeyTranslate(
+                        layout,
+                        keycode,
+                        UC_KEY_ACTION_DISPLAY,
+                        COMMAND_MODIFIER_STATE,
+                        keyboard_type,
+                        UC_KEY_TRANSLATE_NO_DEAD_KEYS_MASK,
+                        &mut dead_key_state,
+                        chars.len(),
+                        &mut length,
+                        chars.as_mut_ptr(),
+                    )
+                };
 
-            status == 0 && length == 1 && chars[0] == u16::from(b'v')
-        })
-        .ok_or_else(|| "could not map Cmd+V in the current macOS keyboard layout".to_string())?;
+                status == 0 && length == 1 && chars[0] == u16::from(b'v')
+            })
+            .ok_or_else(|| {
+                "could not map Cmd+V in the current macOS keyboard layout".to_string()
+            })?;
 
         Ok(keycode)
     }
@@ -231,6 +230,53 @@ pub fn paste_modifiers_held() -> bool {
     }
 }
 
+// Release every successfully pressed key in reverse order, even if a later
+// press, click or release failed. Report the first error to the caller.
+fn chord(
+    held: &[Key],
+    click: Option<(Key, u64)>,
+    mut send: impl FnMut(Key, Direction) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut pressed = 0;
+    let result = held.iter().try_for_each(|&key| {
+        send(key, Direction::Press)?;
+        pressed += 1;
+        Ok(())
+    });
+    let mut result = result.and_then(|()| {
+        if let Some((key, hold_ms)) = click {
+            send(key, Direction::Click)?;
+            std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+        }
+        Ok(())
+    });
+    for &key in held[..pressed].iter().rev() {
+        result = result.and(send(key, Direction::Release));
+    }
+    result
+}
+
+pub(crate) fn send_chord(
+    enigo: &mut Enigo,
+    held: &[Key],
+    click: Option<(Key, u64)>,
+) -> Result<(), String> {
+    chord(held, click, |key, direction| {
+        enigo
+            .key(key, direction)
+            .map_err(|e| format!("Failed to {direction:?} {key:?} key: {e}"))
+    })
+}
+
+fn paste_keys() -> (Key, Key) {
+    #[cfg(target_os = "macos")]
+    return (Key::Meta, macos::command_v_key());
+    #[cfg(target_os = "windows")]
+    return (Key::Control, Key::Other(0x56)); // VK_V
+    #[cfg(target_os = "linux")]
+    return (Key::Control, Key::Unicode('v'));
+}
+
 /// Sends a Ctrl+V or Cmd+V paste command using platform-specific virtual key codes.
 /// This ensures the paste works regardless of keyboard layout (e.g., Russian, AZERTY, DVORAK).
 /// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
@@ -242,64 +288,16 @@ pub fn paste_modifiers_held() -> bool {
 /// against those. Callers that can detect a failed chord (e.g. the
 /// receipt-sequenced paste path) may use a much shorter hold.
 pub fn send_paste_ctrl_v(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
-    // Platform-specific key definitions
-    #[cfg(target_os = "macos")]
-    let (modifier_key, v_key_code) = (Key::Meta, macos::command_v_key());
-    #[cfg(target_os = "windows")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Other(0x56)); // VK_V
-    #[cfg(target_os = "linux")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Unicode('v'));
-
-    // Press modifier + V
-    enigo
-        .key(modifier_key, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press modifier key: {}", e))?;
-    enigo
-        .key(v_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click V key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(modifier_key, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release modifier key: {}", e))?;
-
-    Ok(())
+    let (modifier, v) = paste_keys();
+    send_chord(enigo, &[modifier], Some((v, hold_ms)))
 }
 
 /// Sends a Ctrl+Shift+V paste command.
 /// This is commonly used in terminal applications on Linux to paste without formatting.
 /// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
 pub fn send_paste_ctrl_shift_v(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
-    // Platform-specific key definitions
-    #[cfg(target_os = "macos")]
-    let (modifier_key, v_key_code) = (Key::Meta, macos::command_v_key());
-    #[cfg(target_os = "windows")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Other(0x56)); // VK_V
-    #[cfg(target_os = "linux")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Unicode('v'));
-
-    // Press Ctrl/Cmd + Shift + V
-    enigo
-        .key(modifier_key, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press modifier key: {}", e))?;
-    enigo
-        .key(Key::Shift, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press Shift key: {}", e))?;
-    enigo
-        .key(v_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click V key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(Key::Shift, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release Shift key: {}", e))?;
-    enigo
-        .key(modifier_key, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release modifier key: {}", e))?;
-
-    Ok(())
+    let (modifier, v) = paste_keys();
+    send_chord(enigo, &[modifier, Key::Shift], Some((v, hold_ms)))
 }
 
 /// Sends a Shift+Insert paste command (Windows and Linux only).
@@ -311,21 +309,7 @@ pub fn send_paste_shift_insert(enigo: &mut Enigo, hold_ms: u64) -> Result<(), St
     #[cfg(not(target_os = "windows"))]
     let insert_key_code = Key::Other(0x76); // XK_Insert (keycode 118 / 0x76, also used as fallback)
 
-    // Press Shift + Insert
-    enigo
-        .key(Key::Shift, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press Shift key: {}", e))?;
-    enigo
-        .key(insert_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click Insert key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(Key::Shift, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release Shift key: {}", e))?;
-
-    Ok(())
+    send_chord(enigo, &[Key::Shift], Some((insert_key_code, hold_ms)))
 }
 
 /// Pastes text directly using the enigo text method.
@@ -351,6 +335,50 @@ fn direct_typing_error(error: enigo::InputError) -> String {
 #[cfg(test)]
 mod privacy_tests {
     use super::*;
+
+    #[test]
+    fn a_failed_chord_releases_every_pressed_key_and_keeps_the_first_error() {
+        use Direction::{Click, Press, Release};
+        use Key::{Control, Return, Shift};
+        for failed in [1, 2, 3] {
+            let mut events = Vec::new();
+            let result = chord(
+                &[Control, Shift],
+                Some((Key::Other(0x56), 0)),
+                |key, direction| {
+                    events.push((key, direction));
+                    let index = events.len() - 1;
+                    if index >= failed {
+                        Err(index.to_string())
+                    } else {
+                        Ok(())
+                    }
+                },
+            );
+            assert_eq!(result, Err(failed.to_string()));
+            let mut expected = vec![(Control, Press), (Shift, Press)];
+            if failed > 1 {
+                expected.extend([(Key::Other(0x56), Click), (Shift, Release)]);
+            }
+            expected.push((Control, Release));
+            assert_eq!(events, expected);
+        }
+        let mut events = Vec::new();
+        chord(&[Control, Return], None, |key, direction| {
+            events.push((key, direction));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            events,
+            [
+                (Control, Press),
+                (Return, Press),
+                (Return, Release),
+                (Control, Release)
+            ]
+        );
+    }
 
     #[test]
     fn direct_typing_errors_keep_categories_without_input() {

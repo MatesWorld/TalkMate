@@ -3,15 +3,12 @@
 //! covers it or the desktop around it, and it lives in memory only while it
 //! is read.
 
+use crate::windows_capture::{read_pixels, Canvas, Dc};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-    ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
-};
+use windows::Win32::Graphics::Gdi::{GetDC, SetStretchBltMode, StretchBlt, HALFTONE, SRCCOPY};
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
@@ -137,94 +134,8 @@ unsafe fn draw(
     } else {
         &drawn
     };
-    read_pixels(canvas, screen.0, out_width, out_height)
-}
-
-unsafe fn read_pixels(
-    canvas: &Canvas,
-    screen: HDC,
-    out_width: i32,
-    out_height: i32,
-) -> Option<(Vec<u8>, i32, i32)> {
-    let mut info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: out_width,
-            // Negative: the top row first.
-            biHeight: -out_height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let mut pixels = vec![0u8; out_width as usize * out_height as usize * 4];
-    // A bitmap is read only once no drawing context holds it.
-    SelectObject(canvas.dc, canvas.previous);
-    let rows = GetDIBits(
-        screen,
-        canvas.bitmap,
-        0,
-        out_height as u32,
-        Some(pixels.as_mut_ptr().cast()),
-        &mut info,
-        DIB_RGB_COLORS,
-    );
-    if rows != out_height {
-        return None;
-    }
-    // A window's drawing leaves alpha empty: every pixel is opaque.
-    for alpha in pixels.iter_mut().skip(3).step_by(4) {
-        *alpha = u8::MAX;
-    }
+    let pixels = read_pixels(canvas, screen.0, out_width, out_height)?;
     Some((pixels, out_width, out_height))
-}
-
-/// The screen's drawing context, given back when dropped.
-struct Dc(HDC);
-
-impl Drop for Dc {
-    fn drop(&mut self) {
-        unsafe { ReleaseDC(None, self.0) };
-    }
-}
-
-/// A picture in memory to draw into, deleted when dropped.
-struct Canvas {
-    dc: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
-}
-
-impl Canvas {
-    unsafe fn new(screen: HDC, width: i32, height: i32) -> Option<Self> {
-        let dc = CreateCompatibleDC(Some(screen));
-        if dc.is_invalid() {
-            return None;
-        }
-        let bitmap = CreateCompatibleBitmap(screen, width, height);
-        if bitmap.is_invalid() {
-            let _ = DeleteDC(dc);
-            return None;
-        }
-        let previous = SelectObject(dc, bitmap.into());
-        Some(Self {
-            dc,
-            bitmap,
-            previous,
-        })
-    }
-}
-
-impl Drop for Canvas {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.previous);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
-    }
 }
 
 /// Draw a synthetic chat in our own offscreen window and read it through
@@ -233,7 +144,7 @@ impl Drop for Canvas {
 #[ignore = "requires an installed English Windows OCR language pack"]
 fn reads_synthetic_chat_in_memory() {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::Graphics::Gdi::CreateFontW;
+    use windows::Win32::Graphics::Gdi::{CreateFontW, DeleteObject};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, SendMessageW, WM_SETFONT, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,

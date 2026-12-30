@@ -89,16 +89,12 @@ enum ManagerCommand {
 
 /// State for the handy-keys shortcut manager
 pub struct HandyKeysState {
-    /// Channel to send commands to the manager thread (wrapped in Mutex for Sync)
-    command_sender: Mutex<Sender<ManagerCommand>>,
-    /// Handle to the manager thread (wrapped in Mutex for Sync, allows proper join on drop)
-    thread_handle: Mutex<Option<JoinHandle<()>>>,
+    command_sender: Sender<ManagerCommand>,
+    thread_handle: Option<JoinHandle<()>>,
     /// Recording listener for UI key capture (only active during recording)
     recording_listener: Mutex<Option<KeyboardListener>>,
     /// Flag indicating if we're in recording mode
     is_recording: AtomicBool,
-    /// The binding ID being recorded (if any)
-    recording_binding_id: Mutex<Option<String>>,
     /// Flag to stop recording loop
     recording_running: Arc<AtomicBool>,
 }
@@ -131,11 +127,10 @@ impl HandyKeysState {
         });
 
         Ok(Self {
-            command_sender: Mutex::new(cmd_tx),
-            thread_handle: Mutex::new(Some(thread_handle)),
+            command_sender: cmd_tx,
+            thread_handle: Some(thread_handle),
             recording_listener: Mutex::new(None),
             is_recording: AtomicBool::new(false),
-            recording_binding_id: Mutex::new(None),
             recording_running: Arc::new(AtomicBool::new(false)),
         })
     }
@@ -277,8 +272,6 @@ impl HandyKeysState {
         }
         let (tx, rx) = mpsc::channel();
         self.command_sender
-            .lock()
-            .map_err(|_| "Failed to lock command_sender")?
             .send(ManagerCommand::Register {
                 binding_id: binding.id.clone(),
                 hotkey_string: binding.current_binding.clone(),
@@ -297,8 +290,6 @@ impl HandyKeysState {
         }
         let (tx, rx) = mpsc::channel();
         self.command_sender
-            .lock()
-            .map_err(|_| "Failed to lock command_sender")?
             .send(ManagerCommand::Unregister {
                 binding_id: binding.id.clone(),
                 response: tx,
@@ -309,8 +300,7 @@ impl HandyKeysState {
             .map_err(|_| "Failed to receive unregister response")?
     }
 
-    /// Start recording mode for a specific binding
-    pub fn start_recording(&self, app: &AppHandle, binding_id: String) -> Result<(), String> {
+    fn start_recording(&self, app: &AppHandle) -> Result<(), String> {
         if self.is_recording.load(Ordering::SeqCst) {
             return Err("Already recording".into());
         }
@@ -325,13 +315,6 @@ impl HandyKeysState {
                 .lock()
                 .map_err(|_| "Failed to lock recording_listener")?;
             *recording = Some(listener);
-        }
-        {
-            let mut binding = self
-                .recording_binding_id
-                .lock()
-                .map_err(|_| "Failed to lock recording_binding_id")?;
-            *binding = Some(binding_id);
         }
 
         self.is_recording.store(true, Ordering::SeqCst);
@@ -396,13 +379,6 @@ impl HandyKeysState {
                 .map_err(|_| "Failed to lock recording_listener")?;
             *recording = None;
         }
-        {
-            let mut binding = self
-                .recording_binding_id
-                .lock()
-                .map_err(|_| "Failed to lock recording_binding_id")?;
-            *binding = None;
-        }
 
         debug!("Stopped handy-keys recording mode");
         Ok(())
@@ -415,16 +391,9 @@ impl Drop for HandyKeysState {
         self.recording_running.store(false, Ordering::SeqCst);
         self.is_recording.store(false, Ordering::SeqCst);
 
-        // Send shutdown command
-        if let Ok(sender) = self.command_sender.lock() {
-            let _ = sender.send(ManagerCommand::Shutdown);
-        }
-
-        // Wait for the manager thread to finish
-        if let Ok(mut handle) = self.thread_handle.lock() {
-            if let Some(h) = handle.take() {
-                let _ = h.join();
-            }
+        let _ = self.command_sender.send(ManagerCommand::Shutdown);
+        if let Some(handle) = self.thread_handle.take() {
+            let _ = handle.join();
         }
     }
 }
@@ -472,24 +441,13 @@ pub fn validate_shortcut(raw: &str) -> Result<(), String> {
 }
 
 /// Initialize handy-keys shortcuts
-pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
+pub(super) fn init_shortcuts(
+    app: &AppHandle,
+    settings: &settings::AppSettings,
+) -> Result<(), String> {
     let state = HandyKeysState::new(app.clone())?;
 
-    let default_bindings = settings::get_default_settings().bindings;
-    let user_settings = settings::load_or_create_app_settings(app);
-
-    // Register only shortcuts that are active while idle.
-    for (id, default_binding) in default_bindings {
-        if settings::is_dynamic_binding(&id) {
-            continue;
-        }
-
-        let binding = user_settings
-            .bindings
-            .get(&id)
-            .cloned()
-            .unwrap_or(default_binding);
-
+    for (id, binding) in super::idle_bindings(settings) {
         if let Err(e) = state.register(&binding) {
             error!(
                 "Failed to register handy-keys shortcut {} during init: {}",
@@ -593,7 +551,9 @@ pub fn start_handy_keys_recording(app: AppHandle, binding_id: String) -> Result<
     // binding can't fire it (or have its keys swallowed) mid-capture.
     super::suspend_all_shortcuts(&app);
 
-    let result = state.start_recording(&app, binding_id);
+    // Existing clients include bindingId. The recorder captures any chord.
+    let _ = binding_id;
+    let result = state.start_recording(&app);
     if result.is_err() {
         super::resume_all_shortcuts(&app);
     }

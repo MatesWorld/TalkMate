@@ -213,18 +213,13 @@ fn apply_change(observation: &mut Observation, next: Vec<u16>) -> bool {
     if change.old_end <= observation.inserted_start && change.old_start < observation.inserted_start
     {
         observation.inserted_start = observation.inserted_start.saturating_add_signed(delta);
-    } else if change.old_start >= observation.inserted_start
-        && change.old_end <= inserted_end
-        && (change.old_start < inserted_end || change.old_len == 0)
-    {
+    } else if change.old_start >= observation.inserted_start && change.old_end <= inserted_end {
         observation.inserted_len = observation.inserted_len.saturating_add_signed(delta);
         observation.pending_since = Some(Instant::now());
-    } else if change.old_start >= inserted_end {
-        // Changes after the insertion cannot be a correction, but they become
-        // the baseline for the next focused-field event.
-    } else {
+    } else if change.old_start < inserted_end {
         return false;
     }
+    // Changes after the insertion still become the baseline for the next event.
     observation.last_value = next;
     true
 }

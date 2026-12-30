@@ -12,18 +12,6 @@ use crate::settings::{get_settings, TranscribeHotkeyKind, PUSH_TO_TALK_SLOTS};
 use crate::TranscriptionCoordinator;
 
 /// Handle a shortcut event from either implementation.
-///
-/// This function contains the shared logic for:
-/// - Looking up the action in ACTION_MAP
-/// - Handling the cancel binding (fires on press only)
-/// - Handling push-to-talk mode (start on press, stop on release)
-/// - Handling toggle mode (toggle state on press only)
-///
-/// # Arguments
-/// * `app` - The Tauri app handle
-/// * `binding_id` - The ID of the binding (e.g., "push_to_talk", "cancel")
-/// * `hotkey_string` - The string representation of the hotkey
-/// * `is_pressed` - Whether this is a key press (true) or release (false)
 pub fn handle_shortcut_event(
     app: &AppHandle,
     binding_id: &str,

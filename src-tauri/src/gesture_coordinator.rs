@@ -1001,9 +1001,6 @@ fn clear_finished_gesture(
     true
 }
 
-/// Mirror the active gesture's double-tap latch to the overlay so the capsule
-/// shows the cancel/accept controls while latched (native's showsControls). No
-/// active gesture means not latched.
 /// Tell the capsule whether the dictation is hands-free (started by a toggle
 /// shortcut, or a hold that was double-tap latched): only then does it show
 /// its cancel and accept controls.
@@ -1037,7 +1034,7 @@ fn finish(app: &AppHandle, gesture: &mut ActiveGesture) {
 fn apply_actions(app: &AppHandle, gesture: &mut ActiveGesture, actions: Vec<GestureAction>) {
     for action in actions {
         match action {
-            GestureAction::StartDictation { .. } => {
+            GestureAction::StartDictation => {
                 let Some(handler) = ACTION_MAP.get("transcribe") else {
                     warn!("No action for '{}'", gesture.binding_id);
                     continue;
@@ -1095,12 +1092,7 @@ fn hotkey_shape(hotkey: &str, kind: TranscribeHotkeyKind) -> HotkeyShape {
 mod tests {
     use super::*;
 
-    const START_HOLD: GestureAction = GestureAction::StartDictation {
-        requires_active_hold: true,
-    };
-    const START_FREE: GestureAction = GestureAction::StartDictation {
-        requires_active_hold: false,
-    };
+    use GestureAction::StartDictation;
 
     fn gesture(binding_id: &str, hotkey: &str, mode: TriggerMode) -> ActiveGesture {
         let shape = hotkey_shape(hotkey, TranscribeHotkeyKind::Standard);
@@ -1169,7 +1161,7 @@ mod tests {
             }
             assert_eq!(
                 actions,
-                [START_FREE, GestureAction::StopDictation],
+                [StartDictation, GestureAction::StopDictation],
                 "{source}"
             );
         }
@@ -1184,7 +1176,7 @@ mod tests {
         let key = || gesture("push_to_talk", "alt_left", TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, key(), true, start),
-            [START_HOLD]
+            [StartDictation]
         );
         assert!(edge(
             &mut active,
@@ -1239,7 +1231,7 @@ mod tests {
         let hold = || gesture("push_to_talk", "alt_left", TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, hold(), true, start),
-            [START_HOLD]
+            [StartDictation]
         );
         let at = start + Duration::from_millis(500);
         let deadline = at + Duration::from_millis(50);
@@ -1260,9 +1252,9 @@ mod tests {
     fn completion_replays_only_outstanding_presses_of_the_current_recording() {
         use TriggerMode::{Hold, Toggle};
         for (binding, mode, edges, expected) in [
-            ("push_to_talk", Hold, &[true][..], Some(START_HOLD)),
+            ("push_to_talk", Hold, &[true][..], Some(StartDictation)),
             ("push_to_talk", Hold, &[true, false], None),
-            ("hands_free", Toggle, &[true, false], Some(START_FREE)),
+            ("hands_free", Toggle, &[true, false], Some(StartDictation)),
             ("hands_free", Toggle, &[true, false, true, false], None),
             (WRITE_ID, Toggle, &[true, false], None),
         ] {
@@ -1283,6 +1275,8 @@ mod tests {
             assert_eq!(active.is_some(), expected.is_some());
             assert!(pending.is_none());
             if let Some(gesture) = active.as_mut() {
+                assert_eq!(gesture.machine.is_held(), mode == Hold);
+                assert_eq!(is_hands_free(gesture), mode == Toggle);
                 let stop = if mode == Hold {
                     GestureInput::BindingReleased
                 } else {
@@ -1301,9 +1295,9 @@ mod tests {
         use TriggerMode::{Hold, Toggle};
         let now = Instant::now();
         for (finished, finished_mode) in [("hands_free", Toggle), ("push_to_talk", Hold)] {
-            for (next, hotkey, mode, start) in [
-                ("hands_free_2", "ctrl+shift+d", Toggle, START_FREE),
-                ("push_to_talk", "option", Hold, START_HOLD),
+            for (next, hotkey, mode) in [
+                ("hands_free_2", "ctrl+shift+d", Toggle),
+                ("push_to_talk", "option", Hold),
             ] {
                 let (mut active, mut pending) = (None, None);
                 let key = || gesture(finished, "ctrl+space", finished_mode);
@@ -1328,9 +1322,12 @@ mod tests {
                         true,
                         now
                     ),
-                    [start],
+                    [StartDictation],
                     "{finished} then {next}"
                 );
+                let current = active.as_ref().unwrap();
+                assert_eq!(current.machine.is_held(), mode == Hold);
+                assert_eq!(is_hands_free(current), mode == Toggle);
             }
         }
     }
@@ -1411,7 +1408,7 @@ mod tests {
         let (mut active, mut pending) = (None, None);
         assert_eq!(
             edge(&mut active, &mut pending, write("ctrl+alt+w"), true, now),
-            [START_FREE]
+            [StartDictation]
         );
         let later = now + Duration::from_millis(90);
         let request = active.as_mut().unwrap();
@@ -1433,7 +1430,7 @@ mod tests {
         let hold = gesture("push_to_talk", ptt, TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, hold, true, start),
-            [START_HOLD]
+            [StartDictation]
         );
         assert_eq!(
             write_takeover(active.as_ref()),
@@ -1537,7 +1534,7 @@ mod tests {
         let next = dictated("push_to_talk", "mousex1", true, start);
         assert_eq!(
             edge(&mut active, &mut pending, next, true, start),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(drives_request(active.as_ref(), "push_to_talk"));
         let request = active.as_mut().unwrap();
@@ -1565,7 +1562,7 @@ mod tests {
         assert!(!drives_request(Some(&request), "hands_free"));
         assert_eq!(
             request.machine.handle(GestureInput::BindingPressed, now),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(request.released_write_hold(WRITE_ID, end));
         assert!(!request.released_write_hold(WRITE_ID, end));
@@ -1582,7 +1579,7 @@ mod tests {
                 true,
                 now
             ),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(!active.as_mut().unwrap().released_write_hold(WRITE_ID, tap));
         assert!(edge(&mut active, &mut pending, write("ctrl+space"), false, tap).is_empty());
@@ -1604,7 +1601,7 @@ mod tests {
                 true,
                 now
             ),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(!active.as_mut().unwrap().released_write_hold(WRITE_ID, end));
         assert!(edge(&mut active, &mut pending, write("ctrl+shift+d"), false, end).is_empty());
@@ -1709,7 +1706,7 @@ mod tests {
         let hold = || gesture("push_to_talk", "mousex1", TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, hold(), true, now),
-            [START_HOLD]
+            [StartDictation]
         );
         assert_eq!(
             edge(
@@ -1731,7 +1728,7 @@ mod tests {
         let other = || gesture("hands_free_2", "ctrl+shift+d", TriggerMode::Toggle);
         assert_eq!(
             edge(&mut active, &mut pending, key(), true, now),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(edge(&mut active, &mut pending, other(), true, now).is_empty());
         // Its own release is handled, so the next press stops the recording.
@@ -1811,12 +1808,9 @@ mod tests {
             let mut machine = GestureMachine::new(shape, TriggerMode::Hold);
             let start = Instant::now();
             let at = |ms| start + Duration::from_millis(ms);
-            assert_eq!(
-                machine.handle(BindingPressed, start),
-                vec![GestureAction::StartDictation {
-                    requires_active_hold: true
-                }]
-            );
+            assert_eq!(machine.handle(BindingPressed, start), vec![StartDictation]);
+            assert_eq!(machine.held_since(), Some(start));
+            assert!(!machine.is_latched());
             assert!(machine.handle(BindingReleased, at(60)).is_empty());
             assert!(machine.handle(BindingPressed, at(180)).is_empty());
             assert!(machine.handle(BindingReleased, at(230)).is_empty());

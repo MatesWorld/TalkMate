@@ -27,19 +27,28 @@ use crate::settings::{
 };
 use crate::tray;
 
-// Note: Commands are accessed via shortcut::handy_keys:: in lib.rs
+fn idle_bindings(
+    settings: &settings::AppSettings,
+) -> impl Iterator<Item = (String, ShortcutBinding)> + '_ {
+    settings::get_default_settings()
+        .bindings
+        .into_iter()
+        .filter(|(id, _)| !settings::is_dynamic_binding(id))
+        .map(move |(id, default)| {
+            let binding = settings.bindings.get(&id).cloned().unwrap_or(default);
+            (id, binding)
+        })
+}
 
 /// Initialize shortcuts using the configured implementation
 pub fn init_shortcuts(app: &AppHandle) {
-    let user_settings = settings::load_or_create_app_settings(app);
-
-    // Check which implementation to use
+    let user_settings = get_settings(app);
     match user_settings.keyboard_implementation {
         KeyboardImplementation::Tauri => {
-            tauri_impl::init_shortcuts(app);
+            tauri_impl::init_shortcuts(app, &user_settings);
         }
         KeyboardImplementation::HandyKeys => {
-            if let Err(e) = handy_keys::init_shortcuts(app) {
+            if let Err(e) = handy_keys::init_shortcuts(app, &user_settings) {
                 error!("Failed to initialize handy-keys shortcuts: {}", e);
                 // Fall back to Tauri implementation and persist this fallback
                 warn!("Falling back to Tauri global shortcut implementation and saving fallback to settings");
@@ -49,7 +58,7 @@ pub fn init_shortcuts(app: &AppHandle) {
                 settings.keyboard_implementation = KeyboardImplementation::Tauri;
                 settings::write_settings(app, settings);
 
-                tauri_impl::init_shortcuts(app);
+                tauri_impl::init_shortcuts(app, &get_settings(app));
             }
         }
     }
@@ -182,25 +191,86 @@ pub fn cancel_registrations(settings: &settings::AppSettings) -> Vec<ShortcutBin
         .collect()
 }
 
-/// Modal-chord state. `armed` is what the modal wants (set on appear, cleared
-/// on every dismissal path); `registered` is what the keyboard backend
-/// actually holds for each chord, in `copy_fallback_bindings` order. Both arm
-/// and release funnel through `reconcile`, which runs on the main thread, as
-/// does the backend switch below. Keeping every reader of `registered` on
-/// that one thread is what makes the state consistent; do not move either
-/// off it.
-struct CopyFallbackState {
+/// Each card keeps its request across pause. Only the main thread changes
+/// the backend registrations, including when switching implementations.
+struct ModalKeys<const N: usize> {
     armed: AtomicBool,
-    registered: [AtomicBool; COPY_FALLBACK_CHORDS],
+    registered: [AtomicBool; N],
+    bindings: fn(&AppHandle) -> [ShortcutBinding; N],
 }
 
-#[allow(clippy::declare_interior_mutable_const)]
-const UNREGISTERED: AtomicBool = AtomicBool::new(false);
+impl<const N: usize> ModalKeys<N> {
+    const fn new(bindings: fn(&AppHandle) -> [ShortcutBinding; N]) -> Self {
+        Self {
+            armed: AtomicBool::new(false),
+            registered: [const { AtomicBool::new(false) }; N],
+            bindings,
+        }
+    }
 
-static COPY_FALLBACK: CopyFallbackState = CopyFallbackState {
-    armed: AtomicBool::new(false),
-    registered: [UNREGISTERED; COPY_FALLBACK_CHORDS],
-};
+    fn active(&self, paused: bool) -> bool {
+        !paused && self.armed.load(Ordering::SeqCst)
+    }
+
+    // A release may come from a hotkey callback. Touching the backend
+    // synchronously there would deadlock, so defer to the next main-loop turn.
+    fn schedule(&'static self, app: &AppHandle) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                self.reconcile(
+                    crate::pause::is_paused(),
+                    (self.bindings)(&handle),
+                    |binding, armed| {
+                        if armed {
+                            register_shortcut(&handle, binding)
+                        } else {
+                            unregister_shortcut(&handle, binding)
+                        }
+                    },
+                );
+            });
+        });
+    }
+
+    fn reconcile(
+        &self,
+        paused: bool,
+        bindings: [ShortcutBinding; N],
+        mut change: impl FnMut(ShortcutBinding, bool) -> Result<(), String>,
+    ) {
+        let armed = self.active(paused);
+        for (binding, registered) in bindings.into_iter().zip(&self.registered) {
+            if armed != registered.load(Ordering::SeqCst) {
+                let id = binding.id.clone();
+                match change(binding, armed) {
+                    Ok(()) => registered.store(armed, Ordering::SeqCst),
+                    Err(e) => error!("Failed to reconcile {id} shortcut: {e}"),
+                }
+            }
+        }
+    }
+
+    fn release(&self, app: &AppHandle, implementation: KeyboardImplementation) {
+        self.armed.store(false, Ordering::SeqCst);
+        for (binding, registered) in (self.bindings)(app).into_iter().zip(&self.registered) {
+            if !registered.swap(false, Ordering::SeqCst) {
+                continue;
+            }
+            let id = binding.id.clone();
+            let result = match implementation {
+                KeyboardImplementation::Tauri => tauri_impl::unregister_shortcut(app, binding),
+                KeyboardImplementation::HandyKeys => handy_keys::unregister_shortcut(app, binding),
+            };
+            if let Err(e) = result {
+                warn!("Failed to release {id} shortcut during switch: {e}");
+            }
+        }
+    }
+}
+
+static COPY_FALLBACK: ModalKeys<COPY_FALLBACK_CHORDS> = ModalKeys::new(copy_fallback_bindings);
 
 /// Register the modal chords (called when the Copy Fallback Modal appears).
 /// Dynamic registration is disabled on Linux, like the cancel shortcut; the
@@ -213,7 +283,7 @@ pub fn register_copy_fallback_shortcut(app: &AppHandle) {
     #[cfg(not(target_os = "linux"))]
     {
         COPY_FALLBACK.armed.store(true, Ordering::SeqCst);
-        reconcile_copy_fallback_shortcut(app);
+        COPY_FALLBACK.schedule(app);
     }
 }
 
@@ -222,10 +292,10 @@ pub fn sync_modal_shortcuts(app: &AppHandle) {
     let copy = COPY_FALLBACK.armed.load(Ordering::SeqCst);
     let paused = crate::pause::is_paused();
     if copy {
-        reconcile_copy_fallback_shortcut(app);
+        COPY_FALLBACK.schedule(app);
     }
     #[cfg(not(target_os = "linux"))]
-    reconcile_write_keys(app);
+    WRITE_KEYS_STATE.schedule(app);
     if (copy && !paused) || WRITE_KEYS_STATE.active(paused) {
         register_cancel_shortcut(app);
     }
@@ -238,39 +308,8 @@ pub fn sync_modal_shortcuts(app: &AppHandle) {
 /// nothing unless the chords were armed.
 pub fn unregister_copy_fallback_shortcut(app: &AppHandle) {
     if COPY_FALLBACK.armed.swap(false, Ordering::SeqCst) {
-        reconcile_copy_fallback_shortcut(app);
+        COPY_FALLBACK.schedule(app);
     }
-}
-
-/// Bring the backend in line with `armed` on the next main-loop turn. A
-/// release can arrive from inside a hotkey callback, where touching the
-/// backend synchronously would deadlock, so the work is always deferred.
-fn reconcile_copy_fallback_shortcut(app: &AppHandle) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            let armed = COPY_FALLBACK.armed.load(Ordering::SeqCst) && !crate::pause::is_paused();
-            for (binding, registered) in copy_fallback_bindings(&handle)
-                .into_iter()
-                .zip(&COPY_FALLBACK.registered)
-            {
-                if armed == registered.load(Ordering::SeqCst) {
-                    continue;
-                }
-                let id = binding.id.clone();
-                let result = if armed {
-                    register_shortcut(&handle, binding)
-                } else {
-                    unregister_shortcut(&handle, binding)
-                };
-                match result {
-                    Ok(()) => registered.store(armed, Ordering::SeqCst),
-                    Err(e) => error!("Failed to reconcile {} shortcut: {}", id, e),
-                }
-            }
-        });
-    });
 }
 
 /// The keys of a Write for me result card: Tab and Shift+Tab move between
@@ -283,38 +322,7 @@ pub const WRITE_NEXT_ID: &str = "write_next";
 pub const WRITE_PREVIOUS_ID: &str = "write_previous";
 const WRITE_KEYS: usize = 3;
 
-struct WriteKeysState {
-    armed: AtomicBool,
-    registered: [AtomicBool; WRITE_KEYS],
-}
-
-impl WriteKeysState {
-    fn active(&self, paused: bool) -> bool {
-        !paused && self.armed.load(Ordering::SeqCst)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn reconcile(
-        &self,
-        paused: bool,
-        mut change: impl FnMut(ShortcutBinding, bool) -> Result<(), String>,
-    ) {
-        let armed = self.active(paused);
-        for (binding, registered) in write_key_bindings().into_iter().zip(&self.registered) {
-            if armed != registered.load(Ordering::SeqCst) {
-                match change(binding, armed) {
-                    Ok(()) => registered.store(armed, Ordering::SeqCst),
-                    Err(e) => error!("Failed to reconcile the Write for me keys: {}", e),
-                }
-            }
-        }
-    }
-}
-
-static WRITE_KEYS_STATE: WriteKeysState = WriteKeysState {
-    armed: AtomicBool::new(false),
-    registered: [UNREGISTERED; WRITE_KEYS],
-};
+static WRITE_KEYS_STATE: ModalKeys<WRITE_KEYS> = ModalKeys::new(|_| write_key_bindings());
 
 fn write_key_bindings() -> [ShortcutBinding; WRITE_KEYS] {
     [
@@ -344,26 +352,9 @@ pub fn set_write_keys(app: &AppHandle, armed: bool) {
     {
         // Releases far outnumber shows, so nothing is spawned without a change.
         if WRITE_KEYS_STATE.armed.swap(armed, Ordering::SeqCst) != armed {
-            reconcile_write_keys(app);
+            WRITE_KEYS_STATE.schedule(app);
         }
     }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn reconcile_write_keys(app: &AppHandle) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            WRITE_KEYS_STATE.reconcile(crate::pause::is_paused(), |binding, armed| {
-                if armed {
-                    register_shortcut(&handle, binding)
-                } else {
-                    unregister_shortcut(&handle, binding)
-                }
-            });
-        });
-    });
 }
 
 /// Register a shortcut using the appropriate implementation
@@ -633,13 +624,11 @@ pub fn change_binding(
         }
     }
 
-    // Unregister the existing binding
     if let Err(e) = unregister_shortcut(&app, binding_to_modify.clone()) {
         let error_msg = format!("Failed to unregister hotkey: {}", e);
         error!("change_binding error: {}", error_msg);
     }
 
-    // Validate the new shortcut for the current keyboard implementation
     if let Err(e) = validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
     {
         warn!("change_binding validation error: {}", e);
@@ -647,11 +636,9 @@ pub fn change_binding(
         return Err(e);
     }
 
-    // Create an updated binding
     let mut updated_binding = binding_to_modify.clone();
     updated_binding.current_binding = binding;
 
-    // Register the new binding
     if let Err(e) = register_shortcut(&app, updated_binding.clone()) {
         let error_msg = format!("Failed to register hotkey: {}", e);
         error!("change_binding error: {}", error_msg);
@@ -663,15 +650,12 @@ pub fn change_binding(
         });
     }
 
-    // Update the binding in the settings
     settings
         .bindings
         .insert(id.clone(), updated_binding.clone());
-    // Save the settings and synchronize any active Secure Input shadows.
     settings::write_settings(&app, settings);
     crate::secure_input::reconcile_fallback(&app);
 
-    // Return the updated binding
     Ok(BindingResponse {
         success: true,
         binding: Some(updated_binding),
@@ -917,16 +901,44 @@ mod validate_shortcut_tests {
         settings::get_default_settings()
     }
 
+    #[test]
+    fn idle_shortcuts_keep_saved_keys_and_fill_only_missing_slots() {
+        let mut settings = defaults();
+        settings
+            .bindings
+            .get_mut("push_to_talk")
+            .unwrap()
+            .current_binding = "ctrl+g".into();
+        settings.bindings.remove("hands_free");
+        let idle: std::collections::HashMap<_, _> = idle_bindings(&settings).collect();
+        assert_eq!(idle["push_to_talk"].current_binding, "ctrl+g");
+        assert_eq!(
+            idle["hands_free"].current_binding,
+            defaults().bindings["hands_free"].current_binding
+        );
+        assert!(!idle.contains_key(settings::CANCEL_ID));
+    }
+
+    #[test]
+    fn setting_values_use_stored_names_and_the_commands_fallback() {
+        assert_eq!(
+            parse_setting("auto submit key", "cmd_enter", AutoSubmitKey::Enter),
+            AutoSubmitKey::CmdEnter
+        );
+        assert_eq!(
+            parse_setting("overlay style", "LIVE", OverlayStyle::Minimal),
+            OverlayStyle::Minimal
+        );
+    }
+
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn pause_releases_write_controls_and_only_restores_a_card_still_open() {
-        let keys = WriteKeysState {
-            armed: AtomicBool::new(true),
-            registered: [UNREGISTERED; WRITE_KEYS],
-        };
+        let keys = ModalKeys::new(|_| write_key_bindings());
+        keys.armed.store(true, Ordering::SeqCst);
         let sync = |paused| {
             let mut changes = Vec::new();
-            keys.reconcile(paused, |binding, on| {
+            keys.reconcile(paused, write_key_bindings(), |binding, on| {
                 changes.push((binding.current_binding, on));
                 Ok(())
             });
@@ -1285,7 +1297,6 @@ pub fn change_keyboard_implementation_setting(
     let current_impl = current_settings.keyboard_implementation;
     let new_impl = parse_keyboard_implementation(&implementation);
 
-    // If same implementation, nothing to do
     if current_impl == new_impl {
         return Ok(ImplementationChangeResult {
             success: true,
@@ -1298,10 +1309,8 @@ pub fn change_keyboard_implementation_setting(
         current_impl, new_impl
     );
 
-    // Unregister all shortcuts from the current implementation
     unregister_all_shortcuts(&app, current_impl);
 
-    // Update the setting
     let mut settings = settings::get_settings(&app);
     settings.keyboard_implementation = new_impl;
     settings::write_settings(&app, settings);
@@ -1326,7 +1335,6 @@ pub fn change_keyboard_implementation_setting(
     let reset_bindings = register_all_shortcuts_for_implementation(&app, new_impl);
     crate::secure_input::reconcile_fallback(&app);
 
-    // Emit event to notify frontend of the change
     let _ = app.emit(
         "settings-changed",
         serde_json::json!({
@@ -1391,39 +1399,8 @@ fn unregister_all_shortcuts(app: &AppHandle, implementation: KeyboardImplementat
     // implementation that owns them before the setting flips, or they would be
     // stranded there. Runs on the main thread (sync command), like the
     // reconcile above.
-    WRITE_KEYS_STATE.armed.store(false, Ordering::SeqCst);
-    for (binding, registered) in write_key_bindings()
-        .into_iter()
-        .zip(&WRITE_KEYS_STATE.registered)
-    {
-        if !registered.swap(false, Ordering::SeqCst) {
-            continue;
-        }
-        let result = match implementation {
-            KeyboardImplementation::Tauri => tauri_impl::unregister_shortcut(app, binding),
-            KeyboardImplementation::HandyKeys => handy_keys::unregister_shortcut(app, binding),
-        };
-        if let Err(e) = result {
-            warn!("Failed to release the Write for me keys during switch: {e}");
-        }
-    }
-    COPY_FALLBACK.armed.store(false, Ordering::SeqCst);
-    for (binding, registered) in copy_fallback_bindings(app)
-        .into_iter()
-        .zip(&COPY_FALLBACK.registered)
-    {
-        if !registered.swap(false, Ordering::SeqCst) {
-            continue;
-        }
-        let id = binding.id.clone();
-        let result = match implementation {
-            KeyboardImplementation::Tauri => tauri_impl::unregister_shortcut(app, binding),
-            KeyboardImplementation::HandyKeys => handy_keys::unregister_shortcut(app, binding),
-        };
-        if let Err(e) = result {
-            warn!("Failed to release {} shortcut during switch: {}", id, e);
-        }
-    }
+    WRITE_KEYS_STATE.release(app, implementation);
+    COPY_FALLBACK.release(app, implementation);
     let bindings = settings::get_bindings(app);
 
     for (id, binding) in bindings {
@@ -1468,7 +1445,6 @@ fn register_all_shortcuts_for_implementation(
             continue;
         }
 
-        // Validate the shortcut for the target implementation
         if let Err(e) =
             validate_shortcut_for_implementation(&binding.current_binding, implementation)
         {
@@ -1477,7 +1453,6 @@ fn register_all_shortcuts_for_implementation(
                 id, binding.current_binding, implementation, e
             );
 
-            // Reset to default
             binding.current_binding = default_binding.current_binding.clone();
             current_settings
                 .bindings
@@ -1485,7 +1460,6 @@ fn register_all_shortcuts_for_implementation(
             reset_bindings.push(id.clone());
         }
 
-        // Register with the appropriate implementation
         let result = match implementation {
             KeyboardImplementation::Tauri => tauri_impl::register_shortcut(app, binding),
             KeyboardImplementation::HandyKeys => handy_keys::register_shortcut(app, binding),
@@ -1513,14 +1487,14 @@ fn initialize_handy_keys_with_rollback(app: &AppHandle) -> Result<bool, String> 
         return Ok(false); // Already initialized, caller should continue
     }
 
-    if let Err(e) = handy_keys::init_shortcuts(app) {
+    if let Err(e) = handy_keys::init_shortcuts(app, &get_settings(app)) {
         error!("Failed to initialize HandyKeys: {}", e);
         // Rollback to Tauri
         let mut settings = settings::get_settings(app);
         settings.keyboard_implementation = KeyboardImplementation::Tauri;
         settings::write_settings(app, settings);
         crate::secure_input::reconcile_fallback(app);
-        tauri_impl::init_shortcuts(app);
+        tauri_impl::init_shortcuts(app, &get_settings(app));
         return Err(format!(
             "Failed to initialize HandyKeys: {}. Reverted to Tauri.",
             e
@@ -1534,6 +1508,28 @@ fn initialize_handy_keys_with_rollback(app: &AppHandle) -> Result<bool, String> 
 // ============================================================================
 // General Settings Commands
 // ============================================================================
+
+fn emit_setting(app: &AppHandle, setting: &str, value: impl Serialize) {
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": setting, "value": value }),
+    );
+}
+
+fn parse_setting<T: serde::de::DeserializeOwned + Serialize>(
+    name: &str,
+    value: &str,
+    default: T,
+) -> T {
+    serde_json::from_value(value.into()).unwrap_or_else(|_| {
+        let fallback = serde_json::json!(default);
+        warn!(
+            "Invalid {name} '{value}', defaulting to {}",
+            fallback.as_str().unwrap_or_default()
+        );
+        default
+    })
+}
 
 /// Saves the retention and expires anything it now excludes, so shortening it
 /// takes effect immediately rather than at the next daily pass.
@@ -1577,15 +1573,7 @@ pub fn change_audio_feedback_volume_setting(app: AppHandle, volume: f32) -> Resu
 #[specta::specta]
 pub fn change_sound_theme_setting(app: AppHandle, theme: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match theme.as_str() {
-        "native" => SoundTheme::Native,
-        "pop" => SoundTheme::Pop,
-        "custom" => SoundTheme::Custom,
-        other => {
-            warn!("Invalid sound theme '{}', defaulting to native", other);
-            SoundTheme::Native
-        }
-    };
+    let parsed = parse_setting("sound theme", &theme, SoundTheme::Native);
     settings.sound_theme = parsed;
     settings::write_settings(&app, settings);
     Ok(())
@@ -1595,15 +1583,7 @@ pub fn change_sound_theme_setting(app: AppHandle, theme: String) -> Result<(), S
 #[specta::specta]
 pub fn change_theme_setting(app: AppHandle, theme: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match theme.as_str() {
-        "system" => Theme::System,
-        "light" => Theme::Light,
-        "dark" => Theme::Dark,
-        other => {
-            warn!("Invalid theme '{}', defaulting to system", other);
-            Theme::System
-        }
-    };
+    let parsed = parse_setting("theme", &theme, Theme::System);
     settings.theme = parsed;
     settings::write_settings(&app, settings);
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -1659,15 +1639,7 @@ pub fn change_overlay_position_setting(
 #[specta::specta]
 pub fn change_overlay_style_setting(app: AppHandle, style: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match style.as_str() {
-        "none" => OverlayStyle::None,
-        "minimal" => OverlayStyle::Minimal,
-        "live" => OverlayStyle::Live,
-        other => {
-            warn!("Invalid overlay style '{}', defaulting to minimal", other);
-            OverlayStyle::Minimal
-        }
-    };
+    let parsed = parse_setting("overlay style", &style, OverlayStyle::Minimal);
     settings.overlay_style = parsed;
     settings::write_settings(&app, settings);
 
@@ -1810,14 +1782,7 @@ pub fn change_debug_mode_setting(app: AppHandle, enabled: bool) -> Result<(), St
     // debug mode, so logs are forwarded to the frontend only while it is on.
     crate::WEBVIEW_LOG_STREAMING.store(enabled, std::sync::atomic::Ordering::Relaxed);
 
-    // Emit event to notify frontend of debug mode change
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "debug_mode",
-            "value": enabled
-        }),
-    );
+    emit_setting(&app, "debug_mode", enabled);
 
     Ok(())
 }
@@ -1828,13 +1793,7 @@ pub fn change_keep_running_on_close_setting(app: AppHandle, enabled: bool) -> Re
     let mut settings = settings::get_settings(&app);
     settings.keep_running_on_close = enabled;
     settings::write_settings(&app, settings);
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "keep_running_on_close",
-            "value": enabled
-        }),
-    );
+    emit_setting(&app, "keep_running_on_close", enabled);
     Ok(())
 }
 
@@ -1848,14 +1807,7 @@ pub fn change_autostart_setting(app: AppHandle, enabled: bool) -> Result<(), Str
     // Apply the autostart setting immediately
     crate::autostart::apply_autostart(&app, enabled);
 
-    // Notify frontend
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "autostart_enabled",
-            "value": enabled
-        }),
-    );
+    emit_setting(&app, "autostart_enabled", enabled);
 
     Ok(())
 }
@@ -1868,13 +1820,7 @@ pub fn change_update_checks_setting(app: AppHandle, enabled: bool) -> Result<(),
     settings::write_settings(&app, settings);
     tray::update_tray_menu(&app);
 
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "update_checks_enabled",
-            "value": enabled
-        }),
-    );
+    emit_setting(&app, "update_checks_enabled", enabled);
 
     Ok(())
 }
@@ -1889,13 +1835,7 @@ pub fn change_preview_code_setting(app: AppHandle, code: Option<String>) -> Resu
     settings.preview_code = code.clone();
     settings::write_settings(&app, settings);
 
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "preview_code",
-            "value": code
-        }),
-    );
+    emit_setting(&app, "preview_code", code);
 
     Ok(())
 }
@@ -1910,13 +1850,7 @@ pub fn change_show_whats_new_on_update_setting(
     settings.show_whats_new_on_update = enabled;
     settings::write_settings(&app, settings);
 
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "show_whats_new_on_update",
-            "value": enabled
-        }),
-    );
+    emit_setting(&app, "show_whats_new_on_update", enabled);
 
     Ok(())
 }
@@ -1932,13 +1866,7 @@ pub fn change_whats_new_last_seen_version_setting(
     settings.whats_new_last_seen_version = version.clone();
     settings::write_settings(&app, settings);
 
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "whats_new_last_seen_version",
-            "value": version
-        }),
-    );
+    emit_setting(&app, "whats_new_last_seen_version", version);
 
     Ok(())
 }
@@ -1954,13 +1882,7 @@ pub fn change_update_setup_seen_version_setting(
     settings.update_setup_seen_version = version.clone();
     settings::write_settings(&app, settings);
 
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({
-            "setting": "update_setup_seen_version",
-            "value": version
-        }),
-    );
+    emit_setting(&app, "update_setup_seen_version", version);
 
     Ok(())
 }
@@ -2039,18 +1961,7 @@ pub fn get_available_typing_tools() -> Vec<String> {
 #[specta::specta]
 pub fn change_typing_tool_setting(app: AppHandle, tool: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match tool.as_str() {
-        "auto" => TypingTool::Auto,
-        "wtype" => TypingTool::Wtype,
-        "kwtype" => TypingTool::Kwtype,
-        "dotool" => TypingTool::Dotool,
-        "ydotool" => TypingTool::Ydotool,
-        "xdotool" => TypingTool::Xdotool,
-        other => {
-            warn!("Invalid typing tool '{}', defaulting to auto", other);
-            TypingTool::Auto
-        }
-    };
+    let parsed = parse_setting("typing tool", &tool, TypingTool::Auto);
     settings.typing_tool = parsed;
     settings::write_settings(&app, settings);
     Ok(())
@@ -2060,17 +1971,11 @@ pub fn change_typing_tool_setting(app: AppHandle, tool: String) -> Result<(), St
 #[specta::specta]
 pub fn change_clipboard_handling_setting(app: AppHandle, handling: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match handling.as_str() {
-        "dont_modify" => ClipboardHandling::DontModify,
-        "copy_to_clipboard" => ClipboardHandling::CopyToClipboard,
-        other => {
-            warn!(
-                "Invalid clipboard handling '{}', defaulting to dont_modify",
-                other
-            );
-            ClipboardHandling::DontModify
-        }
-    };
+    let parsed = parse_setting(
+        "clipboard handling",
+        &handling,
+        ClipboardHandling::DontModify,
+    );
     settings.clipboard_handling = parsed;
     settings::write_settings(&app, settings);
     Ok(())
@@ -2089,15 +1994,7 @@ pub fn change_auto_submit_setting(app: AppHandle, enabled: bool) -> Result<(), S
 #[specta::specta]
 pub fn change_auto_submit_key_setting(app: AppHandle, key: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    let parsed = match key.as_str() {
-        "enter" => AutoSubmitKey::Enter,
-        "ctrl_enter" => AutoSubmitKey::CtrlEnter,
-        "cmd_enter" => AutoSubmitKey::CmdEnter,
-        other => {
-            warn!("Invalid auto submit key '{}', defaulting to enter", other);
-            AutoSubmitKey::Enter
-        }
-    };
+    let parsed = parse_setting("auto submit key", &key, AutoSubmitKey::Enter);
     settings.auto_submit_key = parsed;
     settings::write_settings(&app, settings);
     Ok(())
@@ -2139,7 +2036,6 @@ pub fn change_app_language_setting(app: AppHandle, language: String) -> Result<(
     settings.app_language = language.clone();
     settings::write_settings(&app, settings);
 
-    // Refresh the tray menu with the new language
     tray::update_tray_menu(&app);
 
     Ok(())

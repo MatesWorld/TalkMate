@@ -111,15 +111,7 @@ fn announce_assistive_access(pid: i32, announced: &Arc<Mutex<HashSet<i32>>>) {
     }
     // Off the notification queue so a hung app cannot stall the main thread.
     std::thread::spawn(move || {
-        let application = unsafe { AXUIElement::new_application(pid) };
-        unsafe {
-            application.set_messaging_timeout(0.5);
-            let enabled = CFBoolean::new(true).as_ref();
-            for attribute in ["AXManualAccessibility", "AXEnhancedUserInterface"] {
-                let _ =
-                    application.set_attribute_value(&CFString::from_static_str(attribute), enabled);
-            }
-        }
+        let _ = application_element(pid);
     });
 }
 
@@ -377,8 +369,7 @@ pub fn wait_for_observation_change(
     }
 
     let mut observer_ptr: *mut AXObserver = std::ptr::null_mut();
-    let out =
-        NonNull::new(&mut observer_ptr as *mut *mut AXObserver).expect("observer output pointer");
+    let out = NonNull::from(&mut observer_ptr);
     let created = unsafe {
         AXObserver::create(
             expected.target_identifier.process_identifier as i32,

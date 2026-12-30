@@ -26,7 +26,9 @@ struct KeyboardMemoryLifecycleTests {
             }
             try await Task.sleep(for: .milliseconds(50))
             try #require(keys == nil && bar == nil)
-            footprints.append(Double(KeyboardMemory.footprint) / Double(KeyboardMemory.megabyte))
+            let footprint = KeyboardMemory.footprint
+            try #require(footprint > 0)
+            footprints.append(Double(footprint) / Double(KeyboardMemory.megabyte))
         }
         // Allow four cycles to warm UIKit caches. A retained keyboard cost about 1 MB per cycle.
         let growth = (footprints[cycles - 1] - footprints[warmup - 1]) / Double(cycles - warmup)
@@ -327,6 +329,32 @@ struct EmojiKeyboardTests {
 
 @MainActor
 struct RecentsTests {
+    @Test func refusedClipboardReadCanBeRetriedUntilCaptured() throws {
+        let suite = "Recents.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var reads = 0
+        func read(_ text: String?) -> String? {
+            reads += 1
+            return text
+        }
+        #expect(KeyboardViewController.newClipboardText(changeCount: 0, defaults: defaults, read: read(nil)) == nil)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 0, defaults: defaults, read: read("Hello")) == "Hello")
+        let duplicate = KeyboardViewController.newClipboardText(changeCount: 0, defaults: defaults, read: read("Hello"))
+        #expect(duplicate == nil)
+        #expect(reads == 2)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 1, defaults: defaults, read: read("Next")) == "Next")
+        // iOS allowed the read. Skipping this copy in Recents must not prompt again.
+        for (index, text) in [" \n", String(repeating: "a", count: ClipboardHistory.maxLength + 1)].enumerated() {
+            let before = reads
+            for _ in 0..<2 {
+                let result = KeyboardViewController.newClipboardText(changeCount: index + 2, defaults: defaults, read: read(text))
+                #expect(result == nil)
+            }
+            #expect(reads == before + 1)
+        }
+    }
+
     @Test func searchKeepsTheQueryWhenSwitchingSources() throws {
         let model = OptionsScreenModel()
         model.open(.recents)
@@ -389,15 +417,39 @@ struct KeyboardShortcutTests {
         model.open(.shortcuts)
         model.load(history: [], recorded: [], clipboard: [],
                    shortcuts: [VoiceShortcut(phrase: "my address", replacement: "1 Example Street", typedVersion: "addr")])
+        var inserted: [OptionsScreenModel.Insertion] = []
+        model.onInsert = { inserted.append($0) }
         model.type("addr")
-        #expect(model.firstText == "1 Example Street")
+        #expect(model.returnEnabled)
+        model.pressReturn()
+        let address = OptionsScreenModel.Insertion(text: "1 Example Street", verbatim: false)
+        #expect(inserted == [address])
 
         model.type("zzz")
-        #expect(model.firstText == nil)
+        #expect(!model.returnEnabled)
+        model.pressReturn()
+        #expect(inserted == [address])
         let list = model.listID
         model.clearSearch()
         #expect(model.query.isEmpty && model.listID != list)
-        #expect(model.firstText == "1 Example Street")
+        model.pressReturn()
+        #expect(inserted == [address, address])
+
+        model.close()
+        model.open(.shortcuts)
+        #expect(!model.returnEnabled)
+        model.pressReturn()
+        model.load(history: [], recorded: [], clipboard: [], shortcuts: [])
+        #expect(!model.returnEnabled)
+        model.pressReturn()
+        model.load(history: [], recorded: [], clipboard: [], shortcuts: [.init(phrase: "new", replacement: "Current")])
+        model.available = false
+        #expect(!model.returnEnabled)
+        model.pressReturn()
+        #expect(inserted == [address, address])
+        model.available = true
+        model.pressReturn()
+        #expect(inserted.last == .init(text: "Current", verbatim: false))
     }
 }
 

@@ -64,7 +64,8 @@ struct KeyboardClipboardTests {
     @Test func excludesSecretTypesAndFileURLs() {
         #expect(KeyboardClipboardTracker.fileURLType == UTType.fileURL.identifier)
 
-        for secret in KeyboardClipboardTracker.secretTypes {
+        #expect(plainSnapshot().holdsPasteableText)
+        for secret in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "com.agilebits.onepassword"] {
             let snap = plainSnapshot(types: ["public.utf8-plain-text", secret])
             #expect(!snap.holdsPasteableText)
         }

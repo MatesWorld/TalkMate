@@ -844,6 +844,19 @@ SectionEnd
   ${EndIf}
 !macroend
 
+!macro CheckRunningVersions
+  FindFirst $5 $6 "$INSTDIR\versions\*"
+  ${DoWhile} $6 != ""
+    !insertmacro CheckVersionFolder "$6"
+    ${If} $7 = 1
+    ${AndIf} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
+      !insertmacro CheckIfAppIsRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ${EndIf}
+    FindNext $5 $6
+  ${Loop}
+  FindClose $5
+!macroend
+
 !macro CheckVersionsDirectory
   System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\versions") i .r7'
   ${If} $7 != -1
@@ -969,16 +982,7 @@ Section Install
   ; --- VERSION FOLDERS --- A manual install closes whichever version runs.
   ; An update is staged by the running app, which must keep running.
   ${If} $UpdateMode <> 1
-    FindFirst $5 $6 "$INSTDIR\versions\*"
-    ${DoWhile} $6 != ""
-      !insertmacro CheckVersionFolder "$6"
-      ${If} $7 = 1
-      ${AndIf} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
-        !insertmacro CheckIfAppIsRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-      ${EndIf}
-      FindNext $5 $6
-    ${Loop}
-    FindClose $5
+    !insertmacro CheckRunningVersions
   ${Else}
     !insertmacro CheckIfAppIsRunning "$AppDir\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ${EndIf}
@@ -1192,16 +1196,7 @@ Section Uninstall
   !endif
 
   ; --- VERSION FOLDERS --- Close running versions before removing their folders.
-  FindFirst $5 $6 "$INSTDIR\versions\*"
-  ${DoWhile} $6 != ""
-    !insertmacro CheckVersionFolder "$6"
-    ${If} $7 = 1
-    ${AndIf} ${FileExists} "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe"
-      !insertmacro CheckIfAppIsRunning "$INSTDIR\versions\$6\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-    ${EndIf}
-    FindNext $5 $6
-  ${Loop}
-  FindClose $5
+  !insertmacro CheckRunningVersions
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; ServeMate may still run, as one an earlier version left running. Stop

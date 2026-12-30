@@ -12,7 +12,7 @@ on:
   # builds. GitHub cannot share a pull request's saved output with the next one.
   push:
     branches: [main]
-    paths:
+    paths: &ios-paths
       - "ios/**"
       # Contributor guidance only. The Markdown licenses under Resources ship.
       - "!ios/AGENTS.md"
@@ -28,18 +28,7 @@ on:
   pull_request:
     # `labeled` starts the Mac check when the ios label is added.
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - "ios/**"
-      - "!ios/AGENTS.md"
-      - "!ios/CLAUDE.md"
-      - "!ios/GLOSSARY.md"
-      # The shared rules the bridge builds for Swift.
-      - "core/**"
-      - ".cargo/**"
-      # The key the bridge checks the signed model list with.
-      - "src-tauri/tauri.conf.json"
-      - ".github/workflows/ios.yml"
-      - ".github/actions/prepare-ios/**"
+    paths: *ios-paths
 
 permissions:
   contents: read

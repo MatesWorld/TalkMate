@@ -30,7 +30,6 @@ crate-type = ["rlib"]
 cc = "1"
 tauri-build = { version = "2", features = [] }
 serde_json = "1"
-serde = { version = "1", features = ["derive"] }
 
 [dependencies]
 # The text rules, shared with the iOS app. `specta` adds the TypeScript types.
@@ -47,12 +46,10 @@ tauri-plugin-store = "2.5.1"
 tauri-plugin-os = "2.4.0"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-macos-permissions = "2.3.0"
-tauri-plugin-process = "2.4.0"
 rusqlite_migration = "2.7"
 http-range = "0.1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rdev = { git = "https://github.com/rustdesk-org/rdev" }
 uuid = { version = "1", features = ["v4"] }
 cpal = "0.18.2"
 anyhow = "1.0.95"
@@ -91,7 +88,6 @@ getrandom = "0.2"
 
 futures-util = "0.3"
 rustfft = "6.4.0"
-regex = "1"
 # Tells English transcripts from others, which AI Text Cleanup skips.
 whatlang = "0.18"
 chrono = "0.4"

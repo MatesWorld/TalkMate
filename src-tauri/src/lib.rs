@@ -773,7 +773,6 @@ pub fn run(cli_args: CliArgs) {
             "talkmate-media",
             managers::history::media::serve,
         )
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_macos_permissions::init())

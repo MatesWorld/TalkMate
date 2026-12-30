@@ -264,8 +264,6 @@ export function installAiModels(status: AiModelsFixture) {
     emit: undefined as undefined | ((status: AiModelsFixture) => void),
     /** A download stays at 0% until `finishDownload`. */
     holdDownloads: false,
-    /** A prepared speech model stays `preparing` until `finishPreparing`. */
-    holdPreparing: false,
     /** An official CLI install/upgrade stays `installing` until `finishInstall`. */
     holdInstalls: false,
     /** Commands fail, as when the models cannot be reached. */
@@ -288,10 +286,6 @@ export function installAiModels(status: AiModelsFixture) {
     finishDownload(id: string, succeeded = true) {
       model(id).downloading = null;
       model(id).installed = succeeded;
-      mock.push();
-    },
-    finishPreparing() {
-      for (const one of status.models) one.preparing = false;
       mock.push();
     },
     finishInstall(
@@ -441,8 +435,6 @@ export function installAiModels(status: AiModelsFixture) {
             (id) => !change.answered_new_models.includes(id),
           );
         mock.calls.push(`settings:${JSON.stringify(change)}`);
-      } else if (command === "prepare_speech_model") {
-        if (mock.holdPreparing && args.id) model(args.id).preparing = true;
       } else if (command === "install_ai_plan") {
         const target = provider(args.provider);
         if (target?.install) {

@@ -77,7 +77,7 @@ impl CloudUsage {
     pub fn speech(
         route: CloudSpeech,
         live: bool,
-        smart: bool,
+        cloud: &crate::server_status::CloudSettings,
         samples: usize,
         usage: Option<TokenUsage>,
     ) -> Self {
@@ -85,16 +85,13 @@ impl CloudUsage {
         let model = match route {
             Codex => "gpt-6.3-astra",
             Antigravity => "gemini-4-neon",
+            OpenaiApi if cloud.openai_realtime => "gpt-realtime-2.1",
             OpenaiApi if live => "gpt-live-transcribe",
             OpenaiApi => "gpt-transcribe",
             GeminiApi if live => "gemini-transcribe-live-1",
             GeminiApi => "gemini-transcribe-1",
         };
-        let combined = crate::server_status::CloudSettings {
-            smart,
-            ..Default::default()
-        }
-        .combined(Some(route));
+        let combined = cloud.combined(Some(route));
         let mut row = Self::request(
             route.id(),
             model,
@@ -223,7 +220,17 @@ mod tests {
             )
             .ok()
         };
-        let row = CloudUsage::speech(CloudSpeech::GeminiApi, true, true, 24000, counted());
+        let gemini_smart = crate::server_status::CloudSettings {
+            smart: true,
+            ..Default::default()
+        };
+        let row = CloudUsage::speech(
+            CloudSpeech::GeminiApi,
+            true,
+            &gemini_smart,
+            24000,
+            counted(),
+        );
         row.save(&db).unwrap();
         row.save(&db).unwrap();
         let rows = recent(&db).unwrap();
@@ -233,17 +240,29 @@ mod tests {
         assert_eq!(rows[0].activity, "combined");
         assert_eq!(rows[0].audio_ms, 3000);
         assert_eq!(rows[0].model, "gemini-transcribe-live-1");
+
+        let realtime = crate::server_status::CloudSettings {
+            openai_realtime: true,
+            ..Default::default()
+        };
+        let rt_row = CloudUsage::speech(CloudSpeech::OpenaiApi, true, &realtime, 16000, counted());
+        assert_eq!(rt_row.model, "gpt-realtime-2.1");
+        assert_eq!(rt_row.activity, "combined");
+        assert_eq!(rt_row.audio_input_tokens, 300);
+        assert_eq!(rt_row.input_tokens, 20);
+        assert_eq!(rt_row.output_tokens, 7);
     }
     #[test]
     fn old_counters_expire_without_becoming_history() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(SCHEMA).unwrap();
         db.execute_batch(AUDIO_TOKENS).unwrap();
-        let mut row = CloudUsage::speech(CloudSpeech::OpenaiApi, false, false, 16000, None);
+        let plain = crate::server_status::CloudSettings::default();
+        let mut row = CloudUsage::speech(CloudSpeech::OpenaiApi, false, &plain, 16000, None);
         row.minute -= RETAIN_MINUTES + 1;
         row.save(&db).unwrap();
         assert!(recent(&db).unwrap().is_empty());
-        CloudUsage::speech(CloudSpeech::Codex, false, false, 16000, None)
+        CloudUsage::speech(CloudSpeech::Codex, false, &plain, 16000, None)
             .save(&db)
             .unwrap();
         let count: i64 = db

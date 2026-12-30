@@ -36,6 +36,10 @@ pub struct DictationSession {
     /// None keeps all surrounding text on this device, including the
     /// cursor text used for spacing and capitalization.
     pub(crate) conversation: Option<String>,
+    /// In-memory PNG data URI of the active window for multimodal speech
+    /// (`GPT-Realtime-2.1`), populated only while `conversation` is allowed.
+    /// Never saved to History, logs, or Retry.
+    pub(crate) screen_image: Option<String>,
     /// Keeps the dictation's final full stop instead of dropping it.
     pub end_with_full_stop: bool,
     /// Writes spoken numbers, punctuation, symbols and line breaks as text.
@@ -98,6 +102,7 @@ impl DictationSession {
             recognition_vocabulary,
             reused_hints: Vec::new(),
             conversation: settings.screen_vocabulary.then(String::new),
+            screen_image: None,
             end_with_full_stop: settings.end_with_full_stop,
             spoken_formatting: settings.spoken_formatting,
             cloud_speech: selection.cloud.route(settings.cloud_speech),
@@ -131,6 +136,7 @@ impl DictationSession {
     /// Keep saved vocabulary, but drop hints contributed by that window.
     pub fn omit_window_text(&mut self) {
         self.conversation = None;
+        self.screen_image = None;
         self.recognition_vocabulary.retain(|term| !term.shown);
         self.reused_hints.clear();
     }
@@ -362,6 +368,7 @@ impl RecoverableDictationStore {
     pub fn replace(&self, samples: Arc<Vec<f32>>, mut session: DictationSession) {
         // Retry needs the original paste target, never the conversation.
         session.conversation = None;
+        session.screen_image = None;
         session.recognition_vocabulary.retain(|term| !term.shown);
         session.reused_hints.clear();
         if let Some(snapshot) = &mut session.insertion_snapshot {
@@ -584,6 +591,9 @@ impl DictationSessionStore {
                         conversation,
                         &result.excerpt,
                     );
+                    if result.image.is_some() {
+                        session.screen_image = result.image;
+                    }
                 }
             }
             // Refresh cached terms with the current window's final merged terms
@@ -733,6 +743,7 @@ mod tests {
             recognition_vocabulary: Vec::new(),
             reused_hints: Vec::new(),
             conversation: None,
+            screen_image: None,
             end_with_full_stop: false,
             spoken_formatting: false,
             cloud_speech: None,
@@ -1062,6 +1073,7 @@ mod tests {
             recognition_vocabulary: Vec::new(),
             reused_hints: Vec::new(),
             conversation: None,
+            screen_image: None,
             end_with_full_stop: false,
             spoken_formatting: false,
             cloud_speech: None,

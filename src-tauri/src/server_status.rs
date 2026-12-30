@@ -776,6 +776,10 @@ pub(crate) mod tests {
         cloud.openai_batch = true;
         assert!(!cloud.live(OpenaiApi));
         assert!(cloud.live(GeminiApi));
+        cloud.openai_batch = false;
+        cloud.openai_realtime = true;
+        assert!(cloud.live(OpenaiApi));
+        assert!(cloud.combined(Some(OpenaiApi)));
     }
 
     #[test]
@@ -794,6 +798,12 @@ pub(crate) mod tests {
             assert_eq!(cloud.route(Some(Codex)), Some(Codex));
         }
         assert!(paired("gemini_api").combined(Some(GeminiApi)));
+        let mut paired_realtime = status(serde_json::json!({
+            "cloud": {"speech": "openai_api", "openai_realtime": true}
+        }));
+        paired_realtime.linked = true;
+        assert!(paired_realtime.cloud().combined(Some(OpenaiApi)));
+        assert!(!paired_realtime.cloud().live(OpenaiApi));
         for id in ["codex", "antigravity", "local"] {
             assert_eq!(paired(id), CloudSettings::default());
         }
@@ -822,6 +832,7 @@ pub(crate) mod tests {
 pub struct CloudSettings {
     pub speech: Option<String>,
     pub openai_batch: bool,
+    pub openai_realtime: bool,
     pub gemini_batch: bool,
     pub smart: bool,
     pub delay: String,
@@ -852,6 +863,7 @@ impl Default for CloudSettings {
         Self {
             speech: None,
             openai_batch: false,
+            openai_realtime: false,
             gemini_batch: false,
             smart: true,
             delay: String::new(),
@@ -887,6 +899,8 @@ impl CloudSettings {
     }
     pub fn combined(&self, route: Option<crate::settings::CloudSpeech>) -> bool {
         use crate::settings::CloudSpeech::*;
-        matches!(route, Some(Codex | Antigravity)) || (route == Some(GeminiApi) && self.smart)
+        matches!(route, Some(Codex | Antigravity))
+            || (route == Some(GeminiApi) && self.smart)
+            || (route == Some(OpenaiApi) && self.openai_realtime)
     }
 }

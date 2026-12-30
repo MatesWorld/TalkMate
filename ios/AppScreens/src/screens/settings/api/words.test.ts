@@ -16,9 +16,11 @@ const choice: API['choice'] = {
   speech: null,
   live: true,
   geminiMode: 'verbatim',
+  openaiRealtime: false,
   cleanup: null,
   cleanupModels: {},
   usesSmart: false,
+  usesRealtime: false,
 };
 const openai = { id: 'openai', name: 'OpenAI', transcribes: true, cleanupModels: [] } as const;
 const claude = { id: 'claude', name: 'Claude', transcribes: false, cleanupModels: [] } as const;
@@ -36,6 +38,18 @@ test('Gemini Smart does both jobs, whatever cleanup was set to', () => {
   expect(keyUse(smart, 'openai')).toBe('Not in use');
 });
 
+test('GPT-Realtime-2.1 does both jobs, whatever cleanup was set to', () => {
+  const realtime = {
+    ...choice,
+    speech: 'openai',
+    openaiRealtime: true,
+    cleanup: 'claude',
+    usesRealtime: true,
+  } as const;
+  expect(keyUse(realtime, 'openai')).toBe('Used for speech and cleanup');
+  expect(keyUse(realtime, 'claude')).toBe('Not in use');
+});
+
 test('a provider without a key says what a key would be for', () => {
   expect(keyLine({ choice, saved: [] }, openai)).toBe('Speech and cleanup');
   expect(keyLine({ choice, saved: [] }, claude)).toBe('Cleanup');
@@ -50,8 +64,11 @@ test('says who the ChatGPT plan is connected as and whether it cleans up', () =>
   expect(planLine({ choice, chatgpt: plan })).toBe('Connected as sam@example.com · Used for cleanup');
   expect(planLine({ choice, chatgpt: { ...plan, selected: false } })).toBe('Connected as sam@example.com · Not in use');
   expect(planLine({ choice, chatgpt: { ...plan, account: null } })).toBe('Connected · Used for cleanup');
-  // Gemini Smart cleans up by itself, whatever cleanup was set to.
+  // Gemini Smart and GPT-Realtime-2.1 clean up by themselves, whatever cleanup was set to.
   expect(planLine({ choice: { ...choice, usesSmart: true }, chatgpt: plan })).toBe(
+    'Connected as sam@example.com · Not in use',
+  );
+  expect(planLine({ choice: { ...choice, usesRealtime: true }, chatgpt: plan })).toBe(
     'Connected as sam@example.com · Not in use',
   );
 });

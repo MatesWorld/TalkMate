@@ -41,6 +41,24 @@ public enum CleanupPrompt {
                                 format: settings.format == .email ? .email : .general)
     }
 
+    /// Locked one-pass audio dictation and cleanup instructions (for models like GPT-Realtime-2.1).
+    public static func audioInstructions(for settings: DictationSettings, context: CleanupContext?) -> String {
+        audioCleanupInstructions(
+            style: settings.style.bridged,
+            format: settings.format == .email ? .email : .general,
+            vocabulary: settings.vocabulary.map(\.term) + settings.shortcuts.map(\.phrase),
+            window: context.map { .init(preceding: $0.preceding, following: $0.following) }
+        )
+    }
+
+    /// Cleans a reply produced under `audioInstructions`, removing echoed tags and cursor overlap.
+    public static func audioText(_ reply: String, context: CleanupContext?) -> String {
+        audioCleanupText(
+            reply: reply,
+            window: context.map { .init(preceding: $0.preceding, following: $0.following) }
+        )
+    }
+
     /// The text that ends the model's turn.
     public static let endMarker = cleanupTurnEndMarker()
 

@@ -87,12 +87,42 @@ struct PictureSlot {
     dropped: AtomicBool,
 }
 
-/// Starts reading the window in front. `screenshot` also reads the text of
-/// a picture of it. None when nothing may be read, or while an earlier read
+/// Whether a picture of the active window should be taken, and what to keep
+/// from it:
+/// - `None`: accessibility text only.
+/// - `OcrOnly`: local OS text recognition only; pixels never leave this module.
+/// - `ImageOnly`: in-memory PNG of the active window for multimodal speech
+///   (`GPT-Realtime-2.1`), skipping local OCR.
+/// - `OcrAndImage`: both local OCR and an in-memory PNG from one capture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureMode {
+    None,
+    OcrOnly,
+    ImageOnly,
+    OcrAndImage,
+}
+
+impl PictureMode {
+    pub fn needs_picture(self) -> bool {
+        self != Self::None
+    }
+
+    pub fn needs_ocr(self) -> bool {
+        matches!(self, Self::OcrOnly | Self::OcrAndImage)
+    }
+
+    pub fn needs_image(self) -> bool {
+        matches!(self, Self::ImageOnly | Self::OcrAndImage)
+    }
+}
+
+/// Starts reading the window in front. `mode` decides whether a picture of
+/// that one window is taken for local text recognition and/or in-memory PNG
+/// visual context. None when nothing may be read, or while an earlier read
 /// still waits for its app.
-pub fn start(screenshot: bool) -> Option<WindowText> {
+pub fn start(mode: PictureMode) -> Option<WindowText> {
     let foreground = platform::foreground()?;
-    start_with(screenshot, move |job| platform::read(foreground, job))
+    start_with(mode, move |job| platform::read(foreground, job))
 }
 
 /// Whether nothing may be read where `destination` is: a banking, payment,
@@ -107,7 +137,7 @@ fn sensitive_destination(destination: &Destination) -> bool {
         })
 }
 
-fn start_with(screenshot: bool, read: impl FnOnce(Job) + Send + 'static) -> Option<WindowText> {
+fn start_with(mode: PictureMode, read: impl FnOnce(Job) + Send + 'static) -> Option<WindowText> {
     if READING.swap(true, Ordering::AcqRel) {
         return None;
     }
@@ -116,10 +146,11 @@ fn start_with(screenshot: bool, read: impl FnOnce(Job) + Send + 'static) -> Opti
     let until = started + START_WAIT;
     let shown = Shown::default();
     let (finished, done) = mpsc::sync_channel(1);
-    let picture = (screenshot && !PICTURING.swap(true, Ordering::AcqRel)).then(|| {
+    let picture = (mode.needs_picture() && !PICTURING.swap(true, Ordering::AcqRel)).then(|| {
         let slot = Arc::new(PictureSlot::default());
         let (authorize, permission) = mpsc::channel();
         let job = Picture {
+            mode,
             draft: String::new(),
             slot: slot.clone(),
             until: started + PICTURE_PATIENCE,
@@ -200,6 +231,9 @@ impl WindowText {
 pub struct Recognized {
     pub terms: Vec<RecognitionTerm>,
     pub excerpt: String,
+    /// In-memory PNG data URI (`data:image/png;base64,...`) of the active
+    /// window alone, populated only when `PictureMode::needs_image()` was asked.
+    pub image: Option<String>,
 }
 
 impl OcrRead {
@@ -258,8 +292,9 @@ impl Job {
     }
 }
 
-/// A picture to take and read, for the screen text.
+/// A picture to take and read, for the screen text and/or visual context.
 pub(super) struct Picture {
+    mode: PictureMode,
     draft: String,
     slot: Arc<PictureSlot>,
     until: Instant,
@@ -267,6 +302,14 @@ pub(super) struct Picture {
 }
 
 impl Picture {
+    pub(super) fn wants_ocr(&self) -> bool {
+        self.mode.needs_ocr()
+    }
+
+    pub(super) fn wants_image(&self) -> bool {
+        self.mode.needs_image()
+    }
+
     /// Whether the screen text is still wanted: the dictation still waits
     /// for it, and has time to.
     pub(super) fn wanted(&self) -> bool {
@@ -278,8 +321,13 @@ impl Picture {
         self.until.saturating_duration_since(Instant::now())
     }
 
-    /// Hands over the lines read from the picture, top to bottom.
-    pub(super) fn deliver<'a>(self, lines: impl IntoIterator<Item = &'a str>) {
+    /// Hands over the lines read from the picture, top to bottom, and any
+    /// encoded in-memory PNG data URI when requested.
+    pub(super) fn deliver<'a>(
+        self,
+        lines: impl IntoIterator<Item = &'a str>,
+        image: Option<String>,
+    ) {
         if !self.wanted() {
             return;
         }
@@ -290,17 +338,92 @@ impl Picture {
                 break;
             }
         }
-        if !text.is_empty() {
+        let image = image.filter(|_| self.wants_image());
+        if !text.is_empty() || image.is_some() {
             // Selection and redaction also run while the user speaks.
             let result = Recognized {
-                terms: context_terms("", &text, &[]),
-                excerpt: conversation_excerpt(&self.draft, &text),
+                terms: if text.is_empty() {
+                    Vec::new()
+                } else {
+                    context_terms("", &text, &[])
+                },
+                excerpt: if text.is_empty() {
+                    String::new()
+                } else {
+                    conversation_excerpt(&self.draft, &text)
+                },
+                image,
             };
             if self.wanted() {
                 *self.slot.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
             }
         }
     }
+}
+
+/// Longest side in pixels for an active-window image sent to a multimodal
+/// speech model (`GPT-Realtime-2.1`): sharp enough for UI text and code while
+/// keeping upload size small and fast.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(super) const MODEL_IMAGE_MAX_SIDE: u32 = 1280;
+/// Fallback side limit if a dense screenshot still exceeds the PNG size cap.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const MODEL_IMAGE_FALLBACK_SIDE: u32 = 800;
+/// Raw PNG byte cap (~2.93 MB base64, comfortably below ServeMate's 4 MB socket
+/// limit and OpenAI Realtime frame limits).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const MODEL_IMAGE_MAX_PNG_BYTES: usize = 2_200_000;
+
+/// Downscales `rgb` (row-major 8-bit RGB) to fit within `MODEL_IMAGE_MAX_SIDE`
+/// and encodes it in memory as a `data:image/png;base64,...` URI. Returns
+/// `None` if the dimensions are invalid or even the fallback PNG exceeds the
+/// size budget.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(super) fn encode_window_png(rgb: Vec<u8>, width: u32, height: u32) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if width < 8 || height < 8 {
+        return None;
+    }
+    let img = image::RgbImage::from_raw(width, height, rgb)?;
+    let resized = fit_within(img, MODEL_IMAGE_MAX_SIDE);
+    let bytes = encode_rgb_png(resized.as_raw(), resized.width(), resized.height())?;
+    let bytes = if bytes.len() <= MODEL_IMAGE_MAX_PNG_BYTES {
+        bytes
+    } else {
+        let smaller = fit_within(resized, MODEL_IMAGE_FALLBACK_SIDE);
+        let bytes = encode_rgb_png(smaller.as_raw(), smaller.width(), smaller.height())?;
+        if bytes.len() > MODEL_IMAGE_MAX_PNG_BYTES {
+            return None;
+        }
+        bytes
+    };
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn fit_within(img: image::RgbImage, max_side: u32) -> image::RgbImage {
+    let longest = img.width().max(img.height());
+    if longest <= max_side {
+        return img;
+    }
+    let scale = f64::from(max_side) / f64::from(longest);
+    let new_w = ((f64::from(img.width()) * scale).round() as u32).max(1);
+    let new_h = ((f64::from(img.height()) * scale).round() as u32).max(1);
+    image::imageops::resize(&img, new_w, new_h, image::imageops::FilterType::Triangle)
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn encode_rgb_png(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(rgb).ok()?;
+    }
+    Some(out)
 }
 
 /// What the window showed so far. The reader adds to it line by line: what
@@ -698,21 +821,21 @@ mod tests {
     fn a_slow_window_gives_what_it_showed_in_time() {
         let started = Instant::now();
         let (release, held) = mpsc::channel::<()>();
-        let slow = start_with(false, move |job| {
+        let slow = start_with(PictureMode::None, move |job| {
             job.shown.add("Priyanka");
             let _ = held.recv_timeout(Duration::from_secs(5));
             job.shown.add("too late");
         })
         .unwrap();
         // The slow window is still being read: it is not asked again.
-        assert!(start_with(false, |_| {}).is_none());
+        assert!(start_with(PictureMode::None, |_| {}).is_none());
         assert_eq!(slow.finish().as_deref(), Some("Priyanka\n"));
         // Well short of the 5 s the window holds, with room for a busy machine.
         assert!(started.elapsed() < START_WAIT + Duration::from_secs(1));
         release.send(()).unwrap();
         // Once it answers, the next window is read, and at once.
         let next = loop {
-            if let Some(next) = start_with(false, |job| {
+            if let Some(next) = start_with(PictureMode::None, |job| {
                 job.shown.add("Okta");
             }) {
                 break next;
@@ -722,7 +845,8 @@ mod tests {
         assert_eq!(next.finish().as_deref(), Some("Okta\n"));
         // A read that panics does not stop the reads after it.
         let failed = loop {
-            if let Some(failed) = start_with(false, |_| panic!("window reader failed")) {
+            if let Some(failed) = start_with(PictureMode::None, |_| panic!("window reader failed"))
+            {
                 break failed;
             }
             std::thread::yield_now();
@@ -739,17 +863,20 @@ mod tests {
             process_identifier: 3,
             element_identifier: vec![12],
         };
-        let pictured = start_with(true, move |mut job| {
+        let pictured = start_with(PictureMode::OcrOnly, move |mut job| {
             job.shown.bind(target());
             job.shown.add("Priyanka");
             let picture = job.text_read(false).unwrap();
             let _ = held.recv_timeout(Duration::from_secs(5));
-            picture.deliver([
-                "Okta standup",
-                "4111 1111 1111 1111",
-                "Okta standup",
-                "My own draft",
-            ]);
+            picture.deliver(
+                [
+                    "Okta standup",
+                    "4111 1111 1111 1111",
+                    "Okta standup",
+                    "My own draft",
+                ],
+                Some("data:image/png;base64,SHOULD_BE_DROPPED_FOR_OCR_ONLY".into()),
+            );
         })
         .unwrap();
         let (shown, pending) = pictured.finish_for(&target(), "My own draft").unwrap();
@@ -757,7 +884,7 @@ mod tests {
         let ocr = pending.ocr.unwrap();
         assert!(ocr.0.result.try_lock().unwrap().is_none());
         let next = loop {
-            if let Some(next) = start_with(true, |_| {}) {
+            if let Some(next) = start_with(PictureMode::OcrOnly, |_| {}) {
                 break next;
             }
             std::thread::yield_now();
@@ -768,7 +895,32 @@ mod tests {
         while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
             std::thread::yield_now();
         }
-        assert_eq!(ocr.try_take().unwrap().excerpt, "Okta standup");
+        let delivered = ocr.try_take().unwrap();
+        assert_eq!(delivered.excerpt, "Okta standup");
+        // OcrOnly never lets an image escape.
+        assert!(delivered.image.is_none());
+
+        // ImageOnly delivers the in-memory image even without OCR lines.
+        let imaged = start_with(PictureMode::ImageOnly, move |mut job| {
+            job.shown.bind(target());
+            let picture = job.text_read(false).unwrap();
+            assert!(!picture.wants_ocr() && picture.wants_image());
+            picture.deliver(
+                std::iter::empty::<&str>(),
+                Some("data:image/png;base64,AAAA".into()),
+            );
+        })
+        .unwrap();
+        let (_, pending) = imaged.finish_for(&target(), "").unwrap();
+        while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        let delivered = pending.try_ocr().unwrap();
+        assert!(delivered.terms.is_empty() && delivered.excerpt.is_empty());
+        assert_eq!(
+            delivered.image.as_deref(),
+            Some("data:image/png;base64,AAAA")
+        );
 
         // The start deadline can pass before even the field is known.
         // Only the matching field can supply late text or authorize OCR.
@@ -780,7 +932,12 @@ mod tests {
         ] {
             let (release, held) = mpsc::channel();
             let (sent, result) = mpsc::channel();
-            let mut read = start_with(enabled, move |mut job| {
+            let mode = if enabled {
+                PictureMode::OcrOnly
+            } else {
+                PictureMode::None
+            };
+            let mut read = start_with(mode, move |mut job| {
                 held.recv_timeout(Duration::from_secs(5)).unwrap();
                 let mut actual = target();
                 if !matches {
@@ -812,7 +969,7 @@ mod tests {
         // begin taking the picture, regardless of how fast the worker is.
         for mismatch in [false, true] {
             let (sent, delivered) = mpsc::channel();
-            let read = start_with(true, move |mut job| {
+            let read = start_with(PictureMode::OcrOnly, move |mut job| {
                 job.shown.bind(target());
                 let authorized = job.text_read(false).is_some();
                 sent.send(authorized).unwrap();

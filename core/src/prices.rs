@@ -285,4 +285,50 @@ mod tests {
         // A text model has no price for a recording.
         assert_eq!(table.price("gpt-6.1-terra").unwrap().cost(&heard), None);
     }
+
+    #[test]
+    fn costs_gpt_realtime_by_audio_and_text_tokens() {
+        let table = PriceTable::read(
+            r#"{
+                "gpt-realtime-2.1": {
+                    "input_cost_per_token": 4e-06,
+                    "cache_read_input_token_cost": 4e-07,
+                    "input_cost_per_audio_token": 3.2e-05,
+                    "output_cost_per_token": 2.4e-05,
+                    "litellm_provider": "openai"
+                },
+                "gpt-live-transcribe": {
+                    "input_cost_per_second": 0.000283333333333,
+                    "litellm_provider": "openai"
+                }
+            }"#,
+        )
+        .unwrap();
+        let realtime = table.price("gpt-realtime-2.1").unwrap();
+        assert_eq!(
+            realtime.cost(&Spent {
+                audio_seconds: 10.0,
+                ..Spent::default()
+            }),
+            None
+        );
+        let spent = Spent {
+            audio_seconds: 10.0,
+            audio_input_tokens: 200,
+            input_tokens: 500,
+            cached_input_tokens: 100,
+            output_tokens: 50,
+        };
+        assert!(close(
+            realtime.cost(&spent),
+            200.0 * 3.2e-05 + 400.0 * 4e-06 + 100.0 * 4e-07 + 50.0 * 2.4e-05
+        ));
+        assert!(close(
+            table.price("gpt-live-transcribe").unwrap().cost(&Spent {
+                audio_seconds: 60.0,
+                ..Spent::default()
+            }),
+            60.0 * 0.000283333333333
+        ));
+    }
 }

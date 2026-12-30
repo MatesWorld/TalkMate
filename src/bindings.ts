@@ -1971,8 +1971,8 @@ export type CloudChange = {
  * `local`, sent with `speech_model`: goes back to the computer's own
  * speech models.
  */
-speech?: string | null; provider?: string | null; model?: string | null; effort?: string | null; fast?: boolean | null; openai_batch?: boolean | null; gemini_batch?: boolean | null; smart?: boolean | null; delay?: string | null }
-export type CloudSettings = { speech: string | null; openai_batch: boolean; gemini_batch: boolean; smart: boolean; delay: string }
+speech?: string | null; provider?: string | null; model?: string | null; effort?: string | null; fast?: boolean | null; openai_batch?: boolean | null; openai_realtime?: boolean | null; gemini_batch?: boolean | null; smart?: boolean | null; delay?: string | null }
+export type CloudSettings = { speech: string | null; openai_batch: boolean; openai_realtime: boolean; gemini_batch: boolean; smart: boolean; delay: string }
 /**
  * A speech connection on this computer.
  */

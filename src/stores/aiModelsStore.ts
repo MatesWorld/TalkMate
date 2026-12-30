@@ -230,7 +230,8 @@ export function missingModels(
   if (
     route === "codex" ||
     route === "antigravity" ||
-    (route === "gemini_api" && status.cloud?.smart)
+    (route === "gemini_api" && status.cloud?.smart) ||
+    (route === "openai_api" && status.cloud?.openai_realtime)
   )
     return null;
   return status.cleanup === null || planCleansUp(status) || installed("text")

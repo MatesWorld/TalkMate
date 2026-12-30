@@ -393,10 +393,54 @@ pub trait ChatRunner {
     fn reply(&self, instructions: String, input: String) -> Result<String, RunnerError>;
 }
 
+/// Cleans spelling hints for online speech APIs that accept a keyword list.
+#[uniffi::export]
+pub fn speech_keywords(terms: Vec<String>) -> Vec<String> {
+    recognition::speech_keywords(&terms)
+}
+
+/// Filters language codes to ISO-639-1 codes and OpenAI's Chinese tags.
+#[uniffi::export]
+pub fn speech_languages(codes: Vec<String>) -> Vec<String> {
+    recognition::speech_languages(&codes)
+}
+
 /// The same chat instructions used by clean_text_with_chat, before the user finishes speaking.
 #[uniffi::export]
 pub fn chat_cleanup_instructions(style: CleanupStyle, format: WritingFormat) -> String {
     cleanup::chat::instructions(style.into(), format.into())
+}
+
+/// One-pass audio dictation instructions (for models like GPT-Realtime-2.1).
+#[uniffi::export]
+pub fn audio_cleanup_instructions(
+    style: CleanupStyle,
+    format: WritingFormat,
+    vocabulary: Vec<String>,
+    window: Option<CleanupWindow>,
+) -> String {
+    let context = window.map(|window| CursorCleanupContext {
+        preceding_text: window.preceding,
+        following_text: window.following,
+    });
+    cleanup::chat::audio_instructions(
+        style.into(),
+        format.into(),
+        &vocabulary,
+        context.as_ref(),
+        "",
+    )
+}
+
+/// Cleans the reply to [`audio_cleanup_instructions`], dropping echoed tags
+/// and text already around the cursor.
+#[uniffi::export]
+pub fn audio_cleanup_text(reply: String, window: Option<CleanupWindow>) -> String {
+    let context = window.map(|window| CursorCleanupContext {
+        preceding_text: window.preceding,
+        following_text: window.following,
+    });
+    cleanup::chat::audio_text(&reply, context.as_ref())
 }
 
 #[uniffi::export]

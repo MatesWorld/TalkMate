@@ -629,59 +629,125 @@ struct CleanupReport {
     local_retry: Option<CleanupAttempt>,
 }
 
+fn audio_speech_instructions(session: &DictationSession, has_image: bool) -> String {
+    let context = session.model_cursor();
+    let spellings = session.spellings();
+    let conversation = session.conversation.as_deref().unwrap_or_default();
+    if session.write {
+        talkmate_core::cleanup::chat::audio_request_instructions_with_image(
+            &spellings,
+            context.as_ref(),
+            conversation,
+            has_image,
+        )
+    } else {
+        let styling = session.cleanup_styling();
+        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_image(
+            styling.style,
+            styling.format,
+            &spellings,
+            context.as_ref(),
+            conversation,
+            has_image,
+        );
+        practice::instructions(instructions, session.practice).into_owned()
+    }
+}
+
 pub(crate) async fn cloud_transcript(
     provider: CloudSpeech,
     app: &AppHandle,
     samples: &Arc<Vec<f32>>,
     session: &DictationSession,
 ) -> anyhow::Result<String> {
+    let realtime = provider == CloudSpeech::OpenaiApi && session.cloud.openai_realtime;
+    let context = session.model_cursor();
     if session.cloud.live(provider) {
-        if let Some(stream) = &session.api_stream {
-            if let Some(result) = stream.finish(samples).await {
-                return result;
+        let end = if realtime {
+            let image = session
+                .conversation
+                .is_some()
+                .then(|| session.screen_image.clone())
+                .flatten();
+            crate::live_api::LiveFinish {
+                instructions: Some(audio_speech_instructions(session, image.is_some())),
+                image,
             }
-        }
-        // Reject oversized history and retries before opening a paid connection.
-        crate::live_api::check_length(provider, samples.len())?;
-        let stream = crate::live_api::LiveApi::start(
-            Arc::clone(&app.state::<Arc<ServerLink>>()),
-            provider,
-            session.cloud.clone(),
-            Arc::default(),
-            Default::default(),
-            || false,
-        );
-        return stream
-            .finish(samples)
-            .await
-            .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")));
+        } else {
+            Default::default()
+        };
+        let heard = if let Some(stream) = &session.api_stream {
+            match stream.finish(samples, end.clone()).await {
+                Some(result) => result?,
+                None => {
+                    crate::live_api::check_length(provider, samples.len())?;
+                    let stream = crate::live_api::LiveApi::start(
+                        Arc::clone(&app.state::<Arc<ServerLink>>()),
+                        provider,
+                        session.cloud.clone(),
+                        crate::live_api::LiveConfig {
+                            keywords: session.spellings(),
+                            instructions: end.instructions.clone(),
+                            ..Default::default()
+                        },
+                        Arc::default(),
+                        Default::default(),
+                        || false,
+                    );
+                    stream
+                        .finish(samples, end)
+                        .await
+                        .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")))?
+                }
+            }
+        } else {
+            // Reject oversized history and retries before opening a paid connection.
+            crate::live_api::check_length(provider, samples.len())?;
+            let stream = crate::live_api::LiveApi::start(
+                Arc::clone(&app.state::<Arc<ServerLink>>()),
+                provider,
+                session.cloud.clone(),
+                crate::live_api::LiveConfig {
+                    keywords: session.spellings(),
+                    instructions: end.instructions.clone(),
+                    ..Default::default()
+                },
+                Arc::default(),
+                Default::default(),
+                || false,
+            );
+            stream
+                .finish(samples, end)
+                .await
+                .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")))?
+        };
+        return Ok(if realtime {
+            talkmate_core::cleanup::chat::audio_text(&heard, context.as_ref())
+        } else {
+            heard
+        });
     }
     if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
-        return app
+        let image = (realtime && session.conversation.is_some())
+            .then(|| session.screen_image.clone())
+            .flatten();
+        let options = crate::talkmate_server::ApiSpeechOptions {
+            keywords: session.spellings(),
+            instructions: realtime.then(|| audio_speech_instructions(session, image.is_some())),
+            image,
+            ..Default::default()
+        };
+        let heard = app
             .state::<Arc<ServerLink>>()
-            .api_speech(provider, samples, &session.cloud)
-            .await;
+            .api_speech(provider, samples, &session.cloud, &options)
+            .await?;
+        return Ok(if realtime {
+            talkmate_core::cleanup::chat::audio_text(&heard, context.as_ref())
+        } else {
+            heard
+        });
     }
-    let context = session.model_cursor();
-    let spellings = session.spellings();
-    let conversation = session.conversation.as_deref().unwrap_or_default();
-    let instructions = if session.write {
-        talkmate_core::cleanup::chat::audio_request_instructions(
-            &spellings,
-            context.as_ref(),
-            conversation,
-        )
-    } else {
-        let styling = session.cleanup_styling();
-        let instructions = talkmate_core::cleanup::chat::audio_instructions(
-            styling.style,
-            styling.format,
-            &spellings,
-            context.as_ref(),
-            conversation,
-        );
-        practice::instructions(instructions, session.practice).into_owned()
-    };
+    let instructions = audio_speech_instructions(session, false);
     let heard = app
         .state::<Arc<ServerLink>>()
         .dictate_with_plan(provider, samples, instructions)
@@ -1886,9 +1952,22 @@ impl ShortcutAction for TranscribeAction {
         debug!("start-path pre-recording steps: {:?}", start_time.elapsed());
 
         // The window is read while the microphone opens, so the read adds
-        // little to the start.
+        // little to the start. GPT-Realtime-2.1 also captures an in-memory
+        // picture of the active window while Context awareness is on.
+        let picture_mode = if session.practice.is_none() && session.conversation.is_some() {
+            let realtime = session.cloud_speech == Some(CloudSpeech::OpenaiApi)
+                && session.cloud.openai_realtime;
+            match (settings.screenshot_recognition, realtime) {
+                (true, true) => crate::insertion::window_text::PictureMode::OcrAndImage,
+                (true, false) => crate::insertion::window_text::PictureMode::OcrOnly,
+                (false, true) => crate::insertion::window_text::PictureMode::ImageOnly,
+                (false, false) => crate::insertion::window_text::PictureMode::None,
+            }
+        } else {
+            crate::insertion::window_text::PictureMode::None
+        };
         let window_text = (session.practice.is_none() && session.conversation.is_some())
-            .then(|| crate::insertion::window_text::start(settings.screenshot_recognition))
+            .then(|| crate::insertion::window_text::start(picture_mode))
             .flatten();
         let mut recording_error: Option<String> = None;
         let recording_start_time = Instant::now();
@@ -2054,10 +2133,16 @@ impl ShortcutAction for TranscribeAction {
                         generation,
                         crate::live_api::limit(route) - Duration::from_secs(10),
                     );
+                    let preview = transcript.is_some() || watch.is_some();
                     session.api_stream = Some(crate::live_api::LiveApi::start(
                         Arc::clone(&server),
                         route,
                         session.cloud.clone(),
+                        crate::live_api::LiveConfig {
+                            keywords: session.spellings(),
+                            preview,
+                            ..Default::default()
+                        },
                         readiness.live_recording(),
                         crate::live_api::LiveUpdates {
                             sink: transcript,

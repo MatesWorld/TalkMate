@@ -1,6 +1,11 @@
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@ui-sdk/react/toast";
+import { platform } from "@tauri-apps/plugin-os";
+import {
+  checkScreenRecordingPermission,
+  requestScreenRecordingPermission,
+} from "tauri-plugin-macos-permissions-api";
 import {
   SpeechRows,
   CleanupRows,
@@ -55,15 +60,43 @@ export const AiModelsSettings: React.FC = () => {
   const cloud = status?.linked ? null : status?.cloud;
   const route = speechRoute(status, previous);
   const cloudSpeech = !!route && route !== "local";
-  const locked = combined(route, status?.cloud?.smart);
+  const locked = combined(
+    route,
+    status?.cloud?.smart,
+    status?.cloud?.openai_realtime,
+  );
   const pairedCleanup =
     !locked && status?.linked && status.cleanup && api(status.cleanup.provider);
+  const contextAwareness =
+    useSettingsStore((state) => state.settings?.screen_vocabulary) ?? true;
   const change = (
     values: Parameters<typeof commands.changeAiModelsSettings>[0],
-  ) => void run(commands.changeAiModelsSettings(values));
+  ) => {
+    void run(commands.changeAiModelsSettings(values)).then(async () => {
+      if (values.cloud?.openai_realtime && contextAwareness) {
+        try {
+          if (
+            platform() === "macos" &&
+            !(await checkScreenRecordingPermission())
+          ) {
+            await requestScreenRecordingPermission();
+          }
+        } catch {
+          // Capture remains unavailable until macOS grants permission.
+        }
+      }
+    });
+  };
   const tip =
     locked && route !== "gemini_api"
-      ? t("settings.aiModels.cloud." + (route === "codex" ? "locked" : "gem"))
+      ? t(
+          "settings.aiModels.cloud." +
+            (route === "codex"
+              ? "locked"
+              : route === "openai_api"
+                ? "realtimeLocked"
+                : "gem"),
+        )
       : undefined;
   const failed = useAiModelsStore((state) => state.failedDownloads);
   const switchError = useAiModelsStore((state) => state.switchError);
@@ -225,7 +258,7 @@ export const AiModelsSettings: React.FC = () => {
           />
         </Setting>
         {(locked
-          ? route === "codex"
+          ? route === "codex" || route === "openai_api"
           : !pairedCleanup && status?.cleanup?.writing_style) && (
           <Row title={t("settings.general.cleanupStyle.label")}>
             <StyleDropdown />

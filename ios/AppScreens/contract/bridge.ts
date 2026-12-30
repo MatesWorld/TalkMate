@@ -289,11 +289,13 @@ export const APIChoice = z.object({
   speech: APIProvider.nullable(),
   live: z.boolean(),
   geminiMode: GeminiMode,
+  openaiRealtime: z.boolean(),
   /** The provider that cleans up. */
   cleanup: APIProvider.nullable(),
   /** The cleanup model in use for each provider, by the provider's id. */
   cleanupModels: z.record(z.string(), z.string()),
   usesSmart: z.boolean(),
+  usesRealtime: z.boolean(),
 });
 
 /**
@@ -342,6 +344,7 @@ export const APIPatch = z.object({
   cleanup: APIProvider.optional(),
   live: z.boolean().optional(),
   geminiMode: GeminiMode.optional(),
+  openaiRealtime: z.boolean().optional(),
   cleanupModel: z.object({ provider: APIProvider, id: z.string() }).optional(),
   /** Cleans up with the ChatGPT plan, in place of any provider. Choosing anything else ends it. */
   chatgpt: z.literal(true).optional(),

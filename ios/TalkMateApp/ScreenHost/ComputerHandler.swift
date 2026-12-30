@@ -184,8 +184,8 @@ final class ComputerHandler {
         }
         return Wire.SharedComputer(
             speech: picker(status.speechChoices, chosen: status.speechChosen ?? ""),
-            // Smart cleans up the words too.
-            cleanup: status.geminiMode == .smart ? nil : picker(status.cleanupChoices, chosen: status.cleanupChosen),
+            // Smart and GPT-Realtime-2.1 clean up the words too.
+            cleanup: status.usesCombinedSpeech ? nil : picker(status.cleanupChoices, chosen: status.cleanupChosen),
             speechModels: models(status.speechChoices, inUse: status.selectedLocalSpeech),
             cleanupModels: models(status.cleanupChoices, inUse: status.cleanupChosen))
     }

@@ -71,6 +71,7 @@ struct APIKeysView: View {
 
     private func use(of provider: APIProvider) -> String {
         if choice.usesSmart { return provider == .gemini ? "Used for speech and cleanup" : "Not in use" }
+        if choice.usesRealtime { return provider == .openai ? "Used for speech and cleanup" : "Not in use" }
         let uses = choice.uses(of: provider).map(\.rawValue)
         return uses.isEmpty ? "Not in use" : "Used for \(uses.joined(separator: " and "))"
     }
@@ -94,7 +95,7 @@ private struct CostAndPrivacyView: View {
         let device = UIDevice.current.model
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Speech sends audio. Cleanup sends text. Each provider bills your API account and applies its own data policy.")
+                Text("Speech sends audio (and for OpenAI, your saved vocabulary as spelling hints; GPT-Realtime-2.1 also sends text around the cursor and your writing style to clean up in one step). Cleanup sends text. Each provider bills your API account and applies its own data policy.")
                 Text("Retry and Re-transcribe can incur new charges. Automatic recovery of unfinished recordings uses no API credits.")
                 Text("TalkMate keeps each key in this \(device)’s Keychain and sends it only to its provider.")
                 Text("If a request fails, this \(device) uses its own models. TalkMate never switches to another paid provider.")
@@ -302,14 +303,27 @@ struct ProviderCard: View {
         switch kind {
         case .speech:
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Live", isOn: Binding(get: { api.live }, set: { live in change { $0.live = live } }))
-                    .toggleStyle(AccentSwitchStyle())
-                if provider == .gemini {
-                    Divider().overlay(Palette.border)
-                    GeminiModePicker(mode: Binding(get: { api.geminiMode }, set: { mode in change { $0.geminiMode = mode } }))
-                    Text("Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets you choose AI Text Cleanup.")
-                        .font(.sans(.footnote)).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                if provider == .openai {
+                    OpenAISpeechModelPicker(realtime: Binding(get: { api.openaiRealtime }, set: { realtime in change { $0.openaiRealtime = realtime } }))
+                    if api.openaiRealtime {
+                        Text("GPT-Realtime-2.1 streams speech and cleans it up in one step using your writing style and vocabulary.")
+                            .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Divider().overlay(Palette.border)
+                        Toggle("Live", isOn: Binding(get: { api.live }, set: { live in change { $0.live = live } }))
+                            .toggleStyle(AccentSwitchStyle())
+                    }
+                } else {
+                    Toggle("Live", isOn: Binding(get: { api.live }, set: { live in change { $0.live = live } }))
+                        .toggleStyle(AccentSwitchStyle())
+                    if provider == .gemini {
+                        Divider().overlay(Palette.border)
+                        GeminiModePicker(mode: Binding(get: { api.geminiMode }, set: { mode in change { $0.geminiMode = mode } }))
+                        Text("Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets you choose AI Text Cleanup.")
+                            .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         case .cleanup:
@@ -327,6 +341,15 @@ struct GeminiModePicker: View {
     var body: some View {
         SettingPicker("Transcription", selection: $mode, options: GeminiTranscription.allCases,
                       title: { $0 == .smart ? "Smart" : "Verbatim" })
+    }
+}
+
+struct OpenAISpeechModelPicker: View {
+    @Binding var realtime: Bool
+
+    var body: some View {
+        SettingPicker("Model", selection: $realtime, options: [false, true],
+                      title: { $0 ? "GPT-Realtime-2.1" : "GPT-Transcribe" })
     }
 }
 

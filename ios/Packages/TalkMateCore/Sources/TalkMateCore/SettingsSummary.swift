@@ -2,10 +2,10 @@
 public enum SettingsSummary {
     public static let notDownloaded = "Not downloaded"
 
-    /// Gemini Smart, Lite and imported models use their own formatting. A separate
-    /// cleanup provider gets the user's writing style and format.
+    /// Gemini Smart, Lite and imported models use their own formatting. GPT-Realtime-2.1 and a
+    /// separate cleanup provider follow the user's writing style and format.
     public static func followsStyle(api: PersonalAPIChoice, model: CleanupModel) -> Bool {
-        !api.usesSmart && (api.cloudCleanup != nil || (model != .lite && !model.isCustom))
+        !api.usesSmart && (api.usesRealtime || api.cloudCleanup != nil || (model != .lite && !model.isCustom))
     }
 
     /// What AI Text Cleanup's row says, such as "MiniDictate 01 · Casual". `model` is what cleans,

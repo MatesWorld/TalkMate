@@ -660,15 +660,17 @@ final class KeyboardDictation {
                 return self.end(.blocked(blocker))
             }
             self.recording?.apiSpeech = api.speech
-            if let provider = api.speech, api.live {
-                let readAhead = settings.cleanup && !api.usesSmart && api.cloudCleanup == nil && self.pageCleanupModel != nil
+            if let provider = api.speech, api.live || api.usesRealtime {
+                let readAhead = settings.cleanup && !api.usesCombined && api.cloudCleanup == nil && self.pageCleanupModel != nil
                 let prefix = readAhead ? LiveCleanup() : nil
-                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode) { [weak self] text in
+                let keywords = VocabularyMatcher.recognitionTerms(vocabulary: settings.vocabulary, shortcuts: settings.shortcuts).map(\.term)
+                self.recording?.live = LiveSpeech.start(provider, mode: api.geminiMode, realtime: api.usesRealtime,
+                                                        keywords: keywords, showPreview: self.canPreview?() == true) { [weak self] text in
                     self?.partial(text, id: id)
                     if let marked = prefix?.marked(text) { self?.readAhead(marked, id: id) }
                 }
                 self.feedLive()
-                KeyboardDictationLog.write("speech: live on the \(provider.name) API")
+                KeyboardDictationLog.write("speech: live on the \(provider.name) API\(api.usesRealtime ? " (GPT-Realtime-2.1)" : "")")
             }
             // Known now that this device does the work of a paired computer, and why.
             if !computer, ComputerStore.active != nil {
@@ -693,7 +695,7 @@ final class KeyboardDictation {
             // loads first, so cleanup never takes its room: cleanup loads after transcription.
             let speechMissing = !computer && !AppleSpeechRecognizer.isInstalled
                 && self.speechLoaded != directory && self.speechLoad == nil
-            if !computer, !api.usesSmart, api.cloudCleanup == nil, let model = self.cleanupModel,
+            if !computer, !api.usesCombined, api.cloudCleanup == nil, let model = self.cleanupModel,
                self.memoryPolicy.canPreloadCleanup(
                    speechLoading: self.speechLoad != nil,
                    speechMissing: speechMissing,
@@ -1056,7 +1058,14 @@ final class KeyboardDictation {
         let computerAvailable = providers.useComputer
         var api = providers.personal
         // A live session keeps the mode that was sent at Talk, even if Settings changed.
-        if let live = recording.live, recording.purpose == .live { api.geminiMode = live.mode }
+        if let live = recording.live, recording.purpose == .live {
+            api.geminiMode = live.mode
+            api.openaiRealtime = live.realtime
+        }
+        let window = context.flatMap(ContextualCleanup.window)
+        let keywords = terms.map(\.term)
+        let realtimeInstructions = (api.usesRealtime || (computerAvailable && computerStatus?.openaiRealtime == true))
+            ? CleanupPrompt.audioInstructions(for: settings, context: window) : nil
         let installed = SharedModels.speech == model
         let localLoaded = installed && speech.isLoadedSync(recording.speechDirectory)
         // Before a load, memory the cleanup model holds counts: the load unloads it first (`speechMayLoad`).
@@ -1134,16 +1143,19 @@ final class KeyboardDictation {
                 guard let provider = api.speech else { continue }
                 let apiStarted = Date()
                 do {
-                    let text: String
+                    let reply: String
                     if let live = recording.live, recording.purpose == .live {
                         // The rest of the recording, then its end.
                         try stillCurrent(recording)
                         feedLive(all: true)
                         await self.recording?.liveFeed?.value
-                        text = try await live.finish()
+                        reply = try await live.finish(instructions: api.usesRealtime ? realtimeInstructions : nil)
                     } else {
-                        text = try await PersonalAPI.transcribe(recording.pcmFile, with: provider, mode: api.geminiMode)
+                        reply = try await PersonalAPI.transcribe(recording.pcmFile, with: provider, mode: api.geminiMode,
+                                                                 realtime: api.usesRealtime, keywords: keywords,
+                                                                 instructions: api.usesRealtime ? realtimeInstructions : nil)
                     }
+                    let text = api.usesRealtime ? CleanupPrompt.audioText(reply, context: window) : reply
                     heard = true
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
@@ -1161,10 +1173,14 @@ final class KeyboardDictation {
                     computer,
                     pcmFile: recording.pcmFile,
                     id: speechID,
-                    vocabulary: terms
+                    vocabulary: terms,
+                    instructions: computerStatus?.openaiRealtime == true ? realtimeInstructions : nil
                 ) {
                     (heard, ownModelHeard) = (true, true)
-                    let trimmed = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let text = computerStatus?.openaiRealtime == true
+                        ? CleanupPrompt.audioText(output.text, context: window)
+                        : output.text
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
                         transcript = trimmed
                         engineUsed = .connectedComputer
@@ -1347,11 +1363,12 @@ final class KeyboardDictation {
         }
         try Task.checkCancellation()
         var cleaned = raw
-        let window = context.flatMap(ContextualCleanup.window)
         var deviceCleans = place == .device || place == .personalAPI
         var cleanupPlace = place
         /// Where cleanup ran, for the log.
-        var cleanupRan: String? = place == .included ? "Gemini Smart" : nil
+        let combinedByRealtime = (engineUsed == .personalAPI && api.usesRealtime)
+            || (engineUsed == .connectedComputer && computerStatus?.openaiRealtime == true)
+        var cleanupRan: String? = place == .included ? (combinedByRealtime ? "GPT-Realtime-2.1" : "Gemini Smart") : nil
         if place == .computer {
             try stillCurrent(recording)
             showCleaning(recording)

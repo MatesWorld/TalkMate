@@ -30,6 +30,7 @@ type Provider = {
 };
 type Cloud = {
   openai_batch: boolean;
+  openai_realtime?: boolean;
   gemini_batch: boolean;
   smart: boolean;
   delay: string;
@@ -62,10 +63,15 @@ const methods: Record<string, string> = {
 };
 export const brand = (id: string) => names[id] ?? id;
 export const api = (id: string) => id.endsWith("_api");
-export const combined = (route?: string | null, smart = false) =>
+export const combined = (
+  route?: string | null,
+  smart = false,
+  realtime = false,
+) =>
   route === "codex" ||
   route === "antigravity" ||
-  (route === "gemini_api" && smart);
+  (route === "gemini_api" && smart) ||
+  (route === "openai_api" && realtime);
 export const available = (p: Provider, speech: boolean) =>
   p.ready && (!speech || api(p.id) || !!p.dictation_model);
 const groups = [
@@ -189,6 +195,7 @@ function fixed(label: string, value: string) {
 }
 const delayValues = ["minimal", "low", "medium", "high", "xhigh"];
 const astra = "GPT-6.3 Astra";
+const realtimeModel = "GPT-Realtime-2.1";
 export function SpeechRows({
   route,
   cloud,
@@ -211,20 +218,42 @@ export function SpeechRows({
     );
   if (!cloud) return null;
   const g = route === "gemini_api";
-  const field = g ? "gemini_batch" : "openai_batch";
-  const options = (
-    g
-      ? ["Gemini Transcribe Live 1", "Gemini Transcribe 1"]
-      : ["GPT-Live-Transcribe", "GPT-Transcribe"]
-  ).map((label, i) => ({ value: String(i), label }));
+  const options = g
+    ? [
+        { value: "0", label: "Gemini Transcribe Live 1" },
+        { value: "1", label: "Gemini Transcribe 1" },
+      ]
+    : [
+        { value: "live", label: "GPT-Live-Transcribe" },
+        { value: "batch", label: "GPT-Transcribe" },
+        { value: "realtime", label: realtimeModel },
+      ];
+  const value = g
+    ? cloud.gemini_batch
+      ? "1"
+      : "0"
+    : cloud.openai_realtime
+      ? "realtime"
+      : cloud.openai_batch
+        ? "batch"
+        : "live";
   return (
     <>
       <Row sub title={t("model")} help={t(g ? "geminiTiming" : "timing")}>
         <Picker
           label={t("speechModel")}
-          value={cloud[field] ? "1" : "0"}
+          value={value}
           options={options}
-          onChange={(v) => change({ cloud: { [field]: v === "1" } })}
+          onChange={(v) =>
+            change({
+              cloud: g
+                ? { gemini_batch: v === "1" }
+                : {
+                    openai_batch: v === "batch",
+                    openai_realtime: v === "realtime",
+                  },
+            })
+          }
         />
       </Row>
       {g ? (
@@ -242,7 +271,8 @@ export function SpeechRows({
           </div>
         </Row>
       ) : (
-        !cloud.openai_batch && (
+        !cloud.openai_batch &&
+        !cloud.openai_realtime && (
           <Row sub title={t("delay")} help={t("delayTip")}>
             <Picker
               label={t("delay")}
@@ -272,9 +302,9 @@ export function CleanupRows({
 }) {
   const t = useWords();
   if (locked)
-    return route === "codex" ? (
+    return route === "codex" || route === "openai_api" ? (
       <>
-        {fixed(t("model"), astra)}
+        {fixed(t("model"), route === "openai_api" ? realtimeModel : astra)}
         {fixed(t("effort"), t("low"))}
       </>
     ) : null;

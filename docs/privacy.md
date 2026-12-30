@@ -8,7 +8,7 @@ This guide describes the code in this repository. The [privacy policy](https://g
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | On-device speech and cleanup     | No audio or text                                                                                                 | Nobody                                      |
 | A paired computer's models       | Audio for speech. Text for cleanup, with the cleanup details below                                               | Your computer, over an encrypted connection |
-| An online speech model           | Audio, live as you speak or after you stop. Models that also clean up receive the cleanup details below          | The provider you chose                      |
+| An online speech model           | Audio, live as you speak or after you stop. OpenAI speech models also receive your Vocabulary and screen spelling hints while **Context awareness** is on. Models that also clean up receive the cleanup details below, and `GPT-Realtime-2.1` on Mac and Windows can also receive an in-memory picture of the active window while **Context awareness** is on | The provider you chose                      |
 | Online AI Text Cleanup           | The transcript and the cleanup details below                                                                     | The provider you chose                      |
 | Write for me (desktop)           | Your request, any selected text and nearby text. Window text only if you turn on **Screen text in Write for me** | Your cleanup model or provider              |
 | Learn from corrections (desktop) | Words you corrected, when your cleanup model can review them                                                     | Your cleanup model or provider              |
@@ -29,8 +29,8 @@ Disconnecting removes the local tokens and email address. TalkMate keeps the acc
 
 ### Text and pictures from your screen
 
-- **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. Turn it off in Settings â€º Privacy to keep window text and text around the cursor on your device. Write for me still sends text you select.
-- **Screenshot recognition** is off by default. It reads text from a picture of the active window using your operating system. The picture stays in memory and is never sent. Text read from it can become part of the cleanup details.
+- **Context awareness** is on by default on Mac and Windows. It reads names and nearby text from the active window when you dictate. TalkMate skips password fields and recognised banking, payment and password apps and websites. It hides text that looks like a password, key or code, but no filter catches everything. If you choose `GPT-Realtime-2.1` with your OpenAI API key, TalkMate also sends an in-memory picture of that active window alone (never other windows, never stored or logged) while Context awareness is on. Turn it off in Settings â€º Privacy to keep window text, pictures and text around the cursor on your device. Write for me still sends text you select.
+- **Screenshot recognition** is off by default. It reads text from a picture of the active window using your operating system. The picture stays in memory and is never sent by Screenshot recognition. Text read from it can become part of the cleanup details.
 - **Screenshots** you make with Draw are never sent to AI. They stay with the dictation and can sync to your paired computers.
 - **The Clipboard list** is never sent to AI. It syncs only if you turn that on. Pasting into another app gives that app the text, as usual.
 

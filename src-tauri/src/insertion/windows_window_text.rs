@@ -112,8 +112,8 @@ unsafe fn read_window(foreground: &Foreground, job: &mut Job) -> Option<()> {
             && super::target_identifier(&current).ok().as_ref() == Some(&target)
             && super::destination::read(&automation, &current, foreground.process) == destination
     };
-    let lines = picture::read(window, &picture, same_focus)?;
-    picture.deliver(lines.iter().map(String::as_str));
+    let (lines, image) = picture::read(window, &picture, same_focus)?;
+    picture.deliver(lines.iter().map(String::as_str), image);
     Some(())
 }
 

@@ -38,7 +38,8 @@ function setupModels(status: AiModelsStatus, returning: boolean): ModelCard[] {
     api === "codex" ||
     api === "antigravity" ||
     (returning && status.cleanup === null) ||
-    (api === "gemini_api" && status.cloud?.smart);
+    (api === "gemini_api" && status.cloud?.smart) ||
+    (api === "openai_api" && status.cloud?.openai_realtime);
   const kinds: ModelKind[] = [];
   if (!api) kinds.push("speech");
   if (!cleansUp) kinds.push("text");

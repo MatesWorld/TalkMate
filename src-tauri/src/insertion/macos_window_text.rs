@@ -83,8 +83,8 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
                 && element_attribute(&application, "AXFocusedWindow").as_ref() == Some(&window)
         })
     };
-    if let Some(lines) = picture::read(pid, &window, &picture, same_focus) {
-        picture.deliver(lines.iter().map(String::as_str));
+    if let Some((lines, image)) = picture::read(pid, &window, &picture, same_focus) {
+        picture.deliver(lines.iter().map(String::as_str), image);
     }
 }
 

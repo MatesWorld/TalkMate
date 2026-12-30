@@ -73,6 +73,22 @@ public struct SpeechTokens: Equatable, Sendable {
               output: (count(usage["responseTokenCount"]) ?? 0) + (count(usage["thoughtsTokenCount"]) ?? 0))
     }
 
+    /// From an OpenAI Realtime `response.done` `response` object. Uncached audio tokens go in
+    /// `audio`; text, image and cached tokens stay in `text.input` so nothing is double-counted.
+    static func openaiRealtime(_ response: [String: Any]) -> Self? {
+        guard let usage = response["usage"] as? [String: Any],
+              let totalInput = count(usage["input_tokens"]),
+              let output = count(usage["output_tokens"]) else { return nil }
+        let details = usage["input_tokens_details"] as? [String: Any] ?? [:]
+        let cached = min(count(details["cached_tokens"]) ?? 0, totalInput)
+        let audioTotal = min(count(details["audio_tokens"]) ?? 0, totalInput)
+        let cachedDetails = details["cached_tokens_details"] as? [String: Any] ?? [:]
+        let cachedAudio = min(count(cachedDetails["audio_tokens"]) ?? 0, min(cached, audioTotal))
+        let uncachedAudio = min(audioTotal - cachedAudio, totalInput - cached)
+        let textInput = totalInput - uncachedAudio
+        return Self(audio: uncachedAudio, text: CloudTokens(input: textInput, cached: cached, output: output))
+    }
+
     private static func count(_ value: Any?) -> Int? {
         guard let value = value as? Int, UInt32(exactly: value) != nil else { return nil }
         return value
@@ -100,10 +116,13 @@ public struct CloudUsage: Codable, Equatable, Sendable {
     public let audioTokens: Int?
 
     public static func speech(_ provider: APIProvider, live: Bool, seconds: Double, mode: GeminiTranscription? = nil,
-                              counted: SpeechTokens? = nil, date: Date = Date()) -> Self? {
+                              realtime: Bool = false, counted: SpeechTokens? = nil, date: Date = Date()) -> Self? {
         guard let models = provider.speechModel, seconds > 0 else { return nil }
-        return Self(date: date, provider: provider.serverID, model: live ? models.live : models.afterRecording,
-                    seconds: seconds, includesCleanup: provider == .gemini && mode == .smart, tokens: counted?.text,
+        let isRealtime = provider == .openai && realtime
+        let model = isRealtime ? "gpt-realtime-2.1" : (live ? models.live : models.afterRecording)
+        let includesCleanup = isRealtime || (provider == .gemini && mode == .smart)
+        return Self(date: date, provider: provider.serverID, model: model,
+                    seconds: seconds, includesCleanup: includesCleanup, tokens: counted?.text,
                     estimated: false, audioTokens: counted?.audio)
     }
 

@@ -532,12 +532,15 @@ public enum Wire {
         @Null public var speech: APIProvider?
         public var live: Bool
         public var geminiMode: GeminiMode
+        public var openaiRealtime: Bool
         @Null public var cleanup: APIProvider?
         public var cleanupModels: [String: String]
         public var usesSmart: Bool
-        public init(speech: APIProvider?, live: Bool, geminiMode: GeminiMode, cleanup: APIProvider?, cleanupModels: [String: String], usesSmart: Bool) {
-            (self.speech, self.live, self.geminiMode) = (speech, live, geminiMode)
-            (self.cleanup, self.cleanupModels, self.usesSmart) = (cleanup, cleanupModels, usesSmart)
+        public var usesRealtime: Bool
+        public init(speech: APIProvider?, live: Bool, geminiMode: GeminiMode, openaiRealtime: Bool, cleanup: APIProvider?,
+                    cleanupModels: [String: String], usesSmart: Bool, usesRealtime: Bool) {
+            (self.speech, self.live, self.geminiMode, self.openaiRealtime) = (speech, live, geminiMode, openaiRealtime)
+            (self.cleanup, self.cleanupModels, self.usesSmart, self.usesRealtime) = (cleanup, cleanupModels, usesSmart, usesRealtime)
         }
     }
 
@@ -594,6 +597,7 @@ public enum Wire {
         public var cleanup: APIProvider?
         public var live: Bool?
         public var geminiMode: GeminiMode?
+        public var openaiRealtime: Bool?
         public var cleanupModel: CleanupModelChoice?
         public var chatgpt: Bool?
         public var chatgptModel: String?

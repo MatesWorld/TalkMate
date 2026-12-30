@@ -203,6 +203,7 @@ mod tests {
             recognition_vocabulary,
             reused_hints: Vec::new(),
             conversation: Some(String::new()),
+            screen_image: None,
             end_with_full_stop: false,
             spoken_formatting: false,
             cloud_speech: None,

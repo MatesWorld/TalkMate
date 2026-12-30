@@ -66,7 +66,7 @@ final class SettingsHandler {
             speechTitle: coordinator.speechTitle(api),
             cleanupTitle: cleanupTitle,
             cleanupFollowsStyle: followsStyle,
-            cleanupSummary: SettingsSummary.cleanup(on: settings.cleanup, model: cleanupTitle,
+            cleanupSummary: SettingsSummary.cleanup(on: api.usesRealtime || settings.cleanup, model: cleanupTitle,
                                                     style: followsStyle ? settings.style.title : nil, format: settings.format),
             usesSmart: api.usesSmart,
             microphone: MicrophonePreference.current.rawValue,

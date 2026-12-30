@@ -146,7 +146,7 @@ impl DictationLanguage {
         serde_json::from_value(code.into()).ok()
     }
 
-    fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::En => "en",
             Self::Zh => "zh",

@@ -253,13 +253,15 @@ public struct ComputerStatus: Decodable, Equatable, Sendable {
         let speech: String?
         let stored: [String]
         let smart: Bool
+        let openaiRealtime: Bool
 
-        enum CodingKeys: String, CodingKey { case speech, stored, smart }
+        enum CodingKeys: String, CodingKey { case speech, stored, smart, openaiRealtime = "openai_realtime" }
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             speech = try values.decodeIfPresent(String.self, forKey: .speech)
             stored = try values.decodeIfPresent([String].self, forKey: .stored) ?? []
             smart = try values.decodeIfPresent(Bool.self, forKey: .smart) ?? true
+            openaiRealtime = try values.decodeIfPresent(Bool.self, forKey: .openaiRealtime) ?? false
         }
     }
 
@@ -299,6 +301,14 @@ public struct ComputerStatus: Decodable, Equatable, Sendable {
         return cloud?.smart == true ? .smart : .verbatim
     }
 
+    public var openaiRealtime: Bool {
+        paidSpeech == "openai_api" && cloud?.openaiRealtime == true
+    }
+
+    public var usesCombinedSpeech: Bool {
+        geminiMode == .smart || openaiRealtime
+    }
+
     static let paidSpeechProviders = ["openai_api", "gemini_api"]
 
     /// The speech model to send audio to: the one the computer uses, once it is installed there.
@@ -317,7 +327,7 @@ public struct ComputerStatus: Decodable, Equatable, Sendable {
     /// What cleans a dictation there now. Nil when the computer cannot clean: nothing is chosen,
     /// the provider is not ready, or the model is not one TalkMate knows.
     public var cleanupChoice: ComputerCleanup? {
-        guard geminiMode != .smart, let cleanup, cleanup.ready else { return nil }
+        guard !usesCombinedSpeech, let cleanup, cleanup.ready else { return nil }
         if cleanup.kind == "completion" { return cleanup.model.flatMap(CleanupModel.init).map(ComputerCleanup.model) }
         return .chat(provider: cleanup.provider, model: cleanup.model)
     }
@@ -368,17 +378,22 @@ extension ComputerStatus {
                        downloading: model.downloading, bytes: model.bytes)
     }
 
-    private func providerChoice(_ provider: Provider) -> ComputerChoice {
-        ComputerChoice(id: provider.id, name: APIProvider(serverID: provider.id).map { "\($0.name) API" } ?? provider.name,
-                       kind: APIProvider(serverID: provider.id) == nil ? .plan : .api,
-                       installed: true, downloading: nil, bytes: nil)
+    private func providerChoice(_ provider: Provider, speech: Bool = false) -> ComputerChoice {
+        let title = if speech && openaiRealtime && provider.id == "openai_api" {
+            "GPT-Realtime-2.1"
+        } else {
+            APIProvider(serverID: provider.id).map { "\($0.name) API" } ?? provider.name
+        }
+        return ComputerChoice(id: provider.id, name: title,
+                              kind: APIProvider(serverID: provider.id) == nil ? .plan : .api,
+                              installed: true, downloading: nil, bytes: nil)
     }
 
     /// The computer's Speech: its speech models, then the API provider in use, if any.
     public var speechChoices: [ComputerChoice] {
         let shown = shownModels
         let local = models.filter { $0.kind == "speech" && (shown.contains($0.id) || $0.id == speech) }.map(modelChoice)
-        let api = text.filter { $0.id == paidSpeech }.map(providerChoice)
+        let api = text.filter { $0.id == paidSpeech }.map { providerChoice($0, speech: true) }
         return local + api
     }
 
@@ -399,7 +414,7 @@ extension ComputerStatus {
                 && CleanupModel(rawValue: $0.id) != nil && (shown.contains($0.id) || $0.id == cleanup?.model)
         }
             .map(modelChoice)
-        let chat = text.filter { $0.kind == "chat" && ($0.ready || $0.id == cleanup?.provider) }.map(providerChoice)
+        let chat = text.filter { $0.kind == "chat" && ($0.ready || $0.id == cleanup?.provider) }.map { providerChoice($0) }
         return [none] + local + chat.filter { $0.kind == .plan } + chat.filter { $0.kind == .api && $0.id == cleanup?.provider }
     }
 
@@ -425,7 +440,7 @@ public enum ComputerState: Equatable, Sendable {
 
     public init(_ status: ComputerStatus?) {
         guard let status else { self = .away; return }
-        let cleanupWorks = status.geminiMode == .smart || status.cleanup == nil || status.cleanupChoice != nil
+        let cleanupWorks = status.usesCombinedSpeech || status.cleanup == nil || status.cleanupChoice != nil
         let speechWorks = status.speechModel != nil || status.paidSpeech != nil
         self = speechWorks && cleanupWorks ? .ready : .broken
     }
@@ -448,13 +463,13 @@ public enum CleanupPlace: Equatable, Sendable {
     case device
 
     public init(cleanupOn: Bool, engine: SpeechEngineRoute?, api: PersonalAPIChoice, computer: ComputerStatus?) {
-        if (engine == .personalAPI && api.usesSmart) || (engine == .connectedComputer && computer?.geminiMode == .smart) {
+        if (engine == .personalAPI && api.usesCombined) || (engine == .connectedComputer && computer?.usesCombinedSpeech == true) {
             self = .included
             return
         }
-        // A local fallback after Smart fails must not spend a hidden cleanup key.
+        // A local fallback after Smart or Realtime fails must not spend a hidden cleanup key.
         self.init(cleanupOn: cleanupOn, transcribedOnComputer: engine == .connectedComputer,
-                  computerCleans: computer?.cleanupChoice != nil, personalAPI: !api.usesSmart && api.cloudCleanup != nil)
+                  computerCleans: computer?.cleanupChoice != nil, personalAPI: !api.usesCombined && api.cloudCleanup != nil)
     }
 
     public init(cleanupOn: Bool, transcribedOnComputer: Bool, computerCleans: Bool, personalAPI: Bool = false) {
@@ -544,8 +559,17 @@ public enum ComputerRequest {
 
     /// `POST /v1/api/{provider}/dictate`: a whole recording, for the API provider the owner chose
     /// to transcribe.
-    public static func paidSpeech(samples: [Float], mode: GeminiTranscription?) -> Data {
-        json(["audio": WAV.pcm16Samples(samples).base64EncodedString(), "smart": mode == .smart])
+    public static func paidSpeech(samples: [Float], mode: GeminiTranscription?, realtime: Bool? = nil,
+                                  keywords: [String] = [], instructions: String? = nil) -> Data {
+        let hints = VocabularyMatcher.speechKeywords(keywords)
+        let prompt = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return json([
+            "audio": WAV.pcm16Samples(samples).base64EncodedString(),
+            "smart": mode == .smart,
+            "realtime": realtime,
+            "keywords": hints.isEmpty ? nil : hints,
+            "instructions": (prompt?.isEmpty == false) ? prompt : nil,
+        ])
     }
 
     /// `PUT /v1/settings`: a speech model on the computer, for every device that uses it. It also

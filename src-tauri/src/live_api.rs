@@ -21,8 +21,25 @@ pub(crate) struct LiveApi {
 }
 #[derive(Debug)]
 struct Finish {
-    samples: oneshot::Sender<Arc<Vec<f32>>>,
+    done: oneshot::Sender<(Arc<Vec<f32>>, LiveFinish)>,
     result: oneshot::Receiver<Result<String>>,
+}
+
+/// Hints and options sent on the initial frame when the live socket opens.
+#[derive(Clone, Default)]
+pub(crate) struct LiveConfig {
+    pub keywords: Vec<String>,
+    pub languages: Vec<String>,
+    pub instructions: Option<String>,
+    pub preview: bool,
+}
+
+/// Late screen context and final instructions delivered only once recording
+/// stops (never sent if the user cancels or promotes without screen consent).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LiveFinish {
+    pub instructions: Option<String>,
+    pub image: Option<String>,
 }
 
 pub fn limit(route: CloudSpeech) -> Duration {
@@ -51,28 +68,29 @@ impl LiveApi {
         server: Arc<ServerLink>,
         route: CloudSpeech,
         options: CloudSettings,
+        config: LiveConfig,
         recording: Arc<LiveRecording>,
         updates: LiveUpdates,
         cancelled: impl Fn() -> bool + Send + 'static,
     ) -> Arc<Self> {
-        let (samples, tail) = oneshot::channel();
+        let (done, tail) = oneshot::channel();
         let (reply, result) = oneshot::channel();
         tauri::async_runtime::spawn(async move {
             let turn = stream(
-                &server, route, &options, recording, tail, updates, cancelled,
+                &server, route, &options, config, recording, tail, updates, cancelled,
             );
             let _ = reply.send(turn.await);
         });
         Arc::new(Self {
-            finish: Mutex::new(Some(Finish { samples, result })),
+            finish: Mutex::new(Some(Finish { done, result })),
         })
     }
 
-    pub async fn finish(&self, samples: &Arc<Vec<f32>>) -> Option<Result<String>> {
+    pub async fn finish(&self, samples: &Arc<Vec<f32>>, end: LiveFinish) -> Option<Result<String>> {
         let finish = self.finish.lock().ok()?.take()?;
-        let _ = finish.samples.send(Arc::clone(samples));
+        let _ = finish.done.send((Arc::clone(samples), end));
         Some(
-            match tokio::time::timeout(Duration::from_secs(65), finish.result).await {
+            match tokio::time::timeout(Duration::from_secs(75), finish.result).await {
                 Ok(Ok(result)) => result,
                 _ => Err(anyhow!("Live transcription did not finish")),
             },
@@ -126,18 +144,27 @@ impl CloudWatch {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn stream(
     server: &ServerLink,
     route: CloudSpeech,
     options: &CloudSettings,
+    config: LiveConfig,
     recording: Arc<LiveRecording>,
-    mut tail: oneshot::Receiver<Arc<Vec<f32>>>,
+    mut tail: oneshot::Receiver<(Arc<Vec<f32>>, LiveFinish)>,
     mut updates: LiveUpdates,
     cancelled: impl Fn() -> bool,
 ) -> Result<String> {
     let request = server.live_socket(route, options)?;
     let (mut socket, _) =
         tokio::time::timeout(Duration::from_secs(12), connect_async(request)).await??;
+    let start_frame = serde_json::json!({
+        "keywords": talkmate_core::recognition::speech_keywords(&config.keywords),
+        "languages": talkmate_core::recognition::speech_languages(&config.languages),
+        "instructions": config.instructions,
+        "preview": config.preview,
+    });
+    socket.send(Message::text(start_frame.to_string())).await?;
     let mut prefix = talkmate_core::cleanup::read_ahead::LivePrefix::default();
     let mut watch = CloudWatch::default();
     let mut sent = 0;
@@ -163,8 +190,8 @@ async fn stream(
                     }
                 }
             }
-            samples = &mut tail, if !ended => {
-                let samples = samples?;
+            done = &mut tail, if !ended => {
+                let (samples, end) = done?;
                 check_length(route, samples.len())?;
                 for chunk in samples.get(sent..).unwrap_or_default().chunks(16000) {
                     if cancelled() {
@@ -173,7 +200,16 @@ async fn stream(
                     socket.send(Message::binary(pcm16(chunk))).await?;
                 }
                 sent = sent.max(samples.len());
-                socket.send(Message::text("end")).await?;
+                if options.openai_realtime || end.instructions.is_some() || end.image.is_some() {
+                    let end_frame = serde_json::json!({
+                        "type": "end",
+                        "instructions": end.instructions,
+                        "image": end.image,
+                    });
+                    socket.send(Message::text(end_frame.to_string())).await?;
+                } else {
+                    socket.send(Message::text("end")).await?;
+                }
                 ended = true;
             }
             event = socket.next() => {
@@ -186,9 +222,9 @@ async fn stream(
                     anyhow!("Live transcription failed. Check the API key and available credits.")
                 })?;
                 if result["done"] == true {
-                    // Gemini's token counts, which it prices a recording by.
+                    // Gemini's or OpenAI Realtime's token counts, which they price by.
                     let usage = serde_json::from_value(result["usage"].clone()).ok();
-                    server.record_usage(crate::usage::CloudUsage::speech(route,true,options.smart,sent,usage));
+                    server.record_usage(crate::usage::CloudUsage::speech(route, true, options, sent, usage));
                     if text.trim().is_empty() {
                         return Err(crate::asr::NoSpeech.into());
                     }
@@ -293,6 +329,13 @@ mod tests {
         let fake = tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let start: serde_json::Value =
+                serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                    .unwrap();
+            assert_eq!(
+                start["keywords"],
+                serde_json::json!(["TalkMate", "Siobhan x"])
+            );
             assert_eq!(
                 socket.next().await.unwrap().unwrap().into_data().as_ref(),
                 pcm16(&[0.1, 0.2])
@@ -322,6 +365,10 @@ mod tests {
             link,
             CloudSpeech::OpenaiApi,
             CloudSettings::default(),
+            LiveConfig {
+                keywords: vec!["TalkMate".into(), "Siobhan\n<x>".into(), "talkmate".into()],
+                ..Default::default()
+            },
             recording,
             LiveUpdates {
                 read_ahead: Some(Box::new(move |heard| {
@@ -339,12 +386,84 @@ mod tests {
             Some("Please book a table for the company meeting Tuesday")
         );
         let result = stream
-            .finish(&Arc::new(vec![0.1, 0.2, 0.3]))
+            .finish(&Arc::new(vec![0.1, 0.2, 0.3]), LiveFinish::default())
             .await
             .unwrap()
             .unwrap();
         assert_eq!(result, "Please book a table for the company meeting Tuesday, no, Wednesday at five, but not six.");
         assert_eq!(usage_rx.try_iter().count(), 1);
+        fake.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn realtime_sends_start_preview_and_finish_instructions_and_image() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let link = Arc::new(link_to(Some(Connection {
+            address: format!("http://{}", listener.local_addr().unwrap()),
+            key: None,
+            pin: None,
+        })));
+        let (usage_tx, usage_rx) = std::sync::mpsc::channel();
+        link.on_usage(move |row| usage_tx.send(row).unwrap());
+        let fake = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let start: serde_json::Value =
+                serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                    .unwrap();
+            assert_eq!(start["keywords"], serde_json::json!(["Priyanka"]));
+            assert_eq!(start["preview"], true);
+            assert_eq!(
+                socket.next().await.unwrap().unwrap().into_data().as_ref(),
+                pcm16(&[0.25])
+            );
+            let end: serde_json::Value =
+                serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                    .unwrap();
+            assert_eq!(end["type"], "end");
+            assert_eq!(end["instructions"], "Locked cleanup rules");
+            assert_eq!(end["image"], "data:image/png;base64,AAAA");
+            socket
+                .send(Message::text(
+                    r#"{"text":"Ask Priyanka.","done":true,"usage":{"input_tokens":500,"output_tokens":8,"audio_input_tokens":150}}"#,
+                ))
+                .await
+                .unwrap();
+        });
+        let options = CloudSettings {
+            openai_realtime: true,
+            ..Default::default()
+        };
+        let stream = LiveApi::start(
+            link,
+            CloudSpeech::OpenaiApi,
+            options,
+            LiveConfig {
+                keywords: vec!["Priyanka".into()],
+                preview: true,
+                ..Default::default()
+            },
+            Arc::default(),
+            LiveUpdates::default(),
+            || false,
+        );
+        let result = stream
+            .finish(
+                &Arc::new(vec![0.25]),
+                LiveFinish {
+                    instructions: Some("Locked cleanup rules".into()),
+                    image: Some("data:image/png;base64,AAAA".into()),
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result, "Ask Priyanka.");
+        let row = usage_rx.try_recv().unwrap();
+        let json = serde_json::to_value(row).unwrap();
+        assert_eq!(json["model"], "gpt-realtime-2.1");
+        assert_eq!(json["activity"], "combined");
+        assert_eq!(json["audio_input_tokens"], 150);
         fake.await.unwrap();
     }
 }

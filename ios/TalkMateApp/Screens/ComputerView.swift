@@ -236,8 +236,8 @@ private struct SharedComputerSettings: View {
             SettingPicker("Speech", selection: selection(status.speechChosen ?? "", choices: status.speechChoices) { choice in
                 await shared.choose(speech: choice)
             }, options: options(status.speechChoices, chosen: status.speechChosen ?? ""), title: name(status.speechChoices))
-            // Smart cleans up the words too.
-            if status.geminiMode != .smart {
+            // Smart and GPT-Realtime-2.1 clean up the words too.
+            if !status.usesCombinedSpeech {
                 SettingPicker("Cleanup", selection: selection(status.cleanupChosen, choices: status.cleanupChoices) { choice in
                     await shared.choose(cleanup: choice)
                 }, options: options(status.cleanupChoices, chosen: status.cleanupChosen), title: name(status.cleanupChoices))

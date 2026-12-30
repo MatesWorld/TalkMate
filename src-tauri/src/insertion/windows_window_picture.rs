@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
-use super::super::super::window_text::Picture;
+use super::super::super::window_text::{encode_window_png, Picture, MODEL_IMAGE_MAX_SIDE};
 use super::in_front;
 
 /// Asks the window to draw all of itself, as DirectX and browser windows
@@ -24,15 +24,27 @@ const FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 /// The largest side of a window taken whole.
 const SIDE_LIMIT: i32 = 16_384;
 
-/// The lines of text `window` shows, top to bottom. None when it is no
-/// longer in front, or when its picture or its text cannot be read in time.
+/// The lines of text `window` shows, top to bottom, and an optional in-memory
+/// PNG data URI when the caller asked for visual context. None when the window
+/// is no longer in front, or when its picture cannot be read in time.
 pub(super) fn read(
     window: HWND,
     picture: &Picture,
     same_focus: impl Fn() -> bool,
-) -> Option<Vec<String>> {
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
-    let largest = OcrEngine::MaxImageDimension().ok()?.max(1) as i32;
+) -> Option<(Vec<String>, Option<String>)> {
+    let engine = if picture.wants_ocr() {
+        OcrEngine::TryCreateFromUserProfileLanguages().ok()
+    } else {
+        None
+    };
+    if picture.wants_ocr() && engine.is_none() && !picture.wants_image() {
+        return None;
+    }
+    let largest = if engine.is_some() {
+        OcrEngine::MaxImageDimension().ok()?.max(1) as i32
+    } else {
+        MODEL_IMAGE_MAX_SIDE as i32
+    };
     let (pixels, width, height) = unsafe {
         take(window, largest, || {
             picture.wanted() && in_front(window) && same_focus()
@@ -42,7 +54,25 @@ pub(super) fn read(
     if !picture.wanted() || !in_front(window) || !same_focus() {
         return None;
     }
-    recognize(engine, pixels, width, height)
+    let image = if picture.wants_image() {
+        let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+        for bgra in pixels.chunks_exact(4) {
+            rgb.push(bgra[2]);
+            rgb.push(bgra[1]);
+            rgb.push(bgra[0]);
+        }
+        encode_window_png(rgb, width as u32, height as u32)
+    } else {
+        None
+    };
+    let lines = match engine {
+        Some(engine) => recognize(engine, pixels, width, height).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    if lines.is_empty() && image.is_none() {
+        return None;
+    }
+    Some((lines, image))
 }
 
 fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Option<Vec<String>> {

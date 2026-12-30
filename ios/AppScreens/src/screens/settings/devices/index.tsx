@@ -1,221 +1,227 @@
-// Settings › Devices: the computers this device syncs with directly, with no account and no
-// cloud, and what it shares with them (`DevicesView.swift`). A computer is paired by scanning
-// the code its Settings › Devices shows; the camera and the code stay in Swift, and this page
-// learns only how the pairing went.
-import { useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, AppState, StyleSheet, TextInput, View } from 'react-native';
 
-import type { Devices as DevicesValue } from '../../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../../bridge';
-import { corner, palette, sans, useTextSize } from '../../../theme';
+import { useNav } from '../../../nav';
+import { palette, sans } from '../../../theme';
 import {
   AccentSwitch,
-  Eyebrow,
-  Icon,
+  ActionRow,
   LoadState,
-  Press,
+  NavRow,
   PrimaryButton,
   Screen,
   SettingsCard,
   SmallSecondaryButton,
-  Txt,
 } from '../../../ui';
 import { confirm, useDevice, useWhenActive } from '../shared';
 import { Column, Footnote, useChange } from '../parts';
+import type { SettingsRoutes } from '../routes';
 import { deviceKinds, pairingProblem, statusLine } from './words';
-
-type Computer = DevicesValue['computers'][number];
 
 export function Devices() {
   const bridge = useBridge();
+  const nav = useNav<SettingsRoutes>();
   const devices = useSnapshot('devices.get', { changed: 'devices.changed' });
   const { hello, device, canScan } = useDevice();
-  const change = useChange();
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [digits, setDigits] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-
-  // Sync also runs by itself, so one that could not be asked for is simply not asked for.
   useWhenActive(() => void bridge.call('devices.syncNow').catch(() => {}));
 
   if (!devices.data || !hello.data) return <LoadState of={[devices, hello]} />;
-  const { computers, kinds } = devices.data;
-
-  const scan = () => {
-    setProblem(null);
+  const { computers } = devices.data;
+  const showCode = adding || !computers.length;
+  const pair = async (code?: string) => {
+    if (busy) return;
     setBusy(true);
-    const pairing = bridge.call('devices.pair');
-    change(pairing);
-    pairing
-      .then(
-        (answer) => {
-          const message = pairingProblem(answer, device);
-          setProblem(message);
-          if (message) AccessibilityInfo.announceForAccessibility(message);
-        },
-        () => {},
-      )
-      .finally(() => setBusy(false));
+    setProblem(null);
+    try {
+      const answer = await bridge.call('devices.pair', code ? { digits: code } : {});
+      const message = pairingProblem(answer, device);
+      setProblem(message);
+      if (message) AccessibilityInfo.announceForAccessibility(message);
+      if (answer.outcome === 'paired' || answer.outcome === 'syncOnly') setAdding(false);
+      if (answer.outcome !== 'cancelled') setDigits('');
+    } catch {
+      setProblem('Couldn’t connect. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const remove = async (computer: Computer) => {
-    const yes = await confirm({
-      title: `Remove ${computer.name}?`,
-      message: 'Everything stays on both devices. To sync again, pair them with a new code.',
-      action: 'Remove',
-    });
-    if (yes) change(bridge.call('devices.remove', { id: computer.id }));
+  const paste = async () => {
+    setProblem(null);
+    try {
+      const { text } = await bridge.call('devices.paste');
+      setDigits(text);
+      if (!text) setProblem('Copy the six digits on your computer first.');
+    } catch {
+      setProblem('Enter the six digits instead.');
+    }
   };
-
-  /** How a pairing goes, under the button that started it. */
-  const pairing = (
-    <>
-      {busy ? <ActivityIndicator /> : null}
-      {problem ? (
-        <View style={styles.problem}>
-          <Icon name="warning" size={16} color={palette.error} style={styles.warning} />
-          <Txt font={sans('footnote')} color={palette.error} style={styles.fill}>
-            {problem}
-          </Txt>
-        </View>
-      ) : null}
-    </>
-  );
-  const now = new Date();
-
   return (
     <Screen>
       <Column gap={16}>
-        {computers.length === 0 ? (
-          // With no computer paired: how to show a code there, then the button that scans it.
-          <>
-            <Footnote text="On your computer, open TalkMate Settings › Devices, turn on Network access, click Add device, then Show a code." />
-            <View style={styles.group}>
-              {canScan ? (
-                <PrimaryButton title="Scan QR code" wide disabled={busy} onPress={scan} />
-              ) : (
-                <Footnote text="This device does not support QR scanning." />
-              )}
-              {pairing}
-            </View>
-          </>
-        ) : (
-          <View style={styles.group}>
-            {/* Large text puts the button under the heading, where both stay whole. */}
-            <View style={styles.heading}>
-              <View style={styles.eyebrow}>
-                <Eyebrow text="Synced computers" header />
-              </View>
-              {canScan ? (
-                // `SmallSecondaryButton`, with the plus before its words.
-                <Press
-                  feel="plain"
-                  disabledDim={0.5}
-                  disabled={busy}
-                  hitSlop={{ top: 5, bottom: 5 }}
-                  onPress={scan}
-                  accessibilityLabel="Add computer"
-                  style={styles.add}
-                >
-                  <Icon name="add" size={16} />
-                  <Txt font={sans('subheadline', 'medium')} style={styles.addWords}>
-                    Add computer
-                  </Txt>
-                </Press>
-              ) : null}
-            </View>
-            {pairing}
-            <SettingsCard>
-              {computers.map((computer) => (
-                <ComputerRow
-                  key={computer.id}
-                  name={computer.name}
-                  status={statusLine(computer, now)}
-                  disabled={busy}
-                  onRemove={() => void remove(computer)}
-                />
-              ))}
-            </SettingsCard>
-          </View>
+        {!!computers.length && (
+          <SettingsCard>
+            {computers.map((computer) => (
+              <NavRow
+                key={computer.id}
+                icon="laptop"
+                title={computer.name}
+                value={statusLine(computer, new Date())}
+                onPress={() => nav.open('device', { id: computer.id, name: computer.name })}
+              />
+            ))}
+          </SettingsCard>
         )}
-        <SettingsCard title="What to sync">
-          {deviceKinds.map((entry) => (
-            <AccentSwitch
-              key={entry.kind}
-              label={entry.title}
-              value={kinds.includes(entry.kind)}
+        {showCode ? (
+          <>
+            <Footnote text="On your computer, open Settings › Devices. Turn on Network access and select Add device." />
+            {canScan && <PrimaryButton title="Scan QR code" wide disabled={busy} onPress={() => void pair()} />}
+            <SettingsCard>
+              <View style={styles.code}>
+                <TextInput
+                  accessibilityLabel="Pairing code"
+                  placeholder="Enter code"
+                  placeholderTextColor={palette.muted}
+                  value={digits}
+                  editable={!busy}
+                  keyboardType="number-pad"
+                  autoCorrect={false}
+                  onChangeText={(text) => {
+                    setProblem(null);
+                    setDigits(text.replace(/[^0-9]/g, '').slice(0, 6));
+                  }}
+                  style={styles.input}
+                />
+                <SmallSecondaryButton
+                  title={digits.length === 6 ? 'Connect' : 'Paste code'}
+                  disabled={busy}
+                  onPress={() => void (digits.length === 6 ? pair(digits) : paste())}
+                />
+              </View>
+            </SettingsCard>
+          </>
+        ) : null}
+        {busy && <ActivityIndicator />}
+        {problem && <Footnote text={problem} />}
+        {!!computers.length && (
+          <SettingsCard>
+            <ActionRow
+              title={adding ? 'Cancel' : 'Add device'}
               disabled={busy}
-              onChange={(on) => change(bridge.call('devices.setKind', { kind: entry.kind, on }))}
+              onPress={() => {
+                setAdding(!adding);
+                setDigits('');
+                setProblem(null);
+              }}
             />
-          ))}
+          </SettingsCard>
+        )}
+      </Column>
+    </Screen>
+  );
+}
+
+export function DeviceDetails({ id }: SettingsRoutes['device']) {
+  const nav = useNav<SettingsRoutes>();
+  const bridge = useBridge();
+  const devices = useSnapshot('devices.get', { changed: 'devices.changed' });
+  const change = useChange();
+  useWhenActive(() => void bridge.call('devices.syncNow').catch(() => {}));
+  useEffect(() => {
+    if (!nav.isFront || !id) return;
+    let pending = false;
+    const timer = setInterval(() => {
+      if (pending || AppState.currentState !== 'active') return;
+      pending = true;
+      void bridge
+        .call('devices.refresh', { id })
+        .catch(() => {})
+        .finally(() => {
+          pending = false;
+        });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [bridge, id, nav.isFront]);
+  if (!devices.data) return <LoadState of={[devices]} />;
+  const computer =
+    devices.data.computers.find((item) => item.id === id) ?? (!id ? devices.data.computers[0] : undefined);
+  if (!computer)
+    return (
+      <Screen>
+        <Footnote text="Device removed" />
+      </Screen>
+    );
+  const remove = async () => {
+    if (
+      !(await confirm(bridge, {
+        title: 'Remove ' + computer.name + '?',
+        message: 'Saved items stay on both devices.',
+        action: 'Remove',
+      }))
+    )
+      return;
+    const work = bridge.call('devices.remove', { id: computer.id });
+    change(work);
+    await work.then(
+      () => nav.close(),
+      () => {},
+    );
+  };
+  const removed = computer.state === 'removed';
+  return (
+    <Screen>
+      <Column gap={16}>
+        {computer.transcription !== null && (
+          <SettingsCard>
+            <AccentSwitch
+              label="Use for transcription"
+              disabled={removed}
+              value={computer.transcription}
+              onChange={(on) => change(bridge.call('devices.setKind', { id: computer.id, kind: 'transcription', on }))}
+            />
+            {computer.transcription && !removed && (
+              <NavRow
+                icon="laptop"
+                title="Computer settings"
+                value={computer.name}
+                onPress={() => nav.open('computer')}
+              />
+            )}
+          </SettingsCard>
+        )}
+        {computer.state !== 'notSyncing' && (
+          <SettingsCard>
+            {deviceKinds.map(({ kind, title }) => (
+              <AccentSwitch
+                key={kind}
+                label={title}
+                disabled={removed}
+                value={computer.kinds.includes(kind)}
+                onChange={(on) => change(bridge.call('devices.setKind', { id: computer.id, kind, on }))}
+              />
+            ))}
+          </SettingsCard>
+        )}
+        <SettingsCard>
+          <ActionRow title="Remove device" color={palette.error} onPress={() => void remove()} />
         </SettingsCard>
       </Column>
     </Screen>
   );
 }
 
-/** A paired computer: its name and status, then Remove. Accessibility text sizes stack the two. */
-function ComputerRow({
-  name,
-  status,
-  disabled,
-  onRemove,
-}: {
-  name: string;
-  status: string;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
-  const stacked = useTextSize().accessibility;
-  return (
-    <View style={[styles.computer, stacked && styles.stacked]}>
-      <View style={[styles.who, stacked ? styles.stretch : styles.fill]} accessible>
-        <Txt font={sans('body', 'medium')} lines={1}>
-          {name}
-        </Txt>
-        <Txt font={sans('footnote')} color={palette.muted}>
-          {status}
-        </Txt>
-      </View>
-      <SmallSecondaryButton
-        title="Remove"
-        accessibilityLabel={`Remove ${name}`}
-        disabled={disabled}
-        onPress={onRemove}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  stretch: { alignSelf: 'stretch' },
-  group: { gap: 8 },
-  heading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    columnGap: 12,
-    rowGap: 8,
+  code: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46 },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    fontSize: sans().size,
+    fontFamily: sans().family,
+    color: palette.text,
+    fontVariant: ['tabular-nums'],
   },
-  eyebrow: { paddingLeft: 4, maxWidth: '100%' },
-  add: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    maxWidth: '100%',
-    minHeight: 34,
-    paddingHorizontal: 14,
-    backgroundColor: palette.canvas,
-    borderWidth: 1,
-    borderColor: palette.borderStrong,
-    borderRadius: corner.control,
-    borderCurve: 'continuous',
-  },
-  addWords: { flexShrink: 1 },
-  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4 },
-  warning: { marginTop: 1 },
-  computer: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 3 },
-  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-  who: { gap: 2 },
 });

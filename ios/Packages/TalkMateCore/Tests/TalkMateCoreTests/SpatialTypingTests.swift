@@ -5,8 +5,8 @@ import Testing
 
 /// A letters page laid out like an upright iPhone (39-point pitch, 54-point rows) or, with
 /// `stagger`, another keyboard's rows. Keycaps are 6 points narrower than their touch areas.
-private func layout(stagger: [CGFloat] = [0.5, 1.0, 2.0], pitch: CGSize = CGSize(width: 39, height: 54),
-                    context: String = "phone") -> LetterLayout {
+func qwertyLayout(stagger: [CGFloat] = [0.5, 1.0, 2.0], pitch: CGSize = CGSize(width: 39, height: 54),
+                    context: String = "phone", includeSpace: Bool = true) -> LetterLayout {
     var keys: [LetterKey] = []
     for (row, letters) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
         for (column, letter) in letters.enumerated() {
@@ -16,11 +16,11 @@ private func layout(stagger: [CGFloat] = [0.5, 1.0, 2.0], pitch: CGSize = CGSize
         }
     }
     let space = CGRect(x: 2.5 * pitch.width, y: 3 * pitch.height + 5.5, width: 5 * pitch.width, height: pitch.height - 11)
-    return LetterLayout(keys: keys, space: space, context: context)
+    return LetterLayout(keys: keys, space: includeSpace ? space : nil, context: context)
 }
 
 /// Taps at each letter's keycap centre, `nudges` moving one by a share of the pitch (x, y).
-private func taps(_ letters: String, on layout: LetterLayout, nudges: [Int: (CGFloat, CGFloat)] = [:]) -> [CGPoint] {
+func tapPoints(_ letters: String, on layout: LetterLayout, nudges: [Int: (CGFloat, CGFloat)] = [:]) -> [CGPoint] {
     let pitch = layout.pitch
     return letters.enumerated().map { index, letter in
         let cap = layout.keys.first { $0.letter == letter }!.cap
@@ -30,10 +30,10 @@ private func taps(_ letters: String, on layout: LetterLayout, nudges: [Int: (CGF
 }
 
 private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], after previous: String? = nil,
-                    valid: Bool = false, layout: LetterLayout = layout(), decoder: TypingDecoder? = nil) throws -> TypingDecoder.Decision? {
+                    valid: Bool = false, layout: LetterLayout = qwertyLayout(), decoder: TypingDecoder? = nil) throws -> TypingDecoder.Decision? {
     let model = try #require(TypingModel.english)
     let decoder = decoder ?? TypingDecoder(model: model)
-    return decoder.decide(taps: taps(typed, on: layout, nudges: nudges), typed: typed, previous: previous,
+    return decoder.decide(taps: tapPoints(typed, on: layout, nudges: nudges), typed: typed, previous: previous,
                           literalIsValid: valid, keys: TypingDecoder.Keys(layout: layout))
 }
 
@@ -51,7 +51,7 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
     #expect(try decide("zuri", decoder: decoder)?.replacement == "Ziri")
     // Taps that don't match the word, or a letter the model lacks, give no reading.
     #expect(model.contains("hello") && !model.contains("hrllo"))
-    let keys = TypingDecoder.Keys(layout: layout())
+    let keys = TypingDecoder.Keys(layout: qwertyLayout())
     #expect(decoder.decide(taps: [.zero], typed: "ab", previous: nil, literalIsValid: false, keys: keys) == nil)
     #expect(decoder.decide(taps: [.zero, .zero], typed: "a1", previous: nil, literalIsValid: false, keys: keys) == nil)
 }
@@ -72,12 +72,12 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
 }
 
 @Test func aSpaceTapJoinsWordsOnlyAtTheBarsTopEdge() throws {
-    let layout = layout(), keys = TypingDecoder.Keys(layout: layout)
+    let layout = qwertyLayout(), keys = TypingDecoder.Keys(layout: layout)
     let decoder = TypingDecoder(model: try #require(TypingModel.english))
     let bar = try #require(layout.space), c = try #require(keys.centres["c"])
     func merge(_ first: String, _ second: String, depth: CGFloat) -> String? {
-        decoder.merge(first: first, firstTaps: taps(first, on: layout), space: CGPoint(x: c.x, y: bar.minY + depth * bar.height),
-                      second: second, secondTaps: taps(second, on: layout), previous: "the",
+        decoder.merge(first: first, firstTaps: tapPoints(first, on: layout), space: CGPoint(x: c.x, y: bar.minY + depth * bar.height),
+                      second: second, secondTaps: tapPoints(second, on: layout), previous: "the",
                       firstIsValid: true, secondIsValid: true, keys: keys)
     }
     #expect(merge("deli", "ate", depth: 0) == "delicate")
@@ -118,12 +118,12 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
 
 @Test func iPadKeysReadTapsFromTheirOwnFrames() throws {
     // An iPad's rows are staggered differently from an iPhone's, on a larger pitch.
-    let pad = layout(stagger: [1.0, 1.3, 1.8], pitch: CGSize(width: 66, height: 73.5), context: "pad")
+    let pad = qwertyLayout(stagger: [1.0, 1.3, 1.8], pitch: CGSize(width: 66, height: 73.5), context: "pad")
     #expect(pad.pitch == CGSize(width: 66, height: 73.5))
     #expect(try decide("thw", nudges: [2: (0.3, 0)], layout: pad)?.replacement == "the")
     #expect(try decide("kn", nudges: [0: (0, -0.45)], after: "depends", layout: pad)?.replacement == "on")
     // Each keyboard learns its own aims.
-    let phoneKey = try #require(AdaptiveTouchGeometry(layout: layout())).key
+    let phoneKey = try #require(AdaptiveTouchGeometry(layout: qwertyLayout())).key
     let padKey = try #require(AdaptiveTouchGeometry(layout: pad)).key
     #expect(phoneKey != padKey)
 }
@@ -132,7 +132,7 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
 
 @Test func aLikelierNextLetterClaimsATapNearItsBorder() throws {
     let model = try #require(TypingModel.english)
-    let keys = layout()
+    let keys = qwertyLayout()
     func area(_ letter: Character) -> CGRect { keys.keys.first { $0.letter == letter }!.hitArea }
     func typed(_ point: CGPoint, on under: Character, after prefix: String) -> Character {
         LetterHitTargets.letter(at: point, under: under, layout: keys) { model.nextLetters(after: prefix) }
@@ -172,7 +172,7 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
 }
 
 @Test func personalCentresClaimATapOnlyNearABorder() {
-    let keys = layout()
+    let keys = qwertyLayout()
     let d = keys.keys.first { $0.letter == "d" }!.hitArea
     let high = CGPoint(x: d.minX + 10, y: d.minY + 3)
     func typed(_ point: CGPoint, _ offsets: [Character: CGVector]) -> Character {
@@ -201,7 +201,7 @@ private func decide(_ typed: String, nudges: [Int: (CGFloat, CGFloat)] = [:], af
 
 // MARK: Adaptive touch
 
-private let phone = layout()
+private let phone = qwertyLayout()
 
 /// Adaptive touch on the iPhone layout, with its own clock.
 private final class Typist {
@@ -302,7 +302,7 @@ private final class Typist {
     #expect(t.touch.model.contexts.contains { $0.strong == 4 })
 }
 
-@Test func adaptiveTouchIsUsedOnlyWithEnoughEvidenceAndWhileItFits() {
+@Test func adaptiveTouchIsUsedOnlyWithEnoughEvidenceAndWhileItFits() throws {
     let t = Typist()
     // Hundreds of taps in one session are not enough.
     t.teach(shift: 0.25, sessions: 1, words: 200)
@@ -311,7 +311,13 @@ private final class Typist {
     // Over three sessions they are: centres move right, toward where this user lands.
     t.teach(shift: 0.25, sessions: 2, words: 60)
     #expect(t.touch.isActive)
-    #expect((t.touch.offsets(for: phone)["e"]?.dx ?? 0) > 3)
+    let original = try #require(t.touch.offsets(for: phone)["e"]?.dx)
+    #expect(original > 3)
+    // Same profile, slightly wider keycaps. The learned fraction must scale with them.
+    let wider = qwertyLayout(pitch: CGSize(width: 39.25, height: 54))
+    let resized = try #require(t.touch.offsets(for: wider)["e"]?.dx)
+    #expect(abs(resized - original * 33.25 / 33) < 0.0001)
+    #expect(t.touch.offsets(for: phone)["e"]?.dx == original)
     // A new grip that lands left of centre stops fitting, and the stock centres return.
     t.teach(shift: -0.25, sessions: 1, words: 30)
     #expect(!t.touch.isActive && t.touch.offsets(for: phone).isEmpty)
@@ -321,7 +327,7 @@ private final class Typist {
     let model = try #require(TypingModel.english)
     let decoder = TypingDecoder(model: model)
     let stock = TypingDecoder.Keys(layout: phone)
-    let typed = taps("cat", on: phone, nudges: [2: (-0.45, 0)])
+    let typed = tapPoints("cat", on: phone, nudges: [2: (-0.45, 0)])
     // Personal centres that put R where this tap landed, and T farther right.
     let personal = TypingDecoder.Keys(layout: phone, offsets: ["r": CGVector(dx: 21.5, dy: 0), "t": CGVector(dx: 28, dy: 0)])
     let alone = decoder.decide(taps: typed, typed: "cat", previous: "the", literalIsValid: true, keys: personal)
@@ -350,22 +356,22 @@ private final class Typist {
 
 @Test func aTypedWordCandidateRequiresEveryTapToMatchItsNearestKey() throws {
     let model = try #require(TypingModel.english)
-    let keys = TypingDecoder.Keys(layout: layout())
+    let keys = TypingDecoder.Keys(layout: qwertyLayout())
     let proxy = RetroactiveWordRepair.ProxySnapshot(document: UUID(), rawBefore: "bilkul", after: nil, selectedText: nil, now: 0)
     let word = try #require(TypedWordCandidate(word: "bilkul", separator: " ", proxy: proxy))
     func reading(_ points: [CGPoint]) -> [KeyTap] {
         zip(word.word, points).compactMap { KeyTap(letter: String($0), point: $1, down: $1, slid: false) }
     }
-    #expect(word.tapsFit(reading(taps(word.word, on: layout())), keys: keys, model: model))
+    #expect(word.tapsFit(reading(tapPoints(word.word, on: qwertyLayout())), keys: keys, model: model))
     #expect(!word.tapsFit([], keys: keys, model: model))
-    #expect(!word.tapsFit(reading(taps(word.word, on: layout(), nudges: [1: (0.8, 0)])), keys: keys, model: model))
+    #expect(!word.tapsFit(reading(tapPoints(word.word, on: qwertyLayout(), nudges: [1: (0.8, 0)])), keys: keys, model: model))
     for apostrophe in ["'", "’"] {
         let spelling = "bil" + apostrophe + "kul"
         var context = proxy
         context.rawBefore = spelling
         let candidate = try #require(TypedWordCandidate(word: spelling, separator: " ", proxy: context))
         var typed: [KeyTap] = []
-        for tap in reading(taps(word.word, on: layout())) {
+        for tap in reading(tapPoints(word.word, on: qwertyLayout())) {
             if typed.count == 3 { KeyTap.update(&typed, inserting: apostrophe, tap: nil) }
             KeyTap.update(&typed, inserting: String(tap.letter), tap: tap)
         }

@@ -367,10 +367,7 @@ struct FailedAttempts {
 impl RecoverableDictationStore {
     pub fn replace(&self, samples: Arc<Vec<f32>>, mut session: DictationSession) {
         // Retry needs the original paste target, never the conversation.
-        session.conversation = None;
-        session.screen_image = None;
-        session.recognition_vocabulary.retain(|term| !term.shown);
-        session.reused_hints.clear();
+        session.omit_window_text();
         if let Some(snapshot) = &mut session.insertion_snapshot {
             snapshot.context = None;
         }
@@ -729,10 +726,8 @@ mod tests {
         assert!(store.take("write_for_me").is_none());
     }
 
-    #[test]
-    fn taking_a_session_consumes_it() {
-        let store = DictationSessionStore::default();
-        let session = DictationSession {
+    fn raw_session() -> DictationSession {
+        DictationSession {
             history_entry_id: None,
             practice: None,
             mode: TextMode::Raw,
@@ -758,7 +753,13 @@ mod tests {
             draw_target: None,
             send_after_paste: false,
             write: false,
-        };
+        }
+    }
+
+    #[test]
+    fn taking_a_session_consumes_it() {
+        let store = DictationSessionStore::default();
+        let session = raw_session();
         store.begin("dictate", session, None);
         assert!(!store.recording_practice());
         // Paste and send marks only the dictation that records.
@@ -1062,33 +1063,7 @@ mod tests {
     #[test]
     fn recoverable_dictation_is_single_use() {
         let store = RecoverableDictationStore::default();
-        let session = DictationSession {
-            history_entry_id: None,
-            practice: None,
-            mode: TextMode::Raw,
-            styling: Styling::default(),
-            languages: vec![DictationLanguage::En],
-            vocabulary: Vec::new(),
-            voice_shortcuts: Vec::new(),
-            recognition_vocabulary: Vec::new(),
-            reused_hints: Vec::new(),
-            conversation: None,
-            screen_image: None,
-            end_with_full_stop: false,
-            spoken_formatting: false,
-            cloud_speech: None,
-            cloud: Default::default(),
-            api_stream: None,
-            stop_phrase: None,
-            insertion_snapshot: None,
-            live_transcription: None,
-            speech: SpeechRanges::UNKNOWN,
-            choices_pending: false,
-            draw: false,
-            draw_target: None,
-            send_after_paste: false,
-            write: false,
-        };
+        let session = raw_session();
         let saved = DictationSession {
             history_entry_id: Some(1),
             ..session.clone()

@@ -35,6 +35,8 @@
 // tests), but only the macOS/Windows platform modules consume all of it.
 #![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 
+#[cfg(any(windows, target_os = "macos"))]
+use crate::insertion::FocusedTextTargetIdentifier;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -49,7 +51,7 @@ use macos as platform;
 use windows as platform;
 
 #[cfg(any(windows, target_os = "macos"))]
-pub(crate) use platform::copy_dictation;
+pub(crate) use platform::{copy_dictation, copy_if_current, prepare_legacy};
 
 /// How long after the *last* observed read the transcript stays on the
 /// clipboard before restoring. Covers applications that read the clipboard
@@ -241,7 +243,7 @@ fn dib(image: &image::RgbaImage) -> Vec<u8> {
 }
 
 /// Shared, cross-thread record of one paste transaction.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct TxState {
     /// When the paste chord was injected. Only receipts *after* this count as
     /// evidence the target read the transcript — earlier reads are eager third
@@ -256,17 +258,15 @@ pub(crate) struct TxState {
     pub injection_succeeded: bool,
     /// The chord could not be sent; short-circuit the wait.
     pub injection_failed: bool,
-    /// Times at which a consumer requested the clipboard data.
+    /// Requests that successfully received the promised data.
     pub receipts: Vec<Instant>,
     /// Someone else took clipboard ownership (user copied elsewhere, ...).
     pub ownership_lost: bool,
+    /// The original formats are back and no delayed read can still arrive.
+    pub restored: bool,
     /// A newer paste transaction settled this one early (see flush logic in
     /// the platform modules).
     pub cancelled: bool,
-    /// The post-paste Enter (auto-submit) has been sent for this transaction.
-    /// (Read on Windows; the macOS path settles via `MacPending::settled`.)
-    #[allow(dead_code)]
-    pub auto_submit_sent: bool,
     /// First post-injection receipt has been logged.
     pub logged_receipt: bool,
     /// Set for a watched paste: how long the target may take to read it.
@@ -280,21 +280,7 @@ pub(crate) struct TxState {
 
 impl TxState {
     pub fn new() -> Self {
-        Self {
-            injected_at: None,
-            sent_at: None,
-            injection_succeeded: false,
-            injection_failed: false,
-            receipts: Vec::new(),
-            ownership_lost: false,
-            cancelled: false,
-            auto_submit_sent: false,
-            logged_receipt: false,
-            read_wait: None,
-            read_reported: None,
-            #[cfg(target_os = "windows")]
-            read_sender: None,
-        }
+        Self::default()
     }
 
     /// Records a read receipt, logging the first one that counts as evidence.
@@ -329,6 +315,17 @@ impl TxState {
     }
 }
 
+/// A failed write isn't a read. Keep the request time so a slow, eager
+/// reader can't turn into evidence for Enter while we render its data.
+fn deliver(state: &Mutex<TxState>, write: impl FnOnce() -> bool) {
+    let requested = Instant::now();
+    if write() {
+        if let Ok(mut state) = state.lock() {
+            state.record_receipt(requested);
+        }
+    }
+}
+
 /// Pure decision for a watched paste: report it read (`true`), unread
 /// (`false`), or not yet. Call before a finishing transaction is marked
 /// cancelled: `cancelled` here means a newer paste replaced this one.
@@ -349,8 +346,8 @@ pub(crate) fn read_report(state: &TxState, now: Instant) -> Option<bool> {
     (state.ownership_lost || now.duration_since(sent) >= wait).then_some(false)
 }
 
-/// True once the app has read the image. False on a timeout, so a
-/// text-only destination can still receive the words. Errors stop the paste.
+/// True after a confirmed image read. False only if nobody requested the
+/// image, so a manual paste can try the original formats. Errors stop replay.
 pub(crate) fn step_result(
     state: &TxState,
     now: Instant,
@@ -372,9 +369,31 @@ pub(crate) fn step_result(
     if now.duration_since(sent) < wait {
         return None;
     }
-    // A promise is rendered once. If a clipboard manager asked for it before
-    // the paste keys, the target read it without another receipt.
-    Some(Ok(!state.receipts.is_empty()))
+    // An eager reader can consume the only render notification. We cannot
+    // tell whether the editor then used the image, so neither advance nor
+    // replay the original copy, which could paste the same image twice.
+    if !state.receipts.is_empty() {
+        return Some(Err("Could not confirm the screenshot was pasted"));
+    }
+    Some(Ok(false))
+}
+
+/// The timeout is provisional. A consumer can still receive the picture
+/// until the owning thread has put back the original clipboard.
+pub(crate) fn confirm_unread_after_flush(
+    state: &Mutex<TxState>,
+    flush: impl FnOnce(),
+) -> Result<(), String> {
+    flush();
+    let state = state.lock().map_err(|_| "The paste stopped unexpectedly")?;
+    // If Paste was disabled for an image, no keys were attempted. Even
+    // an eager clipboard read cannot mean we pasted it. A partially sent
+    // chord is never safe to repeat.
+    let no_keys = state.injected_at.is_none() && state.injection_failed && state.sent_at.is_some();
+    if !state.restored || !(no_keys || (state.injection_succeeded && state.receipts.is_empty())) {
+        return Err("Cannot safely replay the original copy".into());
+    }
+    Ok(())
 }
 
 /// Blocks until `step_result` decides. Call off the main thread: macOS
@@ -403,13 +422,21 @@ pub(crate) struct PublishedPaste {
 /// Keep failure reporting and auto-submit eligibility identical on both platforms.
 fn inject_published_paste(
     state: &Mutex<TxState>,
+    check: impl FnOnce() -> Result<(), String>,
     send: impl FnOnce() -> Result<(), String>,
 ) -> PublishedPaste {
-    // A fast target can read while the paste chord is still being sent.
-    state.lock().unwrap().injected_at = Some(Instant::now());
-    let injection_result = send();
+    // Clipboard preparation can be slow. Recheck after publication and
+    // exclude eager reads during the check from the injection interval.
+    let mut injection_result = check().and_then(|()| {
+        state.lock().unwrap().injected_at = Some(Instant::now());
+        send()
+    });
     {
         let mut state = state.lock().unwrap();
+        if state.injection_failed && injection_result.is_ok() {
+            // The worker can fail while the chord is in flight.
+            injection_result = Err("The paste worker stopped unexpectedly".into());
+        }
         state.sent_at = Some(Instant::now());
         state.injection_failed = injection_result.is_err();
         state.injection_succeeded = injection_result.is_ok();
@@ -442,6 +469,10 @@ pub(crate) fn evaluate(state: &TxState, now: Instant) -> WaitDecision {
     let Some(sent) = state.sent_at else {
         return WaitDecision::KeepWaiting;
     };
+    if state.injection_failed && state.injected_at.is_none() {
+        // Focus changed before any keys went out. Restore immediately.
+        return WaitDecision::Finish;
+    }
     if let Some(last) = state.last_receipt_after_injection() {
         if now.duration_since(last) >= QUIET_PERIOD {
             return WaitDecision::Finish;
@@ -495,7 +526,7 @@ pub(crate) fn try_reliable_paste(
     auto_submit: bool,
     auto_submit_key: crate::settings::AutoSubmitKey,
     clipboard_handling: crate::settings::ClipboardHandling,
-    #[cfg(target_os = "windows")] process: u32,
+    target: &crate::insertion::FocusedInsertionSnapshot,
 ) -> Result<PublishedPaste, String> {
     platform::run(
         Payload::Text(text.to_string()),
@@ -505,8 +536,14 @@ pub(crate) fn try_reliable_paste(
         auto_submit,
         auto_submit_key,
         clipboard_handling,
-        #[cfg(target_os = "windows")]
-        process,
+        &target.target_identifier,
+        || {
+            crate::clipboard::check_paste_target(
+                app_handle,
+                &target.target_identifier,
+                target.unverified,
+            )
+        },
     )
     .map(|(paste, _)| paste)
 }
@@ -520,7 +557,8 @@ pub(crate) fn paste_image(
     app_handle: &tauri::AppHandle,
     paste_method: &crate::settings::PasteMethod,
     enigo: &mut enigo::Enigo,
-    #[cfg(target_os = "windows")] process: u32,
+    target: &FocusedTextTargetIdentifier,
+    check: impl FnOnce() -> Result<(), String>,
 ) -> Result<(PublishedPaste, std::sync::Arc<Mutex<TxState>>), String> {
     platform::run(
         Payload::Image(image),
@@ -530,8 +568,8 @@ pub(crate) fn paste_image(
         false,
         crate::settings::AutoSubmitKey::Enter,
         crate::settings::ClipboardHandling::DontModify,
-        #[cfg(target_os = "windows")]
-        process,
+        target,
+        check,
     )
 }
 
@@ -636,15 +674,43 @@ mod tests {
     }
 
     #[test]
+    fn changed_focus_after_publication_restores_without_sending_keys() {
+        let state = Mutex::new(TxState::new());
+        let paste = inject_published_paste(
+            &state,
+            || {
+                // A clipboard manager can read while we recheck the field.
+                deliver(&state, || true);
+                Err("focus changed".into())
+            },
+            || panic!("sent paste after focus changed"),
+        );
+        assert_eq!(paste.injection_result, Err("focus changed".into()));
+        let state = state.lock().unwrap();
+        assert!(state.injected_at.is_none());
+        assert!(!state.can_auto_submit());
+        let now = Instant::now();
+        assert!(matches!(evaluate(&state, now), WaitDecision::Finish));
+        assert!(matches!(
+            step_result(&state, now, IMAGE_READ_WAIT),
+            Some(Err(_))
+        ));
+    }
+
+    #[test]
     fn published_paste_reports_injection_failure_and_never_submits() {
         let state = Mutex::new(TxState::new());
-        let paste = inject_published_paste(&state, || {
-            // A clipboard manager can read even though the paste chord fails.
-            let mut state = state.lock().unwrap();
-            state.record_receipt(Instant::now());
-            assert!(!state.can_auto_submit());
-            Err("paste key could not be sent".into())
-        });
+        let paste = inject_published_paste(
+            &state,
+            || Ok(()),
+            || {
+                // A clipboard manager can read even though the paste chord fails.
+                let mut state = state.lock().unwrap();
+                state.record_receipt(Instant::now());
+                assert!(!state.can_auto_submit());
+                Err("paste key could not be sent".into())
+            },
+        );
 
         assert_eq!(
             paste.injection_result,
@@ -666,6 +732,25 @@ mod tests {
         s.injection_succeeded = true;
         s.read_wait = Some(wait);
         s
+    }
+
+    #[test]
+    fn failed_delivery_cannot_confirm_a_paste_advance_a_step_or_submit() {
+        let state = Mutex::new(watched_after_chord(Duration::ZERO, READ_WAIT));
+        deliver(&state, || false);
+        {
+            let st = state.lock().unwrap();
+            let deadline = st.sent_at.unwrap() + IMAGE_READ_WAIT;
+            assert!(!st.can_auto_submit());
+            assert_eq!(read_report(&st, deadline), Some(false));
+            assert_eq!(step_result(&st, deadline, IMAGE_READ_WAIT), Some(Ok(false)));
+        }
+        deliver(&state, || true);
+        let st = state.lock().unwrap();
+        let now = Instant::now() + QUIET_PERIOD;
+        assert!(st.can_auto_submit());
+        assert_eq!(read_report(&st, now), Some(true));
+        assert_eq!(step_result(&st, now, IMAGE_READ_WAIT), Some(Ok(true)));
     }
 
     #[test]
@@ -802,13 +887,70 @@ mod tests {
     }
 
     #[test]
-    fn step_rendered_before_the_chord_passes_only_after_the_wait() {
-        let mut s = state_after_chord(Duration::ZERO);
+    fn manual_terminal_paste_can_use_the_restored_copy_only_before_any_keys_were_attempted() {
+        let state = Mutex::new(TxState::new());
+        let paste = inject_published_paste(
+            &state,
+            || {
+                deliver(&state, || true);
+                Err("Paste is disabled for an image".into())
+            },
+            || panic!("sent keys to a disabled command"),
+        );
+        assert!(paste.injection_result.is_err());
+        assert!(confirm_unread_after_flush(&state, || {}).is_err());
+        assert!(
+            confirm_unread_after_flush(&state, || state.lock().unwrap().restored = true).is_ok()
+        );
+        let failed = Mutex::new(TxState::new());
+        let _ = inject_published_paste(&failed, || Ok(()), || Err("partial chord".into()));
+        assert!(
+            confirm_unread_after_flush(&failed, || failed.lock().unwrap().restored = true).is_err()
+        );
+    }
+
+    #[test]
+    fn native_replay_requires_restoration_and_no_read_even_during_flush() {
+        for (restored, late_read) in [(true, false), (true, true), (false, false)] {
+            let s = watched_after_chord(IMAGE_READ_WAIT, IMAGE_READ_WAIT);
+            assert_eq!(
+                step_result(&s, Instant::now(), IMAGE_READ_WAIT),
+                Some(Ok(false))
+            );
+            let state = Mutex::new(s);
+            let result = confirm_unread_after_flush(&state, || {
+                if late_read {
+                    deliver(&state, || true);
+                }
+                state.lock().unwrap().restored = restored;
+            });
+            assert_eq!(result.is_ok(), restored && !late_read);
+        }
+    }
+
+    #[test]
+    fn an_early_image_read_cannot_authorize_advancement_or_replay() {
+        let mut s = watched_after_chord(Duration::ZERO, IMAGE_READ_WAIT);
         let sent = s.sent_at.unwrap();
-        s.receipts.push(sent - Duration::from_millis(1));
+        s.record_receipt(sent - Duration::from_millis(1));
         assert_eq!(step_result(&s, sent + QUIET_PERIOD, IMAGE_READ_WAIT), None);
-        assert_eq!(
+        assert!(matches!(
             step_result(&s, sent + IMAGE_READ_WAIT, IMAGE_READ_WAIT),
+            Some(Err(_))
+        ));
+        assert!(!s.can_auto_submit());
+    }
+
+    #[test]
+    fn an_early_image_read_does_not_hide_a_later_successful_delivery() {
+        let mut s = watched_after_chord(Duration::ZERO, IMAGE_READ_WAIT);
+        let sent = s.sent_at.unwrap();
+        s.record_receipt(sent - Duration::from_millis(1));
+        let read = sent + Duration::from_millis(10);
+        s.record_receipt(read);
+        assert_eq!(step_result(&s, read, IMAGE_READ_WAIT), None);
+        assert_eq!(
+            step_result(&s, read + QUIET_PERIOD, IMAGE_READ_WAIT),
             Some(Ok(true))
         );
     }
@@ -883,7 +1025,7 @@ mod tests {
     fn published_paste_requires_a_post_injection_read_to_submit() {
         let state = Mutex::new(TxState::new());
         state.lock().unwrap().record_receipt(Instant::now());
-        let paste = inject_published_paste(&state, || Ok(()));
+        let paste = inject_published_paste(&state, || Ok(()), || Ok(()));
 
         assert!(paste.injection_result.is_ok());
         let mut state = state.lock().unwrap();

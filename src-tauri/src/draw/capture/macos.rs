@@ -2,23 +2,20 @@
 //! every TalkMate window left out.
 
 use std::ffi::c_void;
-use std::ptr::NonNull;
-use std::sync::mpsc;
 use std::time::Duration;
 
-use block2::RcBlock;
 use image::RgbaImage;
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::AnyThread;
 use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGImage;
-use objc2_foundation::{NSArray, NSError};
+use objc2_foundation::NSArray;
 use objc2_screen_capture_kit::{
-    SCContentFilter, SCDisplay, SCRunningApplication, SCScreenshotManager, SCShareableContent,
-    SCStreamConfiguration,
+    SCContentFilter, SCDisplay, SCRunningApplication, SCShareableContent, SCStreamConfiguration,
 };
 
 use super::Display;
+use crate::macos_capture::{capture_image, shareable_content};
 
 /// How long to wait for the list of displays and apps.
 const CONTENT_WAIT: Duration = Duration::from_secs(3);
@@ -62,12 +59,6 @@ extern "C" {
     fn CGContextRelease(context: *mut c_void);
 }
 
-/// Hands a value from a completion handler to the thread that waits for it.
-struct Sent<T>(T);
-// SAFETY: the value is only moved to the waiting thread, never shared.
-unsafe impl Send for Sent<Retained<SCShareableContent>> {}
-unsafe impl Send for Sent<CFRetained<CGImage>> {}
-
 pub(super) fn permission() -> bool {
     unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() }
 }
@@ -78,32 +69,12 @@ pub(super) fn capture(display: &Display) -> Result<RgbaImage, String> {
         return Err("TalkMate is not allowed to record the screen".into());
     }
     autoreleasepool(|_| {
-        let content = shareable_content()?;
+        let content = shareable_content(CONTENT_WAIT)
+            .ok_or_else(|| "macOS did not list the displays".to_string())?;
         let screen = find_display(&content, display)?;
         let picture = take(&content, &screen, display.scale)?;
         pixels(&picture)
     })
-}
-
-fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
-    let (sender, receiver) = mpsc::sync_channel(1);
-    let handler = RcBlock::new(
-        move |content: *mut SCShareableContent, _error: *mut NSError| {
-            let content = unsafe { Retained::retain(content) };
-            let _ = sender.try_send(content.map(Sent));
-        },
-    );
-    unsafe {
-        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
-            true, true, &handler,
-        );
-    }
-    receiver
-        .recv_timeout(CONTENT_WAIT)
-        .ok()
-        .flatten()
-        .map(|sent| sent.0)
-        .ok_or_else(|| "macOS did not list the displays".to_string())
 }
 
 /// The ScreenCaptureKit display that is Tauri's `display`. Tauri gives
@@ -183,23 +154,7 @@ fn take(
         // Colors as a PNG without a profile shows them.
         configuration.setColorSpaceName(kCGColorSpaceSRGB);
     }
-    let (sender, receiver) = mpsc::sync_channel(1);
-    let handler = RcBlock::new(move |image: *mut CGImage, _error: *mut NSError| {
-        let image = NonNull::new(image).map(|image| unsafe { CFRetained::retain(image) });
-        let _ = sender.try_send(image.map(Sent));
-    });
-    unsafe {
-        SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
-            &filter,
-            &configuration,
-            Some(&handler),
-        );
-    }
-    receiver
-        .recv_timeout(PICTURE_WAIT)
-        .ok()
-        .flatten()
-        .map(|sent| sent.0)
+    capture_image(&filter, &configuration, PICTURE_WAIT)
         .ok_or_else(|| "macOS did not take the picture".to_string())
 }
 

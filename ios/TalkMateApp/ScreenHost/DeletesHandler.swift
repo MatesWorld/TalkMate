@@ -15,7 +15,6 @@ final class DeletesHandler {
                          covered: !deletes.isFront(nil))
         }
         feed.follow(deletes.objectWillChange)
-        self.feed = feed
 
         handlers.answer(.deletesGet) { feed.value() }
         handlers.run(.deletesDelete) { (request: Wire.DeleteRequest) in
@@ -30,16 +29,14 @@ final class DeletesHandler {
                     await coordinator.deleteNote(id) ? nil : NoteEditorView.deleteFailed
                 }
             case .word:
-                guard coordinator.settings.vocabulary.contains(where: { $0.id == id }) else { throw BridgeError.notFound }
+                guard let term = coordinator.settings.vocabulary.first(where: { $0.id == id }) else { throw BridgeError.notFound }
                 deletes.delete(.init(.word, id), text: text) {
-                    coordinator.settings.vocabulary.removeAll { $0.id == id }
-                    return nil
+                    await coordinator.deleteWord(term)
                 }
             case .shortcut:
-                guard coordinator.settings.shortcuts.contains(where: { $0.id == id }) else { throw BridgeError.notFound }
+                guard let shortcut = coordinator.settings.shortcuts.first(where: { $0.id == id }) else { throw BridgeError.notFound }
                 deletes.delete(.init(.shortcut, id), text: text) {
-                    coordinator.settings.shortcuts.removeAll { $0.id == id }
-                    return nil
+                    await coordinator.deleteShortcut(shortcut)
                 }
             case .model:
                 guard let kind = request.modelKind else { throw BridgeError.badParams }
@@ -54,8 +51,6 @@ final class DeletesHandler {
         }
         handlers.run(.deletesKeepAll) { deletes.keepAll() }
     }
-
-    private let feed: ChangeFeed<Wire.Deletes>
 
     private static func wire(_ key: UndoDelete.Key) -> Wire.DeleteKey {
         let kind: Wire.DeleteKind = switch key.kind {

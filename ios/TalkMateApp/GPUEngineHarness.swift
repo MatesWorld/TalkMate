@@ -96,12 +96,12 @@ enum GPUEngineHarness {
         // Speech: every clip through Swift's windows, natively and on the page.
         do {
             let t0 = ContinuousClock.now
-            try await whileOnScreen { try await engine.loadSpeech() }
-            report.pageSpeechLoadMS = ms(since: t0)
+            try await whileOnScreen(logName: logName) { try await engine.loadSpeech() }
+            report.pageSpeechLoadMS = milliseconds(since: t0)
             report.support = engine.support.rawValue
             let t1 = ContinuousClock.now
             try await speech.prewarm(directory: directory)
-            report.nativeSpeechLoadMS = ms(since: t1)
+            report.nativeSpeechLoadMS = milliseconds(since: t1)
             log(String(format: "speech loaded: page %.0f ms, native %.0f ms", report.pageSpeechLoadMS, report.nativeSpeechLoadMS))
         } catch {
             fail("speech load: \(error)")
@@ -117,10 +117,10 @@ enum GPUEngineHarness {
                 defer { file.remove() }
                 let n0 = ContinuousClock.now
                 item.native = try await speech.transcribe(pcmFile: file, directory: directory).text
-                item.nativeMS = ms(since: n0)
+                item.nativeMS = milliseconds(since: n0)
                 let p0 = ContinuousClock.now
-                item.page = try await whileOnScreen { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
-                item.pageMS = ms(since: p0)
+                item.page = try await whileOnScreen(logName: logName) { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
+                item.pageMS = milliseconds(since: p0)
             } catch {
                 fail("speech \(label): \(error)")
             }
@@ -151,12 +151,12 @@ enum GPUEngineHarness {
                     try await cleaner.prepare(modelURL: url, model: model, style: settings.style)
                     let n0 = ContinuousClock.now
                     let native = try await cleaner.clean(job.text, settings: settings, context: job.context, modelURL: url)
-                    item.nativeMS = ms(since: n0)
+                    item.nativeMS = milliseconds(since: n0)
                     (item.native, item.nativeOutcome) = (native.0, native.1.rawValue)
-                    try await whileOnScreen { try await engine.loadCleanup(file: model.file, prefix: CleanupPrompt.prefix(style: settings.style, model: model)) }
+                    try await whileOnScreen(logName: logName) { try await engine.loadCleanup(file: model.file, prefix: CleanupPrompt.prefix(style: settings.style, model: model)) }
                     let p0 = ContinuousClock.now
-                    let page = try await whileOnScreen { try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine) }
-                    item.pageMS = ms(since: p0)
+                    let page = try await whileOnScreen(logName: logName) { try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine) }
+                    item.pageMS = milliseconds(since: p0)
                     (item.page, item.pageOutcome) = (page.0, page.1.rawValue)
                 } catch {
                     fail("cleanup \(model.rawValue) \(job.id): \(error)")
@@ -192,19 +192,19 @@ enum GPUEngineHarness {
                     defer { file.remove() }
                     let t0 = ContinuousClock.now
                     let raw = speechOnPage
-                        ? try await whileOnScreen { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
+                        ? try await whileOnScreen(logName: logName) { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
                         : try await speech.transcribe(pcmFile: file, directory: directory).text
                     guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                         fail("combination \(label): no speech")
                         continue
                     }
                     if cleanupOnPage {
-                        try await whileOnScreen { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
+                        try await whileOnScreen(logName: logName) { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
                     }
                     let (text, outcome) = cleanupOnPage
-                        ? try await whileOnScreen { try await cleaner.clean(raw, settings: settings, context: nil, runner: engine) }
+                        ? try await whileOnScreen(logName: logName) { try await cleaner.clean(raw, settings: settings, context: nil, runner: engine) }
                         : try await cleaner.clean(raw, settings: settings, context: nil, modelURL: tierURL)
-                    (item.text, item.outcome, item.ms) = (text, outcome.rawValue, ms(since: t0))
+                    (item.text, item.outcome, item.ms) = (text, outcome.rawValue, milliseconds(since: t0))
                 } catch {
                     fail("combination \(label) \(item.speech)+\(item.cleanup): \(error)")
                 }
@@ -287,7 +287,7 @@ enum GPUEngineHarness {
             var settings = job.settings
             settings.cleanupModel = tier
             do {
-                try await whileOnScreen { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
+                try await whileOnScreen(logName: logName) { try await engine.loadCleanup(file: tier.file, prefix: CleanupPrompt.prefix(style: settings.style, model: tier)) }
                 let cleaned = await brieflyHide(during: "complete") {
                     try await cleaner.clean(job.text, settings: settings, context: job.context, runner: engine)
                 }
@@ -325,7 +325,7 @@ enum GPUEngineHarness {
         ]
         for (label, samples) in quiet {
             if let file = try? pcmFile(samples) {
-                let page = try? await whileOnScreen { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
+                let page = try? await whileOnScreen(logName: logName) { try await speech.transcribePage(pcmFile: file, directory: directory, page: hearOnPage).text }
                 let native = try? await speech.transcribe(pcmFile: file, directory: directory).text
                 file.remove()
                 check("2.1 s of \(label): page and native hear no words", page == "" && native == "",
@@ -396,7 +396,7 @@ enum GPUEngineHarness {
         }
         let cancelResult = await cancelled.result
         engine.onCall = nil
-        let cancelMS = cancelledAt.map { ms(since: $0) } ?? .infinity
+        let cancelMS = cancelledAt.map { milliseconds(since: $0) } ?? .infinity
         let wasCancelled: Bool
         switch cancelResult {
         case .failure(let error): wasCancelled = error is CancellationError
@@ -440,19 +440,6 @@ enum GPUEngineHarness {
         let differences = report.speech.filter { !$0.same }.count + report.cleanup.filter { !$0.same }.count
         log("PRODUCT PARITY DONE: \(differences) differences, \(report.checks.filter { !$0.passed }.count) failed checks, \(report.errors.count) errors")
         save()
-    }
-
-    /// Runs `work` again while the phone hides TalkMate, such as when it locks: the page keeps
-    /// nothing from a hidden run, which is what the keyboard relies on, and the run goes on once
-    /// TalkMate is back. Up to ten minutes.
-    private static func whileOnScreen<T>(_ work: () async throws -> T) async throws -> T {
-        for _ in 0..<300 {
-            do { return try await work() } catch GPUEngineError.interrupted {
-                WebGPUBenchmark.appendLog(logName, "interrupted: TalkMate was hidden, trying again")
-                try await Task.sleep(for: .seconds(2))
-            }
-        }
-        throw GPUEngineError.interrupted
     }
 
     /// Passes turns to the page and notes what each one returned.
@@ -513,15 +500,25 @@ enum GPUEngineHarness {
         try file.finalize()
         return file
     }
+}
 
-    private static func ms(since start: ContinuousClock.Instant) -> Double {
-        let d = start.duration(to: .now)
-        return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
+/// Runs `work` again while the phone hides TalkMate, such as when it locks: the page keeps
+/// nothing from a hidden run, which is what the keyboard relies on, and the run goes on once
+/// TalkMate is back. Up to ten minutes.
+@MainActor
+func whileOnScreen<T>(logName: String, _ work: () async throws -> T) async throws -> T {
+    for _ in 0..<300 {
+        do { return try await work() } catch GPUEngineError.interrupted {
+            WebGPUBenchmark.appendLog(logName, "interrupted: TalkMate was hidden, trying again")
+            try await Task.sleep(for: .seconds(2))
+        }
     }
+    throw GPUEngineError.interrupted
 }
 
 /// A small on-screen view for the GPU page, which runs GPU work only in a window.
 struct GPUEngineHarnessView: UIViewRepresentable {
+    let run: @MainActor (UIView, @escaping (String) -> Void) async -> Void
     let onStatus: (String) -> Void
 
     func makeUIView(context: Context) -> UIView {
@@ -529,7 +526,7 @@ struct GPUEngineHarnessView: UIViewRepresentable {
         Task { @MainActor in
             // Once the view is in the window.
             try? await Task.sleep(for: .milliseconds(500))
-            await GPUEngineHarness.run(host: host, status: onStatus)
+            await run(host, onStatus)
         }
         return host
     }

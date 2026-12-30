@@ -15,12 +15,9 @@ export const useSettings = () => {
     isLoading: store.isLoading,
     isUpdating: store.isUpdatingKey,
     audioDevices: store.audioDevices,
-    outputDevices: store.outputDevices,
     updateSetting: store.updateSetting,
     refreshSettings: store.refreshSettings,
     refreshAudioDevices: store.refreshAudioDevices,
-    refreshOutputDevices: store.refreshOutputDevices,
-    updateBinding: store.updateBinding,
     getSetting: store.getSetting,
   };
 };

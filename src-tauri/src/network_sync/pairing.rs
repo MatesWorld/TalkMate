@@ -64,6 +64,7 @@ pub struct Code {
     /// The QR code's secret, for a phone: 16 random bytes as 22 characters
     /// of URL-safe base64.
     pub secret: String,
+    pub model_link: Option<String>,
     expires: Instant,
     /// Whether the digits still have their try.
     digits_live: bool,
@@ -76,6 +77,7 @@ impl Code {
     pub fn new(now: Instant) -> anyhow::Result<Self> {
         Ok(Self {
             digits: digits()?,
+            model_link: None,
             secret: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(super::random::<16>()?),
             expires: now + LIFETIME,
             digits_live: true,
@@ -157,20 +159,7 @@ fn digits() -> anyhow::Result<String> {
     }
 }
 
-/// One side's proof in an exchange that it worked out `key` and saw the TLS
-/// key `fingerprint`.
-pub fn confirmation(key: &[u8], side: &[u8], fingerprint: &Fingerprint) -> Vec<u8> {
-    crate::paired_computer::confirmation(key, side, fingerprint)
-}
-
-pub fn confirmation_matches(
-    key: &[u8],
-    side: &[u8],
-    fingerprint: &Fingerprint,
-    sent: &[u8],
-) -> bool {
-    crate::paired_computer::confirmation_matches(key, side, fingerprint, sent)
-}
+pub use crate::paired_computer::{confirmation, confirmation_matches};
 
 /// The Device Key both sides of an exchange work out: from its key and the
 /// answering computer's TLS key. It never travels.

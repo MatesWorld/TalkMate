@@ -8,6 +8,7 @@ import notify
 final class KeyboardViewController: UIInputViewController {
     private var store: TransportStore?
     private var storeOpening: Task<Void, Never>?
+    private var typingSync: Task<Void, Never>?
     /// TalkMate's shared storage did not open, so Talk cannot dictate; a tap opens it again.
     private var storeFailed = false
     /// Why the last dictation could not go on, kept in the bar until the next Talk attempt, so a
@@ -65,7 +66,7 @@ final class KeyboardViewController: UIInputViewController {
     private let neuralLM = KeyboardNeuralLM.shared
     private let lingoboard = Lingoboard(directory: Bundle(for: KeyboardViewController.self).url(forResource: "Lingoboard", withExtension: nil))
     private var lingoboardTask: Task<Void, Never>?
-    private var requestedWord: Lingoboard.Request?
+    private(set) var requestedWord: Lingoboard.Request?
     private var lingoboardWarnedAt: Date?
     private var wholeLineTypingEnabled = false
     private var neuralPrefetchDebounce: Task<Void, Never>?
@@ -76,7 +77,7 @@ final class KeyboardViewController: UIInputViewController {
     /// hidden or the dictation cancelled. Hiding keeps the dictation. Cancel discards it.
     private var localInsertion = false
     /// The keyboard's own finished dictation, waiting for a finger to leave the keys.
-    private var localText: (text: String, id: UUID, isRetry: Bool)?
+    private var localText: (text: String, id: UUID, isRetry: Bool, saved: Bool)?
     /// A Talk tap waiting for storage or the Connected Computer before it starts recording.
     private var pendingStart: Task<Void, Never>?
     /// Covers the keys and the bar while a dictation is active (`DictationScreenView`), created
@@ -152,10 +153,8 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether the keys may learn from this field: plain text that allows autocorrect, never
     /// addresses, codes, or anything credential-shaped.
     private var fieldLearns: Bool {
-        guard supportsSuggestions, textDocumentProxy.isSecureTextEntry != true else { return false }
-        let blocked: Set<UITextContentType> = [.password, .newPassword, .oneTimeCode, .username, .emailAddress, .URL,
-                                               .creditCardNumber, .telephoneNumber]
-        if let type = textDocumentProxy.textContentType, let type, blocked.contains(type) { return false }
+        guard supportsSuggestions else { return false }
+        if let type = textDocumentProxy.textContentType, let type { return type != .telephoneNumber }
         return true
     }
     /// Adaptive touch while it is on and this field lets it learn.
@@ -240,6 +239,7 @@ final class KeyboardViewController: UIInputViewController {
         if isViewLoaded { Self.alive.withLock { $0 -= 1 } }
         #endif
         poll?.cancel()
+        typingSync?.cancel()
         frameCheck?.cancel()
         optionsScreenModel.cancelRetranscription()
         screen?.removeFromSuperview()
@@ -342,7 +342,6 @@ final class KeyboardViewController: UIInputViewController {
         keys.onDeleteEnded = { [weak self] in self?.endDeleting() }
         keys.onDeleteSwipeBegan = { [weak self] startX, step in self?.beginDeleteSwipe(startX: startX, step: step) }
         keys.onDeleteSwipeMoved = { [weak self] x in self?.moveDeleteSwipe(to: x) }
-        keys.onDeleteSwipeEnded = { [weak self] in self?.endDeleteSwipe() }
         keys.onEmojiHold = { [weak self] hold in self?.holdEmoji(hold) }
         keys.configureKeyboardSwitch = { [weak self] button in
             guard let self else { return }
@@ -402,16 +401,12 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             let persistent = fullAccess
             touchLearningTask = Task { [weak self] in
-                let loaded = await TouchLearning.loadCurrent(enabled: true, persistent: persistent)
+                let loaded = await TouchLearning.loadCurrent(persistent: persistent)
                 guard let self, !Task.isCancelled, self.isVisible else { return }
                 self.dictionary.touch = loaded
-                loaded?.learner.beginSession()
+                loaded.learner.beginSession()
             }
         }
-        wordTaps = []
-        swipedWord = nil
-        finishedWord = nil
-        retroactiveState.resetForField()
         deleteSwipe = nil
         syncFieldType(force: true)
         syncNeuralTypingLM(debounced: true)
@@ -546,9 +541,10 @@ final class KeyboardViewController: UIInputViewController {
         touchLearningTask?.cancel()
         touchLearningTask = nil
         storeOpening?.cancel()
+        typingSync?.cancel()
         // The recording ends with the keyboard: what was heard goes to History.
         localInsertion = false
-        if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away, saved in History") }
+        if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away") }
         localText = nil
         if local.phase == .recording { local.stop() } else if local.phase == .starting { local.cancel() }
         local.keyboardWillHide(in: view)
@@ -567,7 +563,7 @@ final class KeyboardViewController: UIInputViewController {
         bar.clipboardOffer = nil
         keptShortcutAt = nil
         revert = nil
-        retroactiveState.resetForField()
+        retroactiveState = .init()
         finishedWord = nil
         deleteSwipe = nil
         swipedWord = nil
@@ -595,6 +591,7 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         finalOnly = nil
         checkDraft()
+        observeDictation()
         // Changes before the keyboard appears, or during a trackpad drag, need no handling here.
         guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
         clearDismissedReturnMark()
@@ -606,7 +603,6 @@ final class KeyboardViewController: UIInputViewController {
         dictionary.touch?.learner.hostChanged(before: textDocumentProxy.documentContextBeforeInput)
         if let swipedWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(swipedWord.word) != true { self.swipedWord = nil }
         reconcileUndo()
-        observeDictation()
         refreshClipboardOffer()
         syncNeuralTypingLM(debounced: true)
         if replacement?.anchor != typingAnchor() { refreshSuggestions() }
@@ -616,6 +612,8 @@ final class KeyboardViewController: UIInputViewController {
         super.selectionDidChange(textInput)
         finalOnly = nil
         checkDraft()
+        lastDictation?.noteCursorMovement()
+        observeDictation()
         // While the trackpad moves the cursor, the end of the drag updates everything once.
         guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
         clearDismissedReturnMark()
@@ -670,7 +668,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard inside else { return }
-        dictationState.tapTalk { tapDictation() }
+        if dictationState.talkActs { tapDictation() }
     }
 
     /// Stops the dictation in progress, or as soon as the microphone is recording.
@@ -743,11 +741,11 @@ final class KeyboardViewController: UIInputViewController {
     /// The dictation ended. Its text goes in at the cursor once no key is held.
     private func finishLocal(_ ending: KeyboardDictation.Ending) {
         switch ending {
-        case .text(let text, let id, let isRetry):
-            if localInsertion, isVisible { localText = (text, id, isRetry); deliverLocal() }
+        case .text(let text, let id, let isRetry, let saved):
+            if localInsertion, isVisible { localText = (text, id, isRetry, saved); deliverLocal() }
             else {
-                KeyboardDictationLog.write("not inserted: the keyboard went away, saved in History")
-                UIAccessibility.post(notification: .announcement, argument: "Saved in History")
+                KeyboardDictationLog.write("not inserted: the keyboard went away")
+                UIAccessibility.post(notification: .announcement, argument: Self.historyMessage(saved))
             }
         case .message(let text):
             cancelDraft()
@@ -868,7 +866,7 @@ final class KeyboardViewController: UIInputViewController {
         if draft == nil {
             let target = finalOnly
             finalOnly = nil
-            guard let target, target == finalOnlyField else { return keepInHistory() }
+            guard let target, target == finalOnlyField else { return keepInHistory(pending.saved) }
             KeyboardPreferences.insertedDictation = pending.id
             textDocumentProxy.insertText(pending.text)
             if !pending.text.isEmpty { local.fieldVisible(.final, id: pending.id) }
@@ -878,20 +876,20 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard let draft, draft.verify(draftField),
-              let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory() }
+              let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory(pending.saved) }
         if let first = draft.firstConfirmedAt {
             local.fieldVisible(.draft, id: pending.id, at: first)
         }
-        confirmInsertion(formatted, id: pending.id, draft: draft, send: send, deadline: .now + .milliseconds(300))
+        confirmInsertion(formatted, id: pending.id, draft: draft, send: send, saved: pending.saved, deadline: .now + .milliseconds(300))
     }
 
-    private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, deadline: ContinuousClock.Instant) {
+    private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, saved: Bool, deadline: ContinuousClock.Instant) {
         let field = draftField
         if draft.awaitingCommit(in: field), ContinuousClock.now < deadline {
             settling = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(20))
                 guard !Task.isCancelled, let self, self.isVisible else { return }
-                self.confirmInsertion(text, id: id, draft: draft, send: send, deadline: deadline)
+                self.confirmInsertion(text, id: id, draft: draft, send: send, saved: saved, deadline: deadline)
             }
             return
         }
@@ -901,7 +899,7 @@ final class KeyboardViewController: UIInputViewController {
             local.fieldVisible(.final, id: id)
             KeyboardDictationLog.write("final insertion confirmed at \(elapsedMilliseconds) ms")
         }
-        if draft.marked, !confirmed { return keepInHistory() }
+        if draft.marked, !confirmed { return keepInHistory(saved) }
         if confirmed { trackInsertion(text, draft: draft) }
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             KeyboardPreferences.recordCompletedDictation()
@@ -914,10 +912,14 @@ final class KeyboardViewController: UIInputViewController {
         UIAccessibility.post(notification: .announcement, argument: "Inserted")
     }
 
-    private func keepInHistory() {
+    static func historyMessage(_ saved: Bool) -> String {
+        saved ? "Saved in History" : "Couldn't save to History"
+    }
+
+    private func keepInHistory(_ saved: Bool) {
         sendsDictation = false
         updateDictation()
-        flash("Saved in History")
+        flash(Self.historyMessage(saved))
     }
 
     /// Puts a finished dictation in at the cursor, watches it for Learn how I type, and offers
@@ -944,11 +946,13 @@ final class KeyboardViewController: UIInputViewController {
         return formatted
     }
 
-    private func trackInsertion(_ formatted: String, draft: DictationDraft) {
+    func trackInsertion(_ formatted: String, draft: DictationDraft) {
         let before = draft.original.before
         let after = draft.original.after
         if dictionary.learnEnabled, fieldLearns {
-            learn(from: dictationWatch.willInsert(formatted, before: before, after: after, now: Date().timeIntervalSince1970))
+            learn(from: dictationWatch.willInsert(
+                formatted, document: draft.original.document, before: before, after: after, now: ProcessInfo.processInfo.systemUptime
+            ))
         }
         if !formatted.isEmpty {
             lastDictation = DictationUndo(
@@ -978,7 +982,7 @@ final class KeyboardViewController: UIInputViewController {
             before: before,
             after: after,
             selected: textDocumentProxy.selectedText,
-            documentID: textDocumentProxy.documentIdentifier
+            documentID: documentID
         ) {
             if plan.toEnd != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: plan.toEnd) }
             for _ in 0..<plan.delete { textDocumentProxy.deleteBackward() }
@@ -1014,7 +1018,7 @@ final class KeyboardViewController: UIInputViewController {
             before: before,
             after: after,
             selected: textDocumentProxy.selectedText,
-            documentID: textDocumentProxy.documentIdentifier
+            documentID: documentID
         ) == nil {
             hideUndo()
         }
@@ -1238,8 +1242,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Follows the dictation being watched to where it is now.
     private func observeDictation() {
         guard dictationWatch.isWatching else { return }
-        learn(from: dictationWatch.observe(before: textDocumentProxy.documentContextBeforeInput,
-                                           after: textDocumentProxy.documentContextAfterInput, now: Date().timeIntervalSince1970))
+        learn(from: dictationWatch.observe(
+            document: documentID, eligible: dictionary.learnEnabled && fieldLearns, now: ProcessInfo.processInfo.systemUptime,
+            selecting: returnSelection != nil || textDocumentProxy.selectedText?.isEmpty == false,
+            before: textDocumentProxy.documentContextBeforeInput, after: textDocumentProxy.documentContextAfterInput
+        ))
     }
 
     /// The policy's saved state: corrections seen, as word pairs and times. The keyboard's own, never synced.
@@ -1894,6 +1901,7 @@ final class KeyboardViewController: UIInputViewController {
             guard !selection.text[crossed].contains(where: { $0 == "\u{FFFC}" || ($0.isNewline && actionKey) }) else { return }
             trackpadText = text
             guard selection.target != target else { return }
+            lastDictation?.noteCursorMovement()
             selection.target = target
             updateReturnSelection(selection)
             return
@@ -1902,6 +1910,7 @@ final class KeyboardViewController: UIInputViewController {
         // The host counts positions in UTF-16 units, so an emoji is more than one.
         let units = String(text.before).utf16.count - String(start.before).utf16.count
         guard units != 0 else { return }
+        lastDictation?.noteCursorMovement()
         textDocumentProxy.adjustTextPosition(byCharacterOffset: units)
     }
 
@@ -2026,7 +2035,9 @@ final class KeyboardViewController: UIInputViewController {
         // Right after a swipe, Delete takes back its whole word and the space it added.
         if let swiped = swipedWord {
             swipedWord = nil
-            if textDocumentProxy.documentContextBeforeInput?.hasSuffix(swiped.inserted) == true {
+            if textDocumentProxy.selectedText?.isEmpty != false,
+               textDocumentProxy.documentContextBeforeInput?.hasSuffix(swiped.inserted) == true {
+                if isDeleting { initialDeletedText = swiped.inserted }
                 revert = nil; wordTaps = []
                 for _ in swiped.inserted { textDocumentProxy.deleteBackward() }
                 updateShift()
@@ -2675,9 +2686,9 @@ final class KeyboardViewController: UIInputViewController {
               TypingLMHardwareGate.isSupported,
               !local.isSpeechLoading else { return }
         if neuralLM.status == .yielded {
-            neuralLM.resumeAfterDictation(memoryWarned: false)
+            neuralLM.resumeAfterDictation()
         } else {
-            neuralLM.warmUp(memoryWarned: false)
+            neuralLM.warmUp()
         }
     }
 
@@ -2748,6 +2759,34 @@ final class KeyboardViewController: UIInputViewController {
               neuralLM.snapshot(leftContext: left)?.contextKey == key else { return }
         scheduleSuggestions()
     }
+    private func insertSuggestion(_ choice: String, emoji: SuggestedReplacement? = nil) {
+        clearSuggestions()
+        revert = nil
+        retroactiveState.clearTransient()
+        finishedWord = nil
+        wordTaps = []
+        swipedWord = nil
+        dictionary.didFinish(nil)
+        dictionary.touch?.learner.forget()
+
+        let after = emoji == nil ? textDocumentProxy.documentContextAfterInput : emoji?.anchor.after
+        let space = emoji?.emojiSearch == nil && after?.first?.isWhitespace != true ? " " : ""
+        let original = emoji?.emojiSearch?.typed ?? emoji?.word.flatMap { $0.trailingSpace.isEmpty ? $0.word : nil }
+        if let original {
+            for _ in original { textDocumentProxy.deleteBackward() }
+        }
+        let inserted = (emoji == nil ? smartened(choice) : choice) + space
+        textDocumentProxy.insertText(inserted)
+        if let original {
+            revert = .init(anchor: typingAnchor(), original: original, correction: choice, inserted: inserted, learns: false)
+        }
+        if emoji != nil { emojiHistory.record(choice) }
+        lastSpace = .distantPast
+        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        syncNeuralTypingLM()
+        refreshSuggestions()
+    }
+
     private func acceptSuggestion(_ index: Int) {
         guard swipeTask == nil, let value = replacement, value.slots.indices.contains(index), isVisible,
               !emojiOpen, value.anchor == typingAnchor() else { clearSuggestions(); return }
@@ -2792,46 +2831,12 @@ final class KeyboardViewController: UIInputViewController {
         if case .insertNextWord(let chosen) = value.slots[index].choice {
             guard supportsSuggestions else { clearSuggestions(); return }
             dictionary.confirmPreviousWord(in: retroactiveProxySnapshot(value.anchor), insertingNextWord: true)
-            clearSuggestions()
-            revert = nil
-            retroactiveState.clearTransient()
-            finishedWord = nil
-            wordTaps = []
-            swipedWord = nil
-            dictionary.didFinish(nil)
-            dictionary.touch?.learner.forget()
-            let space = textDocumentProxy.documentContextAfterInput?.first?.isWhitespace != true ? " " : ""
-            textDocumentProxy.insertText(smartened(chosen) + space)
-            lastSpace = .distantPast
-            updateShift(); rebuildKeys(); refreshClipboardOffer()
-            syncNeuralTypingLM()
-            refreshSuggestions()
+            insertSuggestion(chosen)
             return
         }
         if case .emoji(let symbol) = value.slots[index].choice {
             guard allowsInlineEmoji else { clearSuggestions(); return }
-            clearSuggestions()
-            revert = nil
-            retroactiveState.clearTransient()
-            finishedWord = nil
-            wordTaps = []
-            swipedWord = nil
-            dictionary.didFinish(nil)
-            dictionary.touch?.learner.forget()
-            let space = value.emojiSearch == nil && value.anchor.after?.first?.isWhitespace != true ? " " : ""
-            let original = value.emojiSearch?.typed ?? value.word.flatMap { $0.trailingSpace.isEmpty ? $0.word : nil }
-            if let original {
-                for _ in original { textDocumentProxy.deleteBackward() }
-            }
-            textDocumentProxy.insertText(symbol + space)
-            if let original {
-                revert = .init(anchor: typingAnchor(), original: original, correction: symbol, inserted: symbol + space, learns: false)
-            }
-            emojiHistory.record(symbol)
-            lastSpace = .distantPast
-            updateShift(); rebuildKeys(); refreshClipboardOffer()
-            syncNeuralTypingLM()
-            refreshSuggestions()
+            insertSuggestion(symbol, emoji: value)
             return
         }
         guard supportsSuggestions, let word = value.word else { clearSuggestions(); return }
@@ -2962,7 +2967,6 @@ final class KeyboardViewController: UIInputViewController {
         let selecting = anchor.selection?.isEmpty == false
         guard swipeField, !emojiOpen, anchor == typingAnchor(),
               selecting || (anchor.after?.first.map({ !$0.isLetter && !$0.isNumber }) ?? true) else { return }
-        clearSuggestions()
         let before = anchor.before ?? ""
         guard let context = swipeContext(before: before) else { return }
         let snapshot = dictionary.neuralLMReadsField ? dictionary.neuralLM?.snapshot(leftContext: before) : nil
@@ -3201,9 +3205,6 @@ final class KeyboardViewController: UIInputViewController {
             ? !optionsScreenModel.searching
             : emojiMode == .browse
         emojiPicker?.mode = emojiSearchOpen ? .search : .browse
-        keys.cursorDraggingEnabled = !emojiOpen && !optionsScreenOpen
-        keys.deleteSwipeEnabled = !emojiOpen && !optionsScreenOpen
-        keys.swipeEnabled = swipeAllowed
         emojiPicker?.configure(query: emojiQuery)
         view.setNeedsLayout()
     }
@@ -3270,6 +3271,8 @@ final class KeyboardViewController: UIInputViewController {
     private func openOptionsScreen(_ page: OptionsScreenModel.Page) {
         clearSuggestions(); hideUndo(); hideAllowPasteNotice(); revert = nil; retroactiveState.cursorMoved(); finishedWord = nil; endDeleting(); keys.cancelTouches()
         loadOptionsScreen()
+        let generation = UUID()
+        optionsScreenGeneration = generation
         optionsScreenModel.available = fullAccess && store != nil
         optionsScreenModel.open(page)
         // Search starts lowercase on the letters, as the emoji search does.
@@ -3278,8 +3281,6 @@ final class KeyboardViewController: UIInputViewController {
         guard let store, optionsScreenModel.available else { return }
         if page == .recents { captureClipboard() }
         let pendingClipboard = clipboardWrite
-        let generation = UUID()
-        optionsScreenGeneration = generation
         Task { [weak self] in
             await pendingClipboard?.value
             let clipboard = (try? await store.clipboard()) ?? []
@@ -3476,12 +3477,18 @@ final class KeyboardViewController: UIInputViewController {
     /// cannot see copies while it is closed, so this runs when the Clipboard list opens.
     private func captureClipboard() {
         let board = UIPasteboard.general
-        guard board.changeCount != UserDefaults.standard.integer(forKey: Self.clipboardCountKey) else { return }
-        UserDefaults.standard.set(board.changeCount, forKey: Self.clipboardCountKey)
-        // Checking for text does not ask; reading it may show iOS's Allow Paste prompt. Copies that
-        // password managers mark as secret or short-lived are left out.
-        guard board.hasStrings, Set(board.types).isDisjoint(with: KeyboardClipboardTracker.secretTypes), let text = board.string else { return }
-        rememberCopy(text)
+        if let text = Self.newClipboardText(changeCount: board.changeCount, defaults: .standard,
+                                            read: KeyboardClipboardTracker.read(board)) {
+            rememberCopy(text)
+        }
+    }
+
+    /// A refused read must leave the same copy eligible on the next visit to Recents.
+    static func newClipboardText(changeCount: Int, defaults: UserDefaults, read: @autoclosure () -> String?) -> String? {
+        guard defaults.object(forKey: clipboardCountKey) as? Int != changeCount,
+              let text = read() else { return nil }
+        defaults.set(changeCount, forKey: clipboardCountKey)
+        return ClipboardHistory.keeps(text) ? text : nil
     }
 
     /// The Copy buttons copy here, and the copy joins the Clipboard list without reading it back.
@@ -3523,6 +3530,7 @@ final class KeyboardViewController: UIInputViewController {
     /// from the last appearance, if any, serves until the new one is open.
     private func openStore() {
         storeOpening?.cancel()
+        typingSync?.cancel()
         guard fullAccess else {
             store = nil
             storeFailed = false
@@ -3545,6 +3553,19 @@ final class KeyboardViewController: UIInputViewController {
             self.updateDictation()
             // A page opened before the store was ready showed as unavailable.
             if let page = self.optionsScreenModel.page, !self.optionsScreenModel.available { self.openOptionsScreen(page) }
+            // Dictation waits for storeOpening. Never put network work on that path.
+            if let opened {
+                self.typingSync = Task(priority: .utility) { [weak self] in
+                    await NetworkSync.keyboardAppeared(store: opened) { [weak self] in
+                        guard !Task.isCancelled, let saved = try? await opened.settings(now: Date()),
+                              let self, self.isVisible, self.fullAccess, self.store === opened, !Task.isCancelled else { return }
+                        self.dictionary.setVocabulary(saved)
+                        self.typedShortcuts = TypedShortcuts(saved.shortcuts)
+                        if self.optionsScreenOpen { self.optionsScreenModel.shortcuts = saved.shortcuts }
+                        self.refreshSuggestions()
+                    }
+                }
+            }
             if let store = self.store, self.settings.contains(.shortcuts) || self.settings.contains(.autocorrect) {
                 do {
                     let settings = try await store.settings(now: Date())
@@ -3661,11 +3682,6 @@ final class KeyboardViewController: UIInputViewController {
         )
         deleteSwipe = swipe
         if changed { updateShift() }
-    }
-    private func endDeleteSwipe() {
-        deleteSwipe?.finish()
-        deleteSwipe = nil
-        endDeleting()
     }
     /// Deletes back to the previous word boundary, including trailing spaces.
     private func eraseWord() {

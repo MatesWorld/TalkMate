@@ -5,7 +5,7 @@
 // sent and compares every text with native's. Query: mode=app|diag|diag-s1, decBits=4|8|16,
 // chunkMB, sweep=0 (skip the decoder precision sweep).
 import { GPUDeviceLostError, GPUExecutionError, initWebGPU, verifyGPUExecution } from "./gpu.js";
-import { DEFAULT_DEC_BITS, MIN_SAMPLES, WebGPUCohere, computeCohereMel } from "./cohere.js";
+import { DEFAULT_DEC_BITS, WebGPUCohere } from "./cohere.js";
 import { FINISH, WebGPULLM } from "./llm.js";
 
 const qs = new URLSearchParams(location.search);
@@ -20,7 +20,6 @@ const END = "<|im_end|>";
 
 const post = (msg) => webkit.messageHandlers.bench.postMessage(msg);
 const log = (text) => post({ type: "log", text });
-const setStatus = (text) => post({ type: "status", text });
 const saveResult = (name, obj) => post({ type: "result", name, json: JSON.stringify(obj, null, 2) });
 const fmtErr = (e) => (e && e.message !== undefined) ? `${e.name || "Error"}: ${e.message}${e.stack ? "\n" + e.stack : ""}` : String(e);
 const fatal = (e) => {
@@ -472,60 +471,6 @@ async function runApp(device, clips, cases) {
   await deviceLoss(device, cases);
   log(`SUMMARY: ${checks.filter((c) => !c.ok).length} failed checks of ${checks.length}, ${diffs.length} differences from native`);
   saveResult("combined-webgpu.json", out);
-}
-
-// ---- tensor diagnostic mode ----
-
-async function loadF32(url) {
-  const r = await fetch(url).catch(() => null);
-  if (!r || !r.ok) return null;
-  return new Float32Array(await r.arrayBuffer());
-}
-
-function tensorDiff(a, b, cols) {
-  const n = Math.min(a.length, b.length);
-  let maxAbs = 0, sumAbs = 0, sumSq = 0, dot = 0, na = 0, nb = 0, worstIdx = 0;
-  for (let i = 0; i < n; i++) {
-    const x = a[i], y = b[i];
-    const d = Math.abs(x - y);
-    if (d > maxAbs) { maxAbs = d; worstIdx = i; }
-    sumAbs += d;
-    sumSq += d * d;
-    dot += x * y;
-    na += x * x;
-    nb += y * y;
-  }
-  const cos = (na > 0 && nb > 0) ? dot / Math.sqrt(na * nb) : 0;
-  return {
-    n, lenMatch: a.length === b.length,
-    maxAbs, meanAbs: sumAbs / Math.max(1, n), rms: Math.sqrt(sumSq / Math.max(1, n)),
-    cos, worstRow: Math.floor(worstIdx / cols), worstCol: worstIdx % cols,
-    worstA: a[worstIdx], worstB: b[worstIdx],
-  };
-}
-
-function frameStats(a, b, encT, cols = 1024) {
-  const frames = [];
-  for (let t = 0; t < encT; t++) {
-    let errSq = 0, aSq = 0, bSq = 0;
-    const base = t * cols;
-    for (let d = 0; d < cols; d++) {
-      const av = a[base + d], bv = b[base + d];
-      const df = av - bv;
-      errSq += df * df; aSq += av * av; bSq += bv * bv;
-    }
-    frames.push({
-      t,
-      errRMS: Math.sqrt(errSq / cols),
-      aRMS: Math.sqrt(aSq / cols),
-      bRMS: Math.sqrt(bSq / cols),
-    });
-  }
-  const sorted = frames.slice().sort((x, y) => x.errRMS - y.errRMS);
-  const med = sorted[Math.floor(sorted.length / 2)].errRMS;
-  const gt05 = frames.filter((f) => f.errRMS > 0.05).length;
-  const worst = frames.slice().sort((x, y) => y.errRMS - x.errRMS).slice(0, 12);
-  return { med, gt05, worst };
 }
 
 async function runDiag(device, clips) {

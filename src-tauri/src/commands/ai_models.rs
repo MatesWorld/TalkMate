@@ -166,19 +166,7 @@ async fn finish(
     if succeeded {
         return Ok(body.to_vec());
     }
-    #[derive(Deserialize)]
-    struct Failure {
-        error: FailureDetail,
-    }
-    #[derive(Deserialize)]
-    struct FailureDetail {
-        problem: String,
-        message: String,
-    }
-    Err(match serde_json::from_slice::<Failure>(&body) {
-        Ok(failure) => AiModelsError::new(&failure.error.problem, failure.error.message),
-        Err(_) => AiModelsError::new("failed", "the AI models could not do that"),
-    })
+    Err(decode_failure(&body))
 }
 
 /// Sends one change whose reply is not needed: the status brings what comes
@@ -788,6 +776,10 @@ pub async fn disconnect_from_computer(link: Link<'_>) -> Result<(), AiModelsErro
 
 /// The server's `{"error": {"problem", "message"}}`, as the windows name it.
 async fn failure(response: reqwest::Response) -> AiModelsError {
+    decode_failure(&response.bytes().await.unwrap_or_default())
+}
+
+fn decode_failure(body: &[u8]) -> AiModelsError {
     #[derive(Deserialize)]
     struct Failure {
         error: FailureDetail,
@@ -797,7 +789,7 @@ async fn failure(response: reqwest::Response) -> AiModelsError {
         problem: String,
         message: String,
     }
-    match response.json::<Failure>().await {
+    match serde_json::from_slice::<Failure>(body) {
         Ok(failure) => AiModelsError::new(&failure.error.problem, failure.error.message),
         Err(_) => AiModelsError::new("failed", "the AI models could not do that"),
     }

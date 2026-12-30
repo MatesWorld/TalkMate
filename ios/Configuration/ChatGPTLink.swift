@@ -164,10 +164,12 @@ enum ChatGPT {
                                                 instructions: instructions, input: input, output: reply.text))
                 return reply.text
             }
+            try Task.checkCancellation()
             if lastFailure != nil { lastFailure = nil }
             return cleaned
         } catch {
-            if !(error is CancellationError), !Task.isCancelled {
+            try Task.checkCancellation()
+            if !(error is CancellationError) {
                 note(error as? ChatGPTFailure ?? ((error as? APIFailure) == .timedOut ? .timedOut : .failed))
             }
             throw error

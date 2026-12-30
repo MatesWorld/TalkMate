@@ -64,8 +64,6 @@ public enum KeyboardFieldRouting {
             KeyboardFieldRoute(field: .numberPad, initialPage: .numbers)
         case .decimalPad?:
             KeyboardFieldRoute(field: .decimalPad, initialPage: .numbers)
-        case .namePhonePad?:
-            KeyboardFieldRoute(field: .text, initialPage: .letters)
         case .numbersAndPunctuation?:
             KeyboardFieldRoute(field: .text, initialPage: .numbers)
         default:
@@ -110,21 +108,29 @@ public enum KeyboardNumberPad {
 #if canImport(UIKit)
 import UIKit
 
+extension KeyboardInputType {
+    static func from(_ keyboardType: UIKeyboardType) -> KeyboardInputType {
+        switch keyboardType {
+        case .default: .default
+        case .asciiCapable: .asciiCapable
+        case .numbersAndPunctuation: .numbersAndPunctuation
+        case .URL: .url
+        case .numberPad: .numberPad
+        case .phonePad: .phonePad
+        case .namePhonePad: .namePhonePad
+        case .emailAddress: .emailAddress
+        case .decimalPad: .decimalPad
+        case .twitter: .twitter
+        case .webSearch: .webSearch
+        case .asciiCapableNumberPad: .asciiCapableNumberPad
+        @unknown default: .default
+        }
+    }
+}
+
 public extension KeyboardFieldRouting {
     static func route(for keyboardType: UIKeyboardType?) -> KeyboardFieldRoute {
-        guard let keyboardType else { return route(for: KeyboardInputType?.none) }
-        switch keyboardType {
-        case .URL: return route(for: KeyboardInputType.url)
-        case .emailAddress: return route(for: KeyboardInputType.emailAddress)
-        case .webSearch: return route(for: KeyboardInputType.webSearch)
-        case .numberPad: return route(for: KeyboardInputType.numberPad)
-        case .asciiCapableNumberPad: return route(for: KeyboardInputType.asciiCapableNumberPad)
-        case .phonePad: return route(for: KeyboardInputType.phonePad)
-        case .decimalPad: return route(for: KeyboardInputType.decimalPad)
-        case .namePhonePad: return route(for: KeyboardInputType.namePhonePad)
-        case .numbersAndPunctuation: return route(for: KeyboardInputType.numbersAndPunctuation)
-        default: return route(for: KeyboardInputType.default)
-        }
+        route(for: keyboardType.map(KeyboardInputType.from))
     }
 }
 #endif

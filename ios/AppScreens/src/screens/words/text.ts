@@ -12,3 +12,9 @@ export function contains(text: string, search: string): boolean {
 export function counted(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
+
+/** Keep the whole name or use plain words. DeletesHandler accepts at most 300 characters. */
+export function deletionMessage(name: string, kind: 'note' | 'word' | 'shortcut' | 'model') {
+  const message = `Deleted “${name}”`;
+  return message.length <= 300 ? message : `Deleted ${kind}`;
+}

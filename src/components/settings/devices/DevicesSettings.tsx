@@ -1,22 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@ui-sdk/react/toast";
 import { commands } from "@/bindings";
-import type {
-  FoundComputer,
-  Kind,
-  NetworkSyncError,
-  Result,
-  SyncCode,
-  SyncDevice,
-} from "@/bindings";
+import type { FoundComputer, Kind, SyncCode, SyncDevice } from "@/bindings";
 import { useAiModelsStore } from "../../../stores/aiModelsStore";
 import {
   followNetworkSync,
   useNetworkSyncStore,
 } from "../../../stores/networkSyncStore";
 import { BrandMark } from "../../icons/TalkMateLogo";
-import { CheckmarkIcon, ChevronRightIcon, PlusIcon } from "../../icons/sf";
+import {
+  CheckmarkIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  DocOnDocIcon,
+} from "../../icons/sf";
 import { formatShortRelativeTime } from "../../notes/noteDates";
 import { Button } from "../../shadcn/button";
 import {
@@ -33,18 +31,14 @@ import {
   CODE_LENGTH,
   CodeBoxes,
   Foot,
-  OtherDevices,
+  queuePairing,
   QrCode,
-  Steps,
-  Tabs,
-  clock,
   linkClass,
-  pillClass,
 } from "../ai-models/OtherDevices";
-import { LaptopIcon, PhoneIcon, ScanIcon } from "../ai-models/icons";
+import { useRun } from "../ai-models/parts";
+import { LaptopIcon, PhoneIcon } from "../ai-models/icons";
 
-/** What paired devices can sync, in the order Settings lists it. Clipboard
-    is off until the user turns it on. */
+/** What paired devices can sync, in the order Settings lists it. */
 const KINDS: { kind: Kind; labelKey: string }[] = [
   { kind: "shortcut", labelKey: "tray.voiceShortcuts" },
   { kind: "vocabulary", labelKey: "tray.personalVocabulary" },
@@ -53,418 +47,439 @@ const KINDS: { kind: Kind; labelKey: string }[] = [
   { kind: "clipboard", labelKey: "talkmateBar.clipboard" },
 ];
 
-type Outcome = Result<unknown, NetworkSyncError> | NetworkSyncError | null;
-
-/** Runs a change and says so when it fails. Resolves to whether it worked. */
-function useRun() {
-  const { t } = useTranslation();
-  return useCallback(
-    async (change: Promise<Outcome>) => {
-      const outcome = await change;
-      const error =
-        outcome && "status" in outcome
-          ? outcome.status === "error"
-            ? outcome.error
-            : null
-          : outcome;
-      if (!error) return true;
-      toast.error(
-        t(`settings.devices.problems.${error.problem}`, {
-          defaultValue: t("settings.devices.problems.failed"),
-        }),
-      );
-      return false;
-    },
-    [t],
-  );
+function deviceStatus(
+  device: SyncDevice,
+  language: string,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (
+    device.last_synced &&
+    (device.state === "up_to_date" || device.state === "waiting")
+  ) {
+    return t("settings.devices.state.lastSynced", {
+      time: formatShortRelativeTime(
+        new Date(device.last_synced).toISOString(),
+        language,
+      ),
+    });
+  }
+  return t(`settings.devices.state.${device.state}`);
 }
 
-/**
- * Settings › Devices. Network access lets this computer sync with the user's
- * other devices directly, with no account and no cloud: over Wi‑Fi,
- * Ethernet or a VPN. Each device is paired once with a Pairing Code, and
- * each side chooses what it shares. Sharing the AI models (Other devices)
- * is separate: a device that uses the models sees nothing personal.
- */
 export const DevicesSettings: React.FC = () => {
-  const { t } = useTranslation();
-  const run = useRun();
+  const { t, i18n } = useTranslation();
+  const run = useRun("devices");
+  const runModel = useRun();
   const status = useNetworkSyncStore((state) => state.status);
   const models = useAiModelsStore((state) => state.status);
+  const [selected, select] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState(false);
   useEffect(() => followNetworkSync(), []);
-
-  const enabled = status?.enabled ?? false;
   const devices = status?.devices ?? [];
-  // A computer that uses another one's models shares none of its own.
-  const modelsElsewhere = models?.linked || models?.unreachable;
-
+  const canShare = !!models && !models.linked && !models.unreachable;
+  const linked = new Set(devices.map((device) => device.model_device));
+  const separate = canShare
+    ? models.devices.filter((device) => !linked.has(device.id))
+    : [];
+  const hasDevices = devices.length > 0 || separate.length > 0;
+  const current = devices.find((d) => d.id === selected);
+  const hasModels =
+    current?.model_device &&
+    (!canShare ||
+      models.devices.some((device) => device.id === current.model_device));
+  const title = t("settings.devices.title");
+  useEffect(() => {
+    setAdding(false);
+  }, [status?.listening, canShare]);
+  useEffect(() => {
+    if (!current) {
+      select(null);
+      setRemoving(false);
+    }
+  }, [current]);
+  useEffect(() => {
+    if (!current || removing || adding) return;
+    const back = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        select(null);
+      }
+    };
+    window.addEventListener("keydown", back, true);
+    return () => window.removeEventListener("keydown", back, true);
+  }, [current, removing, adding]);
+  const remove = async (device: SyncDevice) => {
+    if (
+      device.model_device &&
+      canShare &&
+      models.devices.some((d) => d.id === device.model_device)
+    ) {
+      if (!(await runModel(commands.disconnectDevice(device.model_device))))
+        return;
+    }
+    if (await run(commands.removeSyncDevice(device.id))) {
+      setRemoving(false);
+      select(null);
+    }
+  };
+  const add = status?.enabled && (
+    <Button disabled={!status?.listening} onClick={() => setAdding(true)}>
+      <PlusIcon size={14} />
+      {t("settings.aiModels.devices.add")}
+    </Button>
+  );
   return (
     <div className="flex flex-col gap-5">
-      {!modelsElsewhere && <OtherDevices />}
-      <SettingsGroup
-        title={t("settings.devices.synced.title")}
-        action={
-          <Button disabled={!status?.listening} onClick={() => setAdding(true)}>
-            <PlusIcon size={14} />
-            {t("settings.aiModels.devices.add")}
-          </Button>
-        }
-      >
-        <Row
-          title={t("settings.devices.networkAccess.title")}
-          help={
-            enabled &&
-            status?.problem &&
-            t("settings.devices.networkAccess.problem")
-          }
-        >
-          <Switch
-            checked={enabled}
-            disabled={!status}
-            aria-label={t("settings.devices.networkAccess.title")}
-            onChange={(on) => void run(commands.setNetworkAccess(on))}
-          />
-        </Row>
-        {devices.map((device) => (
-          <PairedDeviceRow key={device.id} device={device} />
-        ))}
-      </SettingsGroup>
-
-      {enabled && (
-        <SettingsGroup title={t("settings.devices.kinds.title")}>
-          {KINDS.map(({ kind, labelKey }) => (
-            <Row key={kind} title={t(labelKey)}>
+      <h3 className="flex items-center gap-3 pt-7 text-heading-2 text-text-primary">
+        {current ? (
+          <>
+            <button
+              type="button"
+              className="cursor-pointer text-text-muted hover:text-text-primary"
+              onClick={() => select(null)}
+            >
+              {title}
+            </button>
+            <ChevronRightIcon className="shrink-0 text-text-muted" />
+            <span className="truncate">{current.name}</span>
+          </>
+        ) : (
+          title
+        )}
+      </h3>
+      {current ? (
+        <>
+          {current.kind === "phone" && hasModels && (
+            <SettingsGroup>
+              <Row
+                title={t("settings.devices.transcribe", {
+                  device: current.system || current.name,
+                })}
+              >
+                <Switch
+                  checked={current.transcription}
+                  disabled={current.state === "removed"}
+                  aria-label={t("settings.devices.transcribe", {
+                    device: current.system || current.name,
+                  })}
+                  onChange={(on) =>
+                    void run(
+                      commands.setNetworkSyncKind(
+                        current.id,
+                        "transcription",
+                        on,
+                      ),
+                    )
+                  }
+                />
+              </Row>
+            </SettingsGroup>
+          )}
+          <SettingsGroup>
+            {KINDS.map(({ kind, labelKey }) => (
+              <Row key={kind} title={t(labelKey)}>
+                <Switch
+                  checked={current.kinds.includes(kind)}
+                  disabled={current.state === "removed"}
+                  aria-label={t(labelKey)}
+                  onChange={(on) =>
+                    void run(commands.setNetworkSyncKind(current.id, kind, on))
+                  }
+                />
+              </Row>
+            ))}
+          </SettingsGroup>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-supporting text-text-muted">
+              {deviceStatus(current, i18n.language, t)}
+            </span>
+            <div className="flex items-center gap-2">
+              {current.kind === "phone" &&
+                (!hasModels || current.state === "removed") &&
+                canShare &&
+                status?.listening && (
+                  <Button onClick={() => setAdding(true)}>
+                    {t("settings.devices.finish")}
+                  </Button>
+                )}
+              <Button onClick={() => setRemoving(true)}>
+                {t("settings.devices.removeDevice")}
+              </Button>
+            </div>
+          </div>
+          <Dialog
+            open={removing}
+            onOpenChange={setRemoving}
+            closeLabel={t("common.close")}
+            title={t("settings.devices.synced.confirmRemove", {
+              name: current.name,
+            })}
+            width={400}
+            footer={
+              <>
+                <SecondaryButton onClick={() => setRemoving(false)}>
+                  {t("common.cancel")}
+                </SecondaryButton>
+                <DangerButton onClick={() => void remove(current)}>
+                  {t("settings.devices.synced.remove")}
+                </DangerButton>
+              </>
+            }
+          >
+            <p className="text-body-sm text-text-secondary">
+              {t("settings.devices.synced.removeNote")}
+            </p>
+          </Dialog>
+        </>
+      ) : (
+        <>
+          <SettingsGroup>
+            <Row
+              title={t("settings.devices.networkAccess.title")}
+              help={
+                status?.problem && t("settings.devices.networkAccess.problem")
+              }
+            >
               <Switch
-                checked={status?.kinds.includes(kind) ?? false}
+                checked={!!status?.enabled}
                 disabled={!status}
-                aria-label={t(labelKey)}
-                onChange={(on) =>
-                  void run(commands.setNetworkSyncKind(kind, on))
-                }
+                aria-label={t("settings.devices.networkAccess.title")}
+                onChange={(on) => void run(commands.setNetworkAccess(on))}
               />
             </Row>
-          ))}
-        </SettingsGroup>
+          </SettingsGroup>
+          {(status?.enabled || hasDevices) && (
+            <SettingsGroup
+              namedRegion
+              title={t("settings.devices.paired")}
+              action={add}
+            >
+              {!hasDevices && (
+                <Row title={t("settings.devices.synced.none")}>{null}</Row>
+              )}
+              {devices.map((device) => (
+                <button
+                  key={device.id}
+                  type="button"
+                  className="block w-full cursor-pointer text-start hover:bg-overlay-hover"
+                  onClick={() => select(device.id)}
+                >
+                  <DeviceRow
+                    icon={
+                      device.kind === "phone" ? (
+                        <PhoneIcon size={16} />
+                      ) : (
+                        <LaptopIcon size={16} />
+                      )
+                    }
+                    name={device.name}
+                    about={deviceStatus(device, i18n.language, t)}
+                  >
+                    <ChevronRightIcon className="text-text-muted" />
+                  </DeviceRow>
+                </button>
+              ))}
+              {separate.map((device) => (
+                <DeviceRow
+                  key={device.id}
+                  icon={
+                    device.kind === "phone" ? <PhoneIcon /> : <LaptopIcon />
+                  }
+                  name={device.name}
+                  about={t("settings.devices.notSyncing")}
+                >
+                  {status?.listening && (
+                    <Button onClick={() => setAdding(true)}>
+                      {t("settings.devices.finish")}
+                    </Button>
+                  )}
+                  <Button
+                    variant="link"
+                    size="inline"
+                    aria-label={t("settings.devices.synced.removeDevice", {
+                      name: device.name,
+                    })}
+                    onClick={() =>
+                      void runModel(commands.disconnectDevice(device.id))
+                    }
+                  >
+                    {t("settings.devices.synced.remove")}
+                  </Button>
+                </DeviceRow>
+              ))}
+            </SettingsGroup>
+          )}
+        </>
       )}
-
-      {adding && <AddSyncDeviceDialog onClose={() => setAdding(false)} />}
+      {adding && status?.listening && (
+        <AddSyncDeviceDialog
+          models={canShare}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </div>
   );
 };
 
-/** One paired device: what it is, how it stands, and Remove. */
-const PairedDeviceRow: React.FC<{ device: SyncDevice }> = ({ device }) => {
-  const { t, i18n } = useTranslation();
-  const run = useRun();
-  const [removing, setRemoving] = useState(false);
-  const synced =
-    device.last_synced !== null
-      ? t("settings.devices.state.lastSynced", {
-          time: formatShortRelativeTime(
-            new Date(device.last_synced).toISOString(),
-            i18n.language,
-          ),
-        })
-      : null;
-  const state =
-    synced && (device.state === "up_to_date" || device.state === "waiting")
-      ? synced
-      : t(`settings.devices.state.${device.state}`);
-  return (
-    <DeviceRow
-      icon={device.kind === "phone" ? <PhoneIcon /> : <LaptopIcon />}
-      name={device.name}
-      about={state}
-    >
-      <Button
-        aria-label={t("settings.devices.synced.removeDevice", {
-          name: device.name,
-        })}
-        onClick={() => setRemoving(true)}
-      >
-        {t("settings.devices.synced.remove")}
-      </Button>
-      <Dialog
-        open={removing}
-        onOpenChange={setRemoving}
-        closeLabel={t("common.close")}
-        title={t("settings.devices.synced.confirmRemove", {
-          name: device.name,
-        })}
-        width={400}
-        footer={
-          <>
-            <SecondaryButton onClick={() => setRemoving(false)}>
-              {t("common.cancel")}
-            </SecondaryButton>
-            <DangerButton
-              onClick={() => void run(commands.removeSyncDevice(device.id))}
-            >
-              {t("settings.devices.synced.remove")}
-            </DangerButton>
-          </>
-        }
-      >
-        <p className="text-body-sm text-text-secondary">
-          {t("settings.devices.synced.removeNote")}
-        </p>
-      </Dialog>
-    </DeviceRow>
-  );
-};
-
-type Step = "ask" | "show" | "enter";
-
-/**
- * Pairs a device for sync. This computer shows a one-time Pairing Code, as
- * a QR code for a phone and six digits for a computer, or types the digits
- * another computer shows.
- */
-const AddSyncDeviceDialog: React.FC<{ onClose: () => void }> = ({
+function AddSyncDeviceDialog({
+  models,
   onClose,
-}) => {
+}: {
+  models: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const [step, setStep] = useState<Step>("ask");
-  const titles: Record<Step, string> = {
-    ask: t("settings.aiModels.devices.add"),
-    show: t("settings.devices.show.title"),
-    enter: t("settings.devices.enter.title"),
-  };
-  const back = () => setStep("ask");
+  const [enter, setEnter] = useState(false);
   return (
     <Dialog
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={titles[step]}
+      title={t(
+        enter
+          ? "settings.devices.enter.title"
+          : "settings.aiModels.devices.add",
+      )}
       closeLabel={t("common.close")}
-      width={440}
-      contentClassName={step === "ask" ? "" : "-mx-6 -mb-6"}
+      width={enter ? 440 : 400}
+      contentClassName={enter ? "-mx-6 -mb-6" : ""}
     >
-      {step === "ask" && <AskStep setStep={setStep} />}
-      {step === "show" && <ShowCodeStep onBack={back} onAdded={onClose} />}
-      {step === "enter" && <EnterCodeStep onBack={back} onDone={onClose} />}
+      {enter ? (
+        <EnterCodeStep onBack={() => setEnter(false)} onDone={onClose} />
+      ) : (
+        <>
+          <ShowCodeStep models={models} onAdded={onClose} />
+          <div className="mt-3 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              className={linkClass}
+              onClick={() => setEnter(true)}
+            >
+              {t("settings.devices.add.enter")}
+            </button>
+          </div>
+        </>
+      )}
     </Dialog>
   );
-};
+}
 
-const AskStep: React.FC<{ setStep: (step: Step) => void }> = ({ setStep }) => {
+function ShowCodeStep({
+  models,
+  onAdded,
+}: {
+  models: boolean;
+  onAdded: () => void;
+}) {
   const { t } = useTranslation();
-  const option = (
-    to: Step,
-    icon: React.ReactNode,
-    label: string,
-    hint: string,
-  ) => (
-    <button
-      type="button"
-      onClick={() => setStep(to)}
-      className="flex w-full cursor-pointer items-center gap-3.5 rounded-lg border border-border bg-surface-raised px-3.5 py-3 text-start transition-colors hover:bg-overlay-hover"
-    >
-      <span className={deviceTileClass}>{icon}</span>
-      <span className="min-w-0">
-        <span className="block text-body-sm font-medium text-text-primary">
-          {label}
-        </span>
-        <span className="mt-0.5 block text-caption text-text-muted">
-          {hint}
-        </span>
-      </span>
-      <ChevronRightIcon className="ms-auto text-text-muted rtl:-scale-x-100" />
-    </button>
-  );
+  const run = useRun("devices");
+  const [code, setCode] = useState<SyncCode | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [generation, refresh] = useState(0);
+  const pairing = useNetworkSyncStore((s) => s.status?.pairing);
+  const digitsLive = useNetworkSyncStore((s) => s.status?.pairing_digits);
+  const failedDigits = useNetworkSyncStore((s) => s.status?.pairing_failed);
+  const seen = useRef(false);
+  const deadline = useRef(0);
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    setCode(null);
+    setCopied(false);
+    setFailed(false);
+    seen.current = false;
+    void queuePairing(async () => {
+      if (!active) return;
+      const started = Date.now();
+      const model = models ? await commands.createPairingCode() : null;
+      if (!active) return;
+      const offer = model?.status === "ok" ? model.data : null;
+      const result = await commands.createSyncCode(offer?.link ?? null);
+      if (!active) return;
+      if (!(await run(Promise.resolve(result))) || result.status !== "ok") {
+        setFailed(true);
+        return;
+      }
+      const next = result.data;
+      deadline.current =
+        started +
+        1000 * Math.min(next.expires_in, offer?.expires_in ?? Infinity);
+      seen.current = false;
+      setCode(next);
+      timer = setTimeout(
+        () => refresh((n) => n + 1),
+        Math.max(1000, deadline.current - Date.now()),
+      );
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      void queuePairing(async () => {
+        await commands.cancelSyncCode();
+        if (models) await commands.cancelPairingCode();
+      });
+    };
+  }, [generation, models, run]);
+  useEffect(() => {
+    if (code && pairing) seen.current = true;
+    if (code && seen.current && !pairing && Date.now() < deadline.current) {
+      if (failedDigits) refresh((n) => n + 1);
+      else onAdded();
+    }
+  }, [pairing, code, failedDigits, onAdded]);
+  const copy = async () => {
+    if (!code) return;
+    try {
+      const result = await commands.copySyncCode();
+      if (result.status === "ok") setCopied(true);
+      else toast.error(t("talkmateUi.fallback.copyFailed"));
+    } catch {
+      toast.error(t("talkmateUi.fallback.copyFailed"));
+    }
+  };
+  // Starting a digit exchange spends the digits. Let it finish without
+  // replacing its ticket, but never offer a spent code to scan or copy.
+  if (failed || (code && pairing && !digitsLive))
+    return (
+      <Button onClick={() => refresh((n) => n + 1)}>
+        {t("settings.aiModels.devices.connect.newCode")}
+      </Button>
+    );
+  if (!code)
+    return (
+      <div className="text-center text-caption text-text-muted">
+        {t("modelReadiness.preparing")}
+      </div>
+    );
   return (
-    <div className="flex flex-col gap-2">
-      {option(
-        "show",
-        <ScanIcon />,
-        t("settings.devices.add.show"),
-        t("settings.devices.add.showHint"),
-      )}
-      {option(
-        "enter",
-        <LaptopIcon />,
-        t("settings.devices.add.enter"),
-        t("settings.devices.add.enterHint"),
-      )}
-      <p className="mt-2 text-center text-caption text-text-muted">
-        {t("settings.devices.add.bothOn")}
+    <div className="flex flex-col items-center gap-4">
+      <QrCode value={code.link} size={202}>
+        <BrandMark size={22} fill="white" />
+      </QrCode>
+      <p className="text-center text-caption text-text-secondary">
+        {t("settings.devices.scan")}
       </p>
+      <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised px-3.5 py-3">
+        <div
+          dir="ltr"
+          className="select-text text-heading-2 tracking-[0.12em] text-text-primary tabular-nums"
+        >
+          {code.code.slice(0, 3)} {code.code.slice(3)}
+        </div>
+        <Button onClick={() => void copy()}>
+          {copied ? <CheckmarkIcon size={15} /> : <DocOnDocIcon size={15} />}
+          {t(copied ? "talkmateUi.fallback.copied" : "settings.devices.copy")}
+        </Button>
+      </div>
     </div>
   );
-};
-
-/** One after another: making a code and cancelling one must reach the app
-    in the order they were asked for. */
-let pairingQueue: Promise<unknown> = Promise.resolve();
-const queued = <T,>(action: () => Promise<T>): Promise<T> => {
-  const next = pairingQueue.then(action, action);
-  pairingQueue = next.catch(() => {});
-  return next;
-};
-
-/**
- * One live Pairing Code with its countdown. The code is cancelled when this
- * screen goes, and the window closes when a device paired with it.
- */
-const ShowCodeStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
-  onBack,
-  onAdded,
-}) => {
-  const { t } = useTranslation();
-  const run = useRun();
-  const [device, setDevice] = useState<"phone" | "computer">("phone");
-  const [code, setCode] = useState<SyncCode | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
-  const devices = useNetworkSyncStore((state) => state.status?.devices.length);
-  // A computer that isn't found by itself is reached at a typed address.
-  const addresses = useNetworkSyncStore((state) => state.status?.addresses);
-  const devicesAtStart = useRef(devices);
-  // The digits have one try. The QR code still pairs a phone until it runs
-  // out.
-  const digitsUsed = useNetworkSyncStore(
-    (state) => state.status?.pairing === true && !state.status.pairing_digits,
-  );
-
-  const makeCode = async () => {
-    const result = await queued(() => commands.createSyncCode());
-    if (!(await run(Promise.resolve(result))) || result.status !== "ok") return;
-    setCode(result.data);
-    setSecondsLeft(result.data.expires_in);
-  };
-  useEffect(() => {
-    void makeCode();
-    return () => {
-      void queued(() => commands.cancelSyncCode());
-    };
-    // Once, when the screen opens.
-  }, []);
-
-  useEffect(() => {
-    if (!code) return;
-    const expires = Date.now() + code.expires_in * 1000;
-    const timer = setInterval(
-      () =>
-        setSecondsLeft(Math.max(0, Math.ceil((expires - Date.now()) / 1000))),
-      500,
-    );
-    return () => clearInterval(timer);
-  }, [code]);
-
-  useEffect(() => {
-    if (
-      devices !== undefined &&
-      devicesAtStart.current !== undefined &&
-      devices > devicesAtStart.current
-    )
-      onAdded();
-  }, [devices, onAdded]);
-
-  const expired =
-    code !== null &&
-    (secondsLeft === 0 || (device === "computer" && digitsUsed));
-  const timer = (
-    <span className="text-caption text-text-muted tabular-nums">
-      {clock(secondsLeft)}
-    </span>
-  );
-
-  return (
-    <>
-      <div className="flex min-h-[322px] flex-col items-center gap-3 px-6 pt-0.5 pb-1.5">
-        <Tabs
-          picked={device}
-          onPick={setDevice}
-          tabs={[
-            {
-              id: "phone",
-              label: t("settings.aiModels.devices.phone"),
-              icon: <PhoneIcon size={14} />,
-            },
-            {
-              id: "computer",
-              label: t("settings.aiModels.devices.computer"),
-              icon: <LaptopIcon size={14} />,
-            },
-          ]}
-        />
-        {expired ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3">
-            <p className="text-body-sm font-medium text-text-primary">
-              {t("settings.aiModels.devices.connect.expired")}
-            </p>
-            <SecondaryButton size="compact" onClick={() => void makeCode()}>
-              {t("settings.aiModels.devices.connect.newCode")}
-            </SecondaryButton>
-          </div>
-        ) : code === null ? null : device === "phone" ? (
-          <>
-            <QrCode value={code.link} size={170}>
-              {/* eslint-disable-next-line no-restricted-syntax -- On the QR code's dark mark. */}
-              <BrandMark size={22} fill="#ffffff" />
-            </QrCode>
-            <span className={pillClass}>
-              <ScanIcon size={14} />
-              {t("settings.aiModels.devices.connect.scan")} {timer}
-            </span>
-            <Steps
-              steps={[
-                t("settings.devices.show.phoneStep1"),
-                t("settings.devices.show.phoneStep2"),
-                t("settings.aiModels.devices.connect.phoneStep3"),
-              ]}
-            />
-          </>
-        ) : (
-          <>
-            <div
-              dir="ltr"
-              aria-label={code.code.split("").join(" ")}
-              className="pt-[22px] pb-1.5 text-heading-1 font-semibold tabular-nums tracking-[0.08em] text-text-primary select-text"
-            >
-              {`${code.code.slice(0, 3)} ${code.code.slice(3)}`}
-            </div>
-            <span className={pillClass}>
-              {t("settings.aiModels.devices.connect.expiresIn")} {timer}
-            </span>
-            <div className="mt-2">
-              <Steps
-                steps={[
-                  t("settings.aiModels.devices.connect.computerStep1"),
-                  t("settings.devices.show.computerStep2"),
-                  t("settings.devices.show.computerStep3"),
-                ]}
-              />
-            </div>
-            {addresses && addresses.length > 0 && (
-              <p className="text-center text-caption text-text-muted select-text">
-                {t("settings.devices.show.reachableAt", {
-                  addresses: addresses.join(", "),
-                })}
-              </p>
-            )}
-          </>
-        )}
-        {!expired &&
-          code !== null &&
-          document.documentElement.dataset.platform === "windows" && (
-            <p className="text-center text-caption text-text-muted">
-              {t("settings.aiModels.devices.connect.firewall")}
-            </p>
-          )}
-      </div>
-      <Foot onBack={onBack}>
-        {!expired && code !== null && (
-          <button type="button" onClick={onBack} className={linkClass}>
-            {t("settings.aiModels.devices.connect.cancelCode")}
-          </button>
-        )}
-      </Foot>
-    </>
-  );
-};
+}
 
 /**
  * On the computer that pairs with another: the computers found on this
@@ -476,7 +491,7 @@ const EnterCodeStep: React.FC<{ onBack: () => void; onDone: () => void }> = ({
   onDone,
 }) => {
   const { t } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   // Null while looking.
   const [found, setFound] = useState<FoundComputer[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);

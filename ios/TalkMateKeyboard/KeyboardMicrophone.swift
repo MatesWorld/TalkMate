@@ -338,15 +338,6 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     """
 }
 
-/// The page's message channel keeps its handler alive, so it holds the microphone weakly.
-private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
-    init(_ target: WKScriptMessageHandler) { self.target = target }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(controller, didReceive: message)
-    }
-}
-
 /// Turns the microphone's 16-bit audio, at whatever rate it records, into the 16 kHz samples
 /// speech recognition takes. One per recording: it carries the filter's state from chunk to chunk.
 final class SpeechResampler {

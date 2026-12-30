@@ -13,14 +13,6 @@ enum ScreenProof {
         isRequested || ProcessInfo.processInfo.arguments.contains("-launchTiming") || ScreenHost.openScreen != nil
     }
 
-    struct Report: Decodable {
-        let label: String
-        let updateId: String?
-        let embedded: Bool
-        let updatesOn: Bool
-        let runtime: String?
-    }
-
     private static let file = FileManager.default.temporaryDirectory.appendingPathComponent("screens-proof.log")
     /// When iOS started this process, before any library was loaded.
     private static let processStart: Date = {
@@ -116,20 +108,23 @@ enum ScreenProof {
 /// `Scripts/shoot-screens.sh` pictures every screen with the same data each time.
 @MainActor
 enum ScreenFixtures {
-    /// The first example of each method, by name. Empty unless `-screenFixtures` was given.
-    private static let examples: [String: [String: Any]] = {
+    /// The examples of each method, by name. Empty unless `-screenFixtures` was given.
+    private static let examples: [String: [[String: Any]]] = {
         guard ProcessInfo.processInfo.arguments.contains("-screenFixtures"),
               let file = Bundle.main.url(forResource: "examples", withExtension: "json"),
               let data = try? Data(contentsOf: file),
               let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let methods = all["methods"] as? [String: [[String: Any]]] else { return [:] }
-        return methods.compactMapValues(\.first)
+        return methods
     }()
 
     /// The example result of a method as JSON text. Nil without fixtures, or for a method
     /// that answers with nothing.
-    static func result(of method: String) -> String? {
-        guard let result = examples[method]?["result"], !(result is NSNull),
+    static func result(of method: String, params: Any? = nil) -> String? {
+        // Match the web harness: prefer the requested parameters, then the first example.
+        guard let choices = examples[method] else { return nil }
+        let example = choices.first { ($0["params"] as? NSObject)?.isEqual(params) == true } ?? choices.first
+        guard let result = example?["result"], !(result is NSNull),
               let data = try? JSONSerialization.data(withJSONObject: result, options: [.fragmentsAllowed, .sortedKeys]) else { return nil }
         return String(data: data, encoding: .utf8)
     }
@@ -142,7 +137,7 @@ enum ScreenFixtures {
               request["t"] as? String == "req", let id = request["id"] as? Int,
               let method = request["m"] as? String, !method.hasPrefix("app.") else { return nil }
         guard examples[method] != nil else { return #"{"t":"res","id":\#(id),"ok":false,"e":{"code":"unknown_method"}}"# }
-        return #"{"t":"res","id":\#(id),"ok":true\#(result(of: method).map { #","r":\#($0)"# } ?? "")}"#
+        return #"{"t":"res","id":\#(id),"ok":true\#(result(of: method, params: request["p"]).map { #","r":\#($0)"# } ?? "")}"#
     }
 }
 

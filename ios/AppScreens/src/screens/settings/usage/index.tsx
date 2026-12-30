@@ -23,6 +23,7 @@ import { formatCount, formatMetric, formatShare, metrics, metricValue, noTotals,
 import type { Metric } from './format';
 import {
   activePeriods,
+  currentUsage,
   emptyMessage,
   graphTitle,
   headlineDetail,
@@ -39,7 +40,7 @@ import {
   toggled,
   windows,
 } from './usage';
-import type { Days, UsagePrefs } from './usage';
+import type { Days, UsagePrefs, UsageResult } from './usage';
 import { tone, UsageChart } from './UsageChart';
 
 const prefKeys = ['usage.days', 'usage.metric', 'usage.hiddenProviders'];
@@ -55,12 +56,11 @@ const wideFrom = 740;
 /**
  * The usage of a period. It is asked for when the page shows, when TalkMate comes back, when
  * the period or the providers change and when newer prices arrive, and once a minute so the
- * period keeps ending now. A request that fails keeps what is on the page and says so.
+ * period keeps ending now. Only a refresh keeps the current figures.
  */
 function useUsage(days: Days, hidden: readonly string[], ready: boolean) {
   const bridge = useBridge();
-  const [usage, setUsage] = useState<UsageValue>();
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<UsageResult>();
   const latest = useRef(0);
   const asked = savedHidden(hidden);
 
@@ -70,12 +70,15 @@ function useUsage(days: Days, hidden: readonly string[], ready: boolean) {
       return bridge.call('usage.get', { days, hidden: asked.split(',').filter(Boolean) }).then(
         (value) => {
           if (mine !== latest.current) return;
-          setUsage(value);
-          setFailed(false);
+          setResult({ days, hidden: asked, usage: value, failed: false });
         },
         () => {
-          // A failed look ahead is not worth a word: the page already has figures.
-          if (mine === latest.current && !quiet) setFailed(true);
+          if (mine !== latest.current) return;
+          setResult((previous) => {
+            const current = currentUsage(previous, days, asked);
+            if (quiet && current?.usage) return current;
+            return { days, hidden: asked, usage: current?.usage, failed: true };
+          });
         },
       );
     },
@@ -103,7 +106,8 @@ function useUsage(days: Days, hidden: readonly string[], ready: boolean) {
     };
   }, [ready, load, bridge]);
 
-  return { usage, failed, reload: load };
+  const current = currentUsage(result, days, asked);
+  return { usage: current?.usage, failed: current?.failed ?? false, reload: load };
 }
 
 export function Usage() {
@@ -287,15 +291,16 @@ function Overview({
             onPress={() => onToggle(id)}
             accessibilityValue={{ text: off ? 'Hidden' : 'Included' }}
             accessibilityHint={off ? 'Show this provider' : 'Hide this provider'}
-            style={[styles.provider, off && styles.hidden]}
           >
-            <View style={[styles.dot, { backgroundColor: tone(id, ids) }]} />
-            <Txt font={sans('subheadline')} style={[styles.fill, off && styles.struck]}>
-              {providerName(id)}
-            </Txt>
-            <Txt font={sans('subheadline', 'medium')} tabular>
-              {formatMetric(metric, usage.providers[id] ?? noTotals)}
-            </Txt>
+            <View style={[styles.provider, off && styles.hidden]}>
+              <View style={[styles.dot, { backgroundColor: tone(id, ids) }]} />
+              <Txt font={sans('subheadline')} style={[styles.fill, off && styles.struck]}>
+                {providerName(id)}
+              </Txt>
+              <Txt font={sans('subheadline', 'medium')} tabular>
+                {formatMetric(metric, usage.providers[id] ?? noTotals)}
+              </Txt>
+            </View>
           </Press>
         );
       })}

@@ -1,21 +1,16 @@
-import AVFoundation
 import Combine
 import Foundation
 import TalkMateCore
 import TalkMateScreenContract
 import UIKit
 
-/// `computer.*`: the Connected Computer, as Settings › Computer shows, pairs and forgets it, and
-/// the computer's own Speech, Cleanup and models. A pairing code is scanned or read from the
-/// clipboard here, in Swift, and the screens never see it.
+/// Model settings for a computer already connected in Devices.
 @MainActor
 final class ComputerHandler {
     private let feed: ChangeFeed<Wire.Computer>
     /// What the computer itself is set to, and how to change it: the Swift page's own object.
     private let shared = ComputerSettings()
     private var reachable: Bool?
-    /// A pairing or a forgetting is under way.
-    private var working = false
     private var following: [AnyCancellable] = []
     private var downloads: Task<Void, Never>?
     /// The screens have asked, so the computer is worth asking on coming back.
@@ -43,43 +38,7 @@ final class ComputerHandler {
             Task { await self.check() }
             return feed.value()
         }
-        handlers.run(.computerSetInUse) { [unowned self] (change: Wire.Switch) in
-            guard ComputerStore.computer != nil else { throw BridgeError.notFound }
-            KeyboardPreferences.store?.set(change.on, forKey: ComputerUse.key)
-            // Only the user turns it off or on. Back on, the computer is asked at once.
-            self.reachable = nil
-            feed.changed()
-            if change.on { await self.check() }
-        }
         handlers.run(.computerCheck) { [unowned self] in await self.check() }
-        handlers.answer(.computerPair) { [unowned self] (request: Wire.ComputerPairRequest) in
-            guard ComputerStore.computer == nil, !self.working else { throw BridgeError.notReady }
-            let text: String
-            switch request.from {
-            case .scan:
-                guard await AVCaptureDevice.requestAccess(for: .video) else { return Wire.ComputerPairing(.cameraDenied) }
-                guard let scanned = await app.presenter.scanCode(accepts: { PairingLink($0) != nil || PairingLink.isOutdated($0) }) else {
-                    return Wire.ComputerPairing(.cancelled)
-                }
-                text = scanned
-            case .paste:
-                text = UIPasteboard.general.string ?? ""
-            }
-            guard let link = PairingLink(text) else {
-                return Wire.ComputerPairing(PairingLink.isOutdated(text) ? .outdated : .notACode, name: nil)
-            }
-            return await self.pair(link)
-        }
-        handlers.run(.computerDisconnect) { [unowned self] in
-            guard ComputerStore.computer != nil else { throw BridgeError.notFound }
-            self.working = true
-            feed.changed()
-            await ComputerLink.shared.disconnect()
-            self.reachable = nil
-            self.shared.status = nil
-            self.working = false
-            feed.changed()
-        }
         handlers.run(.computerChooseSpeech) { [unowned self] (request: Wire.ID) in
             let status = try self.sharedStatus()
             guard let choice = status.speechChoices.first(where: { $0.id == request.id }), choice.usable else { throw BridgeError.notFound }
@@ -114,21 +73,6 @@ final class ComputerHandler {
         feed.changed()
     }
 
-    private func pair(_ link: PairingLink) async -> Wire.ComputerPairing {
-        working = true
-        feed.changed()
-        defer { working = false; feed.changed() }
-        let device = UIDevice.current
-        switch await ComputerLink.shared.pair(link, name: device.name, system: device.model) {
-        case .success(let connected):
-            await check()
-            return Wire.ComputerPairing(.paired, name: connected.name)
-        case .failure(.noAnswer): return Wire.ComputerPairing(.noAnswer, name: link.name)
-        case .failure(.wrongCode): return Wire.ComputerPairing(.wrongCode, name: link.name)
-        case .failure(.failed): return Wire.ComputerPairing(.failed, name: link.name)
-        }
-    }
-
     private func followDownloads() {
         guard downloads == nil, shared.downloading else { return }
         downloads = Task { [weak self, shared] in
@@ -158,12 +102,12 @@ final class ComputerHandler {
     private func state() -> Wire.Computer {
         guard let computer = ComputerStore.computer else {
             return Wire.Computer(computer: nil, inUse: ComputerUse.isOn(in: KeyboardPreferences.store), reachable: nil, shared: nil,
-                                 busy: working, problem: nil)
+                                 busy: false, problem: nil)
         }
         let inUse = ComputerUse.isOn(in: KeyboardPreferences.store)
         let status = inUse && reachable == true ? shared.status : nil
         return Wire.Computer(computer: Wire.ComputerName(name: computer.name), inUse: inUse, reachable: inUse ? reachable : nil,
-                             shared: status.map(Self.wire), busy: working || shared.busy, problem: shared.problem)
+                             shared: status.map(Self.wire), busy: shared.busy, problem: shared.problem)
     }
 
     private static func wire(_ status: ComputerStatus) -> Wire.SharedComputer {

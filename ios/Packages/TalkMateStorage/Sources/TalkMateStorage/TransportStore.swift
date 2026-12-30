@@ -9,6 +9,7 @@ public actor TransportStore {
     let connection: Connection
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
+    var peerSession: UUID?
 
     public init(url: URL) throws {
         connection = try Connection(url: url)
@@ -45,9 +46,11 @@ public actor TransportStore {
 
     /// Replaces the text of an entry still in History. One deleted meanwhile, such as on Home
     /// while the keyboard cleans it, stays deleted.
-    public func updateHistory(_ entry: HistoryEntry) throws {
-        guard entry.hasTranscript else { return }
+    @discardableResult
+    public func updateHistory(_ entry: HistoryEntry) throws -> Bool {
+        guard entry.hasTranscript else { return false }
         try connection.execute("UPDATE history SET payload=? WHERE id=?", [.data(try encoder.encode(entry)), .text(entry.id.uuidString)])
+        return sqlite3_changes(connection.db) > 0
     }
 
     /// The newest unexpired entries first.
@@ -105,11 +108,13 @@ public actor TransportStore {
     /// Applies `change` to the saved settings in one transaction. Callers change only the fields
     /// they edited, so the app and the keyboard never overwrite each other's edits. Settings that
     /// cannot be read are left as they are, never replaced with new ones.
-    public func updateSettings(_ change: @Sendable (inout DictationSettings) -> Void) throws {
+    @discardableResult
+    public func updateSettings(_ change: @Sendable (inout DictationSettings) throws -> Void) throws -> DictationSettings {
         try transaction {
             var settings = try get(DictationSettings.self, key: "settings", now: Date()) ?? DictationSettings()
-            change(&settings)
+            try change(&settings)
             try put(settings, key: "settings", expires: .distantFuture)
+            return settings
         }
     }
 
@@ -118,16 +123,13 @@ public actor TransportStore {
     }
 
     public func prune(now: Date) throws {
-        try transaction { try removeExpired(now: now) }
-    }
-
-    /// Runs inside the caller's transaction.
-    private func removeExpired(now: Date) throws {
-        // Expiry is local. Peers must not mistake it for a user deletion.
-        try connection.execute("INSERT OR IGNORE INTO peer_expired SELECT lower(id) FROM history WHERE expires<=? AND EXISTS (SELECT 1 FROM records WHERE key='peerLedger')",
-                               [.number(now.timeIntervalSince1970)])
-        for table in ["records", "history"] {
-            try connection.execute("DELETE FROM \(table) WHERE expires<=?", [.number(now.timeIntervalSince1970)])
+        try transaction {
+            // Expiry is local. Peers must not mistake it for a user deletion.
+            try connection.execute("INSERT OR IGNORE INTO peer_expired SELECT lower(id) FROM history WHERE expires<=? AND EXISTS (SELECT 1 FROM records WHERE key='peerLedger')",
+                                   [.number(now.timeIntervalSince1970)])
+            for table in ["records", "history"] {
+                try connection.execute("DELETE FROM \(table) WHERE expires<=?", [.number(now.timeIntervalSince1970)])
+            }
         }
     }
 
@@ -223,12 +225,5 @@ final class Connection {
         }
         guard code == SQLITE_DONE else { throw StorageError.sqlite(code) }
         return rows
-    }
-    func exists(_ sql: String, _ bindings: [Binding]) throws -> Bool {
-        let stmt = try statement(sql, bindings)
-        defer { sqlite3_finalize(stmt) }
-        let code = sqlite3_step(stmt)
-        guard code == SQLITE_ROW || code == SQLITE_DONE else { throw StorageError.sqlite(code) }
-        return code == SQLITE_ROW
     }
 }

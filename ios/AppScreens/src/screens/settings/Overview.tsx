@@ -7,7 +7,7 @@ import { useNav } from '../../nav';
 import { card, corner, palette, sans, wash } from '../../theme';
 import { Icon, LoadState, NavRow, PageTitle, Press, Screen, SettingsCard, Txt } from '../../ui';
 import type { SettingsRoutes } from './routes';
-import { cleanupSummary, computerSummary, devicesSummary, savedKeysSummary, stepsLeftText } from './words';
+import { cleanupSummary, devicesSummary, savedKeysSummary, stepsLeftText } from './words';
 
 export function Overview() {
   const nav = useNav<SettingsRoutes>();
@@ -43,15 +43,13 @@ export function Overview() {
       </SettingsCard>
       <SettingsCard>
         <NavRow
-          icon="laptop"
-          title="Computer"
-          value={computerSummary(settings.data.computer)}
-          onPress={() => nav.open('computer')}
-        />
-        <NavRow
           icon="devices"
           title="Devices"
-          value={devicesSummary(settings.data.devices)}
+          value={devicesSummary(
+            settings.data.devices.length || !settings.data.computer
+              ? settings.data.devices
+              : [settings.data.computer.name],
+          )}
           onPress={() => nav.open('devices')}
         />
         <NavRow
@@ -66,7 +64,6 @@ export function Overview() {
           value="Cloud transcription and cleanup"
           onPress={() => nav.open('usage')}
         />
-        {/* The version is not among the surface's first values: its line keeps its place until it arrives. */}
         <NavRow
           icon="info"
           title="About"

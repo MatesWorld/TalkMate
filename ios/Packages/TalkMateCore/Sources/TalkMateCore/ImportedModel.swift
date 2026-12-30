@@ -29,6 +29,20 @@ public struct ImportedModel: Codable, Sendable, Equatable {
         (1...32).contains(layers) && (1...2048).contains(width) && (1...160_000).contains(vocabulary)
     }
 
+    /// Publish the verified files and receipt together. A previous copy with the
+    /// same content ID may have lost files or been damaged since installation.
+    public func install(from stage: URL) throws {
+        guard model != nil else { throw CocoaError(.fileWriteInvalidFileName) }
+        let fm = FileManager.default
+        let destination = stage.deletingLastPathComponent().appendingPathComponent(id, isDirectory: true)
+        try JSONEncoder().encode(self).write(to: stage.appendingPathComponent("model.json"))
+        if fm.fileExists(atPath: destination.path) {
+            _ = try fm.replaceItemAt(destination, withItemAt: stage, options: .usingNewMetadataOnly)
+        } else {
+            try fm.moveItem(at: stage, to: destination)
+        }
+    }
+
     /// Run once before installation starts. Only unfinished import folders use UUIDs.
     public static func discardInterrupted(in folder: URL) {
         let fm = FileManager.default

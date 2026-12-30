@@ -430,22 +430,22 @@ pub struct AppSettings {
     /// Escape system-wide. Empty on partial stores, like `bindings`.
     #[serde(default)]
     pub modal_bindings: HashMap<String, ShortcutBinding>,
-    #[serde(default = "default_audio_feedback")]
+    #[serde(default = "default_true")]
     pub audio_feedback: bool,
     #[serde(default = "default_audio_feedback_volume")]
     pub audio_feedback_volume: f32,
     #[serde(default = "default_sound_theme")]
     pub sound_theme: SoundTheme,
-    #[serde(default = "default_autostart_enabled")]
+    #[serde(default)]
     pub autostart_enabled: bool,
     pub keep_running_on_close: bool,
-    #[serde(default = "default_update_checks_enabled")]
+    #[serde(default = "default_true")]
     pub update_checks_enabled: bool,
     /// A tester's code. With one, the update feed also offers preview builds,
     /// which reach testers before everyone (see `.github/workflows/promote.yml`).
     #[serde(default)]
     pub preview_code: Option<String>,
-    #[serde(default = "default_show_whats_new_on_update")]
+    #[serde(default = "default_true")]
     pub show_whats_new_on_update: bool,
     /// The app version whose What's New the user has already seen. Fresh installs
     /// default to the current version (nothing is "new" to them). Existing users
@@ -473,7 +473,7 @@ pub struct AppSettings {
     pub selected_output_device: Option<String>,
     #[serde(default = "default_overlay_position")]
     pub overlay_position: OverlayPosition,
-    #[serde(default = "default_debug_mode")]
+    #[serde(default)]
     pub debug_mode: bool,
     #[serde(default = "default_log_level")]
     pub log_level: LogLevel,
@@ -481,7 +481,7 @@ pub struct AppSettings {
     pub paste_method: PasteMethod,
     #[serde(default)]
     pub clipboard_handling: ClipboardHandling,
-    #[serde(default = "default_auto_submit")]
+    #[serde(default)]
     pub auto_submit: bool,
     #[serde(default)]
     pub auto_submit_key: AutoSubmitKey,
@@ -514,12 +514,12 @@ pub struct AppSettings {
     pub theme: Theme,
     #[serde(default)]
     pub keyboard_implementation: KeyboardImplementation,
-    #[serde(default = "default_show_tray_icon")]
+    #[serde(default = "default_true")]
     pub show_tray_icon: bool,
     /// Show the app in the Dock (macOS) or taskbar (Windows). Off means the
     /// app lives in the menu bar / system tray only. Defaults on so a fresh
     /// install is always reachable from the Dock/taskbar.
-    #[serde(default = "default_show_dock_icon")]
+    #[serde(default = "default_true")]
     pub show_dock_icon: bool,
     #[serde(default = "default_paste_delay_ms")]
     pub paste_delay_ms: u64,
@@ -531,15 +531,15 @@ pub struct AppSettings {
     /// and more correct than the legacy timed path, which stays available as
     /// the automatic fallback and for opting out. macOS and Windows only;
     /// other platforms ignore it.
-    #[serde(default = "default_reliable_paste")]
+    #[serde(default = "default_true")]
     pub reliable_paste: bool,
-    #[serde(default = "default_typing_tool")]
+    #[serde(default)]
     pub typing_tool: TypingTool,
     #[serde(default)]
     pub external_script_path: Option<String>,
     #[serde(default)]
     pub extra_recording_buffer_ms: u64,
-    #[serde(default = "default_vad_enabled")]
+    #[serde(default = "default_true")]
     pub vad_enabled: bool,
     /// Which recording overlay to show: None / Minimal / Live. Streaming mode is
     /// not gated on this — that follows model capability. Migrated from the old
@@ -556,7 +556,7 @@ pub struct AppSettings {
     pub cloud_speech: Option<CloudSpeech>,
     /// Keeps the Dictation Capsule on screen between dictations as the
     /// TalkMate Bar.
-    #[serde(default = "default_show_talkmate_bar")]
+    #[serde(default = "default_true")]
     pub show_talkmate_bar: bool,
     /// Keeps the full stop the speech and cleanup models end a dictation with.
     /// Off by default: the dictation's final full stop is dropped.
@@ -568,13 +568,13 @@ pub struct AppSettings {
     pub spoken_formatting: bool,
     #[serde(default)]
     pub typed_shortcuts: TypedShortcutsMode,
-    #[serde(default = "default_learn_vocabulary")]
+    #[serde(default = "default_true")]
     pub learn_vocabulary: bool,
     /// Context Awareness: the names and terms in the window a dictation goes
     /// into are spelled as the window shows them, for that dictation only.
     /// On by default; a saved choice is kept. The name stays
     /// `screen_vocabulary` so saved settings keep working.
-    #[serde(default = "default_screen_vocabulary")]
+    #[serde(default = "default_true")]
     pub screen_vocabulary: bool,
     /// Screenshot Recognition: Context Awareness also reads the text in a
     /// screenshot of the window. Off by default. Used only while
@@ -597,11 +597,7 @@ pub struct AppSettings {
 
 const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 2;
 
-fn default_learn_vocabulary() -> bool {
-    true
-}
-
-fn default_screen_vocabulary() -> bool {
+fn default_true() -> bool {
     true
 }
 
@@ -622,18 +618,6 @@ fn default_settings_schema_version() -> u32 {
     CURRENT_SETTINGS_SCHEMA_VERSION
 }
 
-fn default_autostart_enabled() -> bool {
-    false
-}
-
-fn default_update_checks_enabled() -> bool {
-    true
-}
-
-fn default_show_whats_new_on_update() -> bool {
-    true
-}
-
 fn default_whats_new_last_seen_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -649,18 +633,6 @@ fn default_overlay_style() -> OverlayStyle {
     OverlayStyle::Live
 }
 
-fn default_show_talkmate_bar() -> bool {
-    true
-}
-
-fn default_vad_enabled() -> bool {
-    true
-}
-
-fn default_debug_mode() -> bool {
-    false
-}
-
 fn default_log_level() -> LogLevel {
     LogLevel::Debug
 }
@@ -671,19 +643,6 @@ fn default_paste_delay_ms() -> u64 {
 
 fn default_paste_delay_after_ms() -> u64 {
     60
-}
-
-fn default_reliable_paste() -> bool {
-    true
-}
-
-fn default_auto_submit() -> bool {
-    false
-}
-
-// Matches the native app's "Sound feedback" default.
-fn default_audio_feedback() -> bool {
-    true
 }
 
 fn default_audio_feedback_volume() -> f32 {
@@ -706,20 +665,6 @@ fn default_app_language() -> String {
     tauri_plugin_os::locale()
         .map(|l| l.replace('_', "-"))
         .unwrap_or_else(|| "en".to_string())
-}
-
-fn default_show_tray_icon() -> bool {
-    true
-}
-
-fn default_show_dock_icon() -> bool {
-    true
-}
-
-/// Accept the 0.1-era integer registry index long enough for the schema
-/// migration to clear it. Device indices are process-local in transcribe.cpp
-fn default_typing_tool() -> TypingTool {
-    TypingTool::Auto
 }
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
@@ -836,14 +781,14 @@ pub fn get_default_settings() -> AppSettings {
         settings_schema_version: default_settings_schema_version(),
         bindings,
         modal_bindings,
-        audio_feedback: default_audio_feedback(),
+        audio_feedback: default_true(),
         audio_feedback_volume: default_audio_feedback_volume(),
         sound_theme: default_sound_theme(),
-        autostart_enabled: default_autostart_enabled(),
+        autostart_enabled: false,
         keep_running_on_close: true,
-        update_checks_enabled: default_update_checks_enabled(),
+        update_checks_enabled: default_true(),
         preview_code: None,
-        show_whats_new_on_update: default_show_whats_new_on_update(),
+        show_whats_new_on_update: default_true(),
         whats_new_last_seen_version: default_whats_new_last_seen_version(),
         update_setup_seen_version: env!("CARGO_PKG_VERSION").to_string(),
         onboarding_completed: false,
@@ -856,7 +801,7 @@ pub fn get_default_settings() -> AppSettings {
         log_level: default_log_level(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
-        auto_submit: default_auto_submit(),
+        auto_submit: false,
         auto_submit_key: AutoSubmitKey::default(),
         cleanup_style: CleanupStyle::default(),
         cleanup_model: CleanupModel::default(),
@@ -867,25 +812,25 @@ pub fn get_default_settings() -> AppSettings {
         app_language: default_app_language(),
         theme: default_theme(),
         keyboard_implementation: KeyboardImplementation::default(),
-        show_tray_icon: default_show_tray_icon(),
-        show_dock_icon: default_show_dock_icon(),
+        show_tray_icon: default_true(),
+        show_dock_icon: default_true(),
         paste_delay_ms: default_paste_delay_ms(),
         paste_delay_after_ms: default_paste_delay_after_ms(),
-        reliable_paste: default_reliable_paste(),
-        typing_tool: default_typing_tool(),
+        reliable_paste: default_true(),
+        typing_tool: TypingTool::default(),
         external_script_path: None,
         extra_recording_buffer_ms: 0,
-        vad_enabled: default_vad_enabled(),
+        vad_enabled: default_true(),
         overlay_style: default_overlay_style(),
         dictation_indicator: DictationIndicator::default(),
         live_transcription: false,
         cloud_speech: None,
-        show_talkmate_bar: default_show_talkmate_bar(),
+        show_talkmate_bar: default_true(),
         end_with_full_stop: false,
         spoken_formatting: false,
         typed_shortcuts: TypedShortcutsMode::default(),
-        learn_vocabulary: default_learn_vocabulary(),
-        screen_vocabulary: default_screen_vocabulary(),
+        learn_vocabulary: default_true(),
+        screen_vocabulary: default_true(),
         screenshot_recognition: false,
         stop_phrase_enabled: false,
         stop_phrase: default_stop_phrase(),
@@ -922,15 +867,6 @@ impl Default for AppSettings {
     fn default() -> Self {
         get_default_settings()
     }
-}
-
-/// Startup entry point. Same load-or-create/salvage/migrate behavior as
-/// `get_settings`; kept as a named alias for call-site clarity, plus a
-/// one-time debug dump of the loaded settings.
-pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
-    let settings = get_settings(app);
-    debug!("Loaded settings: {:?}", settings);
-    settings
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
@@ -1266,9 +1202,7 @@ pub fn write_settings(app: &AppHandle, settings: AppSettings) {
 }
 
 pub fn get_bindings(app: &AppHandle) -> HashMap<String, ShortcutBinding> {
-    let settings = get_settings(app);
-
-    settings.bindings
+    get_settings(app).bindings
 }
 
 pub fn get_stored_binding(app: &AppHandle, id: &str) -> ShortcutBinding {
@@ -1344,6 +1278,11 @@ mod tests {
             .expect("all AppSettings fields need serde defaults");
         assert_eq!(settings.cloud_speech, None);
         assert!(settings.audio_feedback);
+        assert!(settings.update_checks_enabled && settings.show_whats_new_on_update);
+        assert!(settings.show_tray_icon && settings.show_dock_icon && settings.show_talkmate_bar);
+        assert!(settings.reliable_paste && settings.vad_enabled);
+        assert!(!settings.autostart_enabled && !settings.debug_mode && !settings.auto_submit);
+        assert_eq!(settings.typing_tool, TypingTool::Auto);
         assert!(settings.keep_running_on_close);
         assert!(!settings.spoken_formatting && !settings.stop_phrase_enabled);
         assert!(settings.learn_vocabulary);

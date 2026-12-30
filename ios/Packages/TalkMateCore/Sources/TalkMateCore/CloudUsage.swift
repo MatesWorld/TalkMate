@@ -64,12 +64,14 @@ public struct SpeechTokens: Equatable, Sendable {
         guard let usage = reply["usage"] as? [String: Any] else { return nil }
         let thought = count(usage["total_thought_tokens"]) ?? count(usage["total_reasoning_tokens"]) ?? 0
         return split(input: count(usage["total_input_tokens"]), parts: usage["input_tokens_by_modality"], key: "tokens",
+                     cached: count(usage["total_cached_tokens"]) ?? 0,
                      output: (count(usage["total_output_tokens"]) ?? 0) + thought)
     }
 
     /// From a live session's `usageMetadata`, which counts the session so far.
     static func live(_ usage: [String: Any]) -> Self? {
         split(input: count(usage["promptTokenCount"]), parts: usage["promptTokensDetails"], key: "tokenCount",
+              cached: count(usage["cachedContentTokenCount"]) ?? 0,
               output: (count(usage["responseTokenCount"]) ?? 0) + (count(usage["thoughtsTokenCount"]) ?? 0))
     }
 
@@ -95,12 +97,12 @@ public struct SpeechTokens: Equatable, Sendable {
     }
 
     /// The audio's share of `input`, which the provider lists by kind. Nil without one.
-    private static func split(input: Int?, parts: Any?, key: String, output: Int) -> Self? {
+    private static func split(input: Int?, parts: Any?, key: String, cached: Int, output: Int) -> Self? {
         guard let input, let parts = parts as? [[String: Any]] else { return nil }
         let audio = parts.filter { ($0["modality"] as? String)?.lowercased() == "audio" }
             .compactMap { count($0[key]) }.reduce(0, +)
         guard audio > 0, audio <= input, UInt32(exactly: output) != nil else { return nil }
-        return Self(audio: audio, text: CloudTokens(input: input - audio, output: output))
+        return Self(audio: audio, text: CloudTokens(input: input - audio, cached: cached, output: output))
     }
 }
 

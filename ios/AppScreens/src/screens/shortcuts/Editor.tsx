@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import type { VoiceShortcut } from '../../../contract/bridge';
-import { useBridge } from '../../bridge';
+import { BridgeError, useBridge } from '../../bridge';
 import { useNav } from '../../nav';
 import { growth, useTextSize } from '../../theme';
 import { EditorBox, EditorBoxButton, EditorField, EditorInput, EditorSheet } from '../../ui';
@@ -52,6 +52,7 @@ export function ShortcutEditor({ original, phrase: startPhrase, replacement: sta
     try {
       const saved = await bridge.call('shortcuts.save', {
         originalId: original?.id ?? null,
+        original,
         phrase,
         replacement,
         typedVersion,
@@ -59,8 +60,12 @@ export function ShortcutEditor({ original, phrase: startPhrase, replacement: sta
       });
       if (saved.error) setError(problemText(saved.error));
       return !saved.error;
-    } catch {
-      setError("Couldn't save the shortcut. Try again.");
+    } catch (error) {
+      setError(
+        error instanceof BridgeError && error.code === 'not_found'
+          ? 'This shortcut changed. Reopen it to see the latest version.'
+          : "Couldn't save the shortcut. Try again.",
+      );
       return false;
     }
   };

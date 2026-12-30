@@ -10,7 +10,6 @@ use tauri::State;
 use crate::network_sync::wire::parse_address;
 use crate::network_sync::{self, NetworkSync, NetworkSyncStatus, SyncCode, DEFAULT_PORT};
 use crate::paired_computer::Found;
-use talkmate_core::sync::merge::Kind;
 
 use super::ai_models::FoundComputer;
 
@@ -60,18 +59,40 @@ pub fn set_network_access(sync: Sync<'_>, on: bool) -> Result<(), NetworkSyncErr
     sync.set_enabled(on).map_err(NetworkSyncError::failed)
 }
 
-/// Shares one kind with the paired devices, or stops.
+/// Changes one setting for a paired device.
 #[tauri::command]
 #[specta::specta]
-pub fn set_network_sync_kind(sync: Sync<'_>, kind: Kind, on: bool) -> Result<(), NetworkSyncError> {
-    sync.set_kind(kind, on).map_err(NetworkSyncError::failed)
+pub fn set_network_sync_kind(
+    sync: Sync<'_>,
+    id: String,
+    kind: String,
+    on: bool,
+) -> Result<(), NetworkSyncError> {
+    sync.set_choice(&id, &kind, on)
+        .map_err(NetworkSyncError::failed)
 }
 
 /// Shows a new Pairing Code: six digits for a computer, a QR code for a phone.
 #[tauri::command]
 #[specta::specta]
-pub fn create_sync_code(sync: Sync<'_>) -> Result<SyncCode, NetworkSyncError> {
-    sync.create_code().map_err(NetworkSyncError::failed)
+pub fn create_sync_code(
+    sync: Sync<'_>,
+    models: Option<String>,
+) -> Result<SyncCode, NetworkSyncError> {
+    sync.offer(models).map_err(NetworkSyncError::failed)
+}
+
+/// Copy only the current digits, keeping them out of shared Clipboard history.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_sync_code(app: tauri::AppHandle, sync: Sync<'_>) -> Result<(), NetworkSyncError> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let digits = sync.active_digits().map_err(NetworkSyncError::failed)?;
+    #[cfg(not(target_os = "linux"))]
+    let _own = crate::clipboard_watch::own_write();
+    app.clipboard()
+        .write_text(digits)
+        .map_err(NetworkSyncError::failed)
 }
 
 #[tauri::command]
@@ -163,11 +184,4 @@ pub async fn remove_sync_device(sync: Sync<'_>, id: String) -> Result<(), Networ
         }
     }
     Ok(())
-}
-
-/// Syncs with the paired computers now.
-#[tauri::command]
-#[specta::specta]
-pub fn sync_devices_now() {
-    network_sync::changed();
 }

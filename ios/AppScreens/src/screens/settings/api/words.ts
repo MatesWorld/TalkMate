@@ -54,7 +54,7 @@ export const planSignOutNote = (device: string) =>
 
 /** What stands beside Manage usage. */
 export const planUsageWords = (plan: Pick<Plan, 'limitReached'>) =>
-  plan.limitReached ? 'Usage limit reached' : 'Using ChatGPT plan';
+  plan.limitReached ? 'Usage limit reached' : 'ChatGPT plan';
 
 /** Cost and privacy, a paragraph each. A build that offers the ChatGPT plan says what it sends and keeps. */
 export function costAndPrivacy(device: string, plan: boolean): string[] {

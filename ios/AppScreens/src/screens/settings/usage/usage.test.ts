@@ -7,6 +7,7 @@ import {
   activePeriods,
   activity,
   bars,
+  currentUsage,
   emptyMessage,
   graphTitle,
   headlineDetail,
@@ -128,4 +129,17 @@ test('a grid fills its rows in order', () => {
   ]);
   expect(inRows([1, 2, 3, 4], 4)).toEqual([[1, 2, 3, 4]]);
   expect(inRows([1, 2, 3], 1)).toEqual([[1], [2], [3]]);
+});
+
+test('a failed refresh keeps totals only for the matching period and providers', () => {
+  const result = { days: 7, hidden: 'claude_api', usage, failed: true } as const;
+  expect(currentUsage(result, 7, 'claude_api')).toEqual(result);
+  expect(currentUsage(result, 1, 'claude_api')).toBeUndefined();
+  expect(currentUsage(result, 7, '')).toBeUndefined();
+  expect(currentUsage(undefined, 7, '')).toBeUndefined();
+});
+
+test('the screenshot requests the period and providers its figures describe', () => {
+  const { days, hidden } = readPrefs(examples.methods['prefs.get'][0]!.result.values);
+  expect(examples.methods['usage.get'][0]!.params).toEqual({ days, hidden });
 });

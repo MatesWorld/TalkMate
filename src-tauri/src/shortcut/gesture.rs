@@ -95,10 +95,7 @@ pub enum GestureInput {
 /// Commands for the dictation pipeline, applied in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GestureAction {
-    /// Begin recording. `requires_active_hold` is true only for a hold-mode
-    /// press: the coordinator's async startup may then auto-stop if the hold
-    /// ended before recording actually began.
-    StartDictation { requires_active_hold: bool },
+    StartDictation,
     /// Stop recording and run the pipeline.
     StopDictation,
     /// Discard the current dictation (or abandon an in-flight processing
@@ -123,9 +120,6 @@ pub struct GestureMachine {
     pending_tap_deadline: Option<Instant>,
     /// When the current activation began (`activePressStartedAt`).
     press_started_at: Option<Instant>,
-    /// The current activation completed a double-tap, so its release must not
-    /// re-arm the tap window (`isCompletingDoubleTap`).
-    completing_double_tap: bool,
 
     // --- Coordinator layer (DictationCoordinator.swift, hold mode) ---
     /// Hands-free latch set by a double-tap (`isDoubleTapLatched`).
@@ -176,7 +170,6 @@ impl GestureMachine {
             binding_active: false,
             pending_tap_deadline: None,
             press_started_at: None,
-            completing_double_tap: false,
             latched: false,
             hold_down: false,
             hold_press_started_at: None,
@@ -284,7 +277,7 @@ impl GestureMachine {
         }
         self.binding_active = true;
 
-        if self.busy {
+        if self.busy && self.shape != HotkeyShape::DoubleTapModifier {
             // A press while the pipeline is still processing would previously
             // be dropped, desyncing toggle parity: the next press then starts
             // a recording nobody stops. Remember at most one press instead; a
@@ -299,6 +292,10 @@ impl GestureMachine {
                 .is_some_and(|deadline| now <= deadline)
             {
                 self.pending_tap_deadline = None;
+                if self.busy {
+                    self.pending_busy_press = !self.pending_busy_press;
+                    return vec![];
+                }
                 return self.toggle();
             }
             self.pending_tap_deadline = Some(now + DOUBLE_TAP_INTERVAL);
@@ -311,16 +308,12 @@ impl GestureMachine {
         if is_double_tap {
             self.pending_tap_deadline = None;
             self.press_started_at = None;
-            // A completing-double-tap press must not re-arm the window on
-            // release.
-            self.completing_double_tap = true;
             self.on_double_tapped()
         } else {
             // An overdue quick-tap cancel logically fired before this press.
             let mut out = self.expire(now);
             self.pending_tap_deadline = None;
             self.press_started_at = Some(now);
-            self.completing_double_tap = false;
             out.extend(self.on_pressed(now));
             out
         }
@@ -356,17 +349,12 @@ impl GestureMachine {
         let can_double_tap = self.shape == HotkeyShape::HoldModifiers
             || (self.shape == HotkeyShape::MouseButton && self.mode == TriggerMode::Hold);
         match self.press_started_at {
-            Some(start)
-                if can_double_tap
-                    && !self.completing_double_tap
-                    && now.duration_since(start) < DOUBLE_TAP_INTERVAL =>
-            {
+            Some(start) if can_double_tap && now.duration_since(start) < DOUBLE_TAP_INTERVAL => {
                 self.pending_tap_deadline = Some(start + DOUBLE_TAP_INTERVAL);
             }
             _ => self.pending_tap_deadline = None,
         }
         self.press_started_at = None;
-        self.completing_double_tap = false;
         out
     }
 
@@ -388,6 +376,9 @@ impl GestureMachine {
             self.press_started_at = None;
             // handleHotkeyInterrupted: hold mode + trigger down → reset and
             // cancel. Toggle mode ignores the interrupt.
+            if self.mode == TriggerMode::Hold {
+                self.pending_busy_press = false;
+            }
             if self.mode == TriggerMode::Hold && self.hold_down {
                 self.reset_hold_gesture();
                 out.extend(self.emit_cancel());
@@ -414,7 +405,7 @@ impl GestureMachine {
                 self.pending_cancel_at = None;
                 self.hold_down = true;
                 self.hold_press_started_at = Some(now);
-                self.emit_start(true)
+                self.emit_start()
             }
             TriggerMode::Toggle => self.toggle(),
         }
@@ -461,12 +452,6 @@ impl GestureMachine {
         if self.mode != TriggerMode::Hold {
             return vec![];
         }
-        if self.busy {
-            // Finishing/processing already own a finished recording; latching
-            // now would leave the latch set with nothing recording.
-            self.reset_hold_gesture();
-            return vec![];
-        }
         // The latch pre-empts the quick-tap cancel: recording goes hands-free.
         self.pending_cancel_at = None;
         self.latched = true;
@@ -474,7 +459,7 @@ impl GestureMachine {
         self.hold_press_started_at = None;
         // Start only when idle; when already recording, the latch simply keeps
         // the existing recording alive.
-        self.emit_start(false)
+        self.emit_start()
     }
 
     /// toggleDictation: press stops a live recording, otherwise starts one.
@@ -484,7 +469,7 @@ impl GestureMachine {
         } else {
             // While finishing/processing, a start attempt is ignored (Swift's
             // startDictation guards on state == .idle).
-            self.emit_start(false)
+            self.emit_start()
         }
     }
 
@@ -495,11 +480,7 @@ impl GestureMachine {
         match self.pending_cancel_at {
             Some(deadline) if now >= deadline => {
                 self.pending_cancel_at = None;
-                // The scheduled task re-checks the latch when it fires.
-                if !self.latched {
-                    return self.emit_cancel();
-                }
-                vec![]
+                self.emit_cancel()
             }
             _ => vec![],
         }
@@ -507,15 +488,13 @@ impl GestureMachine {
 
     // --- Emission helpers (model the pipeline's own guards) ---
 
-    fn emit_start(&mut self, requires_active_hold: bool) -> Vec<GestureAction> {
+    fn emit_start(&mut self) -> Vec<GestureAction> {
         // startDictation is ignored unless the pipeline is idle.
         if self.dictating || self.busy {
             return vec![];
         }
         self.dictating = true;
-        vec![GestureAction::StartDictation {
-            requires_active_hold,
-        }]
+        vec![GestureAction::StartDictation]
     }
 
     fn emit_stop(&mut self) -> Vec<GestureAction> {
@@ -559,16 +538,16 @@ mod tests {
     }
     use Step::{In, Tick};
 
-    const START_HOLD: GestureAction = StartDictation {
-        requires_active_hold: true,
-    };
-    const START_FREE: GestureAction = StartDictation {
-        requires_active_hold: false,
-    };
-
     /// Run a script, returning every emitted action as (ms, action).
     fn run(machine: &mut GestureMachine, steps: &[Step]) -> Vec<(u64, GestureAction)> {
-        let base = Instant::now();
+        run_at(Instant::now(), machine, steps)
+    }
+
+    fn run_at(
+        base: Instant,
+        machine: &mut GestureMachine,
+        steps: &[Step],
+    ) -> Vec<(u64, GestureAction)> {
         let mut out = Vec::new();
         for step in steps {
             let (ms, actions) = match step {
@@ -578,6 +557,11 @@ mod tests {
                 ),
                 Tick(ms) => (*ms, machine.tick(base + Duration::from_millis(*ms))),
             };
+            if actions.contains(&StartDictation) {
+                let held = machine.mode == TriggerMode::Hold && !machine.is_latched();
+                assert_eq!(machine.held_since().is_some(), held, "start at {ms}ms");
+                assert!(machine.is_dictating());
+            }
             out.extend(actions.into_iter().map(|a| (ms, a)));
         }
         out
@@ -597,7 +581,9 @@ mod tests {
         ] {
             let mut m = GestureMachine::new(shape, TriggerMode::Hold);
             assert_eq!(m.send_available_at(start), None);
-            assert_eq!(m.handle(BindingPressed, start), [START_HOLD]);
+            assert_eq!(m.handle(BindingPressed, start), [StartDictation]);
+            assert_eq!(m.held_since(), Some(start));
+            assert!(!m.is_latched());
             let ready = start + threshold;
             assert_eq!(m.send_available_at(start), Some(ready));
             m.handle(PipelineBusy(true), ready);
@@ -651,7 +637,7 @@ mod tests {
         let mut m =
             GestureMachine::after_practice_tap(HotkeyShape::HoldModifiers, TriggerMode::Hold, tap);
         assert!(!m.has_session());
-        assert_eq!(m.handle(BindingPressed, second), vec![START_FREE]);
+        assert_eq!(m.handle(BindingPressed, second), vec![StartDictation]);
         assert!(m.has_session() && m.is_latched());
         assert!(m
             .handle(BindingReleased, second + Duration::from_millis(60))
@@ -673,7 +659,7 @@ mod tests {
             tap,
         );
         let mut edge = |ms, input| m.handle(input, start + Duration::from_millis(ms));
-        assert_eq!(edge(120, BindingPressed), vec![START_FREE]);
+        assert_eq!(edge(120, BindingPressed), vec![StartDictation]);
         assert!(edge(170, BindingReleased).is_empty());
         assert!(edge(1000, BindingPressed).is_empty());
         assert!(edge(1080, BindingReleased).is_empty());
@@ -682,39 +668,50 @@ mod tests {
 
     #[test]
     fn quick_tap_starts_then_cancels_at_deadline() {
+        let base = Instant::now();
         let mut m = hold_machine();
-        let out = run(&mut m, &[In(0, BindingPressed), In(100, BindingReleased)]);
-        assert_eq!(out, vec![(0, START_HOLD)]);
+        let out = run_at(
+            base,
+            &mut m,
+            &[In(0, BindingPressed), In(100, BindingReleased)],
+        );
+        assert_eq!(out, vec![(0, StartDictation)]);
         // Cancel is scheduled at press start + interval, not release + interval.
-        assert!(m.next_deadline().is_some());
-        let out = run(&mut m, &[Tick(349), Tick(350), Tick(400)]);
+        assert_eq!(m.next_deadline(), Some(base + DOUBLE_TAP_INTERVAL));
+        let out = run_at(base, &mut m, &[Tick(349), Tick(350), Tick(400)]);
         assert_eq!(out, vec![(350, CancelDictation)], "fires once, at deadline");
         assert_eq!(m.next_deadline(), None);
     }
 
     #[test]
     fn double_tap_latches_and_single_tap_stops() {
+        let base = Instant::now();
         let mut m = hold_machine();
-        let out = run(
+        let out = run_at(
+            base,
             &mut m,
             &[
                 In(0, BindingPressed),
                 In(100, BindingReleased),
                 In(200, BindingPressed),  // second tap within window: latch
-                Tick(400),                // quick-tap cancel was pre-empted
                 In(300, BindingReleased), // latched: release does nothing
+                Tick(400),                // quick-tap cancel was pre-empted
                 Tick(700),
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD)], "recording continues hands-free");
+        assert_eq!(
+            out,
+            vec![(0, StartDictation)],
+            "recording continues hands-free"
+        );
         assert!(m.is_latched());
         assert_eq!(m.next_deadline(), None);
         // A later single tap stops the latched recording.
-        let out = run(&mut m, &[In(2000, BindingPressed)]);
+        let out = run_at(base, &mut m, &[In(2000, BindingPressed)]);
         assert_eq!(out, vec![(2000, StopDictation)]);
         assert!(!m.is_latched());
         // The stopping tap's release is inert at the coordinator layer.
-        assert!(run(&mut m, &[In(2100, BindingReleased)]).is_empty());
+        assert!(run_at(base, &mut m, &[In(2100, BindingReleased)]).is_empty());
     }
 
     #[test]
@@ -731,7 +728,7 @@ mod tests {
                 Tick(600),
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD)]);
+        assert_eq!(out, vec![(0, StartDictation)]);
         assert!(m.is_latched());
     }
 
@@ -755,7 +752,7 @@ mod tests {
                 Tick(600),
             ],
         );
-        assert_eq!(out, vec![(200, START_HOLD)]);
+        assert_eq!(out, vec![(200, StartDictation)]);
         assert!(m.is_latched());
     }
 
@@ -770,7 +767,7 @@ mod tests {
                 In(200, BindingReleased),
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD), (100, CancelDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (100, CancelDictation)]);
         assert_eq!(
             m.next_deadline(),
             None,
@@ -796,7 +793,7 @@ mod tests {
                 Tick(350),
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD), (350, CancelDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (350, CancelDictation)]);
         assert!(!m.is_latched());
     }
 
@@ -814,7 +811,7 @@ mod tests {
                 In(600, BindingReleased), // held 400ms: normal stop
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD), (600, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (600, StopDictation)]);
         assert!(!m.is_latched());
     }
 
@@ -833,7 +830,11 @@ mod tests {
         );
         assert_eq!(
             out,
-            vec![(0, START_HOLD), (500, CancelDictation), (500, START_HOLD)]
+            vec![
+                (0, StartDictation),
+                (500, CancelDictation),
+                (500, StartDictation)
+            ]
         );
     }
 
@@ -869,7 +870,38 @@ mod tests {
                 In(600, BindingReleased),     // held 450ms since drain: stop
             ],
         );
-        assert_eq!(out, vec![(150, START_HOLD), (600, StopDictation)]);
+        assert_eq!(out, vec![(150, StartDictation), (600, StopDictation)]);
+    }
+
+    #[test]
+    fn typing_during_a_queued_modifier_hold_cancels_the_queued_start() {
+        assert!(run(
+            &mut hold_machine(),
+            &[
+                In(0, PipelineBusy(true)),
+                In(10, BindingPressed),
+                In(20, OtherKeyDown),
+                In(100, PipelineBusy(false)),
+            ]
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn a_busy_double_tap_binding_requires_a_complete_pair() {
+        for (presses, expected) in [(1, vec![]), (2, vec![(300, StartDictation)])] {
+            let mut m = GestureMachine::new(HotkeyShape::DoubleTapModifier, TriggerMode::Toggle);
+            let mut steps = vec![
+                In(0, PipelineBusy(true)),
+                In(10, BindingPressed),
+                In(40, BindingReleased),
+            ];
+            if presses == 2 {
+                steps.extend([In(120, BindingPressed), In(150, BindingReleased)]);
+            }
+            steps.push(In(300, PipelineBusy(false)));
+            assert_eq!(run(&mut m, &steps), expected);
+        }
     }
 
     #[test]
@@ -886,7 +918,7 @@ mod tests {
                 In(150, PipelineBusy(false)), // drain: starts
             ],
         );
-        assert_eq!(out, vec![(150, START_FREE)]);
+        assert_eq!(out, vec![(150, StartDictation)]);
     }
 
     #[test]
@@ -906,16 +938,18 @@ mod tests {
                 In(400, BindingPressed),      // fresh tap after drain: starts
             ],
         );
-        assert_eq!(out, vec![(400, START_FREE)]);
+        assert_eq!(out, vec![(400, StartDictation)]);
     }
 
     #[test]
     fn pipeline_busy_resets_latch() {
+        let base = Instant::now();
         // External stop (capsule check mark, max duration) while latched: the
         // coordinator reports busy, which clears the latch like Swift's
         // resetHoldGestureState on every stop path.
         let mut m = hold_machine();
-        run(
+        run_at(
+            base,
             &mut m,
             &[
                 In(0, BindingPressed),
@@ -924,7 +958,8 @@ mod tests {
             ],
         );
         assert!(m.is_latched());
-        let out = run(
+        let out = run_at(
+            base,
             &mut m,
             &[
                 In(1000, PipelineBusy(true)),
@@ -936,7 +971,7 @@ mod tests {
                 In(3000, BindingPressed), // fresh hold press, not a latched stop
             ],
         );
-        assert_eq!(out, vec![(3000, START_HOLD)]);
+        assert_eq!(out, vec![(3000, StartDictation)]);
         assert!(!m.is_latched());
     }
 
@@ -953,7 +988,7 @@ mod tests {
                 In(1600, BindingReleased),
             ],
         );
-        assert_eq!(out, vec![(0, START_FREE), (1500, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (1500, StopDictation)]);
         assert_eq!(m.next_deadline(), None, "toggle mode never schedules work");
     }
 
@@ -973,7 +1008,7 @@ mod tests {
                 In(1000, BindingPressed), // plain press: toggles off
             ],
         );
-        assert_eq!(out, vec![(0, START_FREE), (1000, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (1000, StopDictation)]);
     }
 
     #[test]
@@ -987,7 +1022,11 @@ mod tests {
                 In(200, BindingReleased),
             ],
         );
-        assert_eq!(out, vec![(0, START_FREE)], "no interrupt outside hold mode");
+        assert_eq!(
+            out,
+            vec![(0, StartDictation)],
+            "no interrupt outside hold mode"
+        );
     }
 
     #[test]
@@ -1005,7 +1044,7 @@ mod tests {
                 In(1180, BindingPressed),
             ],
         );
-        assert_eq!(out, vec![(180, START_FREE), (1180, StopDictation)]);
+        assert_eq!(out, vec![(180, StartDictation), (1180, StopDictation)]);
     }
 
     #[test]
@@ -1041,9 +1080,9 @@ mod tests {
         assert_eq!(
             out,
             vec![
-                (0, START_HOLD),
+                (0, StartDictation),
                 (600, StopDictation),
-                (1000, START_HOLD),
+                (1000, StartDictation),
                 (1350, CancelDictation)
             ]
         );
@@ -1060,7 +1099,7 @@ mod tests {
                 In(200, BindingPressed),
             ],
         );
-        assert_eq!(out, vec![(0, START_FREE), (200, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (200, StopDictation)]);
     }
 
     #[test]
@@ -1074,7 +1113,7 @@ mod tests {
                 In(600, BindingReleased),
             ],
         );
-        assert_eq!(out, vec![(0, START_HOLD), (600, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (600, StopDictation)]);
     }
 
     #[test]
@@ -1093,9 +1132,9 @@ mod tests {
         assert_eq!(
             out,
             vec![
-                (0, START_HOLD),
+                (0, StartDictation),
                 (200, StopDictation),
-                (300, START_HOLD),
+                (300, StartDictation),
                 (349, CancelDictation),
             ]
         );
@@ -1114,7 +1153,7 @@ mod tests {
                 In(200, BindingPressed), // not swallowed as a double-tap
             ],
         );
-        assert_eq!(out, vec![(0, START_FREE), (200, StopDictation)]);
+        assert_eq!(out, vec![(0, StartDictation), (200, StopDictation)]);
     }
 
     #[test]
@@ -1130,7 +1169,7 @@ mod tests {
                 In(700, BindingReleased),
             ],
         );
-        assert_eq!(out, vec![(10, START_HOLD), (600, StopDictation)]);
+        assert_eq!(out, vec![(10, StartDictation), (600, StopDictation)]);
     }
 
     /// Table-driven: held duration decides stop vs deferred cancel.
@@ -1147,12 +1186,12 @@ mod tests {
             if stops {
                 assert_eq!(
                     out,
-                    vec![(0, START_HOLD), (held_ms, StopDictation)],
+                    vec![(0, StartDictation), (held_ms, StopDictation)],
                     "held {held_ms}ms"
                 );
                 assert_eq!(m.next_deadline(), None);
             } else {
-                assert_eq!(out, vec![(0, START_HOLD)], "held {held_ms}ms");
+                assert_eq!(out, vec![(0, StartDictation)], "held {held_ms}ms");
                 assert!(m.next_deadline().is_some(), "held {held_ms}ms arms cancel");
             }
         }

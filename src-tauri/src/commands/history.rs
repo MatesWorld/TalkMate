@@ -5,7 +5,6 @@ use tauri::{AppHandle, State};
 #[tauri::command]
 #[specta::specta]
 pub async fn get_history_entries(
-    _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
     cursor: Option<i64>,
     limit: Option<usize>,
@@ -19,7 +18,6 @@ pub async fn get_history_entries(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_dictation_stats(
-    _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
 ) -> Result<DictationStats, String> {
     let history = Arc::clone(&history_manager);
@@ -32,7 +30,6 @@ pub async fn get_dictation_stats(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_history_entries(
-    _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
     query: String,
     limit: usize,
@@ -47,7 +44,6 @@ pub async fn search_history_entries(
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_history_entry(
-    _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
     id: i64,
 ) -> Result<(), String> {

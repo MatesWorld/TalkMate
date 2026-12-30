@@ -1,5 +1,4 @@
 #if DEBUG
-import SwiftUI
 import TalkMateCore
 import UIKit
 
@@ -63,21 +62,21 @@ enum LoopsHarness {
             let t0 = ContinuousClock.now
             _ = await ComputerLink.shared.reached()
             let t1 = ContinuousClock.now
-            let raw = try await onScreen { try await speech.transcribePage(pcmFile: file, directory: directory, id: id, page: hear).text }
+            let raw = try await whileOnScreen(logName: logName) { try await speech.transcribePage(pcmFile: file, directory: directory, id: id, page: hear).text }
             guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DictationError.noWords }
             let t2 = ContinuousClock.now
             if cleans {
-                try await onScreen { try await engine.loadCleanup(file: tier.file, prefix: prefix) }
-                let (text, outcome) = try await onScreen { try await cleaner.clean(raw, settings: settings, context: nil, runner: engine) }
+                try await whileOnScreen(logName: logName) { try await engine.loadCleanup(file: tier.file, prefix: prefix) }
+                let (text, outcome) = try await whileOnScreen(logName: logName) { try await cleaner.clean(raw, settings: settings, context: nil, runner: engine) }
                 guard outcome == .cleaned, !text.isEmpty else { throw DictationError.cleanup(outcome) }
             }
-            return (ms(t0, t1), ms(t1, t2), ms(t2, .now))
+            return (milliseconds(since: t0, to: t1), milliseconds(since: t1, to: t2), milliseconds(since: t2))
         }
 
         // Stop, after the paired computer's minute away is over, as in the keyboard's log: the
         // keyboard asks it at Stop. Its away time is put back afterwards.
         do {
-            try await onScreen { try await engine.loadSpeech() }
+            try await whileOnScreen(logName: logName) { try await engine.loadSpeech() }
             let inUse = ComputerStore.active != nil
             let away = ComputerStore.awayUntil
             defer { if inUse { ComputerStore.awayUntil = away } }
@@ -105,8 +104,8 @@ enum LoopsHarness {
         for cycle in 1...8 {
             var completed = false
             do {
-                try await onScreen { try await engine.loadSpeech() }
-                try await onScreen { try await engine.loadCleanup(file: tier.file, prefix: prefix) }
+                try await whileOnScreen(logName: logName) { try await engine.loadSpeech() }
+                try await whileOnScreen(logName: logName) { try await engine.loadCleanup(file: tier.file, prefix: prefix) }
                 _ = try await dictate(long.1, cleans: true)
                 completed = true
             } catch {
@@ -134,7 +133,7 @@ enum LoopsHarness {
         // Many dictations on one page.
         var dictations: [Double] = []
         do {
-            try await onScreen { try await engine.loadSpeech() }
+            try await whileOnScreen(logName: logName) { try await engine.loadSpeech() }
             for n in 1...15 {
                 _ = try await dictate(long.1, cleans: true)
                 try? await Task.sleep(for: .milliseconds(500))
@@ -156,36 +155,5 @@ enum LoopsHarness {
         guard footprints.count > 3 else { return .infinity }
         return (footprints.last! - footprints[2]) / Double(footprints.count - 3)
     }
-
-    /// Runs `work` again while TalkMate is hidden, such as when the phone locks.
-    private static func onScreen<T>(_ work: () async throws -> T) async throws -> T {
-        for _ in 0..<300 {
-            do { return try await work() } catch GPUEngineError.interrupted {
-                WebGPUBenchmark.appendLog(logName, "interrupted: TalkMate was hidden, trying again")
-                try await Task.sleep(for: .seconds(2))
-            }
-        }
-        throw GPUEngineError.interrupted
-    }
-
-    private static func ms(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Double {
-        from.duration(to: to) / .milliseconds(1)
-    }
-}
-
-/// A small on-screen view for the GPU page, which runs GPU work only in a window.
-struct LoopsHarnessView: UIViewRepresentable {
-    let onStatus: (String) -> Void
-
-    func makeUIView(context: Context) -> UIView {
-        let host = UIView(frame: CGRect(x: 0, y: 0, width: 4, height: 4))
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            await LoopsHarness.run(host: host, status: onStatus)
-        }
-        return host
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 #endif

@@ -15,7 +15,7 @@
 //   - Precomputed Cross-KV, batched prompt prefill, speculative draft verification
 
 import {
-  GPUBufferSet, GPUCallQueue, GPUExecutionError, UniformArena, assertGPUExecution, fetchFileSize, makeComputePipeline, readNonZeroCheck, requireFeatures, streamFileToGPUBuffer, withErrorScopes,
+  GPUBufferSet, GPUCallQueue, GPUExecutionError, UniformArena, assertGPUExecution, fetchFileSize, makeComputePipeline, readNonZeroCheck, rmsNormBody, requireFeatures, streamFileToGPUBuffer, withErrorScopes,
 } from "./gpu.js";
 
 // ============================================================================
@@ -313,6 +313,48 @@ function parseMILWeights(milText) {
 // 3. High-Performance WGSL Compute Shaders
 // ============================================================================
 
+const WGSL_READ_F16 = /* wgsl */ `
+fn read_f16_idx(idx: u32) -> f32 {
+  let w = W[idx >> 1u];
+  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
+  return unpack2x16float(h).x;
+}
+`.trim();
+
+const WGSL_READ_I8 = /* wgsl */ `
+fn read_i8_at(byte_off: u32) -> f32 {
+  let u = (W[byte_off >> 2u] >> ((byte_off & 3u) * 8u)) & 0xFFu;
+  return f32(select(i32(u), i32(u) - 256, u >= 128u));
+}
+`.trim();
+
+const WGSL_TILE_FMA = /* wgsl */ `
+      let a0 = As[ar0 + kk];
+      t0 = fma(vec4<f16>(a0.x), b0, t0); t0 = fma(vec4<f16>(a0.y), b1, t0);
+      t0 = fma(vec4<f16>(a0.z), b2, t0); t0 = fma(vec4<f16>(a0.w), b3, t0);
+      let a1 = As[ar1 + kk];
+      t1 = fma(vec4<f16>(a1.x), b0, t1); t1 = fma(vec4<f16>(a1.y), b1, t1);
+      t1 = fma(vec4<f16>(a1.z), b2, t1); t1 = fma(vec4<f16>(a1.w), b3, t1);
+      let a2 = As[ar2 + kk];
+      t2 = fma(vec4<f16>(a2.x), b0, t2); t2 = fma(vec4<f16>(a2.y), b1, t2);
+      t2 = fma(vec4<f16>(a2.z), b2, t2); t2 = fma(vec4<f16>(a2.w), b3, t2);
+      let a3 = As[ar3 + kk];
+      t3 = fma(vec4<f16>(a3.x), b0, t3); t3 = fma(vec4<f16>(a3.y), b1, t3);
+      t3 = fma(vec4<f16>(a3.z), b2, t3); t3 = fma(vec4<f16>(a3.w), b3, t3);
+      let a4 = As[ar4 + kk];
+      t4 = fma(vec4<f16>(a4.x), b0, t4); t4 = fma(vec4<f16>(a4.y), b1, t4);
+      t4 = fma(vec4<f16>(a4.z), b2, t4); t4 = fma(vec4<f16>(a4.w), b3, t4);
+      let a5 = As[ar5 + kk];
+      t5 = fma(vec4<f16>(a5.x), b0, t5); t5 = fma(vec4<f16>(a5.y), b1, t5);
+      t5 = fma(vec4<f16>(a5.z), b2, t5); t5 = fma(vec4<f16>(a5.w), b3, t5);
+      let a6 = As[ar6 + kk];
+      t6 = fma(vec4<f16>(a6.x), b0, t6); t6 = fma(vec4<f16>(a6.y), b1, t6);
+      t6 = fma(vec4<f16>(a6.z), b2, t6); t6 = fma(vec4<f16>(a6.w), b3, t6);
+      let a7 = As[ar7 + kk];
+      t7 = fma(vec4<f16>(a7.x), b0, t7); t7 = fma(vec4<f16>(a7.y), b1, t7);
+      t7 = fma(vec4<f16>(a7.z), b2, t7); t7 = fma(vec4<f16>(a7.w), b3, t7);
+`.trim();
+
 // V2 Encoder Q8 GEMM: BM=64, BN=64, BK=32, pre-scaled f16 Bs[BK, BN], vec4<f16> outer-product FMA
 // accumulated into vec4<f32> per K-tile! 2x less weight DRAM reads + 2x Apple GPU f16 ALU!
 const WGSL_Q8_GEMM = /* wgsl */ `
@@ -348,11 +390,7 @@ fn read_i8_at(byte_off: u32) -> f32 {
   let u = W[byte_off >> 2u];
   return f32(extractBits(i32(u), (byte_off & 3u) * 8u, 8u));
 }
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
+${WGSL_READ_F16}
 fn unpack_i8x4(word: u32) -> vec4<f32> {
   let w = i32(word);
   return vec4<f32>(
@@ -455,37 +493,7 @@ fn main(
       let b2 = Bs[bb + 32u];
       let b3 = Bs[bb + 48u];
 
-      let a0 = As[ar0 + kk];
-      t0 = fma(vec4<f16>(a0.x), b0, t0); t0 = fma(vec4<f16>(a0.y), b1, t0);
-      t0 = fma(vec4<f16>(a0.z), b2, t0); t0 = fma(vec4<f16>(a0.w), b3, t0);
-
-      let a1 = As[ar1 + kk];
-      t1 = fma(vec4<f16>(a1.x), b0, t1); t1 = fma(vec4<f16>(a1.y), b1, t1);
-      t1 = fma(vec4<f16>(a1.z), b2, t1); t1 = fma(vec4<f16>(a1.w), b3, t1);
-
-      let a2 = As[ar2 + kk];
-      t2 = fma(vec4<f16>(a2.x), b0, t2); t2 = fma(vec4<f16>(a2.y), b1, t2);
-      t2 = fma(vec4<f16>(a2.z), b2, t2); t2 = fma(vec4<f16>(a2.w), b3, t2);
-
-      let a3 = As[ar3 + kk];
-      t3 = fma(vec4<f16>(a3.x), b0, t3); t3 = fma(vec4<f16>(a3.y), b1, t3);
-      t3 = fma(vec4<f16>(a3.z), b2, t3); t3 = fma(vec4<f16>(a3.w), b3, t3);
-
-      let a4 = As[ar4 + kk];
-      t4 = fma(vec4<f16>(a4.x), b0, t4); t4 = fma(vec4<f16>(a4.y), b1, t4);
-      t4 = fma(vec4<f16>(a4.z), b2, t4); t4 = fma(vec4<f16>(a4.w), b3, t4);
-
-      let a5 = As[ar5 + kk];
-      t5 = fma(vec4<f16>(a5.x), b0, t5); t5 = fma(vec4<f16>(a5.y), b1, t5);
-      t5 = fma(vec4<f16>(a5.z), b2, t5); t5 = fma(vec4<f16>(a5.w), b3, t5);
-
-      let a6 = As[ar6 + kk];
-      t6 = fma(vec4<f16>(a6.x), b0, t6); t6 = fma(vec4<f16>(a6.y), b1, t6);
-      t6 = fma(vec4<f16>(a6.z), b2, t6); t6 = fma(vec4<f16>(a6.w), b3, t6);
-
-      let a7 = As[ar7 + kk];
-      t7 = fma(vec4<f16>(a7.x), b0, t7); t7 = fma(vec4<f16>(a7.y), b1, t7);
-      t7 = fma(vec4<f16>(a7.z), b2, t7); t7 = fma(vec4<f16>(a7.w), b3, t7);
+      ${WGSL_TILE_FMA}
     }
     c0 += vec4<f32>(t0); c1 += vec4<f32>(t1); c2 += vec4<f32>(t2); c3 += vec4<f32>(t3);
     c4 += vec4<f32>(t4); c5 += vec4<f32>(t5); c6 += vec4<f32>(t6); c7 += vec4<f32>(t7);
@@ -542,15 +550,8 @@ var<workgroup> Bs: array<f16, 2048>;      // [32 Cin, 64 pixels]
 var<workgroup> Zp: array<f32, 64>;
 var<workgroup> Sc: array<f32, 64>;
 
-fn read_i8_at(byte_off: u32) -> f32 {
-  let u = (W[byte_off >> 2u] >> ((byte_off & 3u) * 8u)) & 0xFFu;
-  return f32(select(i32(u), i32(u) - 256, u >= 128u));
-}
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
+${WGSL_READ_I8}
+${WGSL_READ_F16}
 fn unpack_i8x4(word: u32) -> vec4<f32> {
   let b0 = i32(word & 0xFFu);
   let b1 = i32((word >> 8u) & 0xFFu);
@@ -670,30 +671,7 @@ fn conv1x1_tiled(
       let b2 = vec4<f16>(Bs[kb2], Bs[kb2 + 1u], Bs[kb2 + 2u], Bs[kb2 + 3u]);
       let b3 = vec4<f16>(Bs[kb3], Bs[kb3 + 1u], Bs[kb3 + 2u], Bs[kb3 + 3u]);
 
-      let a0 = As[ar0 + kk];
-      t0 = fma(vec4<f16>(a0.x), b0, t0); t0 = fma(vec4<f16>(a0.y), b1, t0);
-      t0 = fma(vec4<f16>(a0.z), b2, t0); t0 = fma(vec4<f16>(a0.w), b3, t0);
-      let a1 = As[ar1 + kk];
-      t1 = fma(vec4<f16>(a1.x), b0, t1); t1 = fma(vec4<f16>(a1.y), b1, t1);
-      t1 = fma(vec4<f16>(a1.z), b2, t1); t1 = fma(vec4<f16>(a1.w), b3, t1);
-      let a2 = As[ar2 + kk];
-      t2 = fma(vec4<f16>(a2.x), b0, t2); t2 = fma(vec4<f16>(a2.y), b1, t2);
-      t2 = fma(vec4<f16>(a2.z), b2, t2); t2 = fma(vec4<f16>(a2.w), b3, t2);
-      let a3 = As[ar3 + kk];
-      t3 = fma(vec4<f16>(a3.x), b0, t3); t3 = fma(vec4<f16>(a3.y), b1, t3);
-      t3 = fma(vec4<f16>(a3.z), b2, t3); t3 = fma(vec4<f16>(a3.w), b3, t3);
-      let a4 = As[ar4 + kk];
-      t4 = fma(vec4<f16>(a4.x), b0, t4); t4 = fma(vec4<f16>(a4.y), b1, t4);
-      t4 = fma(vec4<f16>(a4.z), b2, t4); t4 = fma(vec4<f16>(a4.w), b3, t4);
-      let a5 = As[ar5 + kk];
-      t5 = fma(vec4<f16>(a5.x), b0, t5); t5 = fma(vec4<f16>(a5.y), b1, t5);
-      t5 = fma(vec4<f16>(a5.z), b2, t5); t5 = fma(vec4<f16>(a5.w), b3, t5);
-      let a6 = As[ar6 + kk];
-      t6 = fma(vec4<f16>(a6.x), b0, t6); t6 = fma(vec4<f16>(a6.y), b1, t6);
-      t6 = fma(vec4<f16>(a6.z), b2, t6); t6 = fma(vec4<f16>(a6.w), b3, t6);
-      let a7 = As[ar7 + kk];
-      t7 = fma(vec4<f16>(a7.x), b0, t7); t7 = fma(vec4<f16>(a7.y), b1, t7);
-      t7 = fma(vec4<f16>(a7.z), b2, t7); t7 = fma(vec4<f16>(a7.w), b3, t7);
+      ${WGSL_TILE_FMA}
     }
     acc0 += vec4<f32>(t0); acc1 += vec4<f32>(t1); acc2 += vec4<f32>(t2); acc3 += vec4<f32>(t3);
     acc4 += vec4<f32>(t4); acc5 += vec4<f32>(t5); acc6 += vec4<f32>(t6); acc7 += vec4<f32>(t7);
@@ -747,39 +725,9 @@ struct Params {
 
 var<workgroup> smem: array<f32, 64>;
 
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
+${WGSL_READ_F16}
 
-@compute @workgroup_size(64, 1, 1)
-fn main(
-  @builtin(workgroup_id) wgid: vec3<u32>,
-  @builtin(local_invocation_id) lid: vec3<u32>
-) {
-  let m = wgid.x;
-  let tid = lid.x;
-  if (m >= p.M) { return; }
-  let xb = p.x_off + m * p.D;
-  var ssq: f32 = 0.0;
-  for (var i: u32 = tid; i < p.D; i += 64u) {
-    let v = X[xb + i];
-    ssq += v * v;
-  }
-  smem[tid] = ssq;
-  workgroupBarrier();
-  if (tid < 32u) { smem[tid] += smem[tid + 32u]; } workgroupBarrier();
-  if (tid < 16u) { smem[tid] += smem[tid + 16u]; } workgroupBarrier();
-  if (tid < 8u)  { smem[tid] += smem[tid + 8u]; }  workgroupBarrier();
-  if (tid < 4u)  { smem[tid] += smem[tid + 4u]; }  workgroupBarrier();
-  if (tid < 2u)  { smem[tid] += smem[tid + 2u]; }  workgroupBarrier();
-  let inv = inverseSqrt((smem[0] + smem[1]) / f32(p.D) + p.eps);
-  let yb = p.y_off + m * p.D;
-  for (var i: u32 = tid; i < p.D; i += 64u) {
-    Y[yb + i] = X[xb + i] * inv * read_f16_idx(p.w_u16_off + i);
-  }
-}
+${rmsNormBody("read_f16_idx(p.w_u16_off + i)")}
 `;
 
 // Encoder QK-RMSNorm (FP16 weights) + NEOX RoPE (CoreML cos_5/sin_5 INT8 table or theta=10000 fallback)
@@ -805,15 +753,8 @@ struct Params {
 
 var<workgroup> smem: array<f32, 64>;
 
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
-fn read_i8_at(byte_off: u32) -> f32 {
-  let u = (W[byte_off >> 2u] >> ((byte_off & 3u) * 8u)) & 0xFFu;
-  return f32(select(i32(u), i32(u) - 256, u >= 128u));
-}
+${WGSL_READ_F16}
+${WGSL_READ_I8}
 
 @compute @workgroup_size(64, 1, 1)
 fn main(
@@ -1053,15 +994,8 @@ struct Params {
 
 var<workgroup> glu_sh: array<f32, 384>; // 24 frames (16 + 2*4 halo) x 16 channels
 
-fn read_i8_at(byte_off: u32) -> f32 {
-  let u = (W[byte_off >> 2u] >> ((byte_off & 3u) * 8u)) & 0xFFu;
-  return f32(select(i32(u), i32(u) - 256, u >= 128u));
-}
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
+${WGSL_READ_I8}
+${WGSL_READ_F16}
 
 @compute @workgroup_size(16, 16, 1)
 fn main(
@@ -1237,15 +1171,6 @@ fn dot_q4_blk(qw: vec4<u32>, x_base4: u32, sc: f32, xsum: f32) -> f32 {
 fn f16x8_lo(u: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(u.x), unpack2x16float(u.y)); }
 fn f16x8_hi(u: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(u.z), unpack2x16float(u.w)); }
 
-fn dot_f16_blk(bi: u32, x_base4: u32) -> f32 {
-  var acc: f32 = 0.0;
-  for (var w: u32 = 0u; w < 4u; w++) {
-    let u = Q[bi * 4u + w];
-    acc += dot(f16x8_lo(u), Xs[x_base4 + w * 2u]) + dot(f16x8_hi(u), Xs[x_base4 + w * 2u + 1u]);
-  }
-  return acc;
-}
-
 fn dot_q8_blk(w0: vec4<u32>, w1: vec4<u32>, x_base4: u32, sc: f32, xsum: f32) -> f32 {
   var acc: f32 = 0.0;
   let mask = 0xFFu;
@@ -1293,9 +1218,7 @@ fn main_mv(
     if (row < p.N) {
       let bi = row_blk + (k0 >> 5u) + lane;
       let lb4 = lane * 8u;
-      if (p.mode == 16u) {
-        acc += dot_f16_blk(bi, lb4);
-      } else if (p.mode == 4u) {
+      if (p.mode == 4u) {
         acc += dot_q4_blk(Q[bi], lb4, f32(S[bi]), Xsum[lane]);
       } else {
         acc += dot_q8_blk(Q[bi * 2u], Q[bi * 2u + 1u], lb4, f32(S[bi]), Xsum[lane]);
@@ -1815,11 +1738,7 @@ struct Params {
 
 var<workgroup> smem: array<f32, 64>;
 
-fn read_f16_idx(idx: u32) -> f32 {
-  let w = W[idx >> 1u];
-  let h = select(w & 0xFFFFu, w >> 16u, (idx & 1u) != 0u);
-  return unpack2x16float(h).x;
-}
+${WGSL_READ_F16}
 
 @compute @workgroup_size(64, 1, 1)
 fn main(
@@ -2586,7 +2505,6 @@ export class WebGPUCohere {
       encNormToC: mkMat(this.encWBuf, this.encNorm, this.encBufC),
       encAToX: mkMat(this.encWBuf, this.encBufA, this.encX),
       encBToX: mkMat(this.encWBuf, this.encBufB, this.encX),
-      encCToX: mkMat(this.encWBuf, this.encBufC, this.encX),
       encConvMid: mkMat(this.encWBuf, this.encBufA, this.encBufB),
       encProj: mkMat(this.encWBuf, this.encNorm, this.encHidden),
       encRope: d.createBindGroup({

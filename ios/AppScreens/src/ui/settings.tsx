@@ -140,7 +140,6 @@ export function SettingPicker<Id extends string>({
         {label}
       </Txt>
       <Menu
-        title={label}
         options={options}
         value={value}
         onChange={onChange}

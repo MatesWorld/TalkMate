@@ -3,12 +3,6 @@ import SwiftUI
 import TalkMateCore
 import UIKit
 
-/// What the Notes tab's editor is open on. A new note gets its id with its first text.
-enum NoteRoute: Hashable {
-    case note(String)
-    case new(UUID, title: String?)
-}
-
 /// Opens the Swift pages and dialogs that stay native, for the bridge handlers. Each opens from
 /// the top-most view controller, so it also comes up over a form sheet of the screens.
 @MainActor
@@ -46,7 +40,7 @@ final class NativePresenter: NativePresenting {
 
     func addModel(kind: ModelKind) {
         guard let coordinator else { return }
-        open(Sheet()) { AddModelView(coordinator: coordinator, kind: kind) }
+        open(Sheet(), showsUndo: true) { AddModelView(coordinator: coordinator, kind: kind) }
     }
 
     func scanCode(accepts: @escaping (String) -> Bool) async -> String? {
@@ -69,6 +63,7 @@ final class NativePresenter: NativePresenting {
 
     /// `RootView` goes to the Notes tab when this fills.
     func openNote(id: String?, title: String?) {
+        deletes?.keepAll()
         notePath = [id.map(NoteRoute.note) ?? .new(UUID(), title: title)]
     }
 
@@ -109,8 +104,9 @@ final class NativePresenter: NativePresenting {
     /// Opens a SwiftUI sheet over whatever is on screen. An unseen page goes on top and the sheet
     /// opens from it, so the sheet is SwiftUI's own, with its detents and its own way to close,
     /// and the page goes with it. `closed` runs once the sheet has gone.
-    private func open(_ sheet: Sheet, closed: @escaping () -> Void = {}, @ViewBuilder content: @escaping () -> some View) {
+    private func open(_ sheet: Sheet, showsUndo: Bool = false, closed: @escaping () -> Void = {}, @ViewBuilder content: @escaping () -> some View) {
         guard let top = Self.top else { return }
+        if !showsUndo { deletes?.keepAll() }
         let anchor = Self.anchor()
         let dressing = Dressing(presenter: self, deletes: deletes)
         anchor.rootView = AnyView(SheetAnchor(sheet: sheet, content: { content().modifier(dressing) }) { [weak anchor] in

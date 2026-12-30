@@ -58,6 +58,24 @@ public enum KeyHapticStrength: String, CaseIterable, Sendable {
     }
 }
 
+/// Only retry a failed tick once with a fresh engine. Repeated taps during the
+/// cooldown use UIKit without attempting to build another engine.
+struct KeyHapticRetry {
+    private var retryAt: TimeInterval = -.infinity
+
+    func ready(at now: TimeInterval) -> Bool { now >= retryAt }
+
+    mutating func play(now: () -> TimeInterval, attempt: () -> Bool, reset: () -> Void) -> Bool {
+        guard ready(at: now()) else { return false }
+        if attempt() { return true }
+        reset()
+        if attempt() { return true }
+        reset()
+        retryAt = now() + 0.5
+        return false
+    }
+}
+
 #if os(iOS)
 import CoreHaptics
 import UIKit
@@ -70,14 +88,11 @@ import UIKit
 /// impact feedback when Core Haptics is unavailable or temporarily interrupted.
 @MainActor
 public final class CoreHapticsKeyTickDriver {
-    private static let failureCooldown: TimeInterval = 0.5
-
     private let supportsHaptics: Bool
     private var engine: CHHapticEngine?
     private var players: [KeyHapticStrength: CHHapticPatternPlayer] = [:]
     private var needsStart = true
-    private var needsRebuild = false
-    private var lastFailureAt: TimeInterval = -.infinity
+    private var retry = KeyHapticRetry()
     private var fallbackGenerator: UIImpactFeedbackGenerator?
     private var fallbackStyle: KeyHapticStrength.UIKitFallbackStyle?
 
@@ -91,7 +106,7 @@ public final class CoreHapticsKeyTickDriver {
 
     /// Warms the Core Haptics engine asynchronously when the keyboard appears.
     public func prepare() {
-        guard ensureReady(), needsStart, let engine else { return }
+        guard retry.ready(at: ProcessInfo.processInfo.systemUptime), ensureReady(), needsStart, let engine else { return }
         needsStart = false
         engine.start { [weak self] error in
             guard error != nil else { return }
@@ -105,16 +120,11 @@ public final class CoreHapticsKeyTickDriver {
 
     /// Plays a key tick at `strength` via Core Haptics, falling back to UIKit impact feedback.
     public func tick(strength: KeyHapticStrength) {
-        if supportsHaptics {
-            if playIfReady(strength: strength) { return }
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - lastFailureAt >= Self.failureCooldown {
-                tearDownCoreHaptics()
-                if playIfReady(strength: strength) { return }
-                lastFailureAt = now
-                tearDownCoreHaptics()
-            }
-        }
+        if supportsHaptics, retry.play(
+            now: { ProcessInfo.processInfo.systemUptime },
+            attempt: { playIfReady(strength: strength) },
+            reset: { tearDownCoreHaptics() }
+        ) { return }
         playUIKitFallback(strength: strength)
     }
 
@@ -130,7 +140,6 @@ public final class CoreHapticsKeyTickDriver {
         engine?.stop(completionHandler: nil)
         engine = nil
         needsStart = true
-        needsRebuild = false
     }
 
     private func playUIKitFallback(strength: KeyHapticStrength) {
@@ -193,12 +202,11 @@ public final class CoreHapticsKeyTickDriver {
                 }
                 engine = created
                 needsStart = true
-                needsRebuild = true
             } catch {
                 return false
             }
         }
-        if needsRebuild || players.isEmpty {
+        if players.isEmpty {
             guard let engine else { return false }
             var built: [KeyHapticStrength: CHHapticPatternPlayer] = [:]
             do {
@@ -216,10 +224,8 @@ public final class CoreHapticsKeyTickDriver {
                     built[strength] = try engine.makePlayer(with: pattern)
                 }
                 players = built
-                needsRebuild = false
             } catch {
                 players.removeAll()
-                needsRebuild = true
                 return false
             }
         }
@@ -228,7 +234,6 @@ public final class CoreHapticsKeyTickDriver {
 
     private func handleReset() {
         players.removeAll()
-        needsRebuild = true
         needsStart = true
     }
 }

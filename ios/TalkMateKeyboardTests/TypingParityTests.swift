@@ -236,6 +236,71 @@ struct KeyboardResponsivenessTests {
         #expect(popup.superview == nil)
     }
 
+    @Test func movingToAnIdenticalLineCannotUndoTheWrongParagraph() throws {
+        let prefix = "Other paragraph\nLast\n"
+        let inserted = "First\nLast"
+        let keyboard = try TypedKeyboard(prefix + inserted)
+        let field = keyboard.field
+        let draft = DictationDraft(.init(document: field.documentIdentifier, before: prefix, selection: nil, after: ""))
+        field.contextLimit = "Last".count
+        keyboard.controller.trackInsertion(inserted, draft: draft)
+        try #require(keyboard.bar.showsUndo)
+        field.adjustTextPosition(byCharacterOffset: -(inserted.utf16.count + 1))
+        try #require(field.documentContextBeforeInput == "Last")
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsUndo)
+        keyboard.bar.onUndoDictation?()
+        #expect(field.contents == prefix + inserted)
+
+        field.contextLimit = nil
+        field.adjustTextPosition(byCharacterOffset: inserted.utf16.count + 1)
+        keyboard.controller.trackInsertion(inserted, draft: draft)
+        field.documentIdentifier = UUID()
+        keyboard.bar.onUndoDictation?()
+        #expect(field.contents == prefix + inserted)
+        #expect(!keyboard.bar.showsUndo)
+    }
+
+    @Test(arguments: [false, true])
+    func holdingSpaceRespectsHaptics(enabled: Bool) async throws {
+        let keyboard = try TypedKeyboard("some text")
+        let keys = keyboard.keys
+        keys.hapticsEnabled = enabled
+        let touch = keyboard.press(keyboard.centre(" "))
+        defer { keys.touchesEnded([touch], with: nil) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !keys.isDraggingCursor && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(keys.isDraggingCursor)
+        #expect((keys.selectionHaptic != nil) == enabled)
+    }
+
+    @Test(arguments: ["hello", "hello "])
+    func slidingDeleteBackRestoresTheEntireSwipe(prefix: String) async throws {
+        let keyboard = try TypedKeyboard(prefix)
+        let keys = keyboard.keys
+        keys.onSwipeBegan?()
+        keys.onSwipe?("world".map { keyboard.centre($0) })
+        let deadline = ContinuousClock.now + .seconds(5)
+        while keyboard.field.text == prefix && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let inserted = keyboard.field.text
+        try #require(inserted.hasPrefix("hello ") && inserted.count > "hello w".count)
+        keys.onDeleteBegan?()
+        #expect(keyboard.field.text == prefix)
+        keys.onDeleteSwipeBegan?(100, 20)
+        for _ in 0..<2 {
+            keys.onDeleteSwipeMoved?(80)
+            #expect(keyboard.field.text.isEmpty)
+            keys.onDeleteSwipeMoved?(100)
+            #expect(keyboard.field.text == inserted)
+        }
+        keys.onDeleteEnded?()
+        #expect(keyboard.field.text == inserted)
+    }
+
     @Test func rolloverSlidingCancellationAndSwipeLeaveOnlyTheCurrentPreview() throws {
         let keyboard = try TypedKeyboard("we ")
         let keys = keyboard.keys
@@ -691,6 +756,19 @@ struct ReturnSelectionTests {
 
 @MainActor
 struct TypingParityTests {
+    @Test func nativeKeyboardTypesMatchFieldRoutes() {
+        let types: [(UIKeyboardType, KeyboardInputType)] = [
+            (.default, .default), (.asciiCapable, .asciiCapable), (.numbersAndPunctuation, .numbersAndPunctuation),
+            (.URL, .url), (.numberPad, .numberPad), (.phonePad, .phonePad), (.namePhonePad, .namePhonePad),
+            (.emailAddress, .emailAddress), (.decimalPad, .decimalPad), (.twitter, .twitter),
+            (.webSearch, .webSearch), (.asciiCapableNumberPad, .asciiCapableNumberPad)
+        ]
+        for (native, input) in types {
+            #expect(KeyboardFieldRouting.route(for: native) == KeyboardFieldRouting.route(for: input))
+        }
+        #expect(KeyboardFieldRouting.route(for: UIKeyboardType?.none) == KeyboardFieldRouting.route(for: KeyboardInputType?.none))
+    }
+
     private func typed(_ text: String, after context: String = "we saw ") throws -> String {
         let keyboard = try TypedKeyboard(context)
         keyboard.type(text)
@@ -879,8 +957,11 @@ struct KeyboardSpacingTests {
             input.frame.size.height = height + extra
             input.layoutIfNeeded()
             #expect(keyboard.controller.preferredContentSize.height == height)
-            #expect(talk.convert(talk.bounds, to: input).minY == 17)
-            #expect(keyboard.keys.convert(keyboard.keys.bounds, to: input).maxY == input.bounds.height)
+            let button = talk.convert(talk.bounds, to: input)
+            let keys = keyboard.keys.convert(keyboard.keys.bounds, to: input)
+            #expect(button.minY == 17 && button.height == 36)
+            if extra == 0 { #expect(keys.minY - button.maxY == 11) }
+            #expect(keys.maxY == input.bounds.height)
         }
     }
 

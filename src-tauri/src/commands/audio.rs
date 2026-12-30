@@ -1,4 +1,4 @@
-use crate::audio_toolkit::audio::{list_input_devices, list_output_devices, AudioRecorder};
+use crate::audio_toolkit::audio::{list_input_devices, list_output_devices, CpalDeviceInfo};
 use crate::managers::audio::AudioRecordingManager;
 use crate::settings::{get_settings, write_settings};
 use serde::{Deserialize, Serialize};
@@ -135,10 +135,16 @@ pub fn open_microphone_privacy_settings() -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_available_microphones() -> Result<Vec<AudioDevice>, String> {
-    // cpal device enumeration can stall — run it off the webview/main run loop.
-    tokio::task::spawn_blocking(|| {
-        let devices =
-            list_input_devices().map_err(|e| format!("Failed to list audio devices: {}", e))?;
+    available_devices(list_input_devices, "audio").await
+}
+
+async fn available_devices(
+    list: fn() -> Result<Vec<CpalDeviceInfo>, Box<dyn std::error::Error>>,
+    kind: &'static str,
+) -> Result<Vec<AudioDevice>, String> {
+    // cpal enumeration can stall, so keep it off the main thread.
+    tokio::task::spawn_blocking(move || {
+        let devices = list().map_err(|e| format!("Failed to list {kind} devices: {e}"))?;
 
         let mut result = vec![AudioDevice {
             index: "default".to_string(),
@@ -188,37 +194,8 @@ async fn change_microphone(
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_selected_microphone(app: AppHandle) -> Result<String, String> {
-    let settings = get_settings(&app);
-    Ok(settings
-        .selected_microphone
-        .unwrap_or_else(|| "default".to_string()))
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn get_available_output_devices() -> Result<Vec<AudioDevice>, String> {
-    // cpal device enumeration can stall — run it off the webview/main run loop.
-    tokio::task::spawn_blocking(|| {
-        let devices =
-            list_output_devices().map_err(|e| format!("Failed to list output devices: {}", e))?;
-
-        let mut result = vec![AudioDevice {
-            index: "default".to_string(),
-            name: "Default".to_string(),
-            is_default: true,
-        }];
-
-        result.extend(devices.into_iter().map(|d| AudioDevice {
-            index: d.index,
-            name: d.name,
-            is_default: false, // The explicit default is handled separately
-        }));
-
-        Ok::<_, String>(result)
-    })
-    .await
-    .map_err(|e| format!("audio task join failed: {}", e))?
+    available_devices(list_output_devices, "output").await
 }
 
 #[tauri::command]
@@ -236,26 +213,8 @@ pub fn set_selected_output_device(app: AppHandle, device_name: String) -> Result
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_selected_output_device(app: AppHandle) -> Result<String, String> {
-    let settings = get_settings(&app);
-    Ok(settings
-        .selected_output_device
-        .unwrap_or_else(|| "default".to_string()))
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn set_clamshell_microphone(app: AppHandle, device_name: String) -> Result<(), String> {
     change_microphone(app, device_name, true).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_clamshell_microphone(app: AppHandle) -> Result<String, String> {
-    let settings = get_settings(&app);
-    Ok(settings
-        .clamshell_microphone
-        .unwrap_or_else(|| "default".to_string()))
 }
 
 #[tauri::command]
@@ -263,32 +222,6 @@ pub fn get_clamshell_microphone(app: AppHandle) -> Result<String, String> {
 pub fn is_recording(app: AppHandle) -> bool {
     let audio_manager = app.state::<Arc<AudioRecordingManager>>();
     audio_manager.is_recording()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_microphone_channels(device_name: String) -> Result<u16, String> {
-    // cpal device enumeration and config queries can stall, so keep them off
-    // the webview/main run loop.
-    tokio::task::spawn_blocking(move || {
-        let device = if device_name.eq_ignore_ascii_case("default") {
-            crate::audio_toolkit::default_input_device()
-        } else {
-            list_input_devices()
-                .map_err(|e| format!("Failed to list audio devices: {e}"))?
-                .into_iter()
-                .find(|device| device.name == device_name)
-                .map(|device| device.device)
-        };
-
-        match device {
-            Some(device) => AudioRecorder::preferred_input_channel_count(&device)
-                .map_err(|e| format!("Failed to get microphone config: {e}")),
-            None => Ok(1),
-        }
-    })
-    .await
-    .map_err(|e| format!("audio task join failed: {e}"))?
 }
 
 #[tauri::command]

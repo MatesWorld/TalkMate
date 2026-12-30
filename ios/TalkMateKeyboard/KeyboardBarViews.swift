@@ -8,8 +8,7 @@ enum TalkMateBrand {
     static let accentLight = Color(red: 32 / 255, green: 29 / 255, blue: 29 / 255)
     static let accentDark = Color(red: 253 / 255, green: 252 / 255, blue: 252 / 255)
     static let accentMutedDark = Color(red: 94 / 255, green: 90 / 255, blue: 90 / 255)
-    /// The label on the accent: cream on ink in light, ink on cream in dark.
-    static let onAccentLight = accentDark
+    /// The label on the dark theme’s accent uses ink on cream.
     static let onAccentDark = accentLight
 }
 
@@ -51,8 +50,6 @@ final class DictationButtonState {
         case starting, recording, transcribing, cleaning
         /// After the Done Button, until the text is in.
         var processing: Bool { self == .transcribing || self == .cleaning }
-        /// Talk is gray under the spinner: the microphone is starting, or the text is processed.
-        var waiting: Bool { self == .starting || processing }
     }
     var onChange: (() -> Void)?
     var mode = Mode.blocked { didSet { if mode != oldValue { onChange?() } } }
@@ -74,12 +71,6 @@ final class DictationButtonState {
     /// Whether a tap on Talk does anything now: not while a dictation is processing.
     /// The tap and Talk's press feedback both read this.
     var talkActs: Bool { phase?.processing != true }
-
-    /// A tap on Talk, which `dictate` handles: it starts, stops, or says why it cannot.
-    func tapTalk(dictate: () -> Void) {
-        guard talkActs else { return }
-        dictate()
-    }
 }
 
 /// Builds the SwiftUI Options Screen host lazily when a tool is selected so
@@ -198,6 +189,7 @@ final class OptionsScreenModel: ObservableObject {
     }
 
     var items: [Item] {
+        guard available, loaded else { return [] }
         switch page {
         case .recents:
             let dictations = filter == .clipboard ? [] : shownHistory.map(Item.dictation)
@@ -209,6 +201,7 @@ final class OptionsScreenModel: ObservableObject {
     }
 
     func insertion(for item: Item) -> Insertion? {
+        guard available, loaded, page != nil else { return nil }
         switch item {
         case .dictation(let entry):
             guard entry.hasTranscript else { return nil }

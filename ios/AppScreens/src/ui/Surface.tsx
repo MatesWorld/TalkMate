@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useState } from 'react';
+import { Component, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -78,8 +78,8 @@ type BoundaryProps = { name: string; bridge: Bridge; children: React.ReactNode }
  * starts the surface afresh. The other tabs, dictation and the keyboard carry on. The error
  * goes to the device log through `app.jsError`.
  */
-class SurfaceBoundary extends Component<BoundaryProps, { failed: boolean; attempt: number }> {
-  state = { failed: false, attempt: 0 };
+class SurfaceBoundary extends Component<BoundaryProps, { failed: boolean }> {
+  state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
@@ -95,17 +95,10 @@ class SurfaceBoundary extends Component<BoundaryProps, { failed: boolean; attemp
 
   render() {
     if (this.state.failed) {
-      return <FailureView onRetry={() => this.setState(({ attempt }) => ({ failed: false, attempt: attempt + 1 }))} />;
+      return <FailureView onRetry={() => this.setState({ failed: false })} />;
     }
-    return <Attempt key={this.state.attempt}>{this.props.children}</Attempt>;
+    return this.props.children;
   }
-}
-
-/** Remounted by its key, so Try again starts everything under it afresh. */
-function Attempt({ children }: { children: React.ReactNode }) {
-  // The state exists only so the key change is what remounts the subtree.
-  useState(null);
-  return <>{children}</>;
 }
 
 const styles = StyleSheet.create({ canvas: { flex: 1, backgroundColor: palette.canvas } });

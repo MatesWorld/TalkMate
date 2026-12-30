@@ -77,13 +77,15 @@
             "notes.promoHidden",
             "usage.days",
             "usage.metric",
+            "usage.hiddenProviders",
             "screens.home.tip"
           ]
         },
         "result": {
           "values": {
             "notes.promoHidden": true,
-            "usage.days": 30,
+            "usage.days": 7,
+            "usage.hiddenProviders": "claude_api",
             "usage.metric": "Requests",
             "screens.home.tip": null
           }
@@ -580,6 +582,12 @@
       {
         "params": {
           "originalId": "v-2",
+          "original": {
+            "id": "v-2",
+            "term": "TalkMate",
+            "aliases": [],
+            "addedFromSuggestion": true
+          },
           "term": "Priya Raghunathan",
           "misspellings": null
         },
@@ -632,6 +640,13 @@
       {
         "params": {
           "originalId": "s-2",
+          "original": {
+            "id": "s-2",
+            "phrase": "email sign off",
+            "typedVersion": null,
+            "replacement": "Best regards,\nSam",
+            "aliases": []
+          },
           "phrase": "sign off",
           "replacement": "Best,\nSam",
           "typedVersion": "eml",
@@ -883,7 +898,7 @@
               }
             }
           ],
-          "busy": false,
+          "busy": true,
           "importing": {
             "progress": 0.5
           }
@@ -1230,6 +1245,11 @@
         }
       }
     ],
+    "devices.paste": [
+      {
+        "result": { "text": "482913" }
+      }
+    ],
     "devices.get": [
       {
         "result": {
@@ -1238,20 +1258,30 @@
               "id": "c-1",
               "name": "Studio PC",
               "state": "upToDate",
-              "lastSynced": "2026-12-23T08:50:00Z"
+              "lastSynced": "2026-12-23T08:50:00Z",
+              "kinds": [
+                "shortcut",
+                "vocabulary",
+                "note",
+                "dictation",
+                "clipboard"
+              ],
+              "transcription": false
             },
             {
               "id": "c-2",
               "name": "Old laptop",
               "state": "offline",
-              "lastSynced": null
+              "lastSynced": null,
+              "kinds": [
+                "shortcut",
+                "vocabulary",
+                "note",
+                "dictation",
+                "clipboard"
+              ],
+              "transcription": null
             }
-          ],
-          "kinds": [
-            "shortcut",
-            "vocabulary",
-            "note",
-            "dictation"
           ]
         }
       }
@@ -1260,7 +1290,8 @@
       {
         "params": {
           "kind": "clipboard",
-          "on": true
+          "on": true,
+          "id": "c-1"
         }
       }
     ],
@@ -1276,14 +1307,19 @@
         "result": {
           "outcome": "paired",
           "name": "Studio PC"
-        }
+        },
+        "params": {}
       },
       {
         "result": {
           "outcome": "cancelled",
           "name": null
-        }
+        },
+        "params": {}
       }
+    ],
+    "devices.refresh": [
+      { "params": { "id": "c-1" } }
     ],
     "devices.syncNow": [
       {}
@@ -1371,37 +1407,7 @@
         }
       }
     ],
-    "computer.setInUse": [
-      {
-        "params": {
-          "on": false
-        }
-      }
-    ],
     "computer.check": [
-      {}
-    ],
-    "computer.pair": [
-      {
-        "params": {
-          "from": "scan"
-        },
-        "result": {
-          "outcome": "paired",
-          "name": "Sam’s MacBook"
-        }
-      },
-      {
-        "params": {
-          "from": "paste"
-        },
-        "result": {
-          "outcome": "notACode",
-          "name": null
-        }
-      }
-    ],
-    "computer.disconnect": [
       {}
     ],
     "computer.chooseSpeech": [
@@ -2092,7 +2098,7 @@
               }
             }
           ],
-          "busy": false,
+          "busy": true,
           "importing": {
             "progress": 0.5
           }
@@ -2294,20 +2300,30 @@
             "id": "c-1",
             "name": "Studio PC",
             "state": "upToDate",
-            "lastSynced": "2026-12-23T08:50:00Z"
+            "lastSynced": "2026-12-23T08:50:00Z",
+            "kinds": [
+              "shortcut",
+              "vocabulary",
+              "note",
+              "dictation",
+              "clipboard"
+            ],
+            "transcription": false
           },
           {
             "id": "c-2",
             "name": "Old laptop",
             "state": "offline",
-            "lastSynced": null
+            "lastSynced": null,
+            "kinds": [
+              "shortcut",
+              "vocabulary",
+              "note",
+              "dictation",
+              "clipboard"
+            ],
+            "transcription": null
           }
-        ],
-        "kinds": [
-          "shortcut",
-          "vocabulary",
-          "note",
-          "dictation"
         ]
       }
     ],

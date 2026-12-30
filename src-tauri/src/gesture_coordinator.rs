@@ -73,7 +73,40 @@ impl ActiveGesture {
 
 struct PendingRelease {
     binding_id: String,
+    at: Instant,
     deadline: Instant,
+}
+
+fn deliver_release(
+    active: &mut Option<ActiveGesture>,
+    pending: &mut Option<PendingRelease>,
+    now: Instant,
+    apply: impl FnOnce(&mut ActiveGesture, Vec<GestureAction>),
+) {
+    if let Some(release) = pending.take_if(|p| now >= p.deadline) {
+        if let Some(gesture) = active
+            .as_mut()
+            .filter(|g| g.binding_id == release.binding_id)
+        {
+            let actions = gesture
+                .machine
+                .handle(GestureInput::BindingReleased, release.at);
+            apply(gesture, actions);
+        }
+    }
+}
+
+fn other_key_down(
+    active: &mut Option<ActiveGesture>,
+    pending: &mut Option<PendingRelease>,
+    at: Instant,
+    mut apply: impl FnMut(&mut ActiveGesture, Vec<GestureAction>),
+) {
+    deliver_release(active, pending, at, &mut apply);
+    if let Some(gesture) = active.as_mut() {
+        let actions = gesture.machine.handle(GestureInput::OtherKeyDown, at);
+        apply(gesture, actions);
+    }
 }
 
 type RetryClaim = Result<Option<(RecoverableDictation, u64)>, String>;
@@ -101,7 +134,7 @@ enum Command {
     Finish(Option<u64>),
     FinishAndSend,
     StopPhrase(u64, Arc<StopPhraseWatch>),
-    OtherKeyDown,
+    OtherKeyDown(Instant),
     ProcessingFinished(u64),
     RecordingFailed(u64),
     ClaimRetry(u64, tokio::sync::oneshot::Sender<RetryClaim>),
@@ -205,20 +238,9 @@ impl TranscriptionCoordinator {
 
                     if command.is_none() {
                         let now = Instant::now();
-                        if pending_release
-                            .as_ref()
-                            .is_some_and(|pending| now >= pending.deadline)
-                        {
-                            let pending = pending_release.take().expect("pending release");
-                            if let Some(gesture) = active
-                                .as_mut()
-                                .filter(|gesture| gesture.binding_id == pending.binding_id)
-                            {
-                                let actions =
-                                    gesture.machine.handle(GestureInput::BindingReleased, now);
-                                apply_actions(&app, gesture, actions);
-                            }
-                        }
+                        deliver_release(&mut active, &mut pending_release, now, |g, actions| {
+                            apply_actions(&app, g, actions)
+                        });
                         if let Some(gesture) = active.as_mut() {
                             let actions = gesture.machine.tick(now);
                             apply_actions(&app, gesture, actions);
@@ -265,7 +287,11 @@ impl TranscriptionCoordinator {
                             if !crate::pause::accepts_input() {
                                 continue;
                             }
-                            let now = Instant::now();
+                            // Opening the microphone can leave both taps queued.
+                            // Only an X11 repeat inside the physical gap may erase a release.
+                            deliver_release(&mut active, &mut pending_release, at, |g, actions| {
+                                apply_actions(&app, g, actions)
+                            });
                             // A dictation shortcut pressed while the editor is
                             // open dictates into it: the request it drives
                             // takes its presses and releases from then on.
@@ -359,7 +385,7 @@ impl TranscriptionCoordinator {
                             let mut first_tap = None;
                             if !pressed {
                                 if let Some(tap) = practice_tap.as_mut() {
-                                    tap.release(&binding_id, now);
+                                    tap.release(&binding_id, at);
                                     continue;
                                 }
                             } else if !active.as_ref().is_some_and(|g| g.machine.has_session()) {
@@ -377,9 +403,9 @@ impl TranscriptionCoordinator {
                                         RELEASE_GRACE
                                     };
                                     first_tap = previous
-                                        .filter(|tap| tap.completes(&binding_id, now, grace));
+                                        .filter(|tap| tap.completes(&binding_id, at, grace));
                                     if first_tap.is_none() {
-                                        practice_tap = Some(PracticeTap::new(binding_id, now));
+                                        practice_tap = Some(PracticeTap::new(binding_id, at));
                                         crate::actions::Practice::FirstTap.emit(&app);
                                         continue;
                                     }
@@ -410,7 +436,7 @@ impl TranscriptionCoordinator {
                                 &mut pending_release,
                                 incoming,
                                 pressed,
-                                now,
+                                at,
                             ) else {
                                 continue;
                             };
@@ -584,26 +610,28 @@ impl TranscriptionCoordinator {
                                 finish(&app, gesture);
                             }
                         }
-                        Command::OtherKeyDown => {
+                        Command::OtherKeyDown(at) => {
                             practice_tap = None;
-                            if let Some(gesture) = active.as_mut() {
-                                let actions = gesture
-                                    .machine
-                                    .handle(GestureInput::OtherKeyDown, Instant::now());
-                                apply_actions(&app, gesture, actions);
-                            }
+                            other_key_down(&mut active, &mut pending_release, at, |g, actions| {
+                                apply_actions(&app, g, actions)
+                            });
                         }
                         Command::ProcessingFinished(generation) => {
-                            if clear_finished_gesture(
+                            if let Some(actions) = processing_finished(
                                 &mut active,
                                 &mut pending_release,
                                 generation,
                                 app.state::<Arc<AudioRecordingManager>>()
                                     .cancel_generation(),
+                                Instant::now(),
                             ) {
-                                // Release shared input resources here, serialized
-                                // with starts, rather than from an old pipeline worker.
-                                crate::shortcut::unregister_cancel_shortcut(&app);
+                                if let Some(gesture) = active.as_mut() {
+                                    apply_actions(&app, gesture, actions);
+                                }
+                                // A replayed recording owns Escape now.
+                                if !active.as_ref().is_some_and(|g| g.machine.is_dictating()) {
+                                    crate::shortcut::unregister_cancel_shortcut(&app);
+                                }
                             }
                         }
                     }
@@ -615,6 +643,19 @@ impl TranscriptionCoordinator {
             }
         });
         Self { tx }
+    }
+
+    /// CLI, signals and menu actions have no physical key-up.
+    pub fn toggle(&self, binding_id: &str, source: &str) {
+        for pressed in [true, false] {
+            self.send_input(
+                binding_id,
+                source,
+                pressed,
+                false,
+                TranscribeHotkeyKind::Standard,
+            );
+        }
     }
 
     pub fn send_input(
@@ -710,7 +751,7 @@ impl TranscriptionCoordinator {
     }
 
     pub fn notify_other_key_down(&self) {
-        let _ = self.tx.send(Command::OtherKeyDown);
+        let _ = self.tx.send(Command::OtherKeyDown(Instant::now()));
     }
 
     pub fn dictation_heard(&self, generation: u64) {
@@ -891,12 +932,14 @@ fn route_input<'a>(
 
     // Deferred even without an active gesture, so a key still held after its
     // recording ended cannot start another one by auto-repeating.
-    let deferred = !pressed
+    let deferred = !RELEASE_GRACE.is_zero()
+        && !pressed
         && incoming.mode == TriggerMode::Hold
         && incoming.shape != HotkeyShape::MouseButton;
     if deferred {
         *pending_release = Some(PendingRelease {
             binding_id: incoming.binding_id.clone(),
+            at: now,
             deadline: now + RELEASE_GRACE,
         });
     }
@@ -914,6 +957,36 @@ fn route_input<'a>(
     active.as_mut().filter(|_| !deferred)
 }
 
+/// Only a matching completion may release Escape or start queued input.
+/// Write requests own editor and selection state that ends with the request.
+fn processing_finished(
+    active: &mut Option<ActiveGesture>,
+    pending_release: &mut Option<PendingRelease>,
+    generation: u64,
+    current: u64,
+    at: Instant,
+) -> Option<Vec<GestureAction>> {
+    if generation != current {
+        return None;
+    }
+    let released = pending_release.take();
+    if let Some(gesture) = active.as_mut().filter(|g| g.binding_id != WRITE_ID) {
+        if let Some(release) = released.filter(|p| p.binding_id == gesture.binding_id) {
+            gesture
+                .machine
+                .handle(GestureInput::BindingReleased, release.at);
+        }
+        let actions = gesture
+            .machine
+            .handle(GestureInput::PipelineBusy(false), at);
+        if !actions.is_empty() {
+            return Some(actions);
+        }
+    }
+    *active = None;
+    Some(Vec::new())
+}
+
 fn clear_finished_gesture(
     active: &mut Option<ActiveGesture>,
     pending_release: &mut Option<PendingRelease>,
@@ -928,9 +1001,6 @@ fn clear_finished_gesture(
     true
 }
 
-/// Mirror the active gesture's double-tap latch to the overlay so the capsule
-/// shows the cancel/accept controls while latched (native's showsControls). No
-/// active gesture means not latched.
 /// Tell the capsule whether the dictation is hands-free (started by a toggle
 /// shortcut, or a hold that was double-tap latched): only then does it show
 /// its cancel and accept controls.
@@ -964,7 +1034,7 @@ fn finish(app: &AppHandle, gesture: &mut ActiveGesture) {
 fn apply_actions(app: &AppHandle, gesture: &mut ActiveGesture, actions: Vec<GestureAction>) {
     for action in actions {
         match action {
-            GestureAction::StartDictation { .. } => {
+            GestureAction::StartDictation => {
                 let Some(handler) = ACTION_MAP.get("transcribe") else {
                     warn!("No action for '{}'", gesture.binding_id);
                     continue;
@@ -1022,12 +1092,7 @@ fn hotkey_shape(hotkey: &str, kind: TranscribeHotkeyKind) -> HotkeyShape {
 mod tests {
     use super::*;
 
-    const START_HOLD: GestureAction = GestureAction::StartDictation {
-        requires_active_hold: true,
-    };
-    const START_FREE: GestureAction = GestureAction::StartDictation {
-        requires_active_hold: false,
-    };
+    use GestureAction::StartDictation;
 
     fn gesture(binding_id: &str, hotkey: &str, mode: TriggerMode) -> ActiveGesture {
         let shape = hotkey_shape(hotkey, TranscribeHotkeyKind::Standard);
@@ -1061,13 +1126,178 @@ mod tests {
     }
 
     #[test]
+    fn two_external_toggles_start_then_stop() {
+        for (binding, source) in [
+            ("transcribe", "CLI"),
+            ("transcribe", "SIGUSR2"),
+            (WRITE_ID, "Tray menu"),
+        ] {
+            let (tx, rx) = mpsc::channel();
+            let coordinator = TranscriptionCoordinator { tx };
+            let (mut active, mut pending) = (None, None);
+            coordinator.toggle(binding, source);
+            coordinator.toggle(binding, source);
+            let mut actions = Vec::new();
+            for command in rx.try_iter() {
+                let Command::Input {
+                    binding_id,
+                    hotkey,
+                    at,
+                    pressed,
+                    push_to_talk,
+                    ..
+                } = command
+                else {
+                    panic!("expected input")
+                };
+                assert!(!push_to_talk);
+                actions.extend(edge(
+                    &mut active,
+                    &mut pending,
+                    gesture(&binding_id, &hotkey, TriggerMode::Toggle),
+                    pressed,
+                    at,
+                ));
+            }
+            assert_eq!(
+                actions,
+                [StartDictation, GestureAction::StopDictation],
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_queued_second_press_latches_even_if_startup_took_longer_than_both_taps() {
+        let start = Instant::now() - Duration::from_secs(1);
+        let second = start + DOUBLE_TAP_INTERVAL;
+        let mut active = None;
+        let mut pending = None;
+        let key = || gesture("push_to_talk", "alt_left", TriggerMode::Hold);
+        assert_eq!(
+            edge(&mut active, &mut pending, key(), true, start),
+            [StartDictation]
+        );
+        assert!(edge(
+            &mut active,
+            &mut pending,
+            key(),
+            false,
+            start + Duration::from_millis(100)
+        )
+        .is_empty());
+        deliver_release(&mut active, &mut pending, second, |_, actions| {
+            assert!(actions.is_empty())
+        });
+        assert!(pending.is_none());
+        assert!(edge(&mut active, &mut pending, key(), true, second).is_empty());
+        assert!(active.unwrap().machine.is_latched());
+    }
+
+    #[test]
+    fn repeat_grace_never_extends_the_physical_hold() {
+        let start = Instant::now();
+        let release = start + Duration::from_millis(149);
+        let mut active = Some(gesture("push_to_talk", "ctrl+space", TriggerMode::Hold));
+        active
+            .as_mut()
+            .unwrap()
+            .machine
+            .handle(GestureInput::BindingPressed, start);
+        let deadline = release + Duration::from_millis(50);
+        let mut pending = Some(PendingRelease {
+            binding_id: "push_to_talk".into(),
+            at: release,
+            deadline,
+        });
+        deliver_release(
+            &mut active,
+            &mut pending,
+            deadline - Duration::from_millis(1),
+            |_, _| panic!("inside grace"),
+        );
+        let mut out = Vec::new();
+        deliver_release(&mut active, &mut pending, deadline, |_, actions| {
+            out = actions
+        });
+        assert_eq!(out, [GestureAction::CancelDictation]);
+    }
+
+    #[test]
+    fn queued_typing_after_repeat_grace_cannot_cancel_a_finished_hold() {
+        let start = Instant::now();
+        let mut active = None;
+        let mut pending = None;
+        let hold = || gesture("push_to_talk", "alt_left", TriggerMode::Hold);
+        assert_eq!(
+            edge(&mut active, &mut pending, hold(), true, start),
+            [StartDictation]
+        );
+        let at = start + Duration::from_millis(500);
+        let deadline = at + Duration::from_millis(50);
+        pending = Some(PendingRelease {
+            binding_id: "push_to_talk".into(),
+            at,
+            deadline,
+        });
+        let mut out = Vec::new();
+        other_key_down(&mut active, &mut pending, deadline, |_, actions| {
+            out.extend(actions)
+        });
+        assert_eq!(out, [GestureAction::StopDictation]);
+        assert!(pending.is_none());
+    }
+
+    #[test]
+    fn completion_replays_only_outstanding_presses_of_the_current_recording() {
+        use TriggerMode::{Hold, Toggle};
+        for (binding, mode, edges, expected) in [
+            ("push_to_talk", Hold, &[true][..], Some(StartDictation)),
+            ("push_to_talk", Hold, &[true, false], None),
+            ("hands_free", Toggle, &[true, false], Some(StartDictation)),
+            ("hands_free", Toggle, &[true, false, true, false], None),
+            (WRITE_ID, Toggle, &[true, false], None),
+        ] {
+            let now = Instant::now();
+            let key = || gesture(binding, "ctrl+space", mode);
+            let mut active = Some(key());
+            let mut pending = None;
+            let machine = &mut active.as_mut().unwrap().machine;
+            machine.handle(GestureInput::BindingPressed, now);
+            machine.handle(GestureInput::PipelineBusy(true), now);
+            machine.handle(GestureInput::BindingReleased, now);
+            for &pressed in edges {
+                assert!(edge(&mut active, &mut pending, key(), pressed, now).is_empty());
+            }
+            assert!(processing_finished(&mut active, &mut pending, 1, 2, now).is_none());
+            let out = processing_finished(&mut active, &mut pending, 2, 2, now).unwrap();
+            assert_eq!(out, expected.into_iter().collect::<Vec<_>>());
+            assert_eq!(active.is_some(), expected.is_some());
+            assert!(pending.is_none());
+            if let Some(gesture) = active.as_mut() {
+                assert_eq!(gesture.machine.is_held(), mode == Hold);
+                assert_eq!(is_hands_free(gesture), mode == Toggle);
+                let stop = if mode == Hold {
+                    GestureInput::BindingReleased
+                } else {
+                    GestureInput::BindingPressed
+                };
+                assert_eq!(
+                    gesture.machine.handle(stop, now + Duration::from_secs(1)),
+                    [GestureAction::StopDictation]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn key_released_after_its_recording_finished_does_not_block_other_bindings() {
         use TriggerMode::{Hold, Toggle};
         let now = Instant::now();
         for (finished, finished_mode) in [("hands_free", Toggle), ("push_to_talk", Hold)] {
-            for (next, hotkey, mode, start) in [
-                ("hands_free_2", "ctrl+shift+d", Toggle, START_FREE),
-                ("push_to_talk", "option", Hold, START_HOLD),
+            for (next, hotkey, mode) in [
+                ("hands_free_2", "ctrl+shift+d", Toggle),
+                ("push_to_talk", "option", Hold),
             ] {
                 let (mut active, mut pending) = (None, None);
                 let key = || gesture(finished, "ctrl+space", finished_mode);
@@ -1092,9 +1322,12 @@ mod tests {
                         true,
                         now
                     ),
-                    [start],
+                    [StartDictation],
                     "{finished} then {next}"
                 );
+                let current = active.as_ref().unwrap();
+                assert_eq!(current.machine.is_held(), mode == Hold);
+                assert_eq!(is_hands_free(current), mode == Toggle);
             }
         }
     }
@@ -1175,7 +1408,7 @@ mod tests {
         let (mut active, mut pending) = (None, None);
         assert_eq!(
             edge(&mut active, &mut pending, write("ctrl+alt+w"), true, now),
-            [START_FREE]
+            [StartDictation]
         );
         let later = now + Duration::from_millis(90);
         let request = active.as_mut().unwrap();
@@ -1197,7 +1430,7 @@ mod tests {
         let hold = gesture("push_to_talk", ptt, TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, hold, true, start),
-            [START_HOLD]
+            [StartDictation]
         );
         assert_eq!(
             write_takeover(active.as_ref()),
@@ -1301,7 +1534,7 @@ mod tests {
         let next = dictated("push_to_talk", "mousex1", true, start);
         assert_eq!(
             edge(&mut active, &mut pending, next, true, start),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(drives_request(active.as_ref(), "push_to_talk"));
         let request = active.as_mut().unwrap();
@@ -1329,7 +1562,7 @@ mod tests {
         assert!(!drives_request(Some(&request), "hands_free"));
         assert_eq!(
             request.machine.handle(GestureInput::BindingPressed, now),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(request.released_write_hold(WRITE_ID, end));
         assert!(!request.released_write_hold(WRITE_ID, end));
@@ -1346,7 +1579,7 @@ mod tests {
                 true,
                 now
             ),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(!active.as_mut().unwrap().released_write_hold(WRITE_ID, tap));
         assert!(edge(&mut active, &mut pending, write("ctrl+space"), false, tap).is_empty());
@@ -1368,7 +1601,7 @@ mod tests {
                 true,
                 now
             ),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(!active.as_mut().unwrap().released_write_hold(WRITE_ID, end));
         assert!(edge(&mut active, &mut pending, write("ctrl+shift+d"), false, end).is_empty());
@@ -1451,14 +1684,18 @@ mod tests {
     }
 
     #[test]
-    fn late_hold_release_is_still_deferred_to_absorb_auto_repeat() {
+    fn only_platforms_with_repeat_grace_defer_a_late_hold_release() {
         let now = Instant::now();
         let (mut active, mut pending) = (None, None);
         let key = gesture("push_to_talk", "ctrl+space", TriggerMode::Hold);
         assert!(edge(&mut active, &mut pending, key, false, now).is_empty());
-        let pending = pending.expect("deferred release");
-        assert_eq!(pending.binding_id, "push_to_talk");
-        assert_eq!(pending.deadline, now + RELEASE_GRACE);
+        if RELEASE_GRACE.is_zero() {
+            assert!(pending.is_none());
+        } else {
+            let pending = pending.expect("deferred release");
+            assert_eq!(pending.binding_id, "push_to_talk");
+            assert_eq!(pending.deadline, now + RELEASE_GRACE);
+        }
     }
 
     #[test]
@@ -1469,7 +1706,7 @@ mod tests {
         let hold = || gesture("push_to_talk", "mousex1", TriggerMode::Hold);
         assert_eq!(
             edge(&mut active, &mut pending, hold(), true, now),
-            [START_HOLD]
+            [StartDictation]
         );
         assert_eq!(
             edge(
@@ -1491,7 +1728,7 @@ mod tests {
         let other = || gesture("hands_free_2", "ctrl+shift+d", TriggerMode::Toggle);
         assert_eq!(
             edge(&mut active, &mut pending, key(), true, now),
-            [START_FREE]
+            [StartDictation]
         );
         assert!(edge(&mut active, &mut pending, other(), true, now).is_empty());
         // Its own release is handled, so the next press stops the recording.
@@ -1521,6 +1758,7 @@ mod tests {
         });
         let mut pending_release = Some(PendingRelease {
             binding_id: "transcribe".into(),
+            at: Instant::now(),
             deadline: Instant::now(),
         });
 
@@ -1570,12 +1808,9 @@ mod tests {
             let mut machine = GestureMachine::new(shape, TriggerMode::Hold);
             let start = Instant::now();
             let at = |ms| start + Duration::from_millis(ms);
-            assert_eq!(
-                machine.handle(BindingPressed, start),
-                vec![GestureAction::StartDictation {
-                    requires_active_hold: true
-                }]
-            );
+            assert_eq!(machine.handle(BindingPressed, start), vec![StartDictation]);
+            assert_eq!(machine.held_since(), Some(start));
+            assert!(!machine.is_latched());
             assert!(machine.handle(BindingReleased, at(60)).is_empty());
             assert!(machine.handle(BindingPressed, at(180)).is_empty());
             assert!(machine.handle(BindingReleased, at(230)).is_empty());

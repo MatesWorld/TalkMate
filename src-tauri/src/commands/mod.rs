@@ -239,13 +239,11 @@ pub fn set_log_level(app: AppHandle, level: LogLevel) -> Result<(), String> {
 pub fn initialize_enigo(app: AppHandle) -> Result<(), String> {
     use crate::input::EnigoState;
 
-    // Check if already initialized
     if app.try_state::<EnigoState>().is_some() {
         log::debug!("Enigo already initialized");
         return Ok(());
     }
 
-    // Try to initialize
     match EnigoState::new() {
         Ok(enigo_state) => {
             app.manage(enigo_state);
@@ -275,13 +273,11 @@ pub struct ShortcutsInitialized;
 #[specta::specta]
 #[tauri::command]
 pub fn initialize_shortcuts(app: AppHandle) -> Result<(), String> {
-    // Check if already initialized
     if app.try_state::<ShortcutsInitialized>().is_some() {
         log::debug!("Shortcuts already initialized");
         return Ok(());
     }
 
-    // Initialize shortcuts
     crate::shortcut::init_shortcuts(&app);
 
     // Mark as initialized before reconciling the macOS Secure Input fallback.

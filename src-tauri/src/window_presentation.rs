@@ -5,7 +5,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
-#[derive(Clone, Debug, Serialize, Type)]
+#[derive(Clone, Debug, Default, Serialize, Type)]
 pub struct WindowPresentation {
     pub id: u32,
     pub setup_step: Option<u32>,
@@ -49,18 +49,6 @@ enum SetupWindowState {
 enum SetupWindowAction {
     Create,
     Destroy,
-}
-
-impl Default for WindowPresentation {
-    fn default() -> Self {
-        Self {
-            id: 0,
-            setup_step: None,
-            section: None,
-            reveal: false,
-            all_set: false,
-        }
-    }
 }
 
 impl Presentation {

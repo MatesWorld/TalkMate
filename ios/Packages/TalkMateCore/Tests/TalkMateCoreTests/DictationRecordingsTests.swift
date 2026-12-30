@@ -65,7 +65,9 @@ import Testing
         #expect(recordings.waiting() == [DictationRecordings.Waiting(id: id, createdAt: made)])
         let reopened = try KeyboardPCMFile(reading: recordings.recording(id))
         #expect(reopened.sampleCount == samples.count)
-        #expect(zip(try reopened.readAllSamples(), samples).allSatisfy { abs($0 - $1) < 1.0 / 16_000 })
+        let read = try reopened.readAllSamples()
+        try #require(read.count == 4_000)
+        #expect(zip(read, samples).allSatisfy { abs($0 - $1) < 1.0 / 16_000 })
 
         recordings.textSaved(id)
         #expect(recordings.waiting().isEmpty)
@@ -88,7 +90,9 @@ import Testing
         #expect(recordings.waiting().map(\.id) == [id])
         let reopened = try KeyboardPCMFile(reading: recordings.recording(id))
         #expect(reopened.sampleCount == 1_600)
-        #expect(try reopened.readSamples(from: 1_000, count: 10).allSatisfy { abs($0 - 0.25) < 0.001 })
+        let read = try reopened.readSamples(from: 1_000, count: 10)
+        try #require(read.count == 10)
+        #expect(read.allSatisfy { abs($0 - 0.25) < 0.001 })
     }
 
     @Test func waitingIsOldestFirst() throws {

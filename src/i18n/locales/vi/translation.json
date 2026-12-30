@@ -860,48 +860,14 @@
       "devices": {
         "add": "Thêm thiết bị",
         "disconnect": "Ngắt kết nối",
-        "activeNow": "Đang hoạt động",
-        "activeAgo": "Hoạt động {{time}}",
-        "phone": "Điện thoại",
-        "computer": "Máy tính",
-        "addDevice": {
-          "question": "Thiết bị kia đã có TalkMate chưa?",
-          "yes": "Có, kết nối ngay",
-          "yesHint": "Hiện mã dùng một lần",
-          "no": "Chưa, tải ứng dụng",
-          "noHint": "iPhone hoặc máy tính",
-          "gotCode": "Đã có mã từ máy tính khác?"
-        },
-        "getApp": {
-          "title": "Tải ứng dụng",
-          "opensAppStore": "Mở App Store",
-          "pointCamera": "Hướng camera điện thoại vào mã.",
-          "openPage": "Mở trang này trên máy tính kia.",
-          "install": "Cài đặt TalkMate rồi tiếp tục."
-        },
         "connect": {
-          "title": "Kết nối thiết bị",
-          "scan": "Quét trong ứng dụng TalkMate",
-          "expiresIn": "Hết hạn sau",
-          "expired": "Mã này đã hết hạn",
-          "newCode": "Mã mới",
-          "cancelCode": "Hủy mã",
-          "phoneStep1": "Mở TalkMate trên điện thoại.",
-          "phoneStep2": "Chạm vào Scan QR code.",
-          "phoneStep3": "Hướng camera vào màn hình này.",
-          "computerStep1": "Mở TalkMate trên máy tính kia.",
-          "computerStep2": "Trong Cài đặt → Thiết bị, nhấp “Thêm thiết bị” ở mục Chia sẻ mô hình.",
-          "computerStep3": "Nhấp “Nhập mã” rồi gõ mã này.",
-          "firewall": "Không kết nối được? Hãy cho phép TalkMate trong Tường lửa Windows."
+          "newCode": "Mã mới"
         },
         "enterCode": {
-          "title": "Nhập mã",
-          "onYourWifi": "Trên Wi‑Fi của bạn",
           "looking": "Đang tìm máy tính…",
           "noneFound": "Không tìm thấy máy tính nào",
           "code": "Mã",
-          "digit": "Chữ số {{number}}",
-          "connect": "Kết nối"
+          "digit": "Chữ số {{number}}"
         }
       },
       "dictationLanguages": "Ngôn ngữ đọc chính tả",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "Nội dung đồng bộ"
       },
-      "models": "Chia sẻ mô hình",
+      "paired": "Thiết bị đã ghép đôi",
+      "finish": "Hoàn tất ghép đôi",
+      "notSyncing": "Không đồng bộ",
+      "removeDevice": "Xóa thiết bị",
+      "transcribe": "Chuyển lời nói thành văn bản cho {{device}}",
+      "copy": "Sao chép mã",
+      "scan": "Mở TalkMate → Cài đặt → Thiết bị",
       "add": {
         "show": "Hiện mã",
         "showHint": "Cho iPhone hoặc máy tính khác",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "Không tìm thấy micrô",
     "noInputDevice": "Không phát hiện thiết bị đầu vào âm thanh nào. Vui lòng kết nối micrô hoặc tai nghe và thử lại.",
     "recordingFailed": "Không thể bắt đầu ghi âm: {{error}}",
-    "modelLoadFailed": "Không thể tải mô hình: {{model}}",
-    "modelLoadFailedUnknown": "mô hình không xác định",
-    "pasteFailedTitle": "Không thể dán văn bản",
-    "pasteFailed": "Không thể dán văn bản vào ứng dụng đang hoạt động.",
-    "transcriptionFailedTitle": "Phiên âm thất bại"
+    "pasteFailedTitle": "Không thể dán văn bản"
   },
   "theme": {
     "title": "Giao diện ứng dụng",

@@ -15,9 +15,6 @@ import { Column, Footnote, useChange } from '../parts';
 import type { SettingsRoutes } from '../routes';
 import { costAndPrivacy, keyLine, planAction, planLine, planSignOutNote, planUsagePage } from './words';
 
-// One provider in a model picker, and Gemini's Smart or Verbatim.
-export { GeminiModePicker, ProviderCard } from '../ProviderCard';
-
 type Provider = API['providers'][number];
 
 export function APIKeys() {
@@ -32,7 +29,7 @@ export function APIKeys() {
   const connect = chatgpt ? planAction(chatgpt.status) : null;
 
   const disconnect = async () => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: 'Disconnect ChatGPT?',
       message: `AI Text Cleanup goes back to this ${device}’s own model. Your dictations, notes, keys and sync stay as they are.`,
       action: 'Disconnect',
@@ -41,7 +38,7 @@ export function APIKeys() {
   };
 
   const remove = async (provider: Provider) => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: `Remove the ${provider.name} key?`,
       message: `Anything that used it goes back to this ${device}’s own models.`,
       action: 'Remove key',
@@ -86,7 +83,7 @@ export function APIKeys() {
                   </Press>
                 )}
               </View>
-              {chatgpt.status !== 'notConnected' ? <PlanUsage plan={chatgpt} /> : null}
+              {chatgpt.status === 'connected' ? <PlanUsage plan={chatgpt} /> : null}
             </SettingsCard>
             {chatgpt.status === 'signInAgain' ? (
               <Press feel="plain" dim={0.6} onPress={() => void disconnect()} style={styles.forget}>
@@ -163,11 +160,7 @@ export function APIKeys() {
             </View>
           ))}
         </SettingsCard>
-        {computer ? (
-          <Footnote
-            text={`While Use computer is on and ${computer} answers, it chooses the models. Your keys are used only when it does not.`}
-          />
-        ) : null}
+        {computer ? <Footnote text={`TalkMate uses your keys only when ${computer} is unavailable.`} /> : null}
         {lastFailure ? <Footnote text={`Last request: ${lastFailure}`} /> : null}
         <SettingsCard>
           <LinkRow title="Cost and privacy" icon="chevron-right" onPress={() => nav.open('cost')} />

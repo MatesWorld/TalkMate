@@ -17,12 +17,12 @@ import type { KeyboardEvent, TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNav } from '../nav';
-import { corner, growth, heading, moveVoiceOverTo, palette, sans, useTextSize } from '../theme';
+import { corner, growth, heading, palette, sans, useTextSize } from '../theme';
 import type { IconName } from '../theme';
 import { PrimaryButton } from './buttons';
 import { Icon } from './Icon';
 import { Press } from './Press';
-import { revealOffset } from './reveal';
+import { keyboardCover, revealOffset } from './reveal';
 import { Txt, useFaceStyle } from './Txt';
 import { UndoBanner } from './UndoBanner';
 
@@ -46,7 +46,7 @@ function useKeyboardCover(sheetHeight: number): { covered: number; duration: num
     const subscriptions = [
       // Nothing for a keyboard that floats over the screen or is not there.
       Keyboard.addListener('keyboardWillChangeFrame', (event) =>
-        move(event, Math.max(0, Dimensions.get('screen').height - event.endCoordinates.screenY)),
+        move(event, keyboardCover(Dimensions.get('screen').height, event.endCoordinates)),
       ),
       Keyboard.addListener('keyboardWillHide', (event) => move(event, 0)),
     ];
@@ -286,15 +286,6 @@ export function EditorBoxButton({
       <Icon name={icon} size={size} color={palette.muted} />
     </Press>
   );
-}
-
-/** Moves VoiceOver to a view when it appears, as `accessibilityFocused` set in `onAppear`: `<View ref={useFocusOnAppear()}>`. */
-export function useFocusOnAppear() {
-  const ref = useRef<React.ComponentRef<typeof View>>(null);
-  useEffect(() => {
-    moveVoiceOverTo(ref.current);
-  }, []);
-  return ref;
 }
 
 const styles = StyleSheet.create({

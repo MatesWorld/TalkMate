@@ -141,7 +141,6 @@ mod tests {
         terms.iter().map(|term| term.text.as_str()).collect()
     }
 
-    // Ported from VoiceShortcutExpanderTests.testRecognitionVocabularyAppendsAbbreviationsAfterTerms.
     #[test]
     fn appends_abbreviations_after_terms() {
         let voice_shortcuts = [
@@ -154,7 +153,6 @@ mod tests {
         assert_eq!(texts(&merged), ["TalkMate", "Rhea", "brb", "omw"]);
     }
 
-    // Ported from VoiceShortcutExpanderTests.testRecognitionVocabularyDropsAbbreviationsAlreadyInTermsCaseInsensitively.
     #[test]
     fn drops_abbreviations_already_in_terms_case_insensitively() {
         let voice_shortcuts = [

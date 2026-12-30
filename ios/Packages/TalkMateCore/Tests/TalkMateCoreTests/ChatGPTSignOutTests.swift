@@ -71,32 +71,21 @@ private final class SignOut {
 
 @Test func signingInAfterASignOutMustBeToTheSameAccountUnlessADifferentOneIsAskedFor() throws {
     let kept = ChatGPTRegistration(clientID: "client-123", identity: ChatGPTIdentity(subject: "user-abc", email: "sam@example.com")).afterSignOut
-    func tokens(_ idToken: String) -> Data {
-        json(["access_token": "access-1", "refresh_token": "refresh-1", "id_token": idToken, "token_type": "Bearer", "expires_in": 3600,
-              "scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"])
-    }
     let now = Date(timeIntervalSince1970: ChatGPTFixtures.now)
-    func signIn(clientID: String?) -> ChatGPTSignIn {
-        var next: UInt8 = 0
-        return ChatGPTSignIn(port: 49152, hostID: "urn:uuid:11111111-2222-4333-8444-555555555555", clientID: clientID) { count in
-            next += 1
-            return Data(repeating: next, count: count)
-        }
-    }
     let grant = ChatGPTSignIn.Grant(code: "abc", clientID: "client-123")
 
     // The same account comes back with its address, read from the new ID token.
-    let again = try signIn(clientID: kept.clientID).session(for: grant, status: 200, body: tokens(ChatGPTFixtures.valid),
+    let again = try signIn(clientID: kept.clientID).session(for: grant, status: 200, body: tokens(idToken: ChatGPTFixtures.valid),
                                                            keys: ChatGPTFixtures.keys, account: kept.identity, now: now)
     #expect(again.identity.subject == "user-abc" && again.session.clientID == "client-123")
     // Another account is never given the client that was issued for the first.
     #expect(throws: ChatGPTSignInFailure.otherAccount) {
-        try signIn(clientID: kept.clientID).session(for: grant, status: 200, body: tokens(ChatGPTFixtures.otherSubject),
+        try signIn(clientID: kept.clientID).session(for: grant, status: 200, body: tokens(idToken: ChatGPTFixtures.otherSubject),
                                                     keys: ChatGPTFixtures.keys, account: kept.identity, now: now)
     }
     // A different account registers a client of its own, and is checked against nobody.
     let fresh = signIn(clientID: nil)
-    let other = try fresh.session(for: grant, status: 200, body: tokens(ChatGPTFixtures.otherSubject), keys: ChatGPTFixtures.keys, now: now)
+    let other = try fresh.session(for: grant, status: 200, body: tokens(idToken: ChatGPTFixtures.otherSubject), keys: ChatGPTFixtures.keys, now: now)
     #expect(other.identity.subject != "user-abc")
 }
 

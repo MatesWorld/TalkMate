@@ -40,7 +40,7 @@ struct APIKeysView: View {
                     }
                 }
                 if let computer {
-                    footnote("While Use computer is on and \(computer.name) answers, it chooses the models. Your keys are used only when it does not.")
+                    footnote("TalkMate uses your keys only when \(computer.name) is unavailable.")
                 }
                 if let failure { footnote("Last request: \(failure)") }
                 SettingsCard {

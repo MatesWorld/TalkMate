@@ -861,48 +861,14 @@
       "devices": {
         "add": "Add device",
         "disconnect": "Disconnect",
-        "activeNow": "Active now",
-        "activeAgo": "Active {{time}}",
-        "phone": "Phone",
-        "computer": "Computer",
-        "addDevice": {
-          "question": "Is TalkMate on the other device?",
-          "yes": "Yes, connect it",
-          "yesHint": "Show a one-time code",
-          "no": "No, get the app",
-          "noHint": "iPhone or computer",
-          "gotCode": "Got a code from another computer?"
-        },
-        "getApp": {
-          "title": "Get the app",
-          "opensAppStore": "Opens the App Store",
-          "pointCamera": "Point the phone camera at the code.",
-          "openPage": "Open this page on the other computer.",
-          "install": "Install TalkMate, then continue."
-        },
         "connect": {
-          "title": "Connect a device",
-          "scan": "Scan in the TalkMate app",
-          "expiresIn": "Expires in",
-          "expired": "This code has expired",
-          "newCode": "New code",
-          "cancelCode": "Cancel code",
-          "phoneStep1": "Open TalkMate on your phone.",
-          "phoneStep2": "Tap Scan QR code.",
-          "phoneStep3": "Point the camera at this screen.",
-          "computerStep1": "Open TalkMate on the other computer.",
-          "computerStep2": "In Settings → Devices, click Add device under Model sharing.",
-          "computerStep3": "Click Enter code and type this code.",
-          "firewall": "Can't connect? Allow TalkMate in Windows Firewall."
+          "newCode": "New code"
         },
         "enterCode": {
-          "title": "Enter code",
-          "onYourWifi": "On your Wi‑Fi",
           "looking": "Looking for computers…",
           "noneFound": "No computer found",
           "code": "Code",
-          "digit": "Digit {{number}}",
-          "connect": "Connect"
+          "digit": "Digit {{number}}"
         }
       },
       "dictationLanguages": "Dictation languages",
@@ -935,19 +901,25 @@
       "kinds": {
         "title": "What to sync"
       },
-      "models": "Model sharing",
+      "paired": "Paired devices",
+      "finish": "Finish pairing",
+      "notSyncing": "Not syncing",
+      "removeDevice": "Remove device",
+      "transcribe": "Transcribe for this {{device}}",
+      "copy": "Copy code",
+      "scan": "Open TalkMate → Settings → Devices",
       "add": {
         "show": "Show a code",
-        "showHint": "For your iPhone or another computer",
+        "showHint": "For your iPhone, iPad or another computer",
         "enter": "Enter a code",
         "enterHint": "Shown on another computer",
         "bothOn": "Network access must be on for both devices."
       },
       "show": {
         "title": "Pair a device",
-        "phoneStep1": "Open TalkMate on your iPhone.",
+        "phoneStep1": "Open TalkMate on your iPhone or iPad.",
         "phoneStep2": "In Settings → Devices, tap Scan QR code.",
-        "computerStep2": "In Settings → Devices, click Add device under Device sync.",
+        "computerStep2": "In Settings → Devices, turn on Network access and click Add device.",
         "computerStep3": "Click Enter a code and type this code.",
         "reachableAt": "Other devices can reach this computer at {{addresses}}"
       },
@@ -1035,11 +1007,7 @@
     "noInputDeviceTitle": "No Microphone Found",
     "noInputDevice": "No audio input device was detected. Please connect a microphone or headset and try again.",
     "recordingFailed": "Failed to start recording: {{error}}",
-    "modelLoadFailed": "Failed to load model: {{model}}",
-    "modelLoadFailedUnknown": "unknown model",
-    "pasteFailedTitle": "Failed to Paste Text",
-    "pasteFailed": "Text could not be pasted into the active application.",
-    "transcriptionFailedTitle": "Transcription Failed"
+    "pasteFailedTitle": "Failed to Paste Text"
   },
   "theme": {
     "title": "Theme",

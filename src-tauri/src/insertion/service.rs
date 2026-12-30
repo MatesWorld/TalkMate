@@ -81,10 +81,18 @@ impl FocusedInsertionService {
     pub fn capture(&self, with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
         #[cfg(target_os = "windows")]
         {
-            return self.windows_worker.capture(with_destination);
+            self.windows_worker.capture(with_destination)
         }
-        #[cfg(not(target_os = "windows"))]
-        capture_platform(with_destination)
+        #[cfg(target_os = "macos")]
+        {
+            super::macos::capture(with_destination)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            // Linux only needs a field identity. It never reads the field's contents.
+            let _ = with_destination;
+            Ok(super::linux::capture())
+        }
     }
 
     pub fn observation_value(
@@ -93,10 +101,17 @@ impl FocusedInsertionService {
     ) -> Result<Option<CorrectionObservationValue>> {
         #[cfg(target_os = "windows")]
         {
-            return self.windows_worker.observation_value(snapshot);
+            self.windows_worker.observation_value(snapshot)
         }
-        #[cfg(not(target_os = "windows"))]
-        observation_value_platform(snapshot)
+        #[cfg(target_os = "macos")]
+        {
+            super::macos::observation_value(snapshot)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = snapshot;
+            Ok(None)
+        }
     }
 
     /// Text selected where nothing can be typed, for Write for me only.
@@ -121,51 +136,16 @@ impl FocusedInsertionService {
         snapshot: &FocusedInsertionSnapshot,
         timeout: Duration,
     ) -> Result<bool> {
-        wait_for_observation_change_platform(snapshot, timeout)
+        #[cfg(target_os = "macos")]
+        {
+            super::macos::wait_for_observation_change(snapshot, timeout)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            // Poll when the accessibility stack lacks reliable value-change events.
+            let _ = snapshot;
+            std::thread::sleep(timeout.min(Duration::from_millis(250)));
+            Ok(true)
+        }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn capture_platform(with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-    super::macos::capture(with_destination)
-}
-
-#[cfg(target_os = "macos")]
-fn observation_value_platform(
-    snapshot: &FocusedInsertionSnapshot,
-) -> Result<Option<CorrectionObservationValue>> {
-    super::macos::observation_value(snapshot)
-}
-
-#[cfg(target_os = "macos")]
-fn wait_for_observation_change_platform(
-    snapshot: &FocusedInsertionSnapshot,
-    timeout: Duration,
-) -> Result<bool> {
-    super::macos::wait_for_observation_change(snapshot, timeout)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn wait_for_observation_change_platform(
-    _snapshot: &FocusedInsertionSnapshot,
-    timeout: Duration,
-) -> Result<bool> {
-    // Platform accessibility stacks that do not expose a reliable value-change
-    // event keep the same shared observer contract through a timed fallback.
-    std::thread::sleep(timeout.min(Duration::from_millis(250)));
-    Ok(true)
-}
-
-/// Linux reads no focused target, so no destination either: a dictation
-/// there gets the style of Everything else.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn capture_platform(_with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-    Ok(None)
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn observation_value_platform(
-    _snapshot: &FocusedInsertionSnapshot,
-) -> Result<Option<CorrectionObservationValue>> {
-    Ok(None)
 }

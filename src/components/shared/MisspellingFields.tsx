@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRightIconSmall, PlusIcon, XmarkIcon } from "../icons/sf";
+import { ArrowRightIcon, PlusIcon, XmarkIcon } from "../icons/sf";
 import { Switch } from "../ui/ToggleSwitch";
 import { fieldChrome } from "./dialogChrome";
 
@@ -253,7 +253,7 @@ export const MisspellingFields: React.FC<{
               <PlusIcon />
               {t("talkmateUi.personalVocabulary.editor.addMisspelling")}
             </button>
-            <ArrowRightIconSmall className="col-start-2 row-start-1 shrink-0 text-text-muted rtl:-scale-x-100" />
+            <ArrowRightIcon className="col-start-2 row-start-1 shrink-0 text-text-muted rtl:-scale-x-100" />
           </>
         )}
         <div

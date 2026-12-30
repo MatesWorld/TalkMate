@@ -23,6 +23,7 @@ import {
   PageHeader,
   RowCard,
   SearchRow,
+  sortCollection,
   type SortOrder,
 } from "../shared/pageChrome";
 import { PromoReopenChip } from "../shared/PromoSlab";
@@ -64,19 +65,6 @@ interface NoteView {
   preview: string;
   searchText: string;
 }
-
-const sorted = (notes: NoteView[], order: SortOrder) => {
-  switch (order) {
-    case "newest":
-      return [...notes].sort((l, r) => r.updatedAt.localeCompare(l.updatedAt));
-    case "oldest":
-      return [...notes].sort((l, r) => l.updatedAt.localeCompare(r.updatedAt));
-    case "alphabetical":
-      return [...notes].sort((l, r) =>
-        l.title.localeCompare(r.title, undefined, { sensitivity: "base" }),
-      );
-  }
-};
 
 /** Notes: the saved dictations, as a searchable list or open in the editor. */
 export function NotesScreen() {
@@ -159,7 +147,12 @@ export function NotesScreen() {
     const matches = query
       ? views.filter((note) => note.searchText.includes(query))
       : views;
-    return sorted(matches, order);
+    return sortCollection(
+      matches,
+      order,
+      (item) => item.updatedAt,
+      (item) => item.title,
+    );
   }, [views, search, order]);
 
   // Another note (or the list) opens at once. The editor that closes goes

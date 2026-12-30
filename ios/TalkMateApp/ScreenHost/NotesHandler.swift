@@ -6,8 +6,6 @@ import TalkMateScreenContract
 /// `notes.*`: the Notes list, and opening the Swift editor on a note.
 @MainActor
 final class NotesHandler {
-    private let feed: ChangeFeed<Wire.Notes>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let (coordinator, deletes) = (app.coordinator, app.deletes)
         let feed = ChangeFeed(.notesChanged, app) {
@@ -19,7 +17,6 @@ final class NotesHandler {
         }
         feed.follow(coordinator.$notes)
         feed.follow(deletes.$hidden)
-        self.feed = feed
 
         handlers.answer(.notesList) { feed.value() }
         handlers.run(.notesOpen) { (open: Wire.OpenNote) in

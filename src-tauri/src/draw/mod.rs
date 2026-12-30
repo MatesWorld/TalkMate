@@ -173,6 +173,19 @@ impl Session {
         !full(self)
     }
 
+    fn capture_permission(&mut self, id: u32, allowed: bool) {
+        self.permission = !allowed;
+        if !allowed {
+            self.shots.remove(&id);
+            self.failed = true;
+        }
+    }
+
+    fn remove_preview(&mut self, id: u32) {
+        self.shots.remove(&id);
+        self.expanded = false;
+    }
+
     fn previews(&self) -> Vec<(u32, String)> {
         self.shots
             .iter()
@@ -242,9 +255,19 @@ pub(crate) fn shortcut_changed(app: &AppHandle) {
             .and_then(|binding| binding.current_binding.parse::<Hotkey>().ok())
     });
     *state.triggers.lock().unwrap() = triggers;
-    let needed = has_trigger(&state) && crate::pause::accepts_input();
-    let needed = needed || (copied::active() && !crate::pause::is_paused());
-    listen(app, needed);
+    listen(
+        app,
+        listener_needed(
+            crate::pause::is_paused(),
+            has_trigger(&state),
+            copied::active(),
+        ),
+    );
+}
+
+// The listener must already be installed when the post-resume input delay ends.
+fn listener_needed(paused: bool, trigger: bool, copied: bool) -> bool {
+    !paused && (trigger || copied)
 }
 
 pub(crate) fn listen(app: &AppHandle, on: bool) {
@@ -627,9 +650,8 @@ pub(super) fn draw_stroke(
             .as_mut()
             .filter(|s| s.generation == generation)
             .ok_or("Draw ended")?;
-        s.permission = !allowed;
+        s.capture_permission(id, allowed);
         if !allowed {
-            s.shots.remove(&id);
             drop(guard);
             refresh(&app);
             return Err("Screen Recording is off".into());
@@ -712,9 +734,7 @@ pub(super) fn draw_control(
     match action.as_str() {
         "expand" => s.expanded = !s.expanded,
         "remove" => {
-            s.shots.remove(&id.ok_or("Missing screenshot")?);
-            s.failed = false;
-            s.expanded = false;
+            s.remove_preview(id.ok_or("Missing screenshot")?);
         }
         _ => return Err("Unavailable Draw action".into()),
     }
@@ -732,6 +752,66 @@ mod tests {
             generation: 1,
             shots: BTreeMap::from([(1, Shot::default()), (2, Shot::default())]),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn resume_restores_draw_even_without_a_clipboard_copy() {
+        for (trigger, copied) in [(true, false), (false, true), (true, true)] {
+            assert!(!listener_needed(true, trigger, copied));
+            assert!(listener_needed(false, trigger, copied));
+        }
+        assert!(!listener_needed(false, false, false));
+    }
+
+    #[test]
+    fn permission_denial_prevents_sending_even_after_a_later_grant() {
+        let mut session = recording();
+        session.capture_permission(1, false);
+        assert!(session.permission);
+        assert!(!session.shots.contains_key(&1));
+        session.capture_permission(2, true);
+        assert!(!session.permission);
+        let mut slot = Some(session);
+        finish_capture(&mut slot, 1, 2, Ok(vec![2]));
+        let now = Instant::now();
+        let (shots, failed) = take_settled(&mut slot, 1, now, now).unwrap();
+        assert!(failed);
+        assert_eq!(shots.len(), 1);
+        assert_eq!(shots[0].letter, 'B');
+    }
+
+    #[test]
+    fn removing_a_preview_does_not_erase_an_unrelated_capture_failure() {
+        let mut slot = Some(recording());
+        finish_capture(&mut slot, 1, 1, Err("No pixels".into()));
+        slot.as_mut().unwrap().remove_preview(2);
+        let now = Instant::now();
+        assert!(take_settled(&mut slot, 1, now, now).unwrap().1);
+    }
+
+    #[test]
+    fn stopping_with_a_held_mark_blocks_sending_if_ink_never_arrives_but_a_tap_does_not() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_secs(10);
+        for mark in [false, true] {
+            let mut session = Session::default();
+            session.begin(1);
+            if mark {
+                line(&mut session, 0, 1);
+            } else {
+                session.track(0, (0, 0), 1.);
+                session.track(0, (3, 2), 1.);
+            }
+            session.stop(now, 100);
+            session.take_marks(now);
+            let mut slot = Some(session);
+            if mark {
+                assert!(take_settled(&mut slot, 0, now, deadline).is_none());
+            }
+            let (shots, failed) = take_settled(&mut slot, 0, deadline, deadline).unwrap();
+            assert!(shots.is_empty());
+            assert_eq!(failed, mark);
         }
     }
 

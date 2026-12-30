@@ -12,6 +12,7 @@ import { isUpdateSnoozed, snoozeUpdate } from "./updateSnooze";
 import { retryDownload } from "./retryDownload";
 import {
   prepareUpdate,
+  releaseUpdate,
   UpdateInstallError,
   type PreparedUpdate,
 } from "./updateInstaller";
@@ -96,14 +97,6 @@ const UpdateNotifier: React.FC = () => {
   const dismissedRef = useRef(false);
   /** The timer of a prompt waiting for a quiet moment. */
   const waitingRef = useRef<number | undefined>(undefined);
-
-  /** Frees the Rust-side handle of an update that will not install. */
-  const release = (update: Update) =>
-    void update
-      .close()
-      .catch((error) =>
-        logInternalError("Could not release update download", error),
-      );
 
   // After "Update & restart": show the window again, which the user had open
   // (a start at login would otherwise stay in the tray), or report an update
@@ -262,7 +255,7 @@ const UpdateNotifier: React.FC = () => {
           },
         );
         if (dismissedRef.current || isStale(code)) {
-          if (update) release(update);
+          if (update) releaseUpdate(update);
           if (manual && !dismissedRef.current) setModal(null);
           return;
         }
@@ -273,7 +266,7 @@ const UpdateNotifier: React.FC = () => {
           return;
         }
         if (preparedRef.current?.version === update.version) {
-          release(update);
+          releaseUpdate(update);
           // An overlapping check may finish after the dismissed download.
           if (
             source === "automatic" &&
@@ -283,7 +276,7 @@ const UpdateNotifier: React.FC = () => {
             return;
           offer(source !== "automatic");
         } else if (preparingRef.current) {
-          release(update);
+          releaseUpdate(update);
           setUpdateStatus({ kind: "downloading" });
           if (manual) {
             downloadDismissedRef.current = false;

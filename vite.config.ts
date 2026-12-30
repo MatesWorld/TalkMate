@@ -12,7 +12,6 @@ export default defineConfig(async () => ({
   resolve: {
     alias: {
       "@": resolve(__dirname, "./src"),
-      "@/bindings": resolve(__dirname, "./src/bindings.ts"),
     },
   },
 

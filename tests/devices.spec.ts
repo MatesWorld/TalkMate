@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 /** Mounts Settings → Devices, with network sync's commands stood in for
@@ -156,15 +157,7 @@ async function mountDevices(page: Page, models = false) {
     route.fulfill({
       contentType: "text/html",
       body: `<html><body style="margin:0"><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en' } });
       const { useAiModelsStore } = await import('/src/stores/aiModelsStore.ts');

@@ -1,4 +1,3 @@
-# Used by the local Windows launcher and GitHub-hosted Windows builds, not the release workflow.
 function Test-VulkanSdk {
     param([string]$Path)
 

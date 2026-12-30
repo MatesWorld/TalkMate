@@ -27,7 +27,7 @@ runs:
         # still uses the same engines when these build inputs match.
         engines=$( {
           git -C server ls-tree HEAD -- native .cargo Cargo.toml Cargo.lock rust-toolchain.toml build.rs
-          git ls-tree HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1
+          git ls-tree HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1 scripts/windows-ci.ps1
         } | git hash-object --stdin)
         # Without the app's own version, so a version bump keeps the saved build.
         lock=$( { sed '/^name = "talkmate"/{n;d;}' src-tauri/Cargo.lock; sed '/^version = /d' src-tauri/Cargo.toml; } | git hash-object --stdin)
@@ -42,7 +42,7 @@ runs:
           echo "nearest=$key-$lock-" >> "$GITHUB_OUTPUT"
         fi
         # The first run after rollout can reuse the old full-pin cache.
-        previous=$( { echo "$pin"; git ls-tree -r HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1; } | git hash-object --stdin)
+        previous=$( { echo "$pin"; git ls-tree -r HEAD -- src-tauri/vendor .cargo scripts/vulkan-sdk.ps1 scripts/windows-ci.ps1; } | git hash-object --stdin)
         echo "previous=desktop-tests-$RUNNER_OS-$tools-$previous-$lock" >> "$GITHUB_OUTPUT"
         echo "save=$ON_MAIN" >> "$GITHUB_OUTPUT"
 

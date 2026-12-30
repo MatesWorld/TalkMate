@@ -156,18 +156,27 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
         .openai,
         wav: WAV.pcm16([0]),
         key: "sk-test",
-        keywords: ["TalkMate", "Siobhan\n<bad>", "talkmate"]
+        keywords: ["TalkMate", "Siobhan\n<bad>", "talkmate"],
+        languages: ["EN", "de", "en", "invalid!"]
     )
     let multipart = String(decoding: request.body, as: UTF8.self)
     #expect(multipart.contains("name=\"keywords[]\"\r\n\r\nTalkMate\r\n"))
     #expect(multipart.contains("name=\"keywords[]\"\r\n\r\nSiobhan bad\r\n"))
     #expect(!multipart.contains("<bad>"))
+    #expect(multipart.contains("name=\"languages[]\"\r\n\r\nen\r\n"))
+    #expect(multipart.contains("name=\"languages[]\"\r\n\r\nde\r\n"))
+    #expect(!multipart.contains("invalid!"))
 
     let transcribeSetup = try #require(
-        JSONSerialization.jsonObject(with: Data(LiveTranscription.setup(.openai, keywords: ["TalkMate", "Anshy"]).utf8)) as? NSDictionary
+        JSONSerialization.jsonObject(with: Data(LiveTranscription.setup(
+            .openai,
+            keywords: ["TalkMate", "Anshy"],
+            languages: ["fr", "EN"]
+        ).utf8)) as? NSDictionary
     )
     #expect(transcribeSetup.value(forKeyPath: "session.type") as? String == "transcription")
     #expect(transcribeSetup.value(forKeyPath: "session.audio.input.transcription.keywords") as? [String] == ["TalkMate", "Anshy"])
+    #expect(transcribeSetup.value(forKeyPath: "session.audio.input.transcription.languages") as? [String] == ["fr", "en"])
 
     #expect(LiveTranscription.url(.openai, realtime: true)?.absoluteString == "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1")
     let realtimeSetup = try #require(
@@ -175,6 +184,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
             .openai,
             realtime: true,
             keywords: ["TalkMate"],
+            languages: ["en", "es"],
             instructions: "Clean up dictation.",
             preview: true
         ).utf8)) as? NSDictionary
@@ -185,6 +195,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     #expect(realtimeSetup.value(forKeyPath: "session.instructions") as? String == "Clean up dictation.")
     #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.model") as? String == "gpt-live-transcribe")
     #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.keywords") as? [String] == ["TalkMate"])
+    #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.languages") as? [String] == ["en", "es"])
 
     let endEvents = LiveTranscription.endEvents(.openai, realtime: true, instructions: "Final rules")
     #expect(endEvents.count == 2)
@@ -196,8 +207,17 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     var transcript = LiveTranscript(realtime: true)
     #expect(try transcript.update(["type": "conversation.item.input_audio_transcription.delta", "delta": "um hi"], provider: .openai, ended: false) == false)
     #expect(transcript.preview == "um hi")
-    // Preview failure must not fail the main Realtime turn.
-    #expect(try transcript.update(["type": "conversation.item.input_audio_transcription.failed"], provider: .openai, ended: false) == nil)
+    // Preview failure with an OpenAI error payload must not fail the main Realtime turn.
+    let previewFailed: [String: Any] = [
+        "type": "conversation.item.input_audio_transcription.failed",
+        "error": ["type": "invalid_request_error", "message": "preview failed"],
+    ]
+    #expect(try transcript.update(previewFailed, provider: .openai, ended: false) == nil)
+    // Non-realtime transcription failure remains fatal.
+    var transcribeOnly = LiveTranscript(realtime: false)
+    #expect(throws: APIFailure.failed) {
+        try transcribeOnly.update(previewFailed, provider: .openai, ended: false)
+    }
     #expect(try transcript.update(["type": "response.output_text.delta", "delta": "Hi"], provider: .openai, ended: true) == false)
     #expect(try transcript.update(["type": "response.output_text.delta", "delta": " there."], provider: .openai, ended: true) == false)
     let done: [String: Any] = [
@@ -207,7 +227,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
             "usage": [
                 "input_tokens": 1000,
                 "output_tokens": 40,
-                "input_tokens_details": [
+                "input_token_details": [
                     "audio_tokens": 600,
                     "cached_tokens": 200,
                     "cached_tokens_details": ["audio_tokens": 50],
@@ -529,10 +549,12 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
         mode: nil,
         realtime: true,
         keywords: ["TalkMate"],
+        languages: ["EN", "es"],
         instructions: "Clean up."
     ))
     #expect(realtime["realtime"] as? Bool == true)
     #expect(realtime["keywords"] as? [String] == ["TalkMate"])
+    #expect(realtime["languages"] as? [String] == ["en", "es"])
     #expect(realtime["instructions"] as? String == "Clean up.")
 }
 

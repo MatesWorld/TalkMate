@@ -185,18 +185,22 @@ struct ReachedComputer: Sendable {
     }
 
     /// The transcript of a whole recording from the API provider the computer uses
-    /// (`ComputerStatus.paidSpeech`). The computer keeps the key; this device sends audio and spelling hints.
+    /// (`ComputerStatus.paidSpeech`). The computer keeps the key; this device sends audio and
+    /// OpenAI spelling hints when OpenAI is the chosen provider.
     func transcribePaid(_ samples: [Float], provider: String, keywords: [String] = [],
-                        instructions: String? = nil) async throws -> String {
-        let realtime: Bool? = provider == "openai_api" ? status.openaiRealtime : nil
+                        languages: [String] = [], instructions: String? = nil) async throws -> String {
+        let isOpenAI = provider == "openai_api"
+        let realtime: Bool? = isOpenAI ? status.openaiRealtime : nil
         let body = ComputerRequest.paidSpeech(samples: samples, mode: status.geminiMode, realtime: realtime,
-                                              keywords: keywords, instructions: status.openaiRealtime ? instructions : nil)
+                                              keywords: isOpenAI ? keywords : [],
+                                              languages: isOpenAI ? languages : [],
+                                              instructions: isOpenAI && status.openaiRealtime ? instructions : nil)
         guard let request = request("/v1/api/\(provider)/dictate", body: body, timeout: 120) else { throw ComputerProblem.other }
         let (data, response) = try await session.data(for: request)
         let reply: ComputerRequest.Generated = try ComputerLink.read(data, response)
         if let api = APIProvider(serverID: provider) {
             SharedContainer.record(.speech(api, live: false, seconds: Double(samples.count) / Double(SpeechWindow.sampleRate),
-                                           mode: status.geminiMode, realtime: status.openaiRealtime, counted: reply.speech))
+                                           mode: status.geminiMode, realtime: isOpenAI && status.openaiRealtime, counted: reply.speech))
         }
         return reply.text
     }

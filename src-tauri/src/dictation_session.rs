@@ -27,6 +27,9 @@ pub struct DictationSession {
     pub styling: Styling,
     /// The languages the user dictates in; cleanup skips other languages.
     pub languages: Vec<DictationLanguage>,
+    /// Raw ISO language hints for cloud speech APIs (unfiltered by local model
+    /// capabilities; empty when auto-detect is on).
+    pub cloud_languages: Vec<String>,
     pub vocabulary: Vec<PersonalVocabularyEntry>,
     pub voice_shortcuts: Vec<VoiceShortcut>,
     pub recognition_vocabulary: Vec<RecognitionTerm>,
@@ -97,6 +100,7 @@ impl DictationSession {
             mode,
             styling: selection.styling(None),
             languages: selection.spoken_languages(),
+            cloud_languages: selection.cloud_languages.clone(),
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,
@@ -151,6 +155,7 @@ impl DictationSession {
         }
         self.select_styling(selection);
         self.languages = selection.spoken_languages();
+        self.cloud_languages = selection.cloud_languages.clone();
         self.cloud = selection.cloud.clone();
         self.cloud_speech = self.cloud.route(self.cloud_speech);
     }
@@ -196,8 +201,9 @@ impl DictationSession {
                     && snapshot.target_identifier.process_identifier != std::process::id()
                     && window_text::context_allowed(snapshot.destination.as_ref())
                     && !snapshot.context.as_ref().is_some_and(|context| {
-                        talkmate_core::vocabulary::screen::private_field(
+                        talkmate_core::vocabulary::screen::private_context(
                             &context.text_before_cursor,
+                            &context.selected_text,
                             &context.text_after_cursor,
                         )
                     })
@@ -206,9 +212,13 @@ impl DictationSession {
             self.conversation = None;
             return None;
         }
-        let target = &self.insertion_snapshot.as_ref()?.target_identifier;
+        let snapshot = self.insertion_snapshot.as_ref()?;
+        let target = &snapshot.target_identifier;
+        // Require a verified, readable focused field before authorizing raw
+        // active-window pixels to be sent to a cloud model.
+        let allow_image = snapshot.context.is_some();
         let nearby = self.nearby_text();
-        let read = window.and_then(|read| read.finish_for(target, &nearby));
+        let read = window.and_then(|read| read.finish_for(target, &nearby, allow_image));
         self.add_window_text(&nearby, read.as_ref().map_or("", |(text, _)| text));
         read.map(|(_, pending)| pending)
     }
@@ -733,6 +743,7 @@ mod tests {
             mode: TextMode::Raw,
             styling: Styling::default(),
             languages: vec![DictationLanguage::En],
+            cloud_languages: Vec::new(),
             vocabulary: Vec::new(),
             voice_shortcuts: Vec::new(),
             recognition_vocabulary: Vec::new(),

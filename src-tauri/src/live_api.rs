@@ -18,6 +18,16 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 #[derive(Debug)]
 pub(crate) struct LiveApi {
     finish: Mutex<Option<Finish>>,
+    worker: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+}
+impl Drop for LiveApi {
+    fn drop(&mut self) {
+        if let Ok(mut worker) = self.worker.lock() {
+            if let Some(handle) = worker.take() {
+                handle.abort();
+            }
+        }
+    }
 }
 #[derive(Debug)]
 struct Finish {
@@ -75,7 +85,7 @@ impl LiveApi {
     ) -> Arc<Self> {
         let (done, tail) = oneshot::channel();
         let (reply, result) = oneshot::channel();
-        tauri::async_runtime::spawn(async move {
+        let worker = tauri::async_runtime::spawn(async move {
             let turn = stream(
                 &server, route, &options, config, recording, tail, updates, cancelled,
             );
@@ -83,18 +93,25 @@ impl LiveApi {
         });
         Arc::new(Self {
             finish: Mutex::new(Some(Finish { done, result })),
+            worker: Mutex::new(Some(worker)),
         })
     }
 
     pub async fn finish(&self, samples: &Arc<Vec<f32>>, end: LiveFinish) -> Option<Result<String>> {
         let finish = self.finish.lock().ok()?.take()?;
         let _ = finish.done.send((Arc::clone(samples), end));
-        Some(
-            match tokio::time::timeout(Duration::from_secs(75), finish.result).await {
-                Ok(Ok(result)) => result,
-                _ => Err(anyhow!("Live transcription did not finish")),
-            },
-        )
+        let outcome = match tokio::time::timeout(Duration::from_secs(75), finish.result).await {
+            Ok(Ok(result)) => result,
+            _ => {
+                if let Ok(mut worker) = self.worker.lock() {
+                    if let Some(handle) = worker.take() {
+                        handle.abort();
+                    }
+                }
+                Err(anyhow!("Live transcription did not finish"))
+            }
+        };
+        Some(outcome)
     }
 }
 
@@ -199,6 +216,9 @@ async fn stream(
                     }
                     socket.send(Message::binary(pcm16(chunk))).await?;
                 }
+                if cancelled() {
+                    anyhow::bail!("Recording cancelled");
+                }
                 sent = sent.max(samples.len());
                 if options.openai_realtime || end.instructions.is_some() || end.image.is_some() {
                     let end_frame = serde_json::json!({
@@ -224,7 +244,12 @@ async fn stream(
                 if result["done"] == true {
                     // Gemini's or OpenAI Realtime's token counts, which they price by.
                     let usage = serde_json::from_value(result["usage"].clone()).ok();
-                    server.record_usage(crate::usage::CloudUsage::speech(route, true, options, sent, usage));
+                    if sent > 0 || usage.is_some() {
+                        server.record_usage(crate::usage::CloudUsage::speech(route, true, options, sent, usage));
+                        if route == CloudSpeech::OpenaiApi && options.openai_realtime && config.preview && sent > 0 {
+                            server.record_usage(crate::usage::CloudUsage::realtime_preview(sent));
+                        }
+                    }
                     if text.trim().is_empty() {
                         return Err(crate::asr::NoSpeech.into());
                     }
@@ -425,7 +450,7 @@ mod tests {
             assert_eq!(end["image"], "data:image/png;base64,AAAA");
             socket
                 .send(Message::text(
-                    r#"{"text":"Ask Priyanka.","done":true,"usage":{"input_tokens":500,"output_tokens":8,"audio_input_tokens":150}}"#,
+                    r#"{"text":"Ask Priyanka.","done":true,"usage":{"input_tokens":500,"output_tokens":8,"audio_input_tokens":150,"image_input_tokens":200,"cached_image_input_tokens":25}}"#,
                 ))
                 .await
                 .unwrap();
@@ -464,6 +489,13 @@ mod tests {
         assert_eq!(json["model"], "gpt-realtime-2.1");
         assert_eq!(json["activity"], "combined");
         assert_eq!(json["audio_input_tokens"], 150);
+        assert_eq!(json["image_input_tokens"], 200);
+        assert_eq!(json["cached_image_input_tokens"], 25);
+        // Preview transcription was enabled, so its separately billed stream is also counted.
+        let preview_row = usage_rx.try_recv().unwrap();
+        let preview_json = serde_json::to_value(preview_row).unwrap();
+        assert_eq!(preview_json["model"], "gpt-live-transcribe");
+        assert_eq!(preview_json["activity"], "speech");
         fake.await.unwrap();
     }
 }

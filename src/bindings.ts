@@ -1903,7 +1903,7 @@ export type CloudSettings = { speech: string | null; openai_batch: boolean; open
  * A speech connection on this computer.
  */
 export type CloudSpeech = "openai_api" | "gemini_api" | "codex" | "antigravity"
-export type CloudUsage = { minute: number; provider: string; model: string; activity: string; estimated: boolean; requests: number; audio_ms: number; input_tokens: number; cached_input_tokens: number; output_tokens: number; audio_input_tokens: number }
+export type CloudUsage = { minute: number; provider: string; model: string; activity: string; estimated: boolean; requests: number; audio_ms: number; input_tokens: number; cached_input_tokens: number; output_tokens: number; audio_input_tokens: number; image_input_tokens: number; cached_image_input_tokens: number }
 export type CodexAction = "check" | "sign_in" | "sign_out"
 export type CodexStatus = "not_installed" | "not_signed_in" | "unavailable" | "ready"
 /**
@@ -2113,7 +2113,15 @@ audio_second?: number | null;
 /**
  * Speech models priced by the tokens the recording became.
  */
-audio_input?: number | null }
+audio_input?: number | null; 
+/**
+ * Multimodal models that price image input tokens separately from text.
+ */
+image_input?: number | null; 
+/**
+ * Cached image input token rate, when distinct from uncached image input.
+ */
+cached_image_input?: number | null }
 /**
  * Why a command failed: `problem` is a word the windows know
  * (`wrong_code`, `code_used`, `no_code`, `unreachable`, `bad_address`,

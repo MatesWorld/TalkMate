@@ -823,7 +823,13 @@ fn shorten(line: &str) -> String {
 /// The cursor can fall in the middle of a secret or URL. Check the joined
 /// field before splitting it into a document and spelling hints.
 pub fn private_field(before: &str, after: &str) -> bool {
-    let field = format!("{before}{after}");
+    private_context(before, "", after)
+}
+
+/// Checks the full focused field including any selected text for addresses,
+/// numeric codes, secret query strings, keys, cards or tokens.
+pub fn private_context(before: &str, selected: &str, after: &str) -> bool {
+    let field = format!("{before}{selected}{after}");
     let field = field.trim();
     let address = !field.contains(char::is_whitespace)
         && (field.starts_with("https://")
@@ -833,6 +839,7 @@ pub fn private_field(before: &str, after: &str) -> bool {
         || (field.chars().any(char::is_numeric) && !field.chars().any(char::is_alphabetic))
         || SECRET_QUERY.is_match(field)
         || redact_sensitive(field) != field
+        || (!selected.is_empty() && holds_secret(selected))
 }
 
 /// A placeholder or a URL with a query should stay out of the model's

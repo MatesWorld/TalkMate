@@ -15,6 +15,8 @@ const prices: Prices = {
     cached_input: 4e-7,
     output: 2.4e-5,
     audio_input: 3.2e-5,
+    image_input: 5e-6,
+    cached_image_input: 5e-7,
   },
   "gpt-6.3-astra": { input: 8e-6, cached_input: 4e-7, output: 4e-5 },
   "gemini-transcribe-live-1": {
@@ -36,6 +38,8 @@ const speech: CloudUsage = {
   cached_input_tokens: 0,
   output_tokens: 0,
   audio_input_tokens: 0,
+  image_input_tokens: 0,
+  cached_image_input_tokens: 0,
   estimated: false,
 };
 const cleanup: CloudUsage = {
@@ -111,19 +115,26 @@ test("a recording priced by its tokens has a cost only when the provider counted
       prices,
     ),
   ).toBeNull();
-  // GPT-Realtime-2.1 prices audio tokens separately from text/image + cached + output tokens.
+  // GPT-Realtime-2.1 prices audio, uncached/cached image, text and output tokens separately.
   const realtime: CloudUsage = {
     ...speech,
     provider: "openai_api",
     model: "gpt-realtime-2.1",
     activity: "combined",
     audio_input_tokens: 250,
+    image_input_tokens: 180,
+    cached_image_input_tokens: 20,
     input_tokens: 750,
     cached_input_tokens: 150,
     output_tokens: 40,
   };
   expect(estimate(realtime, prices)).toBeCloseTo(
-    250 * 3.2e-5 + 600 * 4e-6 + 150 * 4e-7 + 40 * 2.4e-5,
+    250 * 3.2e-5 +
+      180 * 5e-6 +
+      20 * 5e-7 +
+      600 * 4e-6 +
+      150 * 4e-7 +
+      40 * 2.4e-5,
     9,
   );
   expect(estimate({ ...realtime, audio_input_tokens: 0 }, prices)).toBeNull();

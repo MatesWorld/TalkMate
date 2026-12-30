@@ -482,6 +482,15 @@ impl AiModelsStatus {
             .filter_map(|code| serde_json::from_value(code.as_str().into()).ok())
             .collect()
     }
+
+    /// Raw ISO language hints for cloud speech APIs (independent of the local
+    /// speech model's supported languages). Empty when auto-detect is on.
+    pub fn cloud_languages(&self) -> Vec<String> {
+        if self.auto_detect_language {
+            return Vec::new();
+        }
+        talkmate_core::recognition::speech_languages(&self.dictation_languages)
+    }
 }
 
 /// The style `name` names, when it is one of the app's.

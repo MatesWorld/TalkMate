@@ -68,9 +68,9 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
         return;
     }
     job.shown.bind(target.clone());
-    let password_shown = add_visible(window.clone(), job.until, &job.shown);
+    let (password_shown, scan_complete) = add_visible(window.clone(), job.until, &job.shown);
 
-    let Some(picture) = job.text_read(password_shown) else {
+    let Some(picture) = job.text_read(password_shown, scan_complete) else {
         return;
     };
     // Preparing ScreenCaptureKit can take time. Check the field and page
@@ -121,16 +121,20 @@ fn outside(window: CGRect, element: CGRect) -> bool {
             || element.origin.y >= window.max().y)
 }
 
-/// Report password fields seen even when the walk runs out of room or time.
-fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -> bool {
+/// Report `(password_shown, scan_complete)`. Even when text buffers fill up,
+/// continue checking visible controls for password fields up to the element
+/// and time budgets so raw pixels are authorized only after a complete scan.
+fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -> (bool, bool) {
     unsafe { window.set_messaging_timeout(QUESTION_SECONDS) };
     let bounds = frame(&window);
     let mut elements = VecDeque::from([window]);
     let mut read = 0;
     let mut password_shown = false;
+    let mut timed_out = false;
     let (mut content_full, mut labels_full) = (false, false);
     while let Some(element) = elements.pop_front() {
-        if read == ELEMENT_LIMIT || Instant::now() >= until || (content_full && labels_full) {
+        if read == ELEMENT_LIMIT || Instant::now() >= until {
+            timed_out = true;
             break;
         }
         read += 1;
@@ -143,6 +147,7 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
         let Some(role) = string_attribute(&element, "AXRole") else {
             // A missing role before the deadline leaves this control unverified.
             if Instant::now() >= until {
+                timed_out = true;
                 break;
             }
             password_shown = true;
@@ -183,7 +188,7 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
             visible
         });
     }
-    password_shown
+    (password_shown, !timed_out && elements.is_empty())
 }
 
 #[derive(Debug, PartialEq)]

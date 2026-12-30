@@ -81,9 +81,10 @@ public struct SpeechTokens: Equatable, Sendable {
         guard let usage = response["usage"] as? [String: Any],
               let totalInput = count(usage["input_tokens"]),
               let output = count(usage["output_tokens"]) else { return nil }
-        let details = usage["input_tokens_details"] as? [String: Any] ?? [:]
+        let details = usage["input_token_details"] as? [String: Any] ?? [:]
+        guard let audioTotal = count(details["audio_tokens"]),
+              audioTotal > 0, audioTotal <= totalInput else { return nil }
         let cached = min(count(details["cached_tokens"]) ?? 0, totalInput)
-        let audioTotal = min(count(details["audio_tokens"]) ?? 0, totalInput)
         let cachedDetails = details["cached_tokens_details"] as? [String: Any] ?? [:]
         let cachedAudio = min(count(cachedDetails["audio_tokens"]) ?? 0, min(cached, audioTotal))
         let uncachedAudio = min(audioTotal - cachedAudio, totalInput - cached)

@@ -98,9 +98,9 @@ unsafe fn read_window(foreground: &Foreground, job: &mut Job) -> Option<()> {
         add_written(&focused, &job.shown);
     }
     limit_questions(until.saturating_duration_since(Instant::now()));
-    let password_shown = add_visible(&automation, &root, &job.shown, until)?;
+    let (password_shown, scan_complete) = add_visible(&automation, &root, &job.shown, until)?;
 
-    let picture = job.text_read(password_shown)?;
+    let picture = job.text_read(password_shown, scan_complete)?;
     limit_questions(picture.left().min(std::time::Duration::from_millis(100)));
     let same_focus = || {
         let Ok(current) = automation.GetFocusedElement() else {
@@ -132,15 +132,15 @@ unsafe fn add_written(focused: &IUIAutomationElement, shown: &Shown) {
 }
 
 /// Adds what the window's visible elements say, in one question however
-/// large the window. Returns whether it shows a password field.
+/// large the window. Returns `(password_shown, scan_complete)`.
 unsafe fn add_visible(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
     shown: &Shown,
     until: Instant,
-) -> Option<bool> {
+) -> Option<(bool, bool)> {
     if Instant::now() >= until {
-        return Some(false);
+        return Some((false, false));
     }
     let request = automation.CreateCacheRequest().ok()?;
     request.AddProperty(UIA_NamePropertyId).ok()?;
@@ -152,8 +152,9 @@ unsafe fn add_visible(
     let elements = match root.FindAllBuildCache(TreeScope_Subtree, &visible, &request) {
         Ok(elements) => elements,
         // A large subtree can exceed the UIA transaction budget. The
-        // foreground window, focused field and destination were verified.
-        Err(error) if timed_out(error.code()) => return Some(false),
+        // foreground window, focused field and destination were verified,
+        // but the password-field scan is incomplete (so raw pixels stay off).
+        Err(error) if timed_out(error.code()) => return Some((false, false)),
         Err(_) => return None,
     };
     let mut password_shown = false;
@@ -188,7 +189,7 @@ unsafe fn add_visible(
             labels_full = !shown.add_label(&name);
         }
     }
-    Some(password_shown)
+    Some((password_shown, true))
 }
 
 fn timed_out(code: HRESULT) -> bool {

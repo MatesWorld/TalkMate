@@ -1,6 +1,8 @@
 //! Screen text on macOS: a picture of one window, taken with ScreenCaptureKit
 //! and read with Vision. The picture is that window alone, never what covers
-//! it or the desktop around it, and it lives in memory only while it is read.
+//! it or the desktop around it, and is never written to disk; when the caller
+//! requests visual context for an opt-in speech model (`PictureMode::needs_image`),
+//! a resized in-memory PNG data URI is returned alongside the OCR lines.
 //! Without Screen Recording permission, no picture is taken, and macOS is
 //! never asked for it here.
 

@@ -55,6 +55,7 @@ impl CloudPriceTable {
             input_tokens: spent.input_tokens,
             cached_input_tokens: spent.cached_input_tokens,
             output_tokens: spent.output_tokens,
+            ..Default::default()
         })
     }
 }

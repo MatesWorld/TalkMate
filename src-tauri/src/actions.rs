@@ -673,6 +673,7 @@ pub(crate) async fn cloud_transcript(
     app: &AppHandle,
     samples: &Arc<Vec<f32>>,
     session: &DictationSession,
+    cancelled: impl Fn() -> bool + Send + Sync + Clone + 'static,
 ) -> anyhow::Result<String> {
     let realtime = provider == CloudSpeech::OpenaiApi && session.cloud.openai_realtime;
     let context = session.model_cursor();
@@ -701,12 +702,13 @@ pub(crate) async fn cloud_transcript(
                         session.cloud.clone(),
                         crate::live_api::LiveConfig {
                             keywords: session.spellings(),
+                            languages: session.cloud_languages.clone(),
                             instructions: end.instructions.clone(),
                             ..Default::default()
                         },
                         Arc::default(),
                         Default::default(),
-                        || false,
+                        cancelled.clone(),
                     );
                     stream
                         .finish(samples, end)
@@ -723,12 +725,13 @@ pub(crate) async fn cloud_transcript(
                 session.cloud.clone(),
                 crate::live_api::LiveConfig {
                     keywords: session.spellings(),
+                    languages: session.cloud_languages.clone(),
                     instructions: end.instructions.clone(),
                     ..Default::default()
                 },
                 Arc::default(),
                 Default::default(),
-                || false,
+                cancelled,
             );
             stream
                 .finish(samples, end)
@@ -747,9 +750,9 @@ pub(crate) async fn cloud_transcript(
             .flatten();
         let options = crate::talkmate_server::ApiSpeechOptions {
             keywords: session.spellings(),
+            languages: session.cloud_languages.clone(),
             instructions: realtime.then(|| audio_speech_instructions(session, image.is_some())),
             image,
-            ..Default::default()
         };
         let heard = app
             .state::<Arc<ServerLink>>()
@@ -1180,8 +1183,11 @@ async fn process_recorded_samples(
         }
         let mut left = None;
         if let Some(provider) = session.cloud_speech {
+            let cancel_rm = Arc::clone(&rm);
             let result = complete_unless_cancelled(
-                cloud_transcript(provider, &ah, &samples, &session),
+                cloud_transcript(provider, &ah, &samples, &session, move || {
+                    cancel_rm.was_cancelled_since(cancel_generation)
+                }),
                 || rm.was_cancelled_since(cancel_generation),
             )
             .await
@@ -1973,16 +1979,20 @@ impl ShortcutAction for TranscribeAction {
         debug!("start-path pre-recording steps: {:?}", start_time.elapsed());
 
         // The window is read while the microphone opens, so the read adds
-        // little to the start. GPT-Realtime-2.1 also captures an in-memory
-        // picture of the active window while Context awareness is on.
-        let picture_mode = if session.practice.is_none() && session.conversation.is_some() {
+        // little to the start. Taking a picture of the active window always
+        // requires the user's explicit Screenshot recognition opt-in; with
+        // GPT-Realtime-2.1, local OCR still runs on the same picture so any
+        // detected secrets suppress the PNG before it can leave the device.
+        let picture_mode = if session.practice.is_none()
+            && session.conversation.is_some()
+            && settings.screenshot_recognition
+        {
             let realtime = session.cloud_speech == Some(CloudSpeech::OpenaiApi)
                 && session.cloud.openai_realtime;
-            match (settings.screenshot_recognition, realtime) {
-                (true, true) => crate::insertion::window_text::PictureMode::OcrAndImage,
-                (true, false) => crate::insertion::window_text::PictureMode::OcrOnly,
-                (false, true) => crate::insertion::window_text::PictureMode::ImageOnly,
-                (false, false) => crate::insertion::window_text::PictureMode::None,
+            if realtime {
+                crate::insertion::window_text::PictureMode::OcrAndImage
+            } else {
+                crate::insertion::window_text::PictureMode::OcrOnly
             }
         } else {
             crate::insertion::window_text::PictureMode::None
@@ -2160,6 +2170,7 @@ impl ShortcutAction for TranscribeAction {
                         session.cloud.clone(),
                         crate::live_api::LiveConfig {
                             keywords: session.spellings(),
+                            languages: session.cloud_languages.clone(),
                             preview,
                             ..Default::default()
                         },

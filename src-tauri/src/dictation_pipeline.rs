@@ -198,6 +198,7 @@ mod tests {
             mode,
             styling: crate::cleanup::Styling::default(),
             languages: vec![crate::asr::DictationLanguage::En],
+            cloud_languages: vec!["en".into()],
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,

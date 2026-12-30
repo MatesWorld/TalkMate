@@ -560,14 +560,17 @@ public enum ComputerRequest {
     /// `POST /v1/api/{provider}/dictate`: a whole recording, for the API provider the owner chose
     /// to transcribe.
     public static func paidSpeech(samples: [Float], mode: GeminiTranscription?, realtime: Bool? = nil,
-                                  keywords: [String] = [], instructions: String? = nil) -> Data {
+                                  keywords: [String] = [], languages: [String] = [],
+                                  instructions: String? = nil) -> Data {
         let hints = VocabularyMatcher.speechKeywords(keywords)
+        let languageHints = VocabularyMatcher.speechLanguages(languages)
         let prompt = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
         return json([
             "audio": WAV.pcm16Samples(samples).base64EncodedString(),
             "smart": mode == .smart,
             "realtime": realtime,
             "keywords": hints.isEmpty ? nil : hints,
+            "languages": languageHints.isEmpty ? nil : languageHints,
             "instructions": (prompt?.isEmpty == false) ? prompt : nil,
         ])
     }

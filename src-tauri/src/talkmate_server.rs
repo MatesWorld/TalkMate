@@ -106,6 +106,9 @@ pub struct Selection {
     /// The languages the user dictates in, for every speech model; empty
     /// means any (see [`AiModelsStatus::dictation_languages`]).
     pub languages: Vec<DictationLanguage>,
+    /// Raw ISO language hints for cloud speech APIs (unfiltered by the local
+    /// speech model's capabilities; empty when auto-detect is on).
+    pub cloud_languages: Vec<String>,
 }
 
 impl Selection {
@@ -684,6 +687,9 @@ pub(crate) fn selection_of(status: Option<&AiModelsStatus>) -> Selection {
             .unwrap_or_default(),
         languages: status
             .map(AiModelsStatus::dictation_languages)
+            .unwrap_or_default(),
+        cloud_languages: status
+            .map(AiModelsStatus::cloud_languages)
             .unwrap_or_default(),
     }
 }
@@ -3200,6 +3206,7 @@ pub(crate) mod tests {
                 automatic_styling: true,
                 chosen_categories: Vec::new(),
                 languages: vec![DictationLanguage::De, DictationLanguage::En],
+                cloud_languages: vec!["de".into(), "en".into()],
             }
         );
         assert!(link.cleanup_target().unwrap().is_chat());

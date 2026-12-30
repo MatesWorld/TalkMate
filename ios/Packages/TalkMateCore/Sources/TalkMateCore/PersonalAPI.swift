@@ -389,7 +389,7 @@ public struct APIRequest: Equatable, Sendable {
 
     /// After the recording: the whole of it as a WAV file.
     public static func transcription(_ provider: APIProvider, wav: Data, key: String, mode: GeminiTranscription = .smart,
-                                     keywords: [String] = []) throws -> APIRequest {
+                                     keywords: [String] = [], languages: [String] = []) throws -> APIRequest {
         switch provider {
         case .openai:
             guard wav.count <= 25_000_000 else { throw APIFailure.tooLong }
@@ -401,6 +401,9 @@ public struct APIRequest: Equatable, Sendable {
             field("model", "gpt-transcribe")
             for keyword in VocabularyMatcher.speechKeywords(keywords) {
                 field("keywords[]", keyword)
+            }
+            for language in VocabularyMatcher.speechLanguages(languages) {
+                field("languages[]", language)
             }
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
             body.append(wav)
@@ -565,11 +568,13 @@ public enum LiveTranscription {
     }
 
     public static func setup(_ provider: APIProvider, mode: GeminiTranscription = .smart, realtime: Bool = false,
-                             keywords: [String] = [], instructions: String? = nil, preview: Bool = false) -> String {
+                             keywords: [String] = [], languages: [String] = [], instructions: String? = nil,
+                             preview: Bool = false) -> String {
         guard provider == .openai else {
             return #"{"setup":{"generationConfig":{"responseModalities":["TEXT"]},"inputAudioTranscription":{"languageCodes":[],"mode":"\#(mode.rawValue.uppercased())"},"model":"models/gemini-transcribe-live-1","realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}}}"#
         }
         let hints = VocabularyMatcher.speechKeywords(keywords)
+        let languageHints = VocabularyMatcher.speechLanguages(languages)
         if realtime {
             var inputAudio: [String: Any] = [
                 "format": ["rate": 24000, "type": "audio/pcm"],
@@ -578,6 +583,7 @@ public enum LiveTranscription {
             if preview {
                 var transcription: [String: Any] = ["delay": "low", "model": "gpt-live-transcribe"]
                 if !hints.isEmpty { transcription["keywords"] = hints }
+                if !languageHints.isEmpty { transcription["languages"] = languageHints }
                 inputAudio["transcription"] = transcription
             }
             let prompt = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -595,6 +601,7 @@ public enum LiveTranscription {
         }
         var transcription: [String: Any] = ["delay": "low", "model": "gpt-live-transcribe"]
         if !hints.isEmpty { transcription["keywords"] = hints }
+        if !languageHints.isEmpty { transcription["languages"] = languageHints }
         return jsonString([
             "type": "session.update",
             "session": [
@@ -705,6 +712,12 @@ public struct LiveTranscript: Sendable {
     /// Reads one event. True once the final text is in, after `ended` (Stop); nil for an event
     /// that changes nothing. A provider's error throws.
     public mutating func update(_ event: [String: Any], provider: APIProvider, ended: Bool) throws -> Bool? {
+        if provider == .openai, realtime,
+           event["type"] as? String == "conversation.item.input_audio_transcription.failed" {
+            // Preview transcription is optional; never fail the main Realtime response even when
+            // OpenAI attaches an `error` payload to this event.
+            return nil
+        }
         if event["error"] != nil { throw APIFailure.failed }
         if provider == .openai {
             if realtime {
@@ -717,9 +730,6 @@ public struct LiveTranscript: Sendable {
                     guard !ended, let transcript = event["transcript"] as? String else { return nil }
                     (text, partial) = (transcript, "")
                     return false
-                case "conversation.item.input_audio_transcription.failed":
-                    // Preview transcription is optional; never fail the main Realtime response.
-                    return nil
                 case "response.output_text.delta":
                     guard ended, let delta = event["delta"] as? String else { return nil }
                     output += delta

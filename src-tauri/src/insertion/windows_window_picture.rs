@@ -1,7 +1,9 @@
 //! Screen text on Windows: a picture of one window, read with Windows' own
 //! text recognition. The picture is the window's own drawing, never what
-//! covers it or the desktop around it, and it lives in memory only while it
-//! is read.
+//! covers it or the desktop around it, and is never written to disk; when the
+//! caller requests visual context for an opt-in speech model
+//! (`PictureMode::needs_image`), a resized in-memory PNG data URI is returned
+//! alongside the OCR lines.
 
 use crate::windows_capture::{read_pixels, Canvas, Dc};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};

@@ -73,6 +73,7 @@ static MIGRATIONS: &[M] = &[
     // arriving. See `screenshots`.
     M::up(screenshots::SCHEMA),
     M::up(crate::usage::AUDIO_TOKENS),
+    M::up(crate::usage::IMAGE_TOKENS),
 ];
 
 /// Applies any migrations this build has not run yet. A newer build, such as

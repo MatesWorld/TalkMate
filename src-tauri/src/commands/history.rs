@@ -115,7 +115,7 @@ pub async fn retry_history_transcription(
     let mut left = None;
     let mut heard = None;
     if let Some(provider) = session.cloud_speech {
-        match crate::actions::cloud_transcript(provider, &app, &samples, &session).await {
+        match crate::actions::cloud_transcript(provider, &app, &samples, &session, || false).await {
             // This computer's own speech model takes it, and cleanup is separate.
             Err(error) if crate::talkmate_server::left_paired(&error) => {
                 session.cloud_speech = None;

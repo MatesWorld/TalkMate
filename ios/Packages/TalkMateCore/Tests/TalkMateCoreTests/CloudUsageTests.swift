@@ -117,7 +117,7 @@ private let prices = CloudPrices(document: Data(#"""
         "usage": [
             "input_tokens": 1000,
             "output_tokens": 100,
-            "input_tokens_details": [
+            "input_token_details": [
                 "audio_tokens": 600,
                 "cached_tokens": 200,
                 "cached_tokens_details": ["audio_tokens": 100],
@@ -126,6 +126,8 @@ private let prices = CloudPrices(document: Data(#"""
     ]
     let tokens = try #require(SpeechTokens.openaiRealtime(response))
     #expect(tokens == SpeechTokens(audio: 500, text: CloudTokens(input: 500, cached: 200, output: 100)))
+    #expect(SpeechTokens.openaiRealtime(["usage": ["input_tokens": 100, "output_tokens": 10]]) == nil)
+    #expect(SpeechTokens.openaiRealtime(["usage": ["input_tokens": 100, "output_tokens": 10, "input_token_details": ["audio_tokens": 0]]]) == nil)
     let usage = try #require(CloudUsage.speech(.openai, live: true, seconds: 10, realtime: true, counted: tokens))
     #expect(usage.model == "gpt-realtime-2.1")
     #expect(usage.includesCleanup)

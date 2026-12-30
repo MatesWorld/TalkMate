@@ -132,31 +132,40 @@ enum PersonalAPI {
 
     /// The whole recording, sent once it ends.
     static func transcribe(_ file: KeyboardPCMFile, with provider: APIProvider, mode: GeminiTranscription,
-                           realtime: Bool = false, keywords: [String] = [], instructions: String? = nil) async throws -> String {
+                           realtime: Bool = false, keywords: [String] = [], languages: [String] = [],
+                           instructions: String? = nil) async throws -> String {
         guard let key = APIKeys.key(provider) else { throw APIFailure.key }
         if provider == .openai, realtime {
             guard file.durationSeconds <= provider.longestRecording(live: true) else { throw APIFailure.tooLong }
-            let samples = try file.readSamples(from: 0, count: file.sampleCount)
-            guard !samples.isEmpty else { return "" }
+            let totalSamples = file.sampleCount
+            guard totalSamples > 0 else { return "" }
             guard let live = LiveSpeech.start(.openai, mode: mode, realtime: true, keywords: keywords,
-                                              instructions: instructions, showPreview: false, recordAsLive: false) else {
+                                              languages: languages, instructions: instructions,
+                                              showPreview: false, recordAsLive: false) else {
                 throw APIFailure.key
             }
             var offset = 0
-            while offset < samples.count {
+            while offset < totalSamples {
                 if Task.isCancelled {
                     await live.cancel()
                     throw CancellationError()
                 }
-                let end = min(offset + SpeechWindow.sampleRate, samples.count)
-                await live.append(Array(samples[offset..<end]))
-                offset = end
+                let count = min(SpeechWindow.sampleRate, totalSamples - offset)
+                let chunk = try file.readSamples(from: offset, count: count)
+                do {
+                    try await live.appendBounded(chunk)
+                } catch {
+                    await live.cancel()
+                    throw error
+                }
+                offset += count
             }
             return try await live.finish(instructions: instructions)
         }
         guard file.durationSeconds <= provider.longestRecording(live: false) else { throw APIFailure.tooLong }
         let samples = try file.readSamples(from: 0, count: file.sampleCount)
-        let request = try APIRequest.transcription(provider, wav: WAV.pcm16(samples), key: key, mode: mode, keywords: keywords)
+        let request = try APIRequest.transcription(provider, wav: WAV.pcm16(samples), key: key, mode: mode,
+                                                   keywords: keywords, languages: languages)
         return try await noting {
             let (data, response) = try await session.data(for: urlRequest(request))
             let reply = try APIReply.transcriptReply(provider, status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
@@ -303,6 +312,7 @@ actor LiveSpeech {
     let mode: GeminiTranscription
     let realtime: Bool
     private let keywords: [String]
+    private let languages: [String]
     private let initialInstructions: String?
     private let showPreview: Bool
     private let recordAsLive: Bool
@@ -313,6 +323,7 @@ actor LiveSpeech {
     private var ended = false
     private var finished: Result<String, Error>?
     private var waiting: CheckedContinuation<String, Error>?
+    private var readyWaiters: [CheckedContinuation<Void, Error>] = []
     /// Seconds of audio sent, which stops at the provider's limit.
     private var seconds = 0.0
     /// The last message on its way: each waits for the one before, so the audio arrives in order.
@@ -320,8 +331,8 @@ actor LiveSpeech {
 
     /// Opens a session with `provider`'s key, or nil without one.
     static func start(_ provider: APIProvider, mode: GeminiTranscription, realtime: Bool = false,
-                      keywords: [String] = [], instructions: String? = nil, showPreview: Bool = false,
-                      recordAsLive: Bool = true,
+                      keywords: [String] = [], languages: [String] = [], instructions: String? = nil,
+                      showPreview: Bool = false, recordAsLive: Bool = true,
                       preview: @escaping @MainActor @Sendable (String) -> Void = { _ in }) -> LiveSpeech? {
         let isRealtime = provider == .openai && realtime
         guard let key = APIKeys.key(provider), let url = LiveTranscription.url(provider, realtime: isRealtime) else { return nil }
@@ -329,18 +340,20 @@ actor LiveSpeech {
         let (field, value) = LiveTranscription.keyHeader(provider, key: key)
         request.setValue(value, forHTTPHeaderField: field)
         let live = LiveSpeech(provider: provider, mode: mode, realtime: isRealtime, keywords: keywords,
-                              instructions: instructions, showPreview: showPreview, recordAsLive: recordAsLive,
-                              preview: preview, task: PersonalAPI.session.webSocketTask(with: request))
+                              languages: languages, instructions: instructions, showPreview: showPreview,
+                              recordAsLive: recordAsLive, preview: preview,
+                              task: PersonalAPI.session.webSocketTask(with: request))
         Task { await live.open() }
         return live
     }
 
     private init(provider: APIProvider, mode: GeminiTranscription, realtime: Bool, keywords: [String],
-                 instructions: String?, showPreview: Bool, recordAsLive: Bool,
+                 languages: [String], instructions: String?, showPreview: Bool, recordAsLive: Bool,
                  preview: @escaping @MainActor @Sendable (String) -> Void, task: URLSessionWebSocketTask) {
         self.mode = mode
         self.realtime = realtime
         self.keywords = keywords
+        self.languages = languages
         self.initialInstructions = instructions
         self.showPreview = showPreview
         self.recordAsLive = recordAsLive
@@ -355,7 +368,8 @@ actor LiveSpeech {
         task.resume()
         do {
             try await task.send(.string(LiveTranscription.setup(provider, mode: mode, realtime: realtime,
-                                                                keywords: keywords, instructions: initialInstructions,
+                                                                keywords: keywords, languages: languages,
+                                                                instructions: initialInstructions,
                                                                 preview: showPreview)))
             // Setup must answer in time, as on the desktop.
             Task { [weak self] in
@@ -376,6 +390,9 @@ actor LiveSpeech {
                     if provider == .gemini { send(LiveTranscription.geminiStart) }
                     queued.forEach(send)
                     queued = []
+                    let waiters = readyWaiters
+                    readyWaiters = []
+                    for waiter in waiters { waiter.resume() }
                     if ended { sendEnd() }
                 }
                 if let done = try transcript.update(event, provider: provider, ended: ended) {
@@ -399,7 +416,7 @@ actor LiveSpeech {
     }
 
     private func sendEnd() {
-        if provider == .openai, realtime {
+        if provider == .openai {
             guard sentPCM24Bytes > 0 else {
                 finish(.success(""))
                 return
@@ -431,6 +448,43 @@ actor LiveSpeech {
         if ready { send(audio) } else { queued.append(audio) }
     }
 
+    /// Waits until the session is ready for audio, sends one chunk, and awaits the WebSocket write
+    /// so disk-backed uploads stay bounded in memory.
+    func appendBounded(_ samples: [Float]) async throws {
+        if !ready {
+            if let finished {
+                switch finished {
+                case .success: return
+                case .failure(let error): throw error
+                }
+            }
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    if ready {
+                        continuation.resume()
+                    } else if let finished {
+                        switch finished {
+                        case .success: continuation.resume()
+                        case .failure(let error): continuation.resume(throwing: error)
+                        }
+                    } else {
+                        readyWaiters.append(continuation)
+                    }
+                }
+            } onCancel: { Task { await self.cancel() } }
+        }
+        if let finished {
+            switch finished {
+            case .success: return
+            case .failure(let error): throw error
+            }
+        }
+        append(samples)
+        let pending = sending
+        await pending?.value
+        if case .failure(let error) = finished { throw error }
+    }
+
     /// Stop: the recording is over. The final text, or the failure that ended the session.
     func finish(instructions: String? = nil) async throws -> String {
         if !ended {
@@ -455,11 +509,21 @@ actor LiveSpeech {
         guard finished == nil else { return }
         finished = result
         task.cancel(with: .normalClosure, reason: nil)
-        if case .failure(let error) = result, !(error is CancellationError) {
-            PersonalAPI.lastFailure = (error as? APIFailure ?? .failed).message
-        } else if case .success = result {
+        let waiters = readyWaiters
+        readyWaiters = []
+        switch result {
+        case .failure(let error):
+            for waiter in waiters { waiter.resume(throwing: error) }
+            if !(error is CancellationError) {
+                PersonalAPI.lastFailure = (error as? APIFailure ?? .failed).message
+            }
+        case .success:
+            for waiter in waiters { waiter.resume() }
             SharedContainer.record(.speech(provider, live: recordAsLive, seconds: seconds, mode: mode,
                                            realtime: realtime, counted: transcript.usage))
+            if provider == .openai, realtime, showPreview, seconds > 0 {
+                SharedContainer.record(.speech(.openai, live: true, seconds: seconds, realtime: false))
+            }
             if PersonalAPI.lastFailure != nil { PersonalAPI.lastFailure = nil }
         }
         waiting?.resume(with: result)

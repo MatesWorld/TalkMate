@@ -8,8 +8,12 @@
 //!   recognition gets any more that arrived during recording.
 //! - Screen text, when asked for: a picture of that one window, read with
 //!   the system's own text recognition, in memory. It arrives later, while
-//!   the user speaks. Neither the picture nor its pixels leave this module;
-//!   only the lines of text read from it do.
+//!   the user speaks. In `OcrOnly` mode, neither the picture nor its pixels
+//!   leave this module; only filtered lines of text do. In `OcrAndImage`
+//!   mode (`GPT-Realtime-2.1` with Screenshot recognition on), an in-memory
+//!   PNG is also returned only after a completed accessibility scan finds no
+//!   password fields and neither the window text nor the OCR text contains
+//!   detected secrets.
 //!
 //! Nothing is read from TalkMate, a password field, a banking, payment or
 //! password app or website, or a line that is mostly numbers or an address.
@@ -60,6 +64,7 @@ struct OcrRead(Arc<PictureSlot>);
 struct Permission {
     target: FocusedTextTargetIdentifier,
     draft: String,
+    allow_image: bool,
 }
 
 /// Kept with the recording until release or cancellation.
@@ -182,6 +187,7 @@ impl WindowText {
         self,
         target: &FocusedTextTargetIdentifier,
         draft: &str,
+        allow_image: bool,
     ) -> Option<(String, PendingRead)> {
         let pending = self.wait();
         let mut lines = self.shown.0.lock().ok()?;
@@ -197,6 +203,7 @@ impl WindowText {
                 .send(Permission {
                     target: target.clone(),
                     draft: draft.to_owned(),
+                    allow_image,
                 })
                 .ok()?;
             Some(read)
@@ -271,8 +278,15 @@ pub(super) struct Job {
 impl Job {
     /// The accessibility text is read: the dictation stops waiting for it,
     /// and the next dictation may read again. Returns the picture to take,
-    /// when one was asked for.
-    pub(super) fn text_read(&mut self, password_shown: bool) -> Option<Picture> {
+    /// when one was asked for. Sending raw window pixels (`image`) fails
+    /// closed unless the password-field scan completed cleanly, the focused
+    /// field was verified, and no detected secrets appeared in accessibility
+    /// text or the draft.
+    pub(super) fn text_read(
+        &mut self,
+        password_shown: bool,
+        scan_complete: bool,
+    ) -> Option<Picture> {
         if let Some((reading, finished)) = self.finished.take() {
             drop(reading);
             let _ = finished.send(());
@@ -284,8 +298,26 @@ impl Job {
         // the accessibility text and never waits for OCR.
         let (permission, mut picture) = self.picture.take()?;
         let permission = permission.recv_timeout(picture.left()).ok()?;
-        if self.shown.0.lock().ok()?.target.as_ref() != Some(&permission.target) {
+        let (matches_target, a11y_text) = {
+            let lines = self.shown.0.lock().ok()?;
+            (
+                lines.target.as_ref() == Some(&permission.target),
+                lines.text(),
+            )
+        };
+        if !matches_target {
             return None;
+        }
+        let image_safe = scan_complete
+            && permission.allow_image
+            && !talkmate_core::vocabulary::screen::holds_secret(&a11y_text)
+            && !talkmate_core::vocabulary::screen::holds_secret(&permission.draft);
+        if !image_safe {
+            picture.mode = match picture.mode {
+                PictureMode::OcrAndImage => PictureMode::OcrOnly,
+                PictureMode::ImageOnly => return None,
+                other => other,
+            };
         }
         picture.draft = permission.draft;
         picture.wanted().then_some(picture)
@@ -322,7 +354,8 @@ impl Picture {
     }
 
     /// Hands over the lines read from the picture, top to bottom, and any
-    /// encoded in-memory PNG data URI when requested.
+    /// encoded in-memory PNG data URI when requested and free of detected
+    /// secrets.
     pub(super) fn deliver<'a>(
         self,
         lines: impl IntoIterator<Item = &'a str>,
@@ -333,12 +366,16 @@ impl Picture {
         }
         let mut text = String::new();
         let mut seen = HashSet::new();
+        let mut secret_in_picture = false;
         for line in lines {
+            if talkmate_core::vocabulary::screen::holds_secret(line) {
+                secret_in_picture = true;
+            }
             if kept(line) && seen.insert(line.trim()) && !add(&mut text, line, TEXT_LIMIT) {
                 break;
             }
         }
-        let image = image.filter(|_| self.wants_image());
+        let image = image.filter(|_| self.wants_image() && !secret_in_picture);
         if !text.is_empty() || image.is_some() {
             // Selection and redaction also run while the user speaks.
             let result = Recognized {
@@ -796,7 +833,7 @@ mod tests {
             until: Instant::now(),
             picture: None,
         };
-        assert!(read.finish_for(&target(2), "").is_none());
+        assert!(read.finish_for(&target(2), "", true).is_none());
     }
 
     #[test]
@@ -866,7 +903,7 @@ mod tests {
         let pictured = start_with(PictureMode::OcrOnly, move |mut job| {
             job.shown.bind(target());
             job.shown.add("Priyanka");
-            let picture = job.text_read(false).unwrap();
+            let picture = job.text_read(false, true).unwrap();
             let _ = held.recv_timeout(Duration::from_secs(5));
             picture.deliver(
                 [
@@ -879,7 +916,9 @@ mod tests {
             );
         })
         .unwrap();
-        let (shown, pending) = pictured.finish_for(&target(), "My own draft").unwrap();
+        let (shown, pending) = pictured
+            .finish_for(&target(), "My own draft", true)
+            .unwrap();
         assert_eq!(shown, "Priyanka\n");
         let ocr = pending.ocr.unwrap();
         assert!(ocr.0.result.try_lock().unwrap().is_none());
@@ -900,27 +939,57 @@ mod tests {
         // OcrOnly never lets an image escape.
         assert!(delivered.image.is_none());
 
-        // ImageOnly delivers the in-memory image even without OCR lines.
-        let imaged = start_with(PictureMode::ImageOnly, move |mut job| {
+        // OcrAndImage delivers the in-memory image when scan is complete,
+        // field is verified, and no secrets are detected.
+        let imaged = start_with(PictureMode::OcrAndImage, move |mut job| {
             job.shown.bind(target());
-            let picture = job.text_read(false).unwrap();
-            assert!(!picture.wants_ocr() && picture.wants_image());
+            job.shown.add("Priyanka: hello");
+            let picture = job.text_read(false, true).unwrap();
+            assert!(picture.wants_ocr() && picture.wants_image());
             picture.deliver(
-                std::iter::empty::<&str>(),
+                ["Priyanka: hello"],
                 Some("data:image/png;base64,AAAA".into()),
             );
         })
         .unwrap();
-        let (_, pending) = imaged.finish_for(&target(), "").unwrap();
+        let (_, pending) = imaged.finish_for(&target(), "", true).unwrap();
         while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
             std::thread::yield_now();
         }
         let delivered = pending.try_ocr().unwrap();
-        assert!(delivered.terms.is_empty() && delivered.excerpt.is_empty());
         assert_eq!(
             delivered.image.as_deref(),
             Some("data:image/png;base64,AAAA")
         );
+
+        // Incomplete scan, unverified field, or secrets in window/OCR text
+        // all suppress raw pixels while keeping filtered OCR text working.
+        for (scan_complete, allow_image, a11y_line, ocr_line) in [
+            (false, true, "Priyanka", "Okta standup"),
+            (true, false, "Priyanka", "Okta standup"),
+            (true, true, "token=sk-1234567890abcdefghij", "Okta standup"),
+            (true, true, "Priyanka", "4111 1111 1111 1111"),
+        ] {
+            let gated = start_with(PictureMode::OcrAndImage, move |mut job| {
+                job.shown.bind(target());
+                job.shown.add(a11y_line);
+                let picture = job.text_read(false, scan_complete).unwrap();
+                picture.deliver(
+                    [ocr_line, "Okta standup"],
+                    Some("data:image/png;base64,SECRET".into()),
+                );
+            })
+            .unwrap();
+            let (_, pending) = gated.finish_for(&target(), "", allow_image).unwrap();
+            while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            let delivered = pending.try_ocr().unwrap();
+            assert!(
+                delivered.image.is_none(),
+                "image must be suppressed for scan_complete={scan_complete} allow_image={allow_image}"
+            );
+        }
 
         // The start deadline can pass before even the field is known.
         // Only the matching field can supply late text or authorize OCR.
@@ -945,13 +1014,13 @@ mod tests {
                 }
                 job.shown.bind(actual);
                 job.shown.add("TalkMate");
-                let authorized = job.text_read(password).is_some();
+                let authorized = job.text_read(password, true).is_some();
                 drop(job);
                 sent.send(authorized).unwrap();
             })
             .unwrap();
             read.until = Instant::now();
-            let (early, pending) = read.finish_for(&target(), "").unwrap();
+            let (early, pending) = read.finish_for(&target(), "", true).unwrap();
             assert!(early.is_empty());
             assert!(pending.try_text(&target()).is_none());
             release.send(()).unwrap();
@@ -971,7 +1040,7 @@ mod tests {
             let (sent, delivered) = mpsc::channel();
             let read = start_with(PictureMode::OcrOnly, move |mut job| {
                 job.shown.bind(target());
-                let authorized = job.text_read(false).is_some();
+                let authorized = job.text_read(false, true).is_some();
                 sent.send(authorized).unwrap();
             })
             .unwrap();
@@ -980,7 +1049,7 @@ mod tests {
             if mismatch {
                 let mut other = target();
                 other.element_identifier = vec![99];
-                assert!(read.finish_for(&other, "").is_none());
+                assert!(read.finish_for(&other, "", true).is_none());
             } else {
                 drop(read);
             }

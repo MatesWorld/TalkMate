@@ -69,11 +69,19 @@ export const AiModelsSettings: React.FC = () => {
     !locked && status?.linked && status.cleanup && api(status.cleanup.provider);
   const contextAwareness =
     useSettingsStore((state) => state.settings?.screen_vocabulary) ?? true;
+  const screenshotRecognition =
+    useSettingsStore((state) => state.settings?.screenshot_recognition) ??
+    false;
   const change = (
     values: Parameters<typeof commands.changeAiModelsSettings>[0],
   ) => {
-    void run(commands.changeAiModelsSettings(values)).then(async () => {
-      if (values.cloud?.openai_realtime && contextAwareness) {
+    void run(commands.changeAiModelsSettings(values)).then(async (saved) => {
+      if (
+        saved &&
+        values.cloud?.openai_realtime &&
+        contextAwareness &&
+        screenshotRecognition
+      ) {
         try {
           if (
             platform() === "macos" &&

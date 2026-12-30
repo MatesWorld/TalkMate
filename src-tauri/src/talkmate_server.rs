@@ -2534,8 +2534,12 @@ pub(crate) mod tests {
         let (send, received) = std::sync::mpsc::channel();
         link.on_usage(move |row| send.send(row).unwrap());
         let reply = serde_json::from_str(r#"{"text":"  "}"#).unwrap();
+        let smart = crate::server_status::CloudSettings {
+            smart: true,
+            ..Default::default()
+        };
         let error = link
-            .finish_cloud_speech(CloudSpeech::GeminiApi, true, 16000, reply)
+            .finish_cloud_speech(CloudSpeech::GeminiApi, &smart, 16000, reply)
             .unwrap_err();
         assert!(error.is::<crate::asr::NoSpeech>());
         let usage = serde_json::to_value(received.try_recv().unwrap()).unwrap();

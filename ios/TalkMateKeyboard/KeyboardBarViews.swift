@@ -198,6 +198,7 @@ final class OptionsScreenModel: ObservableObject {
     }
 
     var items: [Item] {
+        guard available, loaded else { return [] }
         switch page {
         case .recents:
             let dictations = filter == .clipboard ? [] : shownHistory.map(Item.dictation)
@@ -209,6 +210,7 @@ final class OptionsScreenModel: ObservableObject {
     }
 
     func insertion(for item: Item) -> Insertion? {
+        guard available, loaded, page != nil else { return nil }
         switch item {
         case .dictation(let entry):
             guard entry.hasTranscript else { return nil }

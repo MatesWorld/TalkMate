@@ -301,8 +301,10 @@ struct TypingLMTests {
                 .init(text: "go", logProb: -0.5),
             ]
         ) { word, _ in
-            ["the": -0.2, "go": -0.5][word.lowercased()]
+            ["the": -0.2, "go": -0.5, "zzqxy": -0.4][word.lowercased()]
         }
+        #expect(model.neuralNextWords(from: nextSnap, allowing: { _ in true }) == ["the", "go"])
+        #expect(model.neuralNextWords(from: nextSnap, allowing: { $0 == "zzqxy" }).isEmpty)
         let offered = model.neuralNextWords(from: nextSnap, allowing: { $0.lowercased() != "the" }, limit: 3)
         #expect(offered == ["go"])
 

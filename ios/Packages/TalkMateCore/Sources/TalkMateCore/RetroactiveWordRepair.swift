@@ -284,11 +284,8 @@ public enum RetroactiveWordRepair {
             suppressed.removeAll { $0 == pair }
         }
 
-        public func isSuppressed(wrong: String, right: String? = nil) -> Bool {
+        public func isSuppressed(wrong: String, right: String) -> Bool {
             let w = wrong.lowercased()
-            guard let right else {
-                return suppressed.contains { $0.wrong == w }
-            }
             let r = right.lowercased()
             return suppressed.contains { $0.wrong == w && $0.right == r }
         }
@@ -789,13 +786,11 @@ public enum RetroactiveWordRepair {
 
     public static func isProtected(
         _ finished: FinishedWord,
-        state: State,
         policy: ProtectionPolicy
     ) -> Bool {
         let word = finished.text
         let lower = word.lowercased()
         if finished.typed.contains("'") || finished.typed.contains("’") { return true }
-        if state.isSuppressed(wrong: lower) { return true }
         if policy.suppressedInSession.contains(lower)
             || policy.rejected.contains(lower)
             || policy.shorthand.contains(lower) {
@@ -849,7 +844,7 @@ public enum RetroactiveWordRepair {
 
         // 4. Explicit-intent & protection lock + exact plain context continuity.
         guard let rawBefore = proxy.rawBefore,
-              !isProtected(finished, state: state, policy: policy),
+              !isProtected(finished, policy: policy),
               SmartPunctuation.plain(rawBefore) == finished.before + plainToken else {
             return nil
         }

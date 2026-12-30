@@ -47,7 +47,7 @@ function Home() {
     <ListScreen readable={false} onWidth={setWidth}>
       <View style={styles.columns}>
         <View style={styles.main}>
-          {dictation.data.keyboardReady ? null : <SetupBanner onFix={() => nav.open('keyboardSetup')} />}
+          {dictation.data.keyboardSetUp ? null : <SetupBanner onFix={() => nav.open('keyboardSetup')} />}
           <HeroCard
             dictation={dictation.data}
             onDownload={() =>

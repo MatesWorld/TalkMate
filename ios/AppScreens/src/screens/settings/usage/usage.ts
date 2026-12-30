@@ -21,6 +21,13 @@ export function readPrefs(values: Record<string, PrefValue | undefined>): UsageP
 /** The providers left out, as they are saved: sorted, with commas between. */
 export const savedHidden = (hidden: readonly string[]) => [...hidden].sort().join(',');
 
+/** Only a refresh of the same period and providers may keep the previous figures. */
+export type UsageResult = { days: Days; hidden: string; usage?: Usage; failed: boolean };
+
+export function currentUsage(result: UsageResult | undefined, days: Days, hidden: string) {
+  return result?.days === days && result.hidden === hidden ? result : undefined;
+}
+
 /** A provider's hidden state turned over. */
 export function toggled(hidden: readonly string[], id: string): string[] {
   return hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id].sort();

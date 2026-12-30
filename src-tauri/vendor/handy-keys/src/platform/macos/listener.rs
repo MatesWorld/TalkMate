@@ -214,6 +214,7 @@ unsafe extern "C-unwind" fn event_tap_callback(
         // Reconcile modifiers: we may have missed events while disabled.
         if let Ok(mut state) = ctx.state.lock() {
             state.blocked_keys.clear();
+            state.held.clear();
             reconcile_modifiers(
                 &mut state.current_modifiers,
                 CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState),
@@ -341,7 +342,15 @@ unsafe extern "C-unwind" fn event_tap_callback(
                 if let Some(key) = lock_key {
                     let is_key_down = flags_have_alpha_shift(flags);
 
-                    should_block = state.should_block(modifiers, Some(key));
+                    should_block = if is_key_down {
+                        let block = state.should_block(modifiers, Some(key));
+                        if block {
+                            state.held.insert(key);
+                        }
+                        block
+                    } else {
+                        state.held.remove(&key)
+                    };
 
                     let _ = state.event_sender.send(KeyEvent {
                         modifiers,
@@ -399,45 +408,37 @@ unsafe extern "C-unwind" fn event_tap_callback(
                     }
                 }
             }
-            // Mouse button events
-            // Only report left/right clicks when modifiers are held (to avoid noise)
-            CGEventType::LeftMouseDown if !modifiers.is_empty() => {
-                let _ = state.event_sender.send(KeyEvent {
-                    modifiers,
-                    key: Some(Key::MouseLeft),
-                    is_key_down: true,
-                    changed_modifier: None,
-                });
-            }
-            CGEventType::LeftMouseUp if !modifiers.is_empty() => {
-                let _ = state.event_sender.send(KeyEvent {
-                    modifiers,
-                    key: Some(Key::MouseLeft),
-                    is_key_down: false,
-                    changed_modifier: None,
-                });
-            }
-            CGEventType::RightMouseDown if !modifiers.is_empty() => {
-                let _ = state.event_sender.send(KeyEvent {
-                    modifiers,
-                    key: Some(Key::MouseRight),
-                    is_key_down: true,
-                    changed_modifier: None,
-                });
-            }
-            CGEventType::RightMouseUp if !modifiers.is_empty() => {
-                let _ = state.event_sender.send(KeyEvent {
-                    modifiers,
-                    key: Some(Key::MouseRight),
-                    is_key_down: false,
-                    changed_modifier: None,
-                });
-            }
-            // Pass through unmodified left/right clicks
+            // As with side buttons, track registered clicks for chords.
+            // A button-up can arrive after the last modifier was released.
             CGEventType::LeftMouseDown
-            | CGEventType::LeftMouseUp
             | CGEventType::RightMouseDown
-            | CGEventType::RightMouseUp => {}
+            | CGEventType::LeftMouseUp
+            | CGEventType::RightMouseUp => {
+                let key = if matches!(
+                    event_type,
+                    CGEventType::LeftMouseDown | CGEventType::LeftMouseUp
+                ) {
+                    Key::MouseLeft
+                } else {
+                    Key::MouseRight
+                };
+                let is_key_down = matches!(
+                    event_type,
+                    CGEventType::LeftMouseDown | CGEventType::RightMouseDown
+                );
+                let released = !is_key_down && state.held.remove(&key);
+                if !modifiers.is_empty() || released {
+                    if is_key_down && state.should_block(modifiers, Some(key)) {
+                        state.held.insert(key);
+                    }
+                    let _ = state.event_sender.send(KeyEvent {
+                        modifiers,
+                        key: Some(key),
+                        is_key_down,
+                        changed_modifier: None,
+                    });
+                }
+            }
             CGEventType::OtherMouseDown => {
                 let button_number = CGEvent::integer_value_field(
                     Some(cg_event),
@@ -657,6 +658,99 @@ mod tests {
             }
         }
         rx.try_iter().collect()
+    }
+
+    fn callback(
+        ctx: &CallbackCtx,
+        kind: CGEventType,
+        code: u16,
+        flags: CGEventFlags,
+        pid: i64,
+    ) -> bool {
+        let event = CGEvent::new_keyboard_event(None, code, kind != CGEventType::KeyUp).unwrap();
+        CGEvent::set_type(Some(&event), kind);
+        CGEvent::set_flags(Some(&event), flags);
+        CGEvent::set_integer_value_field(Some(&event), CGEventField::EventSourceUnixProcessID, pid);
+        unsafe {
+            event_tap_callback(
+                std::ptr::null_mut(),
+                kind,
+                NonNull::from(&*event),
+                ctx as *const CallbackCtx as *mut c_void,
+            )
+            .is_null()
+        }
+    }
+
+    #[test]
+    fn our_own_f20_is_ignored_but_external_edges_reach_the_listener() {
+        let (tx, rx) = mpsc::channel();
+        let ctx = CallbackCtx {
+            state: Arc::new(Mutex::new(ListenerState::new(tx, None))),
+            tap: Cell::new(None),
+        };
+        for kind in [CGEventType::KeyDown, CGEventType::KeyUp] {
+            assert!(!callback(
+                &ctx,
+                kind,
+                0x5a,
+                CGEventFlags::empty(),
+                i64::from(std::process::id())
+            ));
+            assert!(rx.try_recv().is_err());
+            assert!(!callback(&ctx, kind, 0x5a, CGEventFlags::empty(), 0));
+            let event = rx.try_recv().unwrap();
+            assert_eq!(event.key, Some(Key::F20));
+            assert_eq!(event.is_key_down, kind == CGEventType::KeyDown);
+        }
+    }
+
+    #[test]
+    fn write_blocks_w_during_a_modified_click_or_caps_lock_only() {
+        let ctrl = CGEventFlags::MaskControl;
+        let none = CGEventFlags::empty();
+        for (key, down, up, code, flags) in [
+            (
+                Key::MouseLeft,
+                CGEventType::LeftMouseDown,
+                CGEventType::LeftMouseUp,
+                0,
+                ctrl,
+            ),
+            (
+                Key::MouseRight,
+                CGEventType::RightMouseDown,
+                CGEventType::RightMouseUp,
+                0,
+                ctrl,
+            ),
+            (
+                Key::CapsLock,
+                CGEventType::FlagsChanged,
+                CGEventType::FlagsChanged,
+                0x39,
+                ctrl | CGEventFlags::MaskAlphaShift,
+            ),
+        ] {
+            let (tx, _rx) = mpsc::channel();
+            let hold = crate::Hotkey::new(Modifiers::CTRL, key).unwrap();
+            let mut chord = crate::Hotkey::new(Modifiers::CTRL, Key::W).unwrap();
+            chord.held_key = Some(key);
+            let blocking = Arc::new(Mutex::new(std::collections::HashSet::from([hold])));
+            let ctx = CallbackCtx {
+                state: Arc::new(Mutex::new(ListenerState::new(tx, Some(blocking.clone())))),
+                tap: Cell::new(None),
+            };
+            callback(&ctx, CGEventType::FlagsChanged, 0x3b, ctrl, 0);
+            callback(&ctx, down, code, flags, 0);
+            blocking.lock().unwrap().insert(chord);
+            assert!(callback(&ctx, CGEventType::KeyDown, 0x0d, ctrl, 0));
+            assert!(callback(&ctx, CGEventType::KeyUp, 0x0d, ctrl, 0));
+            callback(&ctx, CGEventType::FlagsChanged, 0x3b, none, 0);
+            callback(&ctx, up, code, none, 0);
+            callback(&ctx, CGEventType::FlagsChanged, 0x3b, ctrl, 0);
+            assert!(!callback(&ctx, CGEventType::KeyDown, 0x0d, ctrl, 0));
+        }
     }
 
     #[test]

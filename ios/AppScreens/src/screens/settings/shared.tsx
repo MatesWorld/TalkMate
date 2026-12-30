@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { ActionSheetIOS, AppState, Platform, StyleSheet, View } from 'react-native';
 import type { ColorValue } from 'react-native';
 
-import { useSnapshot } from '../../bridge';
+import { canCoverUndo, useSnapshot, type Bridge } from '../../bridge';
 import { palette } from '../../theme';
 import type { TypeFace } from '../../theme';
 import { Txt } from '../../ui';
@@ -18,10 +18,12 @@ export function useDevice() {
  * Asks before something that cannot be taken back, as SwiftUI's `confirmationDialog` with its
  * title showing: the one red action, and Cancel. Answers whether the action was chosen.
  */
-export function confirm({ title, message, action }: { title: string; message: string; action: string }) {
+export async function confirm(
+  bridge: Bridge,
+  { title, message, action }: { title: string; message: string; action: string },
+) {
+  if (Platform.OS !== 'ios' || !(await canCoverUndo(bridge))) return false;
   return new Promise<boolean>((resolve) => {
-    // The web render has no action sheet, and nothing there may be removed by a click.
-    if (Platform.OS !== 'ios') return resolve(false);
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title,

@@ -235,6 +235,7 @@ public struct DictationEditWatch: Sendable {
 
     private struct Tracked: Sendable {
         let inserted: String
+        let document: UUID
         let anchorBefore: String
         let anchorAfter: String
         let startsSentence: Bool
@@ -250,11 +251,11 @@ public struct DictationEditWatch: Sendable {
 
     /// The keyboard is about to insert `inserted` with `before` and `after` around the cursor.
     /// Settles the dictation before.
-    public mutating func willInsert(_ inserted: String, before: String?, after: String?, now: TimeInterval) -> Edit? {
+    public mutating func willInsert(_ inserted: String, document: UUID, before: String?, after: String?, now: TimeInterval) -> Edit? {
         let previous = settle()
         let before = before ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespaces)
-        tracked = Tracked(inserted: inserted, anchorBefore: String(before.suffix(Self.anchorLength)),
+        tracked = Tracked(inserted: inserted, document: document, anchorBefore: String(before.suffix(Self.anchorLength)),
                           anchorAfter: String((after ?? "").prefix(Self.anchorLength)),
                           startsSentence: trimmed.isEmpty || ".!?\n".contains(trimmed.last!), at: now, latest: nil)
         return previous
@@ -263,12 +264,22 @@ public struct DictationEditWatch: Sendable {
     /// The text around the cursor changed: follows the dictation to where it is now. Settles it
     /// once the edit window is over, or when the field empties (a message sent): what comes after
     /// is new writing, never an edit of it.
-    public mutating func observe(before: String?, after: String?, now: TimeInterval) -> Edit? {
+    public mutating func observe(
+        document: UUID?, eligible: Bool, now: TimeInterval,
+        selecting: @autoclosure () -> Bool = false,
+        before readBefore: @autoclosure () -> String?, after readAfter: @autoclosure () -> String?
+    ) -> Edit? {
         guard var current = tracked else { return nil }
+        guard eligible, current.document == document, now >= current.at, now - current.at < Self.editWindow else {
+            return settle()
+        }
+        // The host omits selected text from both sides. Wait for the actual edit.
+        guard !selecting() else { return nil }
+        let before = readBefore(), after = readAfter()
         if current.latest != nil, (before ?? "").isEmpty, (after ?? "").isEmpty { return settle() }
         if let span = Self.locate(current, before: before, after: after) { current.latest = span }
         tracked = current
-        return now - current.at >= Self.editWindow ? settle() : nil
+        return nil
     }
 
     /// The keyboard is going away or the field changed: settles on where it was last seen.

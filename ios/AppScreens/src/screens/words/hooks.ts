@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import type { TextInput } from 'react-native';
 
-import type { DeleteKind } from '../../../contract/bridge';
-import { useBridge, useSnapshot } from '../../bridge';
+import { canCoverUndo, useBridge, useSnapshot } from '../../bridge';
 import type { Bridge } from '../../bridge';
+import { deletionMessage } from './text';
 
 type Input = React.ComponentRef<typeof TextInput>;
 type PromoKey = 'notes.promoHidden' | 'vocabulary.promoHidden' | 'shortcuts.promoHidden';
@@ -35,16 +35,17 @@ export function usePromoHidden(key: PromoKey) {
  * Says that something did not work, with OK. The deletes that wait are taken back first, as
  * for anything that covers the Undo banner, so nothing is deleted behind the alert.
  */
-export function tell(bridge: Bridge, message: string) {
-  void bridge.call('deletes.keepAll').catch(() => {});
-  Alert.alert(message, undefined, [{ text: 'OK', style: 'cancel' }]);
+export async function tell(bridge: Bridge, message: string, detail?: string) {
+  if (!(await canCoverUndo(bridge))) return;
+  Alert.alert(message, detail, [{ text: 'OK', style: 'cancel' }]);
 }
 
-/** Deletes with Undo: the item leaves its list and the banner offers Undo under `text`. */
-export function useDelete(kind: DeleteKind, failure: string) {
+/** Deletes with Undo: the item leaves its list and the banner offers Undo for `name`. */
+export function useDelete(kind: 'note' | 'word' | 'shortcut', failure: string) {
   const bridge = useBridge();
   return useCallback(
-    (id: string, text: string) => {
+    (id: string, name: string) => {
+      const text = deletionMessage(name, kind);
       bridge.call('deletes.delete', { kind, id, text }).catch(() => tell(bridge, failure));
     },
     [bridge, kind, failure],

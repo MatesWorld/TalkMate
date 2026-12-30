@@ -488,6 +488,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_learn_vocabulary_setting,
             shortcut::change_screen_vocabulary_setting,
             shortcut::change_screenshot_recognition_setting,
+            shortcut::change_realtime_screen_image_setting,
             shortcut::change_stop_phrase_enabled_setting,
             shortcut::change_stop_phrase_setting,
             shortcut::change_debug_mode_setting,

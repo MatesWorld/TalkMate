@@ -419,10 +419,18 @@ pub fn audio_cleanup_instructions(
     vocabulary: Vec<String>,
     window: Option<CleanupWindow>,
 ) -> String {
-    let context = window.map(|window| CursorCleanupContext {
-        preceding_text: window.preceding,
-        following_text: window.following,
-    });
+    let context = window
+        .filter(|window| {
+            !talkmate_core::vocabulary::screen::private_context(
+                &window.preceding,
+                "",
+                &window.following,
+            )
+        })
+        .map(|window| CursorCleanupContext {
+            preceding_text: window.preceding,
+            following_text: window.following,
+        });
     cleanup::chat::audio_instructions(
         style.into(),
         format.into(),

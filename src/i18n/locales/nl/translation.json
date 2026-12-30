@@ -487,6 +487,10 @@
         "title": "Schermafbeelding herkennen",
         "description": "Lees namen ook uit een schermafbeelding, voor apps die hun tekst niet delen."
       },
+      "realtimeScreenImage": {
+        "title": "Afbeelding van actief venster verzenden",
+        "description": "Verzendt een afbeelding uit het geheugen van het actieve venster naar OpenAI bij gebruik van GPT-Realtime-2.1 (ook in Write for me wanneer schermtekst aan staat). Slaat wachtwoordvelden en gedetecteerde geheimen over."
+      },
       "showTalkmateBar": "TalkMate Bar altijd tonen",
       "barPosition": {
         "label": "Positie van TalkMate Bar",
@@ -747,6 +751,7 @@
         "checkingShort": "Controleren…",
         "keptKey": "Je bewaarde sleutel is niet gewijzigd.",
         "locked": "GPT-6.3 Astra transcribeert en verbetert in één keer, met lage inspanning.",
+        "realtimeLocked": "GPT-Realtime-2.1 transcribeert en schoont in één stap op met je woordenlijst, tekst uit het actieve venster wanneer Contextbewustzijn aan staat, en een afbeelding uit het geheugen alleen als Afbeelding van actief venster verzenden ook aan staat.",
         "gem": "Antigravity transcribeert en verbetert in één keer."
       },
       "title": "AI-modellen",

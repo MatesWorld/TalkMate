@@ -496,6 +496,10 @@
         "title": "Riconoscimento screenshot",
         "description": "Legge i nomi anche da uno screenshot, per le app che non condividono il loro testo."
       },
+      "realtimeScreenImage": {
+        "title": "Invia immagine della finestra attiva",
+        "description": "Invia a OpenAI un’immagine in memoria della finestra attiva quando usi GPT-Realtime-2.1 (anche in Write for me se il testo sullo schermo è attivo). Salta i campi password e i segreti rilevati."
+      },
       "showTalkmateBar": "Mostra sempre la TalkMate Bar",
       "barPosition": {
         "label": "Posizione della TalkMate Bar",
@@ -756,6 +760,7 @@
         "checkingShort": "Verifica…",
         "keptKey": "La chiave salvata non è cambiata.",
         "locked": "GPT-6.3 Astra trascrive e corregge insieme, con impegno Basso.",
+        "realtimeLocked": "GPT-Realtime-2.1 trascrive e ripulisce insieme usando il tuo vocabolario, il testo della finestra attiva con il contesto attivo e un’immagine in memoria solo se è attivo anche Invia immagine della finestra attiva.",
         "gem": "Antigravity trascrive e corregge insieme."
       },
       "title": "Modelli IA",

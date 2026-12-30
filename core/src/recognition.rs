@@ -109,8 +109,8 @@ pub fn speech_keywords(terms: &[String]) -> Vec<String> {
     out
 }
 
-/// Filters language codes to ISO-639-1 two-letter codes and OpenAI's
-/// supported regional Chinese tags (`zh-cn`, `zh-tw`, `zh-hk`),
+/// Filters language codes to ISO-639-1 two-letter codes, Cantonese (`yue`),
+/// and OpenAI's supported regional Chinese tags (`zh-cn`, `zh-tw`, `zh-hk`),
 /// de-duplicated in order.
 pub fn speech_languages(codes: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
@@ -118,7 +118,7 @@ pub fn speech_languages(codes: &[String]) -> Vec<String> {
     for raw in codes {
         let code = raw.trim().to_ascii_lowercase();
         let valid = (code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase()))
-            || matches!(code.as_str(), "zh-cn" | "zh-tw" | "zh-hk");
+            || matches!(code.as_str(), "yue" | "zh-cn" | "zh-tw" | "zh-hk");
         if valid && seen.insert(code.clone()) {
             out.push(code);
             if out.len() >= MAXIMUM_SPEECH_LANGUAGES {
@@ -211,14 +211,14 @@ mod tests {
     #[test]
     fn speech_languages_keeps_iso_and_chinese_tags() {
         let raw: Vec<String> = [
-            "EN", "fr", "en", "zh-CN", "zh-tw", "zh-hk", "english", "x", "12", "", "de ",
+            "EN", "fr", "en", "YUE", "zh-CN", "zh-tw", "zh-hk", "english", "x", "12", "", "de ",
         ]
         .into_iter()
         .map(String::from)
         .collect();
         assert_eq!(
             speech_languages(&raw),
-            ["en", "fr", "zh-cn", "zh-tw", "zh-hk", "de"]
+            ["en", "fr", "yue", "zh-cn", "zh-tw", "zh-hk", "de"]
         );
     }
 }

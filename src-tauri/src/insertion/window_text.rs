@@ -96,14 +96,12 @@ struct PictureSlot {
 /// from it:
 /// - `None`: accessibility text only.
 /// - `OcrOnly`: local OS text recognition only; pixels never leave this module.
-/// - `ImageOnly`: in-memory PNG of the active window for multimodal speech
-///   (`GPT-Realtime-2.1`), skipping local OCR.
-/// - `OcrAndImage`: both local OCR and an in-memory PNG from one capture.
+/// - `OcrAndImage`: local OS OCR (mandatory so pixels are scanned for secrets)
+///   plus an in-memory PNG for an opt-in visual speech model (`GPT-Realtime-2.1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PictureMode {
     None,
     OcrOnly,
-    ImageOnly,
     OcrAndImage,
 }
 
@@ -112,12 +110,8 @@ impl PictureMode {
         self != Self::None
     }
 
-    pub fn needs_ocr(self) -> bool {
-        matches!(self, Self::OcrOnly | Self::OcrAndImage)
-    }
-
     pub fn needs_image(self) -> bool {
-        matches!(self, Self::ImageOnly | Self::OcrAndImage)
+        matches!(self, Self::OcrAndImage)
     }
 }
 
@@ -298,11 +292,12 @@ impl Job {
         // the accessibility text and never waits for OCR.
         let (permission, mut picture) = self.picture.take()?;
         let permission = permission.recv_timeout(picture.left()).ok()?;
-        let (matches_target, a11y_text) = {
+        let (matches_target, a11y_text, a11y_secret) = {
             let lines = self.shown.0.lock().ok()?;
             (
                 lines.target.as_ref() == Some(&permission.target),
                 lines.text(),
+                lines.secret_seen,
             )
         };
         if !matches_target {
@@ -310,12 +305,12 @@ impl Job {
         }
         let image_safe = scan_complete
             && permission.allow_image
+            && !a11y_secret
             && !talkmate_core::vocabulary::screen::holds_secret(&a11y_text)
             && !talkmate_core::vocabulary::screen::holds_secret(&permission.draft);
         if !image_safe {
             picture.mode = match picture.mode {
                 PictureMode::OcrAndImage => PictureMode::OcrOnly,
-                PictureMode::ImageOnly => return None,
                 other => other,
             };
         }
@@ -334,10 +329,6 @@ pub(super) struct Picture {
 }
 
 impl Picture {
-    pub(super) fn wants_ocr(&self) -> bool {
-        self.mode.needs_ocr()
-    }
-
     pub(super) fn wants_image(&self) -> bool {
         self.mode.needs_image()
     }
@@ -367,12 +358,13 @@ impl Picture {
         let mut text = String::new();
         let mut seen = HashSet::new();
         let mut secret_in_picture = false;
+        let mut text_full = false;
         for line in lines {
             if talkmate_core::vocabulary::screen::holds_secret(line) {
                 secret_in_picture = true;
             }
-            if kept(line) && seen.insert(line.trim()) && !add(&mut text, line, TEXT_LIMIT) {
-                break;
+            if !text_full && kept(line) && seen.insert(line.trim()) {
+                text_full = !add(&mut text, line, TEXT_LIMIT);
             }
         }
         let image = image.filter(|_| self.wants_image() && !secret_in_picture);
@@ -471,6 +463,7 @@ pub(super) struct Shown(Arc<Mutex<Lines>>);
 #[derive(Default)]
 struct Lines {
     changed: bool,
+    secret_seen: bool,
     target: Option<FocusedTextTargetIdentifier>,
     content: String,
     labels: String,
@@ -505,15 +498,19 @@ impl Shown {
         } else {
             (&mut lines.content, TEXT_LIMIT)
         };
-        for line in part.lines().map(str::trim).filter(|line| kept(line)) {
-            if lines.seen.insert(line.to_string()) {
+        let mut full = false;
+        for line in part.lines().map(str::trim) {
+            if talkmate_core::vocabulary::screen::holds_secret(line) {
+                lines.secret_seen = true;
+            }
+            if !full && kept(line) && lines.seen.insert(line.to_string()) {
                 lines.changed = true;
                 if !add(text, line, limit) {
-                    return false;
+                    full = true;
                 }
             }
         }
-        text.len() + 1 < limit
+        !full && text.len() + 1 < limit
     }
 }
 
@@ -945,7 +942,7 @@ mod tests {
             job.shown.bind(target());
             job.shown.add("Priyanka: hello");
             let picture = job.text_read(false, true).unwrap();
-            assert!(picture.wants_ocr() && picture.wants_image());
+            assert!(picture.wants_image());
             picture.deliver(
                 ["Priyanka: hello"],
                 Some("data:image/png;base64,AAAA".into()),
@@ -990,6 +987,29 @@ mod tests {
                 "image must be suppressed for scan_complete={scan_complete} allow_image={allow_image}"
             );
         }
+
+        // A secret appearing after the 20 KB OCR text cap must still suppress the PNG.
+        let overflow = start_with(PictureMode::OcrAndImage, move |mut job| {
+            job.shown.bind(target());
+            job.shown.add("Priyanka");
+            let picture = job.text_read(false, true).unwrap();
+            let filler: Vec<String> = (0..500)
+                .map(|i| format!("Ordinary meeting note line number {i:04} with plenty of words"))
+                .collect();
+            let mut lines: Vec<&str> = filler.iter().map(String::as_str).collect();
+            lines.push("Authorization: Bearer sk-1234567890abcdefghijklmnop");
+            picture.deliver(lines, Some("data:image/png;base64,AFTER_LIMIT".into()));
+        })
+        .unwrap();
+        let (_, pending) = overflow.finish_for(&target(), "", true).unwrap();
+        while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        let delivered = pending.try_ocr().unwrap();
+        assert!(
+            delivered.image.is_none(),
+            "secret after TEXT_LIMIT must still suppress raw window image"
+        );
 
         // The start deadline can pass before even the field is known.
         // Only the matching field can supply late text or authorize OCR.

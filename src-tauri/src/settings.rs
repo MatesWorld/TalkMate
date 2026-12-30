@@ -581,6 +581,13 @@ pub struct AppSettings {
     /// `screen_vocabulary` is on.
     #[serde(default)]
     pub screenshot_recognition: bool,
+    /// Send active window picture: when using GPT-Realtime-2.1 on this
+    /// computer with Context Awareness on, send an in-memory picture of the
+    /// active window to OpenAI after password and secret checks pass. Off by
+    /// default so existing Screenshot Recognition users never upload images
+    /// without explicit consent.
+    #[serde(default)]
+    pub realtime_screen_image: bool,
     /// Stop Phrase: saying `stop_phrase` ends a hands-free dictation. Off by
     /// default. On, a hands-free dictation is transcribed live for it,
     /// whatever `live_transcription` says.
@@ -832,6 +839,7 @@ pub fn get_default_settings() -> AppSettings {
         learn_vocabulary: default_true(),
         screen_vocabulary: default_true(),
         screenshot_recognition: false,
+        realtime_screen_image: false,
         stop_phrase_enabled: false,
         stop_phrase: default_stop_phrase(),
         write_screen_text: None,
@@ -1286,7 +1294,11 @@ mod tests {
         assert!(settings.keep_running_on_close);
         assert!(!settings.spoken_formatting && !settings.stop_phrase_enabled);
         assert!(settings.learn_vocabulary);
-        assert!(settings.screen_vocabulary && !settings.screenshot_recognition);
+        assert!(
+            settings.screen_vocabulary
+                && !settings.screenshot_recognition
+                && !settings.realtime_screen_image
+        );
         assert_eq!(settings.stop_phrase, "over and out");
         // Bindings default to empty; the load path merges the real defaults in.
         assert!(settings.bindings.is_empty());
@@ -1299,11 +1311,13 @@ mod tests {
                 "learn_vocabulary": enabled,
                 "screen_vocabulary": enabled,
                 "screenshot_recognition": enabled,
+                "realtime_screen_image": enabled,
             });
             let settings: AppSettings = serde_json::from_value(stored).unwrap();
             assert_eq!(settings.learn_vocabulary, enabled);
             assert_eq!(settings.screen_vocabulary, enabled);
             assert_eq!(settings.screenshot_recognition, enabled);
+            assert_eq!(settings.realtime_screen_image, enabled);
         }
     }
 

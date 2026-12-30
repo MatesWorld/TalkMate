@@ -487,6 +487,10 @@
         "title": "Nhận dạng ảnh chụp màn hình",
         "description": "Đọc thêm tên từ ảnh chụp màn hình, cho các ứng dụng không chia sẻ văn bản."
       },
+      "realtimeScreenImage": {
+        "title": "Gửi ảnh cửa sổ đang mở",
+        "description": "Gửi ảnh trong bộ nhớ của cửa sổ đang mở tới OpenAI khi dùng GPT-Realtime-2.1 (kể cả trong Write for me khi bật văn bản màn hình). Bỏ qua ô mật khẩu và thông tin bí mật được phát hiện."
+      },
       "showTalkmateBar": "Luôn hiện TalkMate Bar",
       "barPosition": {
         "label": "Vị trí TalkMate Bar",
@@ -747,6 +751,7 @@
         "checkingShort": "Đang kiểm tra…",
         "keptKey": "API key đã lưu vẫn giữ nguyên.",
         "locked": "GPT-6.3 Astra phiên âm và chỉnh sửa cùng lúc ở mức suy luận Thấp.",
+        "realtimeLocked": "GPT-Realtime-2.1 chuyển lời nói thành văn bản và làm sạch cùng lúc bằng từ vựng của bạn, văn bản cửa sổ đang mở khi bật Nhận biết ngữ cảnh, và ảnh cửa sổ trong bộ nhớ chỉ khi cũng bật Gửi ảnh cửa sổ đang mở.",
         "gem": "Antigravity phiên âm và chỉnh sửa cùng lúc."
       },
       "title": "Mô hình AI",

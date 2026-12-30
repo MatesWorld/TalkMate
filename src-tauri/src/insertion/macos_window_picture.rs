@@ -93,25 +93,18 @@ pub(super) fn read(
     if !picture.wanted() || !in_front(pid) || !same_focus() {
         return None;
     }
-    let limit = if picture.wants_ocr() {
-        PIXEL_LIMIT
-    } else {
-        f64::from(MODEL_IMAGE_MAX_SIDE)
-    };
+    let limit = PIXEL_LIMIT;
     let image = take(&window, limit, picture.left())?;
     // The app, window, field and page must not have changed while it was taken.
     if !picture.wanted() || !in_front(pid) || !same_focus() {
         return None;
     }
+    // Fail closed if Vision OCR fails: never return an unscanned PNG.
+    let lines = recognize(&image)?;
     let encoded = if picture.wants_image() {
         encode_cgimage(&image)
     } else {
         None
-    };
-    let lines = if picture.wants_ocr() {
-        recognize(&image).unwrap_or_default()
-    } else {
-        Vec::new()
     };
     if lines.is_empty() && encoded.is_none() {
         return None;

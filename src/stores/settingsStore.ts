@@ -71,6 +71,8 @@ const updaters = {
   screen_vocabulary: (value) => commands.changeScreenVocabularySetting(value),
   screenshot_recognition: (value) =>
     commands.changeScreenshotRecognitionSetting(value),
+  realtime_screen_image: (value) =>
+    commands.changeRealtimeScreenImageSetting(value),
   write_screen_text: (value) => commands.changeWriteScreenTextSetting(value),
   stop_phrase_enabled: (value) =>
     commands.changeStopPhraseEnabledSetting(value),

@@ -487,6 +487,10 @@
         "title": "스크린샷 인식",
         "description": "텍스트를 공유하지 않는 앱에서는 스크린샷에서도 이름을 읽습니다."
       },
+      "realtimeScreenImage": {
+        "title": "활성 창 이미지 전송",
+        "description": "GPT-Realtime-2.1 사용 시 활성 창의 메모리 내 이미지를 OpenAI로 전송합니다(화면 텍스트가 켜진 경우 Write for me 포함). 비밀번호 입력란과 감지된 민감 정보는 제외됩니다."
+      },
       "showTalkmateBar": "TalkMate Bar 항상 표시",
       "barPosition": {
         "label": "TalkMate Bar 위치",
@@ -747,6 +751,7 @@
         "checkingShort": "확인 중…",
         "keptKey": "저장된 키는 그대로입니다.",
         "locked": "GPT-6.3 Astra는 낮은 추론 강도로 전사와 정리를 함께 합니다.",
+        "realtimeLocked": "GPT-Realtime-2.1은 단어장, 컨텍스트 인식이 켜진 경우 활성 창 텍스트, 그리고 활성 창 이미지 전송도 켜진 경우에만 메모리 내 창 이미지를 사용해 받아쓰기와 정리를 함께 수행합니다.",
         "gem": "Antigravity는 전사와 정리를 함께 합니다."
       },
       "title": "AI 모델",

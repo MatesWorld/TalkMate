@@ -487,6 +487,10 @@
         "title": "截圖辨識",
         "description": "對於不分享文字的 App，也從截圖中讀取名稱。"
       },
+      "realtimeScreenImage": {
+        "title": "傳送目前視窗畫面",
+        "description": "使用 GPT-Realtime-2.1 時，將目前視窗的記憶體畫面傳送給 OpenAI（開啟螢幕文字時也包含 Write for me）。會略過密碼欄與偵測到的機密資訊。"
+      },
       "showTalkmateBar": "始終顯示 TalkMate Bar",
       "barPosition": {
         "label": "TalkMate Bar 位置",
@@ -747,6 +751,7 @@
         "checkingShort": "驗證中…",
         "keptKey": "已儲存的金鑰沒有變更。",
         "locked": "GPT-6.3 Astra 以「低」強度同時完成轉錄和整理。",
+        "realtimeLocked": "GPT-Realtime-2.1 會結合你的詞彙表、開啟情境感知時的目前視窗文字，以及僅在同時開啟「傳送目前視窗畫面」時的記憶體視窗畫面，一步完成聽寫與整理。",
         "gem": "Antigravity 會同時完成轉錄和整理。"
       },
       "title": "AI 模型",

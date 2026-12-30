@@ -679,9 +679,7 @@ pub(crate) async fn cloud_transcript(
     let context = session.model_cursor();
     if session.cloud.live(provider) {
         let end = if realtime {
-            let image = session
-                .conversation
-                .is_some()
+            let image = (!session.cloud.paired && session.conversation.is_some())
                 .then(|| session.screen_image.clone())
                 .flatten();
             crate::live_api::LiveFinish {
@@ -745,7 +743,7 @@ pub(crate) async fn cloud_transcript(
         });
     }
     if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
-        let image = (realtime && session.conversation.is_some())
+        let image = (realtime && !session.cloud.paired && session.conversation.is_some())
             .then(|| session.screen_image.clone())
             .flatten();
         let options = crate::talkmate_server::ApiSpeechOptions {
@@ -1979,20 +1977,21 @@ impl ShortcutAction for TranscribeAction {
         debug!("start-path pre-recording steps: {:?}", start_time.elapsed());
 
         // The window is read while the microphone opens, so the read adds
-        // little to the start. Taking a picture of the active window always
-        // requires the user's explicit Screenshot recognition opt-in; with
-        // GPT-Realtime-2.1, local OCR still runs on the same picture so any
-        // detected secrets suppress the PNG before it can leave the device.
-        let picture_mode = if session.practice.is_none()
-            && session.conversation.is_some()
-            && settings.screenshot_recognition
-        {
-            let realtime = session.cloud_speech == Some(CloudSpeech::OpenaiApi)
-                && session.cloud.openai_realtime;
-            if realtime {
+        // little to the start. Uploading an in-memory PNG for GPT-Realtime-2.1
+        // requires its own explicit opt-in (`realtime_screen_image`), never
+        // runs on paired computers, and always runs local OCR on the same
+        // capture so any detected secrets suppress the PNG before upload.
+        let picture_mode = if session.practice.is_none() && session.conversation.is_some() {
+            let realtime_image = session.cloud_speech == Some(CloudSpeech::OpenaiApi)
+                && session.cloud.openai_realtime
+                && !session.cloud.paired
+                && settings.realtime_screen_image;
+            if realtime_image {
                 crate::insertion::window_text::PictureMode::OcrAndImage
-            } else {
+            } else if settings.screenshot_recognition {
                 crate::insertion::window_text::PictureMode::OcrOnly
+            } else {
+                crate::insertion::window_text::PictureMode::None
             }
         } else {
             crate::insertion::window_text::PictureMode::None

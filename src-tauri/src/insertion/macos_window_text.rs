@@ -13,7 +13,7 @@ use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 
 use super::super::window_text::{context_allowed, Job, Shown};
 use super::{
-    application_element, attribute, element_attribute, element_attributes,
+    application_element, attribute, checked_element_attributes, element_attribute,
     frontmost_process_identifier, is_secure, read_destination, string_attribute,
 };
 
@@ -131,6 +131,7 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
     let mut read = 0;
     let mut password_shown = false;
     let mut timed_out = false;
+    let mut scan_incomplete = false;
     let (mut content_full, mut labels_full) = (false, false);
     while let Some(element) = elements.pop_front() {
         if read == ELEMENT_LIMIT || Instant::now() >= until {
@@ -181,14 +182,26 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
             _ => {}
         }
         // What the user sees first: a list's visible rows before the rest.
-        let visible = element_attributes(&element, "AXVisibleChildren");
-        elements.extend(if visible.is_empty() {
-            element_attributes(&element, "AXChildren")
-        } else {
-            visible
-        });
+        // Any failed accessibility read marks the scan incomplete so raw window
+        // pixels are never sent without verifying every child subtree.
+        match checked_element_attributes(&element, "AXVisibleChildren") {
+            Ok(visible) if !visible.is_empty() => elements.extend(visible),
+            Ok(_) => match checked_element_attributes(&element, "AXChildren") {
+                Ok(children) => elements.extend(children),
+                Err(_) => scan_incomplete = true,
+            },
+            Err(_) => {
+                scan_incomplete = true;
+                if let Ok(children) = checked_element_attributes(&element, "AXChildren") {
+                    elements.extend(children);
+                }
+            }
+        }
     }
-    (password_shown, !timed_out && elements.is_empty())
+    (
+        password_shown,
+        !timed_out && !scan_incomplete && elements.is_empty(),
+    )
 }
 
 #[derive(Debug, PartialEq)]

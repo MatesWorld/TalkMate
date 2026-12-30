@@ -137,6 +137,13 @@ test("a recording priced by its tokens has a cost only when the provider counted
       40 * 2.4e-5,
     9,
   );
+  // Processed tokens include uncached audio, image, text, cached and output tokens.
+  expect(summarize([realtime], 7, [], now, prices).all).toMatchObject({
+    input: 1200,
+    cached: 170,
+    output: 40,
+    tokens: 1240,
+  });
   expect(estimate({ ...realtime, audio_input_tokens: 0 }, prices)).toBeNull();
 });
 

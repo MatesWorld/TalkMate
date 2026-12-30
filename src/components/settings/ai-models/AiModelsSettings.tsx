@@ -69,9 +69,8 @@ export const AiModelsSettings: React.FC = () => {
     !locked && status?.linked && status.cleanup && api(status.cleanup.provider);
   const contextAwareness =
     useSettingsStore((state) => state.settings?.screen_vocabulary) ?? true;
-  const screenshotRecognition =
-    useSettingsStore((state) => state.settings?.screenshot_recognition) ??
-    false;
+  const realtimeScreenImage =
+    useSettingsStore((state) => state.settings?.realtime_screen_image) ?? false;
   const change = (
     values: Parameters<typeof commands.changeAiModelsSettings>[0],
   ) => {
@@ -80,7 +79,7 @@ export const AiModelsSettings: React.FC = () => {
         saved &&
         values.cloud?.openai_realtime &&
         contextAwareness &&
-        screenshotRecognition
+        realtimeScreenImage
       ) {
         try {
           if (
@@ -193,7 +192,7 @@ export const AiModelsSettings: React.FC = () => {
         {offered.length > 0 && (
           <Row title={t("settings.aiModels.dictationLanguages")}>
             <LanguagesDropdown
-              key={status?.speech}
+              key={`${route ?? "local"}:${status?.speech ?? ""}`}
               offered={offered}
               picks={picks}
               auto={!!status?.auto_detect_language || !known.length}

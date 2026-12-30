@@ -1255,8 +1255,10 @@ impl ServerLink {
                 if let Some(instructions) = options.instructions.as_deref() {
                     body["instructions"] = serde_json::json!(instructions);
                 }
-                if let Some(image) = options.image.as_deref() {
-                    body["image"] = serde_json::json!(image);
+                if !cloud.paired {
+                    if let Some(image) = options.image.as_deref() {
+                        body["image"] = serde_json::json!(image);
+                    }
                 }
             }
         }

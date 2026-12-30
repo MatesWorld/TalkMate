@@ -205,6 +205,14 @@ async changeScreenshotRecognitionSetting(enabled: boolean) : Promise<Result<null
     else return { status: "error", error: e  as any };
 }
 },
+async changeRealtimeScreenImageSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_realtime_screen_image_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeStopPhraseEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_stop_phrase_enabled_setting", { enabled }) };
@@ -1797,6 +1805,14 @@ screen_vocabulary?: boolean;
  * `screen_vocabulary` is on.
  */
 screenshot_recognition?: boolean; 
+/**
+ * Send active window picture: when using GPT-Realtime-2.1 on this
+ * computer with Context Awareness on, send an in-memory picture of the
+ * active window to OpenAI after password and secret checks pass. Off by
+ * default so existing Screenshot Recognition users never upload images
+ * without explicit consent.
+ */
+realtime_screen_image?: boolean; 
 /**
  * Stop Phrase: saying `stop_phrase` ends a hands-free dictation. Off by
  * default. On, a hands-free dictation is transcribed live for it,

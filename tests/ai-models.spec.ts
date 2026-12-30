@@ -2317,8 +2317,11 @@ test("GPT-Realtime-2.1 locks Cleanup to ChatGPT at Low effort, hides Live text d
   await expect(picker("Effort")).toHaveText("Low");
   await expect(picker("Effort")).toBeDisabled();
   await expect(picker("Writing style")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Dictation languages/ }),
+  ).toBeVisible();
   const explanation =
-    "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture while Screenshot recognition is also on.";
+    "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture only if Send active window picture is also on.";
   await expect(page.getByText(explanation)).toBeVisible();
   await expect(cleanup).toHaveAccessibleDescription(explanation);
 

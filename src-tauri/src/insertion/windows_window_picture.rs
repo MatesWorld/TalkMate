@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Gdi::{GetDC, SetStretchBltMode, StretchBlt, HALFTO
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
-use super::super::super::window_text::{encode_window_png, Picture, MODEL_IMAGE_MAX_SIDE};
+use super::super::super::window_text::{encode_window_png, Picture};
 use super::in_front;
 
 /// Asks the window to draw all of itself, as DirectX and browser windows
@@ -25,25 +25,16 @@ const SIDE_LIMIT: i32 = 16_384;
 
 /// The lines of text `window` shows, top to bottom, and an optional in-memory
 /// PNG data URI when the caller asked for visual context. None when the window
-/// is no longer in front, or when its picture cannot be read in time.
+/// is no longer in front, or when its picture or OCR cannot be read in time.
 pub(super) fn read(
     window: HWND,
     picture: &Picture,
     same_focus: impl Fn() -> bool,
 ) -> Option<(Vec<String>, Option<String>)> {
-    let engine = if picture.wants_ocr() {
-        OcrEngine::TryCreateFromUserProfileLanguages().ok()
-    } else {
-        None
-    };
-    if picture.wants_ocr() && engine.is_none() && !picture.wants_image() {
-        return None;
-    }
-    let largest = if engine.is_some() {
-        OcrEngine::MaxImageDimension().ok()?.max(1) as i32
-    } else {
-        MODEL_IMAGE_MAX_SIDE as i32
-    };
+    // OCR is mandatory even when an image was requested so every pixel capture
+    // is scanned for secrets before leaving the device.
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
+    let largest = OcrEngine::MaxImageDimension().ok()?.max(1) as i32;
     let (pixels, width, height) = unsafe {
         take(window, largest, || {
             picture.wanted() && in_front(window) && same_focus()
@@ -64,10 +55,8 @@ pub(super) fn read(
     } else {
         None
     };
-    let lines = match engine {
-        Some(engine) => recognize(engine, pixels, width, height).unwrap_or_default(),
-        None => Vec::new(),
-    };
+    // Fail closed if OCR fails: never return an unscanned PNG.
+    let lines = recognize(engine, pixels, width, height)?;
     if lines.is_empty() && image.is_none() {
         return None;
     }

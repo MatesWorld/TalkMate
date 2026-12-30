@@ -452,6 +452,31 @@ const ContextAwarenessRows: React.FC = () => {
       )}
       {contextAwareness && (
         <ToggleSwitch
+          checked={getSetting("realtime_screen_image") ?? false}
+          onChange={async (enabled) => {
+            await updateSetting("realtime_screen_image", enabled);
+            if (
+              enabled &&
+              platform() === "macos" &&
+              getSetting("realtime_screen_image")
+            ) {
+              try {
+                if (!(await checkScreenRecordingPermission()))
+                  await requestScreenRecordingPermission();
+              } catch {
+                // Capture remains unavailable until macOS grants permission.
+              }
+            }
+          }}
+          isUpdating={isUpdating("realtime_screen_image")}
+          label={t("settings.general.realtimeScreenImage.title")}
+          description=""
+          caption={t("settings.general.realtimeScreenImage.description")}
+          grouped
+        />
+      )}
+      {contextAwareness && (
+        <ToggleSwitch
           checked={getSetting("write_screen_text") ?? false}
           onChange={(enabled) => updateSetting("write_screen_text", enabled)}
           isUpdating={isUpdating("write_screen_text")}

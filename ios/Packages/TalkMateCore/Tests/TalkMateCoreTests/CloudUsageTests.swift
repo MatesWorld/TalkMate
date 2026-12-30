@@ -134,6 +134,10 @@ private let prices = CloudPrices(document: Data(#"""
     let cost = try #require(prices?.cost(of: usage))
     let expected = 500 * 3.2e-05 + 300 * 4e-06 + 200 * 4e-07 + 100 * 2.4e-05
     #expect(abs(cost - expected) < 1e-12)
+    let summary = UsageSummary([usage], days: 7, prices: prices)
+    #expect(summary.total.input == 1000)
+    #expect(summary.total.cached == 200)
+    #expect(summary.total.output == 100)
 }
 
 @Test func thePriceListIsKeptADayAndFetchedEarlyOnceForAModelItLacks() {

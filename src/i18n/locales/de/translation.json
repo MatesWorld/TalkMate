@@ -487,6 +487,10 @@
         "title": "Bildschirmfoto-Erkennung",
         "description": "Namen auch aus einem Bildschirmfoto lesen, für Apps, die ihren Text nicht teilen."
       },
+      "realtimeScreenImage": {
+        "title": "Bild des aktiven Fensters senden",
+        "description": "Sendet ein nur im Arbeitsspeicher gehaltenes Bild des aktiven Fensters an OpenAI, wenn GPT-Realtime-2.1 verwendet wird (auch in Write for me, wenn Bildschirmtext aktiviert ist). Überspringt Passwortfelder und erkannte Geheimnisse."
+      },
       "showTalkmateBar": "TalkMate Bar immer anzeigen",
       "barPosition": {
         "label": "Position der TalkMate Bar",
@@ -747,6 +751,7 @@
         "checkingShort": "Wird geprüft …",
         "keptKey": "Dein gesicherter Schlüssel bleibt unverändert.",
         "locked": "GPT-6.3 Astra transkribiert und überarbeitet in einem Schritt, mit niedrigem Aufwand.",
+        "realtimeLocked": "GPT-Realtime-2.1 transkribiert und bereinigt in einem Schritt mithilfe Ihres Vokabulars, des Texts im aktiven Fenster bei aktivierter Kontexterkennung und eines Fensterbilds im Arbeitsspeicher nur, wenn „Bild des aktiven Fensters senden“ ebenfalls aktiviert ist.",
         "gem": "Antigravity transkribiert und überarbeitet in einem Schritt."
       },
       "title": "KI-Modelle",

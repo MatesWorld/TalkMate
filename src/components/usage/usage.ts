@@ -118,9 +118,11 @@ function totals() {
 export type Totals = ReturnType<typeof totals>;
 
 function add(sum: Totals, row: CloudUsage, price: CostParts | null) {
+  const audioTokens = row.audio_input_tokens ?? 0;
   const imageTokens = row.image_input_tokens ?? 0;
   const cachedImageTokens = row.cached_image_input_tokens ?? 0;
-  const totalInput = row.input_tokens + imageTokens + cachedImageTokens;
+  const totalInput =
+    row.input_tokens + audioTokens + imageTokens + cachedImageTokens;
   const totalCached = row.cached_input_tokens + cachedImageTokens;
   sum.requests += row.requests;
   sum.minutes += row.audio_ms / 60000;

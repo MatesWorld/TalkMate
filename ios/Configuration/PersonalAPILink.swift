@@ -145,20 +145,18 @@ enum PersonalAPI {
                 throw APIFailure.key
             }
             var offset = 0
-            while offset < totalSamples {
-                if Task.isCancelled {
-                    await live.cancel()
-                    throw CancellationError()
-                }
-                let count = min(SpeechWindow.sampleRate, totalSamples - offset)
-                let chunk = try file.readSamples(from: offset, count: count)
-                do {
+            do {
+                while offset < totalSamples {
+                    try Task.checkCancellation()
+                    let count = min(SpeechWindow.sampleRate, totalSamples - offset)
+                    let chunk = try file.readSamples(from: offset, count: count)
                     try await live.appendBounded(chunk)
-                } catch {
-                    await live.cancel()
-                    throw error
+                    offset += count
                 }
-                offset += count
+                try Task.checkCancellation()
+            } catch {
+                await live.cancel()
+                throw error
             }
             return try await live.finish(instructions: instructions)
         }
@@ -487,18 +485,22 @@ actor LiveSpeech {
 
     /// Stop: the recording is over. The final text, or the failure that ended the session.
     func finish(instructions: String? = nil) async throws -> String {
-        if !ended {
-            ended = true
-            if let instructions { endInstructions = instructions }
-            if ready { sendEnd() }
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(45))
-                await self?.finish(.failure(APIFailure.timedOut))
-            }
+        if Task.isCancelled {
+            cancel()
+            throw CancellationError()
         }
-        if let finished { return try finished.get() }
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { waiting = $0 }
+            if !ended {
+                ended = true
+                if let instructions { endInstructions = instructions }
+                if ready { sendEnd() }
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(45))
+                    await self?.finish(.failure(APIFailure.timedOut))
+                }
+            }
+            if let finished { return try finished.get() }
+            return try await withCheckedThrowingContinuation { waiting = $0 }
         } onCancel: { Task { await self.cancel() } }
     }
 

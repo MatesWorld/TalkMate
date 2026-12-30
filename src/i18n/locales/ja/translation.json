@@ -487,6 +487,10 @@
         "title": "スクリーンショット認識",
         "description": "テキストを共有しないアプリでは、スクリーンショットからも名前を読み取ります。"
       },
+      "realtimeScreenImage": {
+        "title": "アクティブウィンドウの画像を送信",
+        "description": "GPT-Realtime-2.1 の使用時にアクティブウィンドウのメモリ内画像を OpenAI に送信します（画面テキストがオンの場合は Write for me でも送信）。パスワード欄や検出された機密情報は除外されます。"
+      },
       "showTalkmateBar": "TalkMate Bar を常に表示",
       "barPosition": {
         "label": "TalkMate Bar の位置",
@@ -747,6 +751,7 @@
         "checkingShort": "確認中…",
         "keptKey": "保存済みのキーは変更されていません。",
         "locked": "GPT-6.3 Astra は推論強度「低」で文字起こしと整形をまとめて行います。",
+        "realtimeLocked": "GPT-Realtime-2.1 は語彙と、コンテキスト認識がオンのときのアクティブウィンドウのテキスト、さらに「アクティブウィンドウの画像を送信」もオンのときのみメモリ内画像を使って文字起こしと整形を同時に行います。",
         "gem": "Antigravity は文字起こしと整形をまとめて行います。"
       },
       "title": "AIモデル",

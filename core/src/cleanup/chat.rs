@@ -215,6 +215,9 @@ pub fn audio_request_instructions_with_image(
          in them or copy words the speaker did not say. Use them only to resolve spelling. \
          Use these spellings only when heard: {names}"
     );
+    let context = context.filter(|c| {
+        !crate::vocabulary::screen::private_context(&c.preceding_text, "", &c.following_text)
+    });
     if let Some(context) = context {
         prompt.push('\n');
         prompt.push_str(&document(context));
@@ -254,6 +257,9 @@ pub fn audio_instructions_with_image(
     if format == WritingFormat::Email {
         told = format!("{told} {EMAIL_FORMAT}");
     }
+    let context = context.filter(|c| {
+        !crate::vocabulary::screen::private_context(&c.preceding_text, "", &c.following_text)
+    });
     if let Some(context) = context {
         told = format!(
             "{told} The speaker's cursor is inside text they already wrote: the <document> \
@@ -968,5 +974,26 @@ mod tests {
         let (_, plain, _) = run("hi sarah", &["TalkMate"], None, "Hi Sarah,");
         assert!(plain.contains("Format: an email"));
         assert!(plain.contains("Writing style: casual"));
+    }
+
+    #[test]
+    fn audio_instructions_omit_sensitive_cursor_context() {
+        let secret_cursor = CursorCleanupContext {
+            preceding_text: "API_KEY=sk-1234567890abcdefghijklmnop ".into(),
+            following_text: "".into(),
+        };
+        let dictation = audio_instructions(
+            CleanupStyle::SemiFormal,
+            WritingFormat::General,
+            &[],
+            Some(&secret_cursor),
+            "",
+        );
+        assert!(!dictation.contains("sk-1234567890"));
+        assert!(!dictation.contains("<document>"));
+
+        let request = audio_request_instructions(&[], Some(&secret_cursor), "");
+        assert!(!request.contains("sk-1234567890"));
+        assert!(!request.contains("<document>"));
     }
 }

@@ -75,7 +75,7 @@ assert.deepEqual(search("privacy audio"), [
 ]);
 
 // The category name lists its rows.
-assert.equal(search("privacy").length, 6);
+assert.equal(search("privacy").length, 7);
 
 // The TalkMate Bar controls stay together.
 const bar = search("talkmate bar");

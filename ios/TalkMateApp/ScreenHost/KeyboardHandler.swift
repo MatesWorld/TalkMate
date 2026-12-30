@@ -126,7 +126,7 @@ private extension KeyboardSetting {
         switch self {
         case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions,
              .smartPunctuation, .periodShortcut: .typing
-        case .slideToType, .characterPreview: .gestures
+        case .slideToType, .characterPreview, .returnSelection: .gestures
         case .sounds, .haptics: .feedback
         }
     }

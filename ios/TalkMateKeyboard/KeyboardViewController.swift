@@ -2,6 +2,7 @@ import UIKit
 import Synchronization
 import TalkMateCore
 import TalkMateStorage
+import notify
 
 @MainActor
 final class KeyboardViewController: UIInputViewController {
@@ -38,6 +39,11 @@ final class KeyboardViewController: UIInputViewController {
     private var lastKeyboardType: UIKeyboardType?
     private var finishedWord: RetroactiveWordRepair.FinishedWord?
     private var retroactiveState = RetroactiveWordRepair.State()
+    private var returnSelection: ReturnSelection?
+    private var selectionTask: Task<Void, Never>?
+    private var returnMark: TypingAnchor? {
+        didSet { bar.showsDeselect = returnMark != nil }
+    }
     private var deleteSwipe: DeleteWordSwipe?
     private var initialDeletedText: String?
     private var keyboardHeight: NSLayoutConstraint?
@@ -199,6 +205,7 @@ final class KeyboardViewController: UIInputViewController {
         let word: TypingWord?
         let slots: [(suggestion: KeyboardBarView.Suggestion, choice: Choice)]
         var shortcut: TypedShortcuts.Match? = nil
+        var emojiSearch: InlineEmojiSearch? = nil
     }
     /// After Delete removes a correction's separator, the bar offers the original word.
     private struct AutocorrectionRevert {
@@ -269,10 +276,17 @@ final class KeyboardViewController: UIInputViewController {
         bar = KeyboardBarView(state: dictationState)
         bar.onTalkDown = { [weak self] in self?.talkDown() }
         bar.onTalkUp = { [weak self] inside in self?.talkUp(inside: inside) }
-        bar.onPress = { [weak self] in self?.keys.feedback() }
+        bar.onPress = { [weak self] in
+            self?.cancelReturnSelection()
+            self?.keys.feedback()
+        }
         bar.onSuggestion = { [weak self] index in self?.acceptSuggestion(index) }
         bar.onPage = { [weak self] page in self?.openOptionsScreen(page) }
         bar.onHide = { [weak self] in self?.dismissKeyboard() }
+        bar.onDeselect = { [weak self] in
+            self?.finishReturnMark()
+            self?.refreshAfterTrackpad()
+        }
         bar.onUndoDictation = { [weak self] in self?.undoDictation() }
         bar.onPaste = { [weak self] in self?.pasteFromClipboard() }
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
@@ -309,30 +323,20 @@ final class KeyboardViewController: UIInputViewController {
         }
         keys.onAction = { [weak self] action in self?.handleKey(action) }
         keys.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
-        keys.onCursorDragBegan = { [weak self] in
-            self?.trackpadText = nil
-            self?.keptShortcutAt = nil
-            self?.cancelPendingSwipe()
-            self?.clearSuggestions()
-            self?.revert = nil
-            self?.retroactiveState.cursorMoved()
-            self?.dictionary.interruptTyping()
-            self?.finishedWord = nil
-            self?.wordTaps = []
-            self?.swipedWord = nil
-            self?.dictionary.touch?.learner.forget()
-            self?.lastSpace = .distantPast
-            self?.endDeleting()
+        keys.onCursorDragBegan = { [weak self] selecting in
+            self?.beginTrackpad(selecting: selecting) ?? false
         }
         keys.onCursorMove = { [weak self] characters, lines in self?.moveCursor(characters: characters, lines: lines) }
-        keys.onCursorDragEnded = { [weak self] in
-            self?.trackpadText = nil
-            self?.reconcileUndo()
-            self?.updateShift()
-            self?.rebuildKeys()
-            self?.refreshClipboardOffer()
-            self?.syncNeuralTypingLM(debounced: true)
-            self?.refreshSuggestions()
+        keys.onCursorDragEnded = { [weak self] cancelled in
+            guard let self else { return }
+            trackpadText = nil
+            if let selection = returnSelection {
+                if cancelled { selection.target = selection.origin }
+                selection.released = true
+                updateReturnSelection(selection)
+            } else {
+                refreshAfterTrackpad()
+            }
         }
         keys.onDeleteBegan = { [weak self] in self?.beginDeleting() }
         keys.onDeleteEnded = { [weak self] in self?.endDeleting() }
@@ -421,7 +425,7 @@ final class KeyboardViewController: UIInputViewController {
         if fullAccess { KeyboardPreferences.markKeyboardReady() }
         // What dictation still needs set up shows as the keyboard appears, before a tap on Talk
         // leaves for TalkMate.
-        if let setup = blocker, setup.setup != nil { flash(setup.message, long: true) }
+        if let setup = blocker, setup.setup != nil { bar.flash(setup.message, seconds: 5, setupHint: true) }
         poll?.cancel()
         poll = Task { [weak self] in
             // The first poll needs the store, which dictation reads the settings from.
@@ -480,6 +484,21 @@ final class KeyboardViewController: UIInputViewController {
             self.prepareIfIdle()
         }
         launchWork = [dictionaryWork, optionalPrewarm]
+        if traitCollection.userInterfaceIdiom == .phone, !needsInputModeSwitchKey {
+            launchWork.append(Task { [weak self] in
+                // Refreshing the keyboard list also prepares Apple's cursor glide
+                // in the system strip. This side effect is undocumented.
+                // https://patina.waszabi.com/blog/native-cursor-glide/
+                for index in 0..<3 {
+                    // The first signal can be ignored. Space the rest to avoid coalescing.
+                    if index > 0 {
+                        do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    }
+                    guard !Task.isCancelled, self?.isVisible == true,
+                          notify_post("AppleKeyboardsPreferencesChangedNotification") == NOTIFY_STATUS_OK else { return }
+                }
+            })
+        }
     }
 
     /// Both the launch timer and later polls must respect typing that began in the meantime.
@@ -508,6 +527,9 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         filterMenu?.removeFromSuperview()
         bar.closeOptions()
+        cancelReturnSelection()
+        stopReturnSelection()
+        finishReturnMark()
         cancelDraft()
         isVisible = false
         frameCheck?.cancel()
@@ -574,7 +596,8 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = nil
         checkDraft()
         // Changes before the keyboard appears, or during a trackpad drag, need no handling here.
-        guard isVisible, !keys.isDraggingCursor else { return }
+        guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
+        clearDismissedReturnMark()
         syncFieldType()
         dictionary.checkPendingEdits(in: retroactiveProxySnapshot())
         updateShift()
@@ -594,7 +617,8 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = nil
         checkDraft()
         // While the trackpad moves the cursor, the end of the drag updates everything once.
-        guard isVisible, !keys.isDraggingCursor else { return }
+        guard isVisible, !keys.isDraggingCursor, returnSelection == nil else { return }
+        clearDismissedReturnMark()
         dismissRetryIfFieldChanged()
         syncFieldType()
         cancelPendingSwipe()
@@ -622,6 +646,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A press on a ready Talk starts dictating at once, so holding it loses none of the first words.
     private func talkDown() {
+        cancelReturnSelection()
         bar.closeOptions()
         talkPressedAt = Date()
         talkStartedOnPress = false
@@ -1107,6 +1132,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         updateScreen(phase)
         if !wasActive, dictationActive {
+            cancelReturnSelection()
             activeSince = Date()
             neuralLM.yieldForDictation()
             suspendLingoboard()
@@ -1125,7 +1151,9 @@ final class KeyboardViewController: UIInputViewController {
             refreshClipboardOffer()
             syncNeuralTypingLM(debounced: true)
             refreshSuggestions()
-            if family != .phone { rebuildKeys() }
+            // A field change during dictation may have rebuilt the hidden
+            // keyboard, including the iPhone's Return key.
+            rebuildKeys()
         } else if !dictationActive {
             reconcileNeuralLM()
         }
@@ -1207,7 +1235,7 @@ final class KeyboardViewController: UIInputViewController {
     private var dictationActive: Bool { dictationState.mode == .recording || dictationState.mode == .working }
     private var settled: Bool { Date().timeIntervalSince(activeSince) > 0.4 }
     /// A finger on the keys, or a repeating Delete.
-    private var keysHeld: Bool { keys.isTouching || isDeleting }
+    private var keysHeld: Bool { keys.isTouching || isDeleting || returnSelection != nil }
 
     // MARK: Learning from dictation edits
 
@@ -1428,6 +1456,7 @@ final class KeyboardViewController: UIInputViewController {
                              returnTitle: optionsScreenOpen ? "go" : emojiSearchOpen ? "done" : returnLabel,
                              returnEnabled: optionsScreenOpen ? optionsScreenModel.returnEnabled
                                 : emojiSearchOpen || proxy.enablesReturnKeyAutomatically != true || proxy.hasText,
+                             returnSelectionEnabled: settings.contains(.returnSelection),
                              needsGlobe: needsInputModeSwitchKey,
                              variant: emojiSearchOpen || optionsScreenOpen ? .emojiSearch : variant,
                              fieldKind: emojiOpen || optionsScreenOpen ? .text : fieldKind,
@@ -1443,6 +1472,8 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func handleKey(_ action: TypingKeyboardView.Action) {
+        stopReturnSelection()
+        clearDismissedReturnMark()
         bar.closeOptions()
         // A deferred key loses its tap, so its word is corrected without taps.
         let tap = pendingTap
@@ -1587,18 +1618,266 @@ final class KeyboardViewController: UIInputViewController {
     }
     // MARK: Trackpad
 
+    /// Space and Return share the same cursor movement. Return also tracks
+    /// the starting position so the selection can grow in either direction.
+    private func beginTrackpad(selecting: Bool) -> Bool {
+        guard isVisible, returnSelection == nil, !dictationActive else { return false }
+        finishReturnMark()
+        trackpadText = nil
+        if selecting {
+            guard settings.contains(.returnSelection), !isDeleting, !secureField, !emojiOpen, !optionsScreenOpen,
+                  swipeTask == nil, draft == nil else { return false }
+            let field = typingAnchor()
+            guard let document = field.document, field.selection?.isEmpty != false else { return false }
+            let before = Array(field.before ?? "")
+            let after = Array(field.after ?? "")
+            guard !before.isEmpty || !after.isEmpty else { return false }
+            trackpadText = (before, after)
+            returnSelection = ReturnSelection(document: document, before: before, after: after)
+        }
+        keptShortcutAt = nil
+        cancelPendingSwipe()
+        clearSuggestions()
+        revert = nil
+        retroactiveState.cursorMoved()
+        dictionary.interruptTyping()
+        finishedWord = nil
+        wordTaps = []
+        swipedWord = nil
+        dictionary.touch?.learner.forget()
+        lastSpace = .distantPast
+        if isDeleting { endDeleting() }
+        return true
+    }
+
+    private func refreshAfterTrackpad() {
+        reconcileUndo()
+        updateShift()
+        rebuildKeys()
+        refreshClipboardOffer()
+        syncNeuralTypingLM(debounced: true)
+        refreshSuggestions()
+    }
+
+    /// A keyboard can specify a selection inside its own marked text only.
+    /// Verify the expected cursor and selected text before each resize.
+    @MainActor
+    private final class ReturnSelection {
+        let document: UUID
+        let text: [Character]
+        let origin: Int
+        var target: Int
+        var range: Range<Int>
+        var released = false
+        var deadline = ContinuousClock.now
+        private var verifiedLeft: String?
+        private var verifiedRight: String?
+
+        init(document: UUID, before: [Character], after: [Character]) {
+            self.document = document
+            text = before + after
+            origin = before.count
+            target = origin
+            range = origin..<origin
+        }
+
+        var wanted: Range<Int> { min(origin, target)..<max(origin, target) }
+        var selected: String { String(text[range]) }
+
+        func matches(_ field: TypingAnchor) -> Bool {
+            let before = String(text[..<range.lowerBound])
+            let after = String(text[range.upperBound...])
+            let left = field.before ?? "", right = field.after ?? ""
+            let matchesLeft: Bool
+            if before.isEmpty {
+                // Selecting the whole window reveals the earlier text seen during the probe.
+                matchesLeft = left.utf16.elementsEqual((verifiedLeft ?? "").utf16)
+            } else if range.lowerBound > origin, left.count < range.lowerBound {
+                // Moving forward can push the oldest characters out of view.
+                // Require at least the original window and the entire move.
+                matchesLeft = left.count >= max(origin, range.lowerBound - origin)
+                    && before.utf16.suffix(left.utf16.count).elementsEqual(left.utf16)
+            } else {
+                matchesLeft = left.utf16.suffix(before.utf16.count).elementsEqual(before.utf16)
+            }
+            guard document == field.document, matchesLeft,
+                  (field.selection ?? "").utf16.elementsEqual(selected.utf16) else { return false }
+            if !after.isEmpty { return right.utf16.prefix(after.utf16.count).elementsEqual(after.utf16) }
+            // At the far edge of a forward drag, the caret can reveal a new
+            // window. Verify it against the original cursor before marking.
+            if let verifiedRight { return right.utf16.elementsEqual(verifiedRight.utf16) }
+            return right.isEmpty || (range.isEmpty && origin < text.count)
+        }
+
+        /// An editor may expose a sliding window of text. If the unedited
+        /// window could also describe the gap (repeated text or no prefix),
+        /// look at the left boundary before changing any text.
+        func canMark(_ field: TypingAnchor, proxy: UITextDocumentProxy) -> Bool {
+            guard let before = field.before else { return false }
+            let candidate = String(text[wanted])
+            guard before.utf16.suffix(candidate.utf16.count).elementsEqual(candidate.utf16) else { return false }
+            let prefix = before.dropLast(candidate.count)
+            verifiedLeft = nil
+            let atRightEdge = wanted.upperBound == text.count && origin < text.count
+            if prefix.isEmpty || before.hasSuffix(prefix) || (atRightEdge && field.after?.isEmpty == false) {
+                let length = candidate.utf16.count
+                proxy.adjustTextPosition(byCharacterOffset: -length)
+                let left = proxy.documentContextBeforeInput ?? ""
+                let right = proxy.documentContextAfterInput ?? ""
+                proxy.adjustTextPosition(byCharacterOffset: length)
+                guard left != before, right.utf16.prefix(length).elementsEqual(candidate.utf16),
+                      (proxy.documentContextBeforeInput ?? "").utf16.elementsEqual(before.utf16),
+                      (proxy.documentContextAfterInput ?? "") == (field.after ?? ""),
+                      proxy.selectedText?.isEmpty != false else { return false }
+                if atRightEdge {
+                    guard left.utf16.elementsEqual(String(text[..<origin]).utf16) else { return false }
+                }
+                verifiedLeft = left
+            }
+            if atRightEdge { verifiedRight = field.after ?? "" }
+            return true
+        }
+
+        /// A rejected mark leaves a gap. Older text can come into view on
+        /// the left, but a host that inserted the text plainly needs no repair.
+        func missingText(from beforeMark: TypingAnchor, in field: TypingAnchor) -> Bool {
+            guard !range.isEmpty, let before = beforeMark.before,
+                  document == field.document, field.selection?.isEmpty != false,
+                  (field.after ?? "").utf16.elementsEqual((beforeMark.after ?? "").utf16) else { return false }
+            let left = field.before ?? ""
+            let prefix = before.dropLast(range.count)
+            guard !left.utf16.elementsEqual(before.utf16) else { return false }
+            if let verifiedLeft { return left.utf16.elementsEqual(verifiedLeft.utf16) }
+            return !prefix.isEmpty && left.utf16.suffix(prefix.utf16.count).elementsEqual(prefix.utf16)
+        }
+    }
+
+    /// Unmark alone can leave the host editing a composition after its
+    /// handles disappear. Commit the unchanged text only if this is still
+    /// the exact selection we made in the same document.
+    private func finishReturnMark() {
+        guard let mark = returnMark else { return }
+        returnMark = nil
+        guard !secureField, mark.document == documentID, draft == nil else { return }
+        let current = typingAnchor()
+        if current == mark, let selected = mark.selection, !selected.isEmpty {
+            textDocumentProxy.insertText(selected)
+        } else if current.selection?.isEmpty != false {
+            textDocumentProxy.unmarkText()
+        }
+    }
+
+    private func clearDismissedReturnMark() {
+        guard let mark = returnMark else { return }
+        if secureField || mark.document != documentID || draft != nil {
+            returnMark = nil
+        } else if typingAnchor() != mark {
+            finishReturnMark()
+        }
+    }
+
+    private func cancelReturnSelection() {
+        guard let selection = returnSelection else { return }
+        selection.target = selection.origin
+        selection.released = true
+        keys.cancelTouches()
+        if returnSelection != nil { updateReturnSelection(selection) }
+    }
+
+    private func stopReturnSelection() {
+        guard returnSelection != nil else { return }
+        selectionTask?.cancel()
+        selectionTask = nil
+        returnSelection = nil
+        trackpadText = nil
+        if isVisible { refreshAfterTrackpad() }
+    }
+
+    private func updateReturnSelection(_ selection: ReturnSelection) {
+        selectionTask?.cancel()
+        guard !applyReturnSelection(selection) else { return }
+        selectionTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(12))
+                guard !Task.isCancelled, let self, self.returnSelection === selection else { return }
+                if self.applyReturnSelection(selection) { return }
+            }
+        }
+    }
+
+    /// Allow UIKit to finish a composition before starting another. No
+    /// deferred operation intentionally leaves a gap in the host's text.
+    private func applyReturnSelection(_ selection: ReturnSelection) -> Bool {
+        guard isVisible, !secureField, !dictationActive, documentID == selection.document else {
+            stopReturnSelection()
+            return true
+        }
+        let field = typingAnchor()
+        guard selection.matches(field) else {
+            if ContinuousClock.now < selection.deadline { return false }
+            stopReturnSelection()
+            flash("Selection unavailable here")
+            return true
+        }
+        if selection.range == selection.wanted {
+            if selection.released {
+                // Keep the selection usable for replacement and offer Deselect
+                // even if iOS hides the handles without notifying the keyboard.
+                if !selection.range.isEmpty {
+                    returnMark = field
+                }
+                stopReturnSelection()
+            }
+            return true
+        }
+
+        selection.deadline = .now + .milliseconds(250)
+        let caret = selection.range.upperBound
+        let end = selection.wanted.upperBound
+        if !selection.range.isEmpty {
+            // Returning the original selection closes the composition. Wait
+            // for the caret before marking a wider or narrower range.
+            let previous = selection.selected
+            selection.range = caret..<caret
+            textDocumentProxy.insertText(previous)
+        } else if end != caret {
+            let distance = String(selection.text[min(caret, end)..<max(caret, end)]).utf16.count
+            selection.range = end..<end
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: end < caret ? -distance : distance)
+        } else {
+            guard selection.canMark(field, proxy: textDocumentProxy), selection.document == documentID else {
+                stopReturnSelection()
+                flash("Selection unavailable here")
+                return true
+            }
+            selection.range = selection.wanted
+            let text = selection.selected
+            for _ in text { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: 0, length: text.utf16.count))
+            // Only repair in this edit. A later caret move in repeated text
+            // can look identical to a gap in the host's sliding window.
+            if !secureField, selection.missingText(from: field, in: typingAnchor()) {
+                textDocumentProxy.insertText(text)
+                stopReturnSelection()
+                flash("Selection unavailable here")
+                return true
+            }
+        }
+        return false
+    }
+
     /// The text around the cursor during a trackpad drag, kept here because the host updates its
     /// context only after each move arrives, which would misplace fast line moves.
     private var trackpadText: (before: [Character], after: [Character])?
 
-    /// Moves the cursor for the space-bar trackpad. A keyboard can only move by characters, so a
+    /// Moves the cursor for either trackpad gesture. A keyboard can only move by characters, so a
     /// line follows the text's line breaks; within a wrapped paragraph, whose breaks the keyboard
     /// cannot see, a row is estimated from the screen width.
     private func moveCursor(characters: Int, lines: Int) {
-        guard isVisible else { return }
+        guard isVisible, !keys.isSelectingText || returnSelection != nil else { return }
         // The context the host shares is a window; at its edge, read the host's latest.
         let back = lines < 0 || characters < 0
-        if let text = trackpadText, back ? text.before.isEmpty : text.after.isEmpty { trackpadText = nil }
+        if returnSelection == nil, let text = trackpadText, back ? text.before.isEmpty : text.after.isEmpty { trackpadText = nil }
         let start = trackpadText ?? (Array(textDocumentProxy.documentContextBeforeInput ?? ""),
                                      Array(textDocumentProxy.documentContextAfterInput ?? ""))
         var text = start
@@ -1610,6 +1889,19 @@ final class KeyboardViewController: UIInputViewController {
             Self.move(&text, by: step)
         }
         Self.move(&text, by: max(-text.before.count, min(text.after.count, characters)))
+        if let selection = returnSelection {
+            let target = text.before.count
+            let crossed = min(selection.origin, target)..<max(selection.origin, target)
+            // Never turn an attachment into text or replay a newline in a
+            // field where Return runs an action, such as Send or Go.
+            let actionKey = returnLabel != "return"
+            guard !selection.text[crossed].contains(where: { $0 == "\u{FFFC}" || ($0.isNewline && actionKey) }) else { return }
+            trackpadText = text
+            guard selection.target != target else { return }
+            selection.target = target
+            updateReturnSelection(selection)
+            return
+        }
         trackpadText = text
         // The host counts positions in UTF-16 units, so an emoji is more than one.
         let units = String(text.before).utf16.count - String(start.before).utf16.count
@@ -1688,6 +1980,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func type(_ text: String) {
+        returnMark = nil
         invalidateSuggestions()
         revert = nil
         retroactiveState.clearTransient()
@@ -2177,9 +2470,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A single pair of choices takes precedence over spelling guesses, including a duplicate
     /// replacement from Apple's lexicon. Don't pass either string to typing history.
-    private func showShortcut() -> Bool {
+    private func showShortcut(at anchor: TypingAnchor) -> Bool {
         guard allowsShortcuts else { return false }
-        let anchor = typingAnchor()
         if keptShortcutAt == anchor {
             clearSuggestions()
             return true
@@ -2229,24 +2521,50 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func showSuggestions(_ value: SuggestedReplacement) {
         replacement = value
-        bar.show(value.slots.map(\.suggestion))
+        bar.show(value.slots.map(\.suggestion), emojiSearch: value.emojiSearch != nil)
     }
     /// Spell checking runs on the main thread, so it waits for the key's touch to finish instead of
     /// holding up the next one, and a burst of keys checks only the last word typed.
     /// Off while dictating.
     private func refreshSuggestions() {
         invalidateSuggestions()
-        guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive else { bar.show([]); return }
+        guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, !secureField else { bar.show([]); return }
         if hasSwipeAlternatives { showSwipeAlternatives(); return }
-        if showCorrectionUndo() || showShortcut() { return }
+        let anchor = typingAnchor()
+        if showCorrectionUndo() || showShortcut(at: anchor) { return }
         guard supportsSuggestions else { bar.show([]); return }
+        if let search = InlineEmojiSearch(before: anchor.before, after: anchor.after, selection: anchor.selection),
+           allowsInlineEmoji {
+            searchEmojiInBar(search, at: anchor)
+            return
+        }
+        bar.endEmojiSearch()
         scheduleSuggestions()
+    }
+
+    /// Don't wait for the spelling delay. Like the picker, search off the typing thread.
+    private func searchEmojiInBar(_ search: InlineEmojiSearch, at anchor: TypingAnchor) {
+        // The host echoes each edit through textDidChange. Mark this anchor pending so
+        // that echo neither restarts the search nor accepts a choice from the previous row.
+        replacement = .init(anchor: anchor, word: nil, slots: [], emojiSearch: search)
+        let tones = emojiHistory.tones, usage = emojiHistory.usage
+        suggestionTask = Task { [weak self, assistant] in
+            let matches = await assistant.searchEmoji(search.query, preferredTones: tones, usage: usage, inline: true)
+            guard !Task.isCancelled, let self else { return }
+            self.suggestionTask = nil
+            guard self.typingAnchor() == anchor, self.allowsInlineEmoji else { self.clearSuggestions(); return }
+            let slots = matches.map { match in
+                (KeyboardBarView.Suggestion(title: match.symbol, kind: .emoji, accessibilityLabel: match.name),
+                 SuggestedReplacement.Choice.emoji(match.symbol))
+            }
+            self.showSuggestions(.init(anchor: anchor, word: nil, slots: slots, emojiSearch: search))
+        }
     }
 
     /// Long misspellings need a more expensive fallback search. Let rapid taps coalesce
     /// before starting it. A late model result joins the pending check for the current text.
     private func scheduleSuggestions() {
-        guard suggestionTask == nil, swipeTask == nil, !hasSwipeAlternatives else { return }
+        guard suggestionTask == nil, swipeTask == nil, !hasSwipeAlternatives, replacement?.emojiSearch == nil else { return }
         let pause: Duration = if !TypingDictionary.warmed {
             .milliseconds(300)
         } else if wordTaps.count >= 8 {
@@ -2273,11 +2591,11 @@ final class KeyboardViewController: UIInputViewController {
         return true
     }
     private func updateSuggestions() {
-        if showCorrectionUndo() || showShortcut() { return }
+        let anchor = typingAnchor()
+        if showCorrectionUndo() || showShortcut(at: anchor) { return }
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, supportsSuggestions else { bar.show([]); return }
         if showRetroactiveBar() { return }
         guard settings.contains(.predictiveText) else { bar.show([]); return }
-        let anchor = typingAnchor()
         if let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection) {
             let completing = word.trailingSpace.isEmpty
             let result = dictionary.suggestions(for: word.word, completing: completing, before: anchor.before,
@@ -2297,7 +2615,7 @@ final class KeyboardViewController: UIInputViewController {
                !(autocorrection.map { $0.caseInsensitiveCompare(word.word) != .orderedSame } ?? false),
                let library = EmojiLibrary.shared,
                let entry = EmojiSuggester.forWord(EmojiText.fold(word.word), library: library, limit: 1).first {
-                let symbol = library.entries[entry].emoji
+                let symbol = library.preferred(library.entries[entry].emoji, tones: emojiHistory.tones)
                 let emojiSlot: (KeyboardBarView.Suggestion, SuggestedReplacement.Choice) = (
                     .init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)),
                     .emoji(symbol)
@@ -2334,7 +2652,7 @@ final class KeyboardViewController: UIInputViewController {
                 let entries = EmojiSuggester.forFinishedWord(before, library: library, limit: boundarySlots.isEmpty ? 3 : 1)
                 if !entries.isEmpty {
                     let emojiSlots: [(KeyboardBarView.Suggestion, SuggestedReplacement.Choice)] = entries.map { entry in
-                        let symbol = library.entries[entry].emoji
+                        let symbol = library.preferred(library.entries[entry].emoji, tones: emojiHistory.tones)
                         return (.init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)), .emoji(symbol))
                     }
                     if boundarySlots.isEmpty {
@@ -2495,7 +2813,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         if case .emoji(let symbol) = value.slots[index].choice {
-            guard supportsSuggestions else { clearSuggestions(); return }
+            guard allowsInlineEmoji else { clearSuggestions(); return }
             clearSuggestions()
             revert = nil
             retroactiveState.clearTransient()
@@ -2504,15 +2822,16 @@ final class KeyboardViewController: UIInputViewController {
             swipedWord = nil
             dictionary.didFinish(nil)
             dictionary.touch?.learner.forget()
-            let space = textDocumentProxy.documentContextAfterInput?.first?.isWhitespace != true ? " " : ""
-            if let word = value.word, word.trailingSpace.isEmpty {
-                for _ in word.word { textDocumentProxy.deleteBackward() }
-                textDocumentProxy.insertText(symbol + space)
-                revert = .init(anchor: typingAnchor(), original: word.word, correction: symbol, inserted: symbol + space, learns: false)
-            } else {
-                textDocumentProxy.insertText(symbol + space)
+            let space = value.emojiSearch == nil && value.anchor.after?.first?.isWhitespace != true ? " " : ""
+            let original = value.emojiSearch?.typed ?? value.word.flatMap { $0.trailingSpace.isEmpty ? $0.word : nil }
+            if let original {
+                for _ in original { textDocumentProxy.deleteBackward() }
             }
-            UserDefaults.standard.set(EmojiGroup.recording(symbol, in: Self.recentEmoji), forKey: Self.recentEmojiKey)
+            textDocumentProxy.insertText(symbol + space)
+            if let original {
+                revert = .init(anchor: typingAnchor(), original: original, correction: symbol, inserted: symbol + space, learns: false)
+            }
+            emojiHistory.record(symbol)
             lastSpace = .distantPast
             updateShift(); rebuildKeys(); refreshClipboardOffer()
             syncNeuralTypingLM()
@@ -2690,9 +3009,9 @@ final class KeyboardViewController: UIInputViewController {
     }
     /// The swipe's other readings in the bar; picking one puts it in the word's place.
     private func showSwipeAlternatives() {
-        if showShortcut() { return }
-        guard let swiped = swipedWord, !swiped.alternatives.isEmpty else { return }
         let anchor = typingAnchor()
+        if showShortcut(at: anchor) { return }
+        guard let swiped = swipedWord, !swiped.alternatives.isEmpty else { return }
         guard let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection) else { return }
         // The likeliest in the centre, as on Apple's bar.
         let ordered = swiped.alternatives.count >= 2 ? [swiped.alternatives[1], swiped.alternatives[0]] + swiped.alternatives.dropFirst(2)
@@ -2741,17 +3060,7 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: Emoji
 
-    /// Recently chosen emoji, kept in the keyboard's own container so they work without Full Access.
-    private static let recentEmojiKey = "emoji.recents"
-    private static var recentEmoji: [String] {
-        UserDefaults.standard.stringArray(forKey: recentEmojiKey) ?? EmojiGroup.defaultRecents
-    }
-    /// Saved skin-tone choices `[baseEmoji: variant]`, kept locally so they work without Full Access.
-    private static let emojiSkinTonesKey = "emoji.skinTones"
-    private static var emojiSkinTones: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: emojiSkinTonesKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: emojiSkinTonesKey) }
-    }
+    lazy var emojiHistory = KeyboardEmojiHistory.shared
 
     /// Catalog sections, loaded once per keyboard process; recents show immediately without them.
     private var emojiSections: [(group: EmojiGroup, emoji: [String])]?
@@ -2797,22 +3106,30 @@ final class KeyboardViewController: UIInputViewController {
 
     private func loadEmojiCatalogIfNeeded(into picker: EmojiKeyboardView, resetPosition: Bool) {
         if let sections = emojiSections {
-            picker.show(recents: Self.recentEmoji, sections: sections)
+            picker.show(recents: emojiHistory.frequentlyUsed, sections: sections)
             if resetPosition { picker.resetPosition() }
             return
         }
-        picker.show(recents: Self.recentEmoji, sections: [])
+        picker.show(recents: emojiHistory.frequentlyUsed, sections: [])
         if resetPosition { picker.resetPosition() }
         guard emojiSectionsTask == nil else { return }
-        let tones = Self.emojiSkinTones
         // Its own task: starting a search must not discard the catalog load.
         emojiSectionsTask = Task { [weak self] in
             guard let self else { return }
+            let tones = self.emojiHistory.tones
             let sections = await self.assistant.emojiSections(preferredTones: tones)
-            self.emojiSections = sections
+            guard !Task.isCancelled else { return }
             self.emojiSectionsTask = nil
+            // A long press in Frequently Used may have changed the tone while the grid loaded.
+            guard tones == self.emojiHistory.tones else {
+                if self.emojiOpen, let picker = self.emojiPicker {
+                    self.loadEmojiCatalogIfNeeded(into: picker, resetPosition: false)
+                }
+                return
+            }
+            self.emojiSections = sections
             guard self.emojiOpen else { return }
-            self.emojiPicker?.show(recents: Self.recentEmoji, sections: sections)
+            self.emojiPicker?.show(recents: self.emojiHistory.frequentlyUsed, sections: sections)
         }
     }
 
@@ -2831,12 +3148,10 @@ final class KeyboardViewController: UIInputViewController {
         clearSuggestions(); hideUndo(); hideAllowPasteNotice(); revert = nil; retroactiveState.cursorMoved(); finishedWord = nil; wordTaps = []; swipedWord = nil
         dictionary.touch?.learner.forget(); textDocumentProxy.insertText(emoji)
         refreshClipboardOffer()
+        guard !secureField else { return }
         // The emoji keyboard's recent emoji update the next time it opens, as on Apple's keyboard.
-        UserDefaults.standard.set(EmojiGroup.recording(emoji, in: Self.recentEmoji), forKey: Self.recentEmojiKey)
+        emojiHistory.record(emoji, preferredBase: preferredBase)
         if let base = preferredBase {
-            var tones = Self.emojiSkinTones
-            if emoji == base { tones.removeValue(forKey: base) } else { tones[base] = emoji }
-            Self.emojiSkinTones = tones
             if var sections = emojiSections {
                 let library = EmojiLibrary.shared
                 for index in sections.indices {
@@ -2865,7 +3180,7 @@ final class KeyboardViewController: UIInputViewController {
         switch hold {
         case .began(let point):
             let recents = ensureEmojiRecents()
-            recents.show(Array(Self.recentEmoji.prefix(8)))
+            recents.show(Array(emojiHistory.recents.prefix(8)))
             recents.frame = keys.bounds
             recents.isHidden = false
             recents.select(at: point)
@@ -3255,10 +3570,10 @@ final class KeyboardViewController: UIInputViewController {
         emojiPicker?.configure(query: query)
         // Without a query the search strip starts with faces, so there is nothing to search.
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let tones = Self.emojiSkinTones
+        let tones = emojiHistory.tones, usage = emojiHistory.usage
         emojiTask = Task { [weak self] in
             guard let self else { return }
-            let entries = await self.assistant.searchEmoji(query, preferredTones: tones)
+            let entries = await self.assistant.searchEmoji(query, preferredTones: tones, usage: usage)
             guard !Task.isCancelled, self.emojiSearchOpen, self.emojiGeneration == generation else { return }
             self.emojiPicker?.showResults(entries)
         }
@@ -3284,6 +3599,9 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private func beginDeleting() {
+        stopReturnSelection()
+        clearDismissedReturnMark()
+        returnMark = nil
         bar.closeOptions()
         guard !keys.isDraggingCursor else { return }
         backspaceRepeat?.cancel()
@@ -3372,6 +3690,50 @@ final class KeyboardViewController: UIInputViewController {
         rebuildKeys()
         refreshClipboardOffer()
         refreshSuggestions()
+    }
+}
+
+/// Shared across keyboard presentations, kept in the extension so it works without Full Access.
+@MainActor
+final class KeyboardEmojiHistory {
+    static let shared = KeyboardEmojiHistory(defaults: .standard)
+    private let defaults: UserDefaults?
+    private(set) var recents: [String]
+    private(set) var tones: [String: String]
+    private(set) var usage: EmojiUsage
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        let saved = defaults?.stringArray(forKey: "emoji.recents") ?? EmojiGroup.defaultRecents
+        let preferred = defaults?.dictionary(forKey: "emoji.skinTones") as? [String: String] ?? [:]
+        tones = preferred
+        recents = Self.display(saved, tones: preferred)
+        usage = defaults?.data(forKey: "emoji.usage").flatMap { try? JSONDecoder().decode(EmojiUsage.self, from: $0) } ?? EmojiUsage()
+    }
+
+    /// Holding the emoji key still offers the last eight picks in order. The grid starts
+    /// with favourites, then fills any spare spaces with recent picks and familiar defaults.
+    var frequentlyUsed: [String] {
+        let favourites = usage.scores().sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        return Self.display(favourites.map(\.key) + recents + EmojiGroup.defaultRecents, tones: tones)
+    }
+
+    private static func display(_ symbols: [String], tones: [String: String]) -> [String] {
+        var seen: Set<String> = []
+        return Array(symbols.map(EmojiText.withoutSkinTone)
+            .filter { seen.insert($0).inserted }.map { tones[$0] ?? $0 }.prefix(30))
+    }
+
+    func record(_ symbol: String, preferredBase: String? = nil) {
+        if let base = preferredBase {
+            tones[base] = base == symbol ? nil : symbol
+            defaults?.set(tones, forKey: "emoji.skinTones")
+        }
+        let base = EmojiText.withoutSkinTone(symbol)
+        recents = EmojiGroup.recording(tones[base] ?? base, in: recents)
+        defaults?.set(recents, forKey: "emoji.recents")
+        usage.record(base)
+        defaults?.set(try? JSONEncoder().encode(usage), forKey: "emoji.usage")
     }
 }
 

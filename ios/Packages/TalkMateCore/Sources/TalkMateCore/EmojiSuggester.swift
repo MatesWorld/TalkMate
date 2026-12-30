@@ -1,6 +1,69 @@
 import CoreText
 import Foundation
 
+/// A colon starts a search only at the start of a word. Keep the exact spelling for Delete.
+public struct InlineEmojiSearch: Equatable, Sendable {
+    public let typed: String
+    public let query: String
+
+    public init?(before: String?, after: String?, selection: String?) {
+        guard let before, selection?.isEmpty != false,
+              after?.first.map({ $0.isWhitespace || ".,!?;)]}”’\"'".contains($0) }) ?? true else { return nil }
+        let start = before.lastIndex(where: \.isWhitespace).map { before.index(after: $0) } ?? before.startIndex
+        let token = before[start...].drop { "([{“‘\"'".contains($0) }
+        guard token.first == ":" else { return nil }
+        // Match the picker's 80-character limit without cutting off text we would replace.
+        let name = token.dropFirst()
+        guard name.count <= 80, let first = name.first, first.isLetter || first.isNumber,
+              name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
+        typed = String(token)
+        query = name.split { $0 == "_" || $0 == "-" }.joined(separator: " ")
+    }
+}
+
+/// Only counts for base emoji, never the search or surrounding text. Old preferences lose
+/// half their weight every ten days, so a former favourite won't stay at the top forever.
+public struct EmojiUsage: Codable, Sendable {
+    private var counts: [String: Double] = [:]
+    private var updatedAt = Date.distantPast
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        updatedAt = try values.decode(Date.self, forKey: .updatedAt)
+        let saved = try values.decode([String: Double].self, forKey: .counts)
+        for (symbol, count) in saved {
+            counts[EmojiText.withoutSkinTone(symbol), default: 0] += count
+        }
+    }
+
+    private func decay(at date: Date) -> Double {
+        pow(0.5, max(0, date.timeIntervalSince(updatedAt)) / (10 * 86_400))
+    }
+
+    public mutating func record(_ symbol: String, at date: Date = Date()) {
+        let base = EmojiText.withoutSkinTone(symbol)
+        let factor = decay(at: date)
+        counts = counts.mapValues { $0 * factor }.filter { $0.value >= 0.1 }
+        // Keep the snapshot small enough to pass to the search task on every key.
+        if counts.count >= 64, counts[base] == nil, let least = counts.min(by: { $0.value < $1.value }) {
+            counts.removeValue(forKey: least.key)
+        }
+        counts[base, default: 0] += 1
+        updatedAt = date
+    }
+
+    /// A favourite can move ahead of similar matches but never add an unrelated result.
+    public func scores(at date: Date = Date()) -> [String: Double] {
+        let factor = decay(at: date)
+        return counts.compactMapValues { count in
+            let current = count * factor
+            return current >= 0.1 ? current / (current + 2) : nil
+        }
+    }
+}
+
 /// Memory-mapped emoji catalog and keyword index read from `emoji-index-en.txt`
 /// (adapted from Hex's `EmojiLibrary.swift` and `EmojiSuggester.swift`).
 ///
@@ -42,7 +105,8 @@ public final class EmojiLibrary: @unchecked Sendable {
     private let data: Data
     private let families: [Int32]
     private let nameStart: [Int32]
-    private let searchStart: [Int32]
+    private let searchData: Data
+    private let searchLines: [Int32]
     private let wordLines: [Int32]
     private let phraseLines: [Int32]
     /// File entry numbers mapped to `entries` indices; -1 for emoji this OS cannot draw.
@@ -55,7 +119,7 @@ public final class EmojiLibrary: @unchecked Sendable {
         stopwords: Set<String>,
         families: [Int32],
         nameStart: [Int32],
-        searchStart: [Int32],
+        searchData: Data?,
         wordLines: [Int32],
         phraseLines: [Int32],
         longestPhrase: Int,
@@ -67,7 +131,18 @@ public final class EmojiLibrary: @unchecked Sendable {
         self.stopwords = stopwords
         self.families = families
         self.nameStart = nameStart
-        self.searchStart = searchStart
+        self.searchData = searchData ?? data
+        if let searchData {
+            self.searchLines = searchData.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                var lines: [Int32] = []
+                for i in bytes.indices where i == 0 || bytes[i - 1] == 10 {
+                    lines.append(Int32(i))
+                }
+                return lines
+            }
+        } else {
+            self.searchLines = wordLines
+        }
         self.wordLines = wordLines
         self.phraseLines = phraseLines
         self.longestPhrase = longestPhrase
@@ -120,18 +195,20 @@ public final class EmojiLibrary: @unchecked Sendable {
         let resolvedBundle = bundle ?? .module
         guard let url = resolvedBundle.url(forResource: "emoji-index-\(language)", withExtension: "txt"),
               let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
-        return load(data: data, language: language, isDrawable: isDrawable)
+        let search = resolvedBundle.url(forResource: "emoji-search", withExtension: "txt")
+            .flatMap { try? Data(contentsOf: $0, options: .alwaysMapped) }
+        return load(data: data, language: language, searchData: search, isDrawable: isDrawable)
     }
 
     public static func load(
         data: Data,
         language: String = "en",
+        searchData: Data? = nil,
         isDrawable: (String) -> Bool = EmojiLibrary.fontDraws
     ) -> EmojiLibrary? {
         var entries: [Entry] = []
         var families: [Int32] = []
         var nameStart: [Int32] = []
-        var searchStart: [Int32] = []
         var wordLines: [Int32] = []
         var phraseLines: [Int32] = []
         var stopwords: Set<String> = []
@@ -188,7 +265,6 @@ public final class EmojiLibrary: @unchecked Sendable {
                     entries.append(Entry(emoji: emoji, category: category, tones: tones))
                     families.append(Int32(string(fields[4])) ?? -1)
                     nameStart.append(Int32(fields[5].lowerBound))
-                    searchStart.append(Int32(fields[6].lowerBound))
                 default:
                     break
                 }
@@ -202,7 +278,7 @@ public final class EmojiLibrary: @unchecked Sendable {
             stopwords: stopwords,
             families: families,
             nameStart: nameStart,
-            searchStart: searchStart,
+            searchData: searchData,
             wordLines: wordLines,
             phraseLines: phraseLines,
             longestPhrase: longestPhrase,
@@ -304,62 +380,95 @@ public final class EmojiLibrary: @unchecked Sendable {
         return zip(groups, grouped).compactMap { group, list in list.isEmpty ? nil : (group, list) }
     }
 
-    /// Searches the memory-mapped index by name and keywords, best matches first.
-    /// Exact/suffix name matches rank ahead of name words, name prefixes, keyword words, keyword
-    /// prefixes, and substring matches. Break ties by keyword weight, then catalog order.
-    public func search(_ query: String, preferredTones: [String: String] = [:]) -> [SearchResult] {
-        let terms = EmojiText.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+    /// The picker and :name search the same four languages. Look up only words beginning
+    /// with each term. In particular, "art" should never match every "heart".
+    public func search(_ query: String, preferredTones: [String: String] = [:],
+                       usage: EmojiUsage = EmojiUsage(), inline: Bool = false) -> [SearchResult] {
+        func result(_ index: Int) -> SearchResult {
+            let entry = entries[index]
+            let symbol = entry.hasTones ? preferred(entry.emoji, tones: preferredTones) : entry.emoji
+            return SearchResult(symbol: symbol, name: name(of: index))
+        }
+        if let direct = entryByEmoji[query.trimmingCharacters(in: .whitespacesAndNewlines)] { return [result(direct)] }
+        let folded = query.lowercased().replacingOccurrences(of: "ß", with: "ss")
+            .replacingOccurrences(of: "ø", with: "o").replacingOccurrences(of: "æ", with: "ae")
+        let terms = EmojiText.words(in: folded)
         guard !terms.isEmpty else { return [] }
-        let joined = terms.joined(separator: " ")
-        let hits = terms.count == 1 ? hits(forWord: joined) : hits(forPhrase: joined)
-        let weights = Dictionary((hits ?? []).map { (Int($0.entry), $0.weight) }, uniquingKeysWith: max)
-        var ranked: [(index: Int, rank: Int, weight: Float)] = []
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            let count = bytes.count
-            for index in entries.indices {
-                let start = Int(searchStart[index])
-                var end = start
-                while end < count, bytes[end] != 10 { end += 1 }
-                let field = String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<end]), as: UTF8.self)
-                let entry = entries[index]
-                let matchesDirect = terms.count == 1 && (terms[0] == entry.emoji || entry.tones.contains(terms[0]))
-                if !matchesDirect, !terms.allSatisfy({ field.contains($0) }) { continue }
-                let pipe = field.firstIndex(of: "|")
-                let namePart = pipe.map { field[..<$0] } ?? field[...]
-                let keywordPart = pipe.map { field[field.index(after: $0)...] } ?? ""[...]
-                let rank: Int
-                if matchesDirect || namePart == joined || namePart.hasSuffix(" " + joined) {
-                    rank = 0
-                } else {
-                    let nameWords = namePart.split(separator: " ")
-                    if terms.allSatisfy({ term in nameWords.contains(where: { $0 == term }) }) {
-                        rank = 1
-                    } else if terms.allSatisfy({ term in nameWords.contains(where: { $0.hasPrefix(term) }) }) {
-                        rank = 2
-                    } else {
-                        let allWords = nameWords + keywordPart.split(separator: " ")
-                        if terms.allSatisfy({ term in allWords.contains(where: { $0 == term }) }) {
-                            rank = 3
-                        } else if terms.allSatisfy({ term in allWords.contains(where: { $0.hasPrefix(term) }) }) {
-                            rank = 4
-                        } else {
-                            rank = 5
-                        }
-                    }
+
+        // Match all terms, in any order, counting each emoji only once per term.
+        var scores: [Int: Double] = [:]
+        for (position, term) in terms.sorted(by: { $0.utf8.count > $1.utf8.count }).enumerated() {
+            let matches = prefixScores(term)
+            if position == 0 {
+                scores = matches
+            } else {
+                for (index, score) in scores {
+                    scores[index] = matches[index].map { score + $0 }
                 }
-                ranked.append((index, rank, weights[index] ?? 0))
+            }
+            if Task.isCancelled { return [] }
+            if scores.isEmpty { break }
+        }
+        if terms.count == 1, terms[0].count == 1 {
+            // One letter leaves hundreds of choices. Give familiar emoji a small head
+            // start, less than a single personal pick, and only for a strong match.
+            for symbol in EmojiGroup.defaultRecents + ["🔥", "🎉", "🍕"] {
+                guard let index = entryByEmoji[symbol], let score = scores[index], score > 3 else { continue }
+                scores[index] = score + 0.25
+            }
+        } else if terms.count > 1 {
+            // A phrase can match even when one of its words has no standalone entry ("new year").
+            let phrase = terms.joined(separator: " ")
+            let matches = prefixScores("=" + phrase)
+            for (index, score) in matches { scores[index, default: 0] += score }
+            if matches.isEmpty, let exact = hits(forPhrase: phrase) {
+                for hit in exact { scores[Int(hit.entry), default: 0] += Double(hit.weight) }
             }
         }
-        ranked.sort {
-            if $0.rank != $1.rank { return $0.rank < $1.rank }
-            if $0.weight != $1.weight { return $0.weight > $1.weight }
-            return $0.index < $1.index
+        for (symbol, boost) in usage.scores() {
+            if let index = entryByEmoji[symbol] { scores[index]? += boost }
         }
-        return ranked.map { item in
-            let entry = entries[item.index]
-            let symbol = entry.hasTones ? preferred(entry.emoji, tones: preferredTones) : entry.emoji
-            return SearchResult(symbol: symbol, name: name(of: item.index))
+        let ranked = scores.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        return ranked.prefix(inline ? 60 : ranked.count).map { result($0.key) }
+    }
+
+    /// The vocabulary is sorted by UTF-8 bytes. All completions are adjacent, starting at
+    /// the insertion point of the typed prefix.
+    private func prefixScores(_ term: String) -> [Int: Double] {
+        var term = term
+        return term.withUTF8 { needle in
+            searchData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                let bytes = raw.bindMemory(to: UInt8.self)
+                var scores: [Int: Double] = [:]
+                let first = Self.lowerBound(needle, in: searchLines, bytes: bytes)
+                for offset in searchLines[first...] {
+                    if Task.isCancelled { return [:] }
+                    let start = Int(offset)
+                    guard bytes[start...].starts(with: needle) else { break }
+                    var end = start + needle.count
+                    while end < bytes.count, bytes[end] != 9, bytes[end] != 10 { end += 1 }
+                    guard end < bytes.count, bytes[end] == 9 else { continue }
+                    let remaining = end - start - needle.count
+                    for hit in postings(bytes, from: end + 1) {
+                        let weight = Double(hit.weight)
+                        // 1 = keyword, 2 = name word, 3 = name start, 3.85+ = full name or alias.
+                        // A whole name word ("joy") beats a prefix ("joystick"). For partial
+                        // aliases, prefer a close completion ("heart" ahead of "heartbroken").
+                        let score: Double
+                        if remaining == 0 && needle.count > 1 {
+                            // A repeated pick can beat a default alias, but one tap cannot.
+                            if weight > 3 { score = weight + 0.3 }
+                            else if weight >= 3 { score = 4.15 }
+                            else { score = weight >= 2 ? 4.05 : 2.5 }
+                        } else {
+                            score = weight - 0.2 * Double(remaining) / Double(end - start)
+                        }
+                        let index = Int(hit.entry)
+                        scores[index] = max(scores[index] ?? 0, score)
+                    }
+                }
+                return scores
+            }
         }
     }
 
@@ -368,20 +477,24 @@ public final class EmojiLibrary: @unchecked Sendable {
         return key.withUTF8 { needle -> [Hit]? in
             data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> [Hit]? in
                 let bytes = raw.bindMemory(to: UInt8.self)
-                var low = 0
-                var high = lines.count - 1
-                while low <= high {
-                    let mid = (low + high) / 2
-                    let start = Int(lines[mid])
-                    let order = Self.compare(needle, bytes, at: start)
-                    if order == 0 {
-                        return postings(bytes, from: start + needle.count + 1)
-                    }
-                    if order < 0 { high = mid - 1 } else { low = mid + 1 }
-                }
-                return nil
+                let index = Self.lowerBound(needle, in: lines, bytes: bytes)
+                guard index < lines.count else { return nil }
+                let start = Int(lines[index])
+                guard Self.compare(needle, bytes, at: start) == 0 else { return nil }
+                return postings(bytes, from: start + needle.count + 1)
             }
         }
+    }
+
+    private static func lowerBound(_ needle: UnsafeBufferPointer<UInt8>, in lines: [Int32],
+                                   bytes: UnsafeBufferPointer<UInt8>) -> Int {
+        var low = 0, high = lines.count
+        while low < high {
+            let mid = (low + high) / 2
+            if compare(needle, bytes, at: Int(lines[mid])) > 0 { low = mid + 1 }
+            else { high = mid }
+        }
+        return low
     }
 
     private static func compare(_ needle: UnsafeBufferPointer<UInt8>, _ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> Int {
@@ -445,6 +558,23 @@ public final class EmojiLibrary: @unchecked Sendable {
 
 /// Folding and word splitting matching Hex's `emoji-index-en.txt` builder.
 public enum EmojiText {
+    /// A modifier replaces the presentation selector on text-default symbols (✌️ → ✌🏽).
+    /// Restore it without loading the whole catalog when the keyboard reads its history.
+    public static func withoutSkinTone(_ symbol: String) -> String {
+        guard symbol.unicodeScalars.contains(where: { $0.properties.isEmojiModifier }) else { return symbol }
+        var base = String.UnicodeScalarView()
+        for scalar in symbol.unicodeScalars {
+            if scalar.properties.isEmojiModifier {
+                if let previous = base.last, previous.properties.isEmoji && !previous.properties.isEmojiPresentation {
+                    base.append("\u{FE0F}")
+                }
+            } else {
+                base.append(scalar)
+            }
+        }
+        return String(base)
+    }
+
     /// NFD, combining marks dropped, lowercased, curly apostrophes straightened.
     public static func fold(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()

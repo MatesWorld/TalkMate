@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>TalkMate</string>
+	<string>$(TALKMATE_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -31,7 +31,7 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).links</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>talkmate</string>
+				<string>$(TALKMATE_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
@@ -65,6 +65,8 @@
 	<string>TalkMate uses on-device speech recognition to transcribe your voice while its speech model loads.</string>
 	<key>TalkMateAppGroup</key>
 	<string>$(TALKMATE_APP_GROUP)</string>
+	<key>TalkMateURLScheme</key>
+	<string>$(TALKMATE_URL_SCHEME)</string>
 	<key>TalkMateChatGPTSignIn</key>
 	<string>$(CHATGPT_SIGN_IN)</string>
 	<!-- React Native needs a scene configuration to recognize SwiftUI's window

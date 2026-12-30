@@ -270,6 +270,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     /// active search results without disturbing scroll position or Frequently Used order.
     func updatePreferredSkinTone(base: String, variant: String) {
         let library = EmojiLibrary.shared
+        recents = recents.map { EmojiText.withoutSkinTone($0) == base ? variant : $0 }
         for sectionIndex in catalogSections.indices {
             catalogSections[sectionIndex].emoji = catalogSections[sectionIndex].emoji.map { symbol in
                 let entryBase = library?.baseEmoji(for: symbol) ?? symbol

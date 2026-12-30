@@ -162,7 +162,7 @@ fn create_setup_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         "setup",
         tauri::WebviewUrl::App("/?window=setup".into()),
     )
-    .title("TalkMate")
+    .title(crate::development::name())
     .inner_size(size.width, size.height)
     .resizable(false)
     .maximizable(false)
@@ -420,7 +420,7 @@ pub fn complete_window_startup(
         let background = args.start_hidden || args.toggle_transcription || args.cancel;
         let opened =
             !background && (cfg!(not(target_os = "macos")) || !settings.onboarding_completed);
-        let reveal = recovery || opened || !tray_available;
+        let reveal = recovery || opened || !tray_available || (tauri::is_dev() && !background);
         select(&handle, setup_step, None, reveal);
     })
     .map_err(|error| error.to_string())
@@ -438,12 +438,14 @@ pub fn window_content_ready(app: AppHandle, window: WebviewWindow, id: u32) -> R
     let handle = app.clone();
     let label = window.label().to_owned();
     app.run_on_main_thread(move || {
-        let reveal = handle
-            .state::<PresentationState>()
-            .0
-            .lock()
-            .unwrap()
-            .acknowledge(id, &label);
+        let reveal = {
+            let state = handle.state::<PresentationState>();
+            let mut state = state.0.lock().unwrap();
+            // Fast Refresh can acknowledge the same presentation again.
+            // Never raise a background preview over the one being compared.
+            let refresh = tauri::is_dev() && state.ready;
+            state.acknowledge(id, &label) && !refresh
+        };
         if reveal {
             crate::show_window(&handle, &label);
         }

@@ -1057,7 +1057,8 @@ struct KeyboardSpacingTests {
     func roundActionsKeepTheirSizeAndColours(appearance: UIUserInterfaceStyle) throws {
         let bounds = CGRect(x: 0, y: 0, width: 393, height: 265)
         let screen = DictationScreenView()
-        screen.overrideUserInterfaceStyle = appearance
+        screen.traitOverrides.userInterfaceStyle = appearance
+        screen.updateTraitsIfNeeded()
         screen.frame = bounds
         var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
         listening.send = true
@@ -1072,12 +1073,15 @@ struct KeyboardSpacingTests {
         let state = DictationButtonState()
         state.mode = .ready
         let bar = KeyboardBarView(state: state)
-        bar.overrideUserInterfaceStyle = appearance
+        bar.traitOverrides.userInterfaceStyle = appearance
         keyboard.addSubview(bar)
+        bar.updateTraitsIfNeeded()
         bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: KeyboardBarView.height)
         keyboard.layoutIfNeeded()
         let options = try #require(bar.subviews.first { $0.accessibilityLabel == "Options" } as? BarButton)
         let talk = try #require(bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
+        #expect(options.traitCollection.userInterfaceStyle == appearance)
+        #expect(done.traitCollection.userInterfaceStyle == appearance)
         #expect(talk.frame == done.frame)
         #expect(options.frame == cancel.frame)
         for button in [cancel, send, talk, options, screen.globe] {
@@ -1091,20 +1095,35 @@ struct KeyboardSpacingTests {
         state.pressed = false
         cancel.isHighlighted = false
         let glyph = try #require(options.subviews.compactMap { $0 as? UIImageView }.first)
+        func expectSymbol(_ view: UIImageView, _ name: String) throws {
+            let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+            let symbol = try #require(UIImage(systemName: name, withConfiguration: config))
+            #expect(view.image == symbol.withRenderingMode(.alwaysTemplate))
+            #expect(view.contentMode == .center)
+        }
+        try expectSymbol(glyph, "square.grid.2x2")
         #expect(glyph.transform.isIdentity)
         options.sendActions(for: .touchUpInside)
         #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.accessibilityLabel == "Close options")
-        #expect(glyph.image?.isSymbolImage == true && glyph.contentMode == .center)
+        try expectSymbol(glyph, "xmark")
         #expect(options.transform.isIdentity)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)
         bar.closeOptions()
+        try expectSymbol(glyph, "square.grid.2x2")
         #expect(glyph.transform.isIdentity && glyph.layer.animationKeys() == nil)
         #expect(options.frame == cancel.frame)
         #expect(options.backgroundColor == cancel.backgroundColor)
         #expect(options.tintColor == cancel.tintColor)
+
+        let actionGlyph = try #require(done.subviews.compactMap { $0 as? UIImageView }.first)
+        try expectSymbol(actionGlyph, "checkmark")
+        screen.content = .init(action: .replay, message: "Try again")
+        try expectSymbol(actionGlyph, "arrow.clockwise")
+        screen.content = .init(action: .open, message: "Allow microphone access")
+        try expectSymbol(actionGlyph, "arrow.up.right.square")
     }
 
     @Test func tapsTrackTheSpaceBarWhenThePhoneTurns() throws {

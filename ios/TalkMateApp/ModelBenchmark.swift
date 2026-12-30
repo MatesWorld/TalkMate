@@ -11,6 +11,10 @@ import SwiftUI
 import TalkMateCore
 import WebKit
 
+func milliseconds(since start: ContinuousClock.Instant, to end: ContinuousClock.Instant = .now) -> Double {
+    start.duration(to: end) / .milliseconds(1)
+}
+
 /// Development-only measurement of model preparation on a phone. Launch with
 /// `-benchmarkModels`; add the environment `GGML_METAL_DEVICES=1` and `-benchmarkSequential` to
 /// reproduce the earlier behavior. It replays a dictation with synthetic audio and a fixed sample
@@ -207,10 +211,6 @@ enum ModelBenchmark {
         let started = ContinuousClock.now
         try await work()
         return milliseconds(since: started)
-    }
-    private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
-        let duration = start.duration(to: .now)
-        return Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
 }
 
@@ -487,7 +487,7 @@ enum WebGPUBenchmark {
                 // 1s silence wakeup matches SpeechRecognizer.prewarm
                 _ = try? await pipeline.transcribe(audio: [Float](repeating: 0, count: 16_000), models: models, language: nil)
                 report.cohereDecoderVariant = "\(models.decoderVariant)"
-                report.speechLoadMS = ms(since: t0)
+                report.speechLoadMS = milliseconds(since: t0)
                 report.speechLoadedMB = FootprintSampler.currentMB()
                 log(String(format: "Native Cohere prewarm (on-device, variant=%@, cache=%d): %.1f ms (fp=%.1f MB)",
                            report.cohereDecoderVariant ?? "?", models.cacheLength, report.speechLoadMS, report.speechLoadedMB))
@@ -500,7 +500,7 @@ enum WebGPUBenchmark {
                     for run in 1...repeatCount {
                         let s0 = ContinuousClock.now
                         let out = try await pipeline.transcribe(audio: padded, models: models, language: nil)
-                        let elapsedMS = ms(since: s0)
+                        let elapsedMS = milliseconds(since: s0)
                         let trimmed = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
                         result.runsMS.append(elapsedMS)
                         result.encoderMS.append(out.encoderSeconds * 1000.0)
@@ -542,7 +542,7 @@ enum WebGPUBenchmark {
                 sampler.reset()
                 let t0 = ContinuousClock.now
                 try await cleaner.prepare(modelURL: url, model: model, style: .semiFormal)
-                result.prepareMS = ms(since: t0)
+                result.prepareMS = milliseconds(since: t0)
                 log(String(format: "Native %@ prepare: %.1f ms", key, result.prepareMS))
                 for job in modelJobs {
                     var settings = DictationSettings()
@@ -555,7 +555,7 @@ enum WebGPUBenchmark {
                     for run in 1...3 {
                         let s0 = ContinuousClock.now
                         let (text, outcome) = try await cleaner.clean(job.text, settings: settings, context: nil, modelURL: url)
-                        item.runsMS.append(ms(since: s0))
+                        item.runsMS.append(milliseconds(since: s0))
                         if run > 1, text != item.output { fail("\(key) \(job.id) run \(run) differs: \(text)") }
                         item.output = text
                         item.outcome = outcome.rawValue
@@ -578,11 +578,6 @@ enum WebGPUBenchmark {
             try? data.write(to: benchDir().appendingPathComponent("native-parity.json"))
         }
         log("NATIVE PARITY DONE (\(report.errors.count) errors)")
-    }
-
-    private static func ms(since start: ContinuousClock.Instant) -> Double {
-        let d = start.duration(to: .now)
-        return Double(d.components.seconds) * 1000.0 + Double(d.components.attoseconds) / 1e15
     }
 
     // MARK: - Tensor-level Diagnostics (DEBUG only)
@@ -1120,10 +1115,7 @@ enum WebGPUBenchmark {
                 outToks.append(chosen)
                 outBytes += pieceBytes(llama_token(chosen))
                 let textNow = String(decoding: outBytes, as: UTF8.self)
-                if let r = textNow.range(of: endMarker) {
-                    _ = r
-                    break
-                }
+                if textNow.contains(endMarker) { break }
                 batch.n_tokens = 1
                 batch.token[0] = llama_token(chosen)
                 batch.pos[0] = Int32(pos)
@@ -1300,11 +1292,11 @@ struct WebGPUBenchmarkView: View {
                     .frame(width: 4, height: 4)
             }
             if product {
-                GPUEngineHarnessView { status = $0 }
+                GPUEngineHarnessView(run: GPUEngineHarness.run) { status = $0 }
                     .frame(width: 4, height: 4)
             }
             if loops {
-                LoopsHarnessView { status = $0 }
+                GPUEngineHarnessView(run: LoopsHarness.run) { status = $0 }
                     .frame(width: 4, height: 4)
             }
         }

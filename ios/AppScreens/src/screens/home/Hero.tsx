@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Dictation } from '../../../contract/bridge';
 import { corner, heading, palette, sans, wash } from '../../theme';
-import { Backdrop, Icon, Press, Txt } from '../../ui';
+import { Backdrop, Icon, Press, ProgressBar, Txt } from '../../ui';
 
 /** Like the desktop's permission banner: shown until the keyboard has run with Full Access. */
 export function SetupBanner({ onFix }: { onFix: () => void }) {
@@ -55,7 +55,7 @@ export function HeroCard({
         <>
           {progress !== null ? (
             <>
-              <HeroProgress value={progress} />
+              <ProgressBar value={progress} color={palette.onInk} trackColor={wash('onInk', 0.2)} />
               <OnInkButton title="Cancel" onPress={onCancel} />
             </>
           ) : (
@@ -68,21 +68,6 @@ export function HeroCard({
           )}
         </>
       )}
-    </View>
-  );
-}
-
-/** The download's bar on the backdrop, where the kit's own track would not show. */
-function HeroProgress({ value }: { value: number }) {
-  const share = Math.max(0, Math.min(1, value));
-  return (
-    <View
-      style={styles.track}
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(share * 100) }}
-    >
-      <View style={[styles.progress, { width: `${share * 100}%` }]} />
     </View>
   );
 }
@@ -134,8 +119,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
-  track: { alignSelf: 'stretch', height: 4, borderRadius: 2, backgroundColor: wash('onInk', 0.2), overflow: 'hidden' },
-  progress: { height: 4, borderRadius: 2, backgroundColor: palette.onInk },
   onInk: {
     minHeight: 38,
     paddingHorizontal: 16,

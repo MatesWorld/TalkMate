@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 /** Mounts Settings on General with no spoken formatting preference, and records the
@@ -22,15 +23,7 @@ async function openSettings(page: Page) {
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', stop_phrase_enabled: false, stop_phrase: 'over and out' } });
       const { SettingsModal } = await import('/src/components/settings/SettingsModal.tsx');

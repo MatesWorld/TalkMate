@@ -10,9 +10,8 @@ export function computerStatus(computer: Pick<Computer, 'inUse' | 'reachable'>):
   return computer.reachable ? 'Connected' : 'Not reachable now';
 }
 
-/** The computer's own settings show only while it is in use and answers. */
-export const showsShared = (computer: Pick<Computer, 'inUse' | 'reachable' | 'shared'>) =>
-  computer.inUse && computer.reachable === true && computer.shared !== null;
+/** ComputerHandler supplies settings only while the computer is enabled and reachable. */
+export const showsShared = (shared: Computer['shared']) => shared !== null;
 
 /**
  * A picker's choices by the names shown: the owner's API model and no model are named here,

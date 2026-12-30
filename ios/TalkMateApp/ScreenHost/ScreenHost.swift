@@ -74,10 +74,9 @@ final class ScreenHost {
         router.attach(coordinator: coordinator, deletes: deletes, presenter: presenter)
     }
 
-    /// Starts React Native on the first call, and gives the router that answers the screens.
-    @discardableResult
-    func started() -> BridgeRouter {
-        guard !isStarted else { return router }
+    /// Starts React Native on the first call.
+    private func start() {
+        guard !isStarted else { return }
         isStarted = true
         #if !SCREENS_BASELINE
         // The app links the frameworks delayed (SCREENS_LDFLAGS), so their start-up code does not
@@ -97,7 +96,6 @@ final class ScreenHost {
             }
         }
         #endif
-        return router
     }
 
     /// Starts React Native if this is the first surface, then gives what the surface starts
@@ -106,7 +104,7 @@ final class ScreenHost {
     /// open below the tab's first, if any.
     func firstProps(for surface: String, route: String?) async -> [String: String] {
         await afterDictationBegan()
-        started()
+        start()
         var answers: [String: String] = [:]
         for method in Self.firstRequests[surface] ?? [] {
             #if DEBUG

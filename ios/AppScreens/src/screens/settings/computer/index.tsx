@@ -37,7 +37,7 @@ export function Computer() {
         <SettingsCard>
           <LabeledRow label={name} value={status} />
         </SettingsCard>
-        {showsShared(computer.data) && shared ? (
+        {showsShared(shared) ? (
           <>
             <SettingsCard title={`On ${name}`}>
               <Choice

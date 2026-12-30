@@ -297,11 +297,6 @@ async function desktop(
       releaseModels();
       return startSetup();
     },
-    /** Moves the speech model's download on. */
-    progress: (fraction: number) => {
-      speech.downloading = fraction;
-      return push();
-    },
     /** The speech model is ready. */
     finishPreparing: () => {
       speech.preparing = false;

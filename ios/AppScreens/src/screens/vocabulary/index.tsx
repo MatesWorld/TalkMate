@@ -27,7 +27,6 @@ function VocabularyList() {
   const [order, setOrder] = useState<CollectionOrder>('newest');
   const remove = useDelete('word', "Couldn't delete the word. Try again.");
 
-  // The app leaves out the words that wait to be deleted.
   const terms = vocabulary.data?.terms;
   const shown = useMemo(() => shownTerms(terms ?? [], query, order), [terms, query, order]);
   const row = useCallback(
@@ -116,7 +115,6 @@ function TermRow({ term, onEdit, onDelete }: { term: VocabularyTerm; onEdit: () 
 }
 
 const routes: Routes<VocabularyRoutes> = {
-  // The page draws its own title, with the button beside it.
   list: page(VocabularyList, { header: false }),
   editor: sheet<VocabularyRoutes['editor']>(VocabularyEditor, { title: editorTitle }),
 };

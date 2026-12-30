@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 async function mountUpdater(
@@ -34,7 +35,6 @@ async function mountUpdater(
       }
       const callbacks = new Map<number, (event: unknown) => void>();
       let nextId = 0;
-      const listeners = new Map<number, string>();
       const updates = new Map<number, string>();
       const state = {
         available,
@@ -69,7 +69,6 @@ async function mountUpdater(
             if (command === "get_app_settings") return { app_language: "en" };
             if (command === "plugin:app|version") return "1.0.11";
             if (command === "plugin:event|listen") {
-              listeners.set(args.handler, args.event);
               if (args.event === "check-for-updates-automatically") {
                 state.dailyCheck = () => callbacks.get(args.handler)?.({});
               }
@@ -80,13 +79,6 @@ async function mountUpdater(
             }
             if (command === "plugin:event|unlisten") {
               callbacks.delete(args.eventId);
-              listeners.delete(args.eventId);
-            }
-            if (
-              command === "plugin:event|emit" &&
-              args.event === "check-for-updates"
-            ) {
-              state.manualCheck();
             }
             if (command === "plugin:updater|check") {
               if (state.delayCheck) {
@@ -155,15 +147,7 @@ async function mountUpdater(
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><button id="previous">Check for updates</button><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: { update_checks_enabled: true, app_language: 'en', preview_code: ${JSON.stringify(options.previewCode ?? null)} } });
       window.setUpdateChecksEnabled = enabled => useSettingsStore.setState(state => ({ settings: { ...state.settings, update_checks_enabled: enabled } }));
@@ -182,16 +166,7 @@ async function mountUpdater(
     }),
   );
   await page.goto("/updates-test");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as any).updaterTest.calls.filter(
-            (call: string) => call === "plugin:updater|check",
-          ).length,
-      ),
-    )
-    .toBe(1);
+  await expect.poll(() => checks(page)).toBe(1);
 }
 
 test("Settings update button checks on the button, reopens a ready update and works with automatic updates off", async ({
@@ -375,16 +350,7 @@ test("daily checks are silent when current, discover updates, and respect the se
 }) => {
   await mountUpdater(page);
   await page.evaluate(() => (window as any).updaterTest.dailyCheck());
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as any).updaterTest.calls.filter(
-            (call: string) => call === "plugin:updater|check",
-          ).length,
-      ),
-    )
-    .toBe(2);
+  await expect.poll(() => checks(page)).toBe(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.evaluate(() => {
     (window as any).updaterTest.available = true;
@@ -406,14 +372,7 @@ test("daily checks are silent when current, discover updates, and respect the se
     )
     .toBe(1);
   await page.evaluate(() => (window as any).updaterTest.dailyCheck());
-  expect(
-    await page.evaluate(
-      () =>
-        (window as any).updaterTest.calls.filter(
-          (call: string) => call === "plugin:updater|check",
-        ).length,
-    ),
-  ).toBe(3);
+  expect(await checks(page)).toBe(3);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Off, a check by hand still runs and shows what it found.
   await page.getByRole("button", { name: "Check for updates" }).click();
@@ -430,14 +389,7 @@ test("daily checks cannot overlap a manual check", async ({ page }) => {
   await page.getByRole("button", { name: "Check for updates" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.evaluate(() => (window as any).updaterTest.dailyCheck());
-  expect(
-    await page.evaluate(
-      () =>
-        (window as any).updaterTest.calls.filter(
-          (call: string) => call === "plugin:updater|check",
-        ).length,
-    ),
-  ).toBe(2);
+  expect(await checks(page)).toBe(2);
   await page.evaluate(() => (window as any).updaterTest.finishCheck());
   await expect(
     page.getByRole("dialog", { name: "Up to date", exact: true }),

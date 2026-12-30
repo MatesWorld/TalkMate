@@ -1,11 +1,12 @@
+import { initWithEvents } from "./nativeEvents";
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 async function mockNative(page: Page, overlay = false, holdSettings = false) {
-  await page.addInitScript(
-    ({ overlay, holdSettings }) => {
-      let nextId = 1;
-      const callbacks = new Map<number, (event: unknown) => void>();
-      const listeners = new Map<number, { event: string; handler: number }>();
+  await initWithEvents(
+    page,
+    { overlay, holdSettings },
+    (events, { overlay, holdSettings }) => {
       let presentation = 0;
       const emit = (event: string, payload: unknown) => {
         if (event === "show-overlay") {
@@ -18,10 +19,7 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
           };
         }
         if (event === "hide-overlay") payload = ++presentation;
-        for (const [id, listener] of listeners) {
-          if (listener.event === event)
-            callbacks.get(listener.handler)?.({ id, event, payload });
-        }
+        events.emit(event, payload);
       };
       const native = {
         holdSettings,
@@ -50,22 +48,14 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
           metadata: {
             currentWindow: { label: overlay ? "recording_overlay" : "main" },
           },
-          transformCallback(callback: (event: unknown) => void) {
-            const id = nextId++;
-            callbacks.set(id, callback);
-            return id;
-          },
+          transformCallback: events.transformCallback,
           async invoke(command: string, args: any) {
             native.calls.push(command);
             if (command === "undo_vocabulary_learning" && native.undoConflict)
               throw "The learned words have changed or were removed.";
-            if (command === "plugin:event|listen") {
-              const id = nextId++;
-              listeners.set(id, args);
-              return id;
-            }
+            if (command === "plugin:event|listen") return events.listen(args);
             if (command === "plugin:event|unlisten")
-              listeners.delete(args.eventId);
+              events.unlisten(args.eventId);
             if (command === "get_dictation_readiness") return native.readiness;
             if (command === "cancel_operation") emit("hide-overlay", null);
             if (command === "retry_dictation_models")
@@ -108,7 +98,6 @@ async function mockNative(page: Page, overlay = false, holdSettings = false) {
         },
       });
     },
-    { overlay, holdSettings },
   );
 }
 
@@ -290,15 +279,7 @@ async function mountHome(page: Page, accessibility = true) {
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: {
         push_to_talk: true,

@@ -22,7 +22,6 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("playback");
         println!("cargo:rustc-link-lib=framework=CoreAudio");
-        println!("cargo:rustc-link-lib=framework=CoreGraphics");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }
 
@@ -405,7 +404,6 @@ fn generate_tray_translations() {
 
     println!("cargo:rerun-if-changed=../src/i18n/locales");
 
-    // Collect all locale translations
     let mut translations: BTreeMap<String, serde_json::Value> = BTreeMap::new();
 
     for entry in fs::read_dir(locales_dir).unwrap().flatten() {
@@ -437,19 +435,16 @@ fn generate_tray_translations() {
         .map(|k| (camel_to_snake(k), k.clone()))
         .collect();
 
-    // Generate code
     let mut out = String::from(
         "// Auto-generated from src/i18n/locales/*/translation.json - do not edit\n\n",
     );
 
-    // Struct
     out.push_str("#[derive(Debug, Clone)]\npub struct TrayStrings {\n");
     for (rust_field, _) in &fields {
         out.push_str(&format!("    pub {rust_field}: String,\n"));
     }
     out.push_str("}\n\n");
 
-    // Static map
     out.push_str(
         "pub static TRANSLATIONS: Lazy<HashMap<&'static str, TrayStrings>> = Lazy::new(|| {\n",
     );

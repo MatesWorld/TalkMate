@@ -1,3 +1,4 @@
+import { initWithEvents } from "./nativeEvents";
 import type { Page } from "@playwright/test";
 
 // A stand-in for Write for me and its error toasts: it holds one
@@ -29,11 +30,8 @@ export async function mockNative(
     editorDelayMs?: number;
   },
 ) {
-  await page.addInitScript((options) => {
-    let nextId = 1;
+  await initWithEvents(page, options, (events, options) => {
     let failedCopies = options.failedCopies ?? 0;
-    const callbacks = new Map<number, (event: unknown) => void>();
-    const listeners = new Map<number, { event: string; handler: number }>();
     let presentation = 0;
     const emit = (event: string, payload: unknown) => {
       if (event === "show-overlay") {
@@ -46,10 +44,7 @@ export async function mockNative(
         };
       }
       if (event === "hide-overlay") payload = ++presentation;
-      for (const [id, listener] of listeners) {
-        if (listener.event === event)
-          callbacks.get(listener.handler)?.({ id, event, payload });
-      }
+      events.emit(event, payload);
     };
     const native = {
       card: options.card ?? null,
@@ -75,19 +70,11 @@ export async function mockNative(
           currentWindow: { label: options.window },
           currentWebview: { label: options.window },
         },
-        transformCallback(callback: (event: unknown) => void) {
-          const id = nextId++;
-          callbacks.set(id, callback);
-          return id;
-        },
+        transformCallback: events.transformCallback,
         async invoke(command: string, args: any) {
-          if (command === "plugin:event|listen") {
-            const id = nextId++;
-            listeners.set(id, args);
-            return id;
-          }
+          if (command === "plugin:event|listen") return events.listen(args);
           if (command === "plugin:event|unlisten") {
-            listeners.delete(args.eventId);
+            events.unlisten(args.eventId);
             return null;
           }
           native.calls.push({ command, args });
@@ -132,5 +119,5 @@ export async function mockNative(
         },
       },
     });
-  }, options);
+  });
 }

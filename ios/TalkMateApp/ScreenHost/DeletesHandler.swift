@@ -15,7 +15,6 @@ final class DeletesHandler {
                          covered: !deletes.isFront(nil))
         }
         feed.follow(deletes.objectWillChange)
-        self.feed = feed
 
         handlers.answer(.deletesGet) { feed.value() }
         handlers.run(.deletesDelete) { (request: Wire.DeleteRequest) in
@@ -52,8 +51,6 @@ final class DeletesHandler {
         }
         handlers.run(.deletesKeepAll) { deletes.keepAll() }
     }
-
-    private let feed: ChangeFeed<Wire.Deletes>
 
     private static func wire(_ key: UndoDelete.Key) -> Wire.DeleteKey {
         let kind: Wire.DeleteKind = switch key.kind {

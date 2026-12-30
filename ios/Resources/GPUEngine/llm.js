@@ -10,7 +10,7 @@
 // The Q4_K / Q6_K block formats and the LFM2 / Qwen3 layer maths follow llama.cpp (MIT License,
 // Copyright (c) 2023-2026 The ggml authors; see Resources/Notices/llama.cpp-LICENSE.txt).
 import {
-  GPUBufferSet, GPUCallQueue, GPUExecutionError, GPUUnsupportedError, UniformArena, assertGPUExecution, makeComputePipeline, readNonZeroCheck, streamFileToGPUBuffer, withErrorScopes,
+  GPUBufferSet, GPUCallQueue, GPUExecutionError, GPUUnsupportedError, UniformArena, assertGPUExecution, makeComputePipeline, readNonZeroCheck, rmsNormBody, streamFileToGPUBuffer, withErrorScopes,
 } from "./gpu.js";
 import { GGML_TYPE, GGUFBPETokenizer, parseGGUFHeader } from "./gguf.js";
 
@@ -32,6 +32,68 @@ fn read_f16_at(buf: ptr<storage, array<u32>, read>, byte_off: u32) -> f32 {
   return unpack2x16float(h).x;
 }
 `;
+
+const WGSL_MV_REDUCE = /* wgsl */ `
+  let s_idx = r_loc * 32u + lane;
+  smem[s_idx] = acc;
+  workgroupBarrier();
+  if (lane < 16u) { smem[s_idx] += smem[s_idx + 16u]; } workgroupBarrier();
+  if (lane < 8u)  { smem[s_idx] += smem[s_idx + 8u]; }  workgroupBarrier();
+  if (lane < 4u)  { smem[s_idx] += smem[s_idx + 4u]; }  workgroupBarrier();
+  if (lane < 2u)  { smem[s_idx] += smem[s_idx + 2u]; }  workgroupBarrier();
+  if (lane == 0u && row < p.N) {
+    let val = smem[s_idx] + smem[s_idx + 1u];
+    if ((p.flags & 2u) != 0u) { Y[p.y_off + row] += val; } else { Y[p.y_off + row] = val; }
+  }
+`.trim();
+
+const WGSL_MM8_REDUCE = /* wgsl */ `
+  let s_idx = r_loc * 32u + lane;
+  let add_res = (p.flags & 2u) != 0u;
+  smem4[s_idx] = a0;
+  workgroupBarrier();
+  if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
+  if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
+  if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
+  if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
+  if (lane == 0u && row < p.N) {
+    let v = smem4[s_idx] + smem4[s_idx + 1u];
+    if (add_res) {
+      Y[p.y_off + (m0 + 0u) * p.N + row] += v.x;
+      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] += v.y; }
+      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] += v.z; }
+      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] += v.w; }
+    } else {
+      Y[p.y_off + (m0 + 0u) * p.N + row] = v.x;
+      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] = v.y; }
+      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] = v.z; }
+      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] = v.w; }
+    }
+  }
+  if (m_cnt > 4u) {
+    workgroupBarrier();
+    smem4[s_idx] = a1;
+    workgroupBarrier();
+    if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
+    if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
+    if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
+    if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
+    if (lane == 0u && row < p.N) {
+      let v = smem4[s_idx] + smem4[s_idx + 1u];
+      if (add_res) {
+        Y[p.y_off + (m0 + 4u) * p.N + row] += v.x;
+        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] += v.y; }
+        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] += v.z; }
+        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] += v.w; }
+      } else {
+        Y[p.y_off + (m0 + 4u) * p.N + row] = v.x;
+        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] = v.y; }
+        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] = v.z; }
+        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] = v.w; }
+      }
+    }
+  }
+`.trim();
 
 // Q4_K MatMul: Y[M, N] = X[M, K] * W[N, K]^T (+ optional residual add via flags bit 1)
 // 4 output rows per workgroup, 32 threads per row (128 threads total).
@@ -109,17 +171,7 @@ fn main_mv(
       acc += dot(w1, x1) + dot(w2, x2);
     }
   }
-  let s_idx = r_loc * 32u + lane;
-  smem[s_idx] = acc;
-  workgroupBarrier();
-  if (lane < 16u) { smem[s_idx] += smem[s_idx + 16u]; } workgroupBarrier();
-  if (lane < 8u)  { smem[s_idx] += smem[s_idx + 8u]; }  workgroupBarrier();
-  if (lane < 4u)  { smem[s_idx] += smem[s_idx + 4u]; }  workgroupBarrier();
-  if (lane < 2u)  { smem[s_idx] += smem[s_idx + 2u]; }  workgroupBarrier();
-  if (lane == 0u && row < p.N) {
-    let val = smem[s_idx] + smem[s_idx + 1u];
-    if ((p.flags & 2u) != 0u) { Y[p.y_off + row] += val; } else { Y[p.y_off + row] = val; }
-  }
+  ${WGSL_MV_REDUCE}
 }
 
 @compute @workgroup_size(32, 4, 1)
@@ -165,51 +217,7 @@ fn main_mm8(
       if (m_cnt > 7u) { xb += k4; a1.w += dot(w1, X[xb]) + dot(w2, X[xb + 8u]); }
     }
   }
-  let s_idx = r_loc * 32u + lane;
-  let add_res = (p.flags & 2u) != 0u;
-  smem4[s_idx] = a0;
-  workgroupBarrier();
-  if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
-  if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
-  if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
-  if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
-  if (lane == 0u && row < p.N) {
-    let v = smem4[s_idx] + smem4[s_idx + 1u];
-    if (add_res) {
-      Y[p.y_off + (m0 + 0u) * p.N + row] += v.x;
-      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] += v.y; }
-      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] += v.z; }
-      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] += v.w; }
-    } else {
-      Y[p.y_off + (m0 + 0u) * p.N + row] = v.x;
-      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] = v.y; }
-      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] = v.z; }
-      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] = v.w; }
-    }
-  }
-  if (m_cnt > 4u) {
-    workgroupBarrier();
-    smem4[s_idx] = a1;
-    workgroupBarrier();
-    if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
-    if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
-    if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
-    if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
-    if (lane == 0u && row < p.N) {
-      let v = smem4[s_idx] + smem4[s_idx + 1u];
-      if (add_res) {
-        Y[p.y_off + (m0 + 4u) * p.N + row] += v.x;
-        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] += v.y; }
-        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] += v.z; }
-        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] += v.w; }
-      } else {
-        Y[p.y_off + (m0 + 4u) * p.N + row] = v.x;
-        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] = v.y; }
-        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] = v.z; }
-        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] = v.w; }
-      }
-    }
-  }
+  ${WGSL_MM8_REDUCE}
 }
 `;
 
@@ -272,17 +280,7 @@ fn main_mv(
       }
     }
   }
-  let s_idx = r_loc * 32u + lane;
-  smem[s_idx] = acc;
-  workgroupBarrier();
-  if (lane < 16u) { smem[s_idx] += smem[s_idx + 16u]; } workgroupBarrier();
-  if (lane < 8u)  { smem[s_idx] += smem[s_idx + 8u]; }  workgroupBarrier();
-  if (lane < 4u)  { smem[s_idx] += smem[s_idx + 4u]; }  workgroupBarrier();
-  if (lane < 2u)  { smem[s_idx] += smem[s_idx + 2u]; }  workgroupBarrier();
-  if (lane == 0u && row < p.N) {
-    let val = smem[s_idx] + smem[s_idx + 1u];
-    if ((p.flags & 2u) != 0u) { Y[p.y_off + row] += val; } else { Y[p.y_off + row] = val; }
-  }
+  ${WGSL_MV_REDUCE}
 }
 
 @compute @workgroup_size(32, 4, 1)
@@ -330,51 +328,7 @@ fn main_mm8(
       }
     }
   }
-  let s_idx = r_loc * 32u + lane;
-  let add_res = (p.flags & 2u) != 0u;
-  smem4[s_idx] = a0;
-  workgroupBarrier();
-  if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
-  if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
-  if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
-  if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
-  if (lane == 0u && row < p.N) {
-    let v = smem4[s_idx] + smem4[s_idx + 1u];
-    if (add_res) {
-      Y[p.y_off + (m0 + 0u) * p.N + row] += v.x;
-      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] += v.y; }
-      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] += v.z; }
-      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] += v.w; }
-    } else {
-      Y[p.y_off + (m0 + 0u) * p.N + row] = v.x;
-      if (m_cnt > 1u) { Y[p.y_off + (m0 + 1u) * p.N + row] = v.y; }
-      if (m_cnt > 2u) { Y[p.y_off + (m0 + 2u) * p.N + row] = v.z; }
-      if (m_cnt > 3u) { Y[p.y_off + (m0 + 3u) * p.N + row] = v.w; }
-    }
-  }
-  if (m_cnt > 4u) {
-    workgroupBarrier();
-    smem4[s_idx] = a1;
-    workgroupBarrier();
-    if (lane < 16u) { smem4[s_idx] += smem4[s_idx + 16u]; } workgroupBarrier();
-    if (lane < 8u)  { smem4[s_idx] += smem4[s_idx + 8u]; }  workgroupBarrier();
-    if (lane < 4u)  { smem4[s_idx] += smem4[s_idx + 4u]; }  workgroupBarrier();
-    if (lane < 2u)  { smem4[s_idx] += smem4[s_idx + 2u]; }  workgroupBarrier();
-    if (lane == 0u && row < p.N) {
-      let v = smem4[s_idx] + smem4[s_idx + 1u];
-      if (add_res) {
-        Y[p.y_off + (m0 + 4u) * p.N + row] += v.x;
-        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] += v.y; }
-        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] += v.z; }
-        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] += v.w; }
-      } else {
-        Y[p.y_off + (m0 + 4u) * p.N + row] = v.x;
-        if (m_cnt > 5u) { Y[p.y_off + (m0 + 5u) * p.N + row] = v.y; }
-        if (m_cnt > 6u) { Y[p.y_off + (m0 + 6u) * p.N + row] = v.z; }
-        if (m_cnt > 7u) { Y[p.y_off + (m0 + 7u) * p.N + row] = v.w; }
-      }
-    }
-  }
+  ${WGSL_MM8_REDUCE}
 }
 `;
 
@@ -487,33 +441,7 @@ struct Params {
 
 var<workgroup> smem: array<f32, 64>;
 
-@compute @workgroup_size(64, 1, 1)
-fn main(
-  @builtin(workgroup_id) wgid: vec3<u32>,
-  @builtin(local_invocation_id) lid: vec3<u32>
-) {
-  let m = wgid.x;
-  let tid = lid.x;
-  if (m >= p.M) { return; }
-  let xb = p.x_off + m * p.D;
-  var ssq: f32 = 0.0;
-  for (var i: u32 = tid; i < p.D; i += 64u) {
-    let v = X[xb + i];
-    ssq += v * v;
-  }
-  smem[tid] = ssq;
-  workgroupBarrier();
-  if (tid < 32u) { smem[tid] += smem[tid + 32u]; } workgroupBarrier();
-  if (tid < 16u) { smem[tid] += smem[tid + 16u]; } workgroupBarrier();
-  if (tid < 8u)  { smem[tid] += smem[tid + 8u]; }  workgroupBarrier();
-  if (tid < 4u)  { smem[tid] += smem[tid + 4u]; }  workgroupBarrier();
-  if (tid < 2u)  { smem[tid] += smem[tid + 2u]; }  workgroupBarrier();
-  let inv = inverseSqrt((smem[0] + smem[1]) / f32(p.D) + p.eps);
-  let yb = p.y_off + m * p.D;
-  for (var i: u32 = tid; i < p.D; i += 64u) {
-    Y[yb + i] = X[xb + i] * inv * W[p.w_f32_off + i];
-  }
-}
+${rmsNormBody("W[p.w_f32_off + i]")}
 `;
 
 // Fused QK-RMSNorm + NEOX RoPE + write K,V to FP16 KV cache (stored as packed u32 half2).
@@ -807,8 +735,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `;
 
-// Elementwise SwiGLU + Residual Add
-const WGSL_ELEMWISE = /* wgsl */ `
+// Elementwise SwiGLU
+const WGSL_SWIGLU = /* wgsl */ `
 struct Params {
   count: u32,
   pad0: u32,
@@ -825,13 +753,6 @@ fn swiglu(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (i >= p.count) { return; }
   let g = A[i];
   A[i] = (g / (1.0 + exp(-g))) * B[i];
-}
-
-@compute @workgroup_size(256, 1, 1)
-fn add_inplace(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.x;
-  if (i >= p.count) { return; }
-  A[i] = A[i] + B[i];
 }
 `;
 
@@ -903,9 +824,6 @@ class CleanupDrafter {
   observe(tok) {
     this.recent.push(tok);
     this.started = true;
-  }
-  get last() {
-    return this.recent[this.recent.length - 1];
   }
   propose(limit) {
     if (limit <= 0) return [];
@@ -1036,9 +954,7 @@ export class WebGPULLM {
 
     const mQ4K = device.createShaderModule({ code: WGSL_Q4K_MM });
     const mQ6K = device.createShaderModule({ code: WGSL_Q6K_MM });
-    const mElem = device.createShaderModule({ code: WGSL_ELEMWISE });
     const plMat = device.createPipelineLayout({ bindGroupLayouts: [bglMat] });
-    const plElem = device.createPipelineLayout({ bindGroupLayouts: [bglElem] });
 
     return {
       bglMat, bglRope, bglAttn, bglConv, bglElem, bglArgmax,
@@ -1051,8 +967,7 @@ export class WebGPULLM {
       qk_rope_kv: makeComputePipeline(device, WGSL_QK_ROPE_KV, "main", bglRope),
       gqa_attn: makeComputePipeline(device, WGSL_GQA_ATTN, "main", bglAttn),
       lfm_shortconv: makeComputePipeline(device, WGSL_LFM_SHORTCONV, "main", bglConv),
-      swiglu: device.createComputePipeline({ layout: plElem, compute: { module: mElem, entryPoint: "swiglu" } }),
-      add_inplace: device.createComputePipeline({ layout: plElem, compute: { module: mElem, entryPoint: "add_inplace" } }),
+      swiglu: makeComputePipeline(device, WGSL_SWIGLU, "swiglu", bglElem),
       argmax: makeComputePipeline(device, WGSL_ARGMAX, "main", bglArgmax),
     };
   }
@@ -1197,7 +1112,6 @@ export class WebGPULLM {
         this.kBuf = mkBuf(maxBatch * maxKV * 4);
         this.vBuf = mkBuf(maxBatch * maxKV * 4);
         this.attnOutBuf = mkBuf(maxBatch * Math.max(nHeads * headDim, D) * 4);
-        this.projOutBuf = mkBuf(maxBatch * D * 4);
         this.gateBuf = mkBuf(maxBatch * nFF * 4);
         this.upBuf = mkBuf(maxBatch * nFF * 4);
         this.logitsBuf = mkBuf(MAX_LOGIT_ROWS * vocab * 4);
@@ -1340,10 +1254,6 @@ export class WebGPULLM {
       swiglu: d.createBindGroup({
         layout: pl.bglElem,
         entries: [uEntry, { binding: 1, resource: { buffer: this.gateBuf } }, { binding: 2, resource: { buffer: this.upBuf } }],
-      }),
-      addRes: d.createBindGroup({
-        layout: pl.bglElem,
-        entries: [uEntry, { binding: 1, resource: { buffer: this.xBuf } }, { binding: 2, resource: { buffer: this.projOutBuf } }],
       }),
       argmax: d.createBindGroup({
         layout: pl.bglArgmax,
@@ -1633,7 +1543,6 @@ export class WebGPULLM {
     await this._ensureContext(Math.min(promptTokens.length + sourceTokens.length + (sourceTokens.length >> 2), this.maxContext));
 
     const drafter = new CleanupDrafter(sourceTokens, promptTokens);
-    const outIds = [];
     const outBytes = [];
     const marker = new TextEncoder().encode(endMarker);
     let markerAt = -1;
@@ -1651,7 +1560,6 @@ export class WebGPULLM {
         if (taken > limit) { finishReason = ranOut(); return; }
         taken++;
         if (this.tokenizer.isEog.has(tok)) { eog = true; finishReason = FINISH.STOP; return; }
-        outIds.push(tok);
         const bytes = this.tokenizer.tokenBytes(tok);
         pieces.push(Array.from(bytes));
         const searchFrom = Math.max(0, outBytes.length - marker.length + 1);
@@ -1711,7 +1619,7 @@ export class WebGPULLM {
       prefillMS,
       decodeMS,
       reusedPrefix: common,
-      outputTokens: outIds.length,
+      outputTokens: pieces.length,
       steps,
       totalDrafted,
       totalAccepted,

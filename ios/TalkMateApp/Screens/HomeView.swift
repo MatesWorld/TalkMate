@@ -402,9 +402,10 @@ private struct HeatmapKey: View {
 
 /// Home plays one local recording at a time. The keyboard can use it again as soon as playback ends.
 @MainActor
-private final class HistoryPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate {
+final class HistoryPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var playing: UUID?
     @Published var failed = false
+    var changed: (UUID?, Bool) -> Void = { _, _ in }
     private var player: AVAudioPlayer?
     private var access: DictationRecordings.Access?
 
@@ -413,26 +414,38 @@ private final class HistoryPlayback: NSObject, ObservableObject, AVAudioPlayerDe
         stop()
         guard !wasPlaying else { return }
         guard let recordings = DictationRecordings.shared, let access = recordings.acquire(id),
-              let player = try? AVAudioPlayer(contentsOf: recordings.recording(id)) else { failed = true; return }
+              let player = try? AVAudioPlayer(contentsOf: recordings.recording(id)) else { fail(); return }
         player.delegate = self
-        guard player.play() else { failed = true; return }
+        guard player.play() else { fail(); return }
         self.access = access
         self.player = player
         playing = id
+        changed(id, false)
+    }
+
+    private func fail() {
+        failed = true
+        changed(nil, true)
     }
 
     func stop() {
+        guard player != nil || playing != nil else { return }
+        end()
+    }
+
+    private func end(failed: Bool = false) {
         player?.stop()
         player = nil
         access = nil
         playing = nil
+        changed(nil, failed)
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         let finished = ObjectIdentifier(player)
         Task { @MainActor in
             guard let current = self.player, ObjectIdentifier(current) == finished else { return }
-            self.stop()
+            self.end(failed: !flag)
             self.failed = !flag
         }
     }

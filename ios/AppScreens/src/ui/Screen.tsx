@@ -1,4 +1,4 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Snapshot } from '../bridge';
@@ -10,10 +10,6 @@ import { UndoBanner } from './UndoBanner';
 type Props = {
   /** The space between the page's parts: 16 on a collection page, 24 on a settings page. */
   gap?: number;
-  /** Pull to refresh, where the page has something to fetch again. */
-  refresh?: { busy: boolean; now: () => void };
-  /** False for a page that fills the window itself instead of scrolling. */
-  scroll?: boolean;
   children: React.ReactNode;
 };
 
@@ -21,30 +17,18 @@ type Props = {
  * A page: the canvas, a native scroll view that keeps clear of the bars, the content in a
  * readable column (centred on an iPad), and the Undo banner over the bottom.
  */
-export function Screen({ gap = 16, refresh, scroll = true, children }: Props) {
+export function Screen({ gap = 16, children }: Props) {
   const insets = useSafeAreaInsets();
-  const column = <View style={[styles.column, { gap }]}>{children}</View>;
   return (
     <View style={styles.canvas}>
-      {scroll ? (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          contentContainerStyle={styles.content}
-          refreshControl={
-            refresh ? (
-              <RefreshControl refreshing={refresh.busy} onRefresh={refresh.now} tintColor={palette.muted} />
-            ) : undefined
-          }
-        >
-          {column}
-        </ScrollView>
-      ) : (
-        <View style={[styles.content, styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-          {column}
-        </View>
-      )}
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={styles.content}
+      >
+        <View style={[styles.column, { gap }]}>{children}</View>
+      </ScrollView>
       <View style={[styles.banner, { bottom: insets.bottom }]} pointerEvents="box-none">
         <UndoBanner />
       </View>
@@ -56,7 +40,7 @@ export function Screen({ gap = 16, refresh, scroll = true, children }: Props) {
  * The body of a sheet that is not an editor: the sheet's shade, scrolling, with the Undo
  * banner over the bottom. Its route is a `sheet()`, which gives it the title and the close button.
  */
-export function Sheet({ gap = 16, children }: { gap?: number; children: React.ReactNode }) {
+export function Sheet({ gap = 16, children }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.sheet}>
@@ -96,7 +80,6 @@ export function FailureView({ onRetry }: { onRetry: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   canvas: { flex: 1, backgroundColor: palette.canvas },
   content: { paddingHorizontal: 16, paddingBottom: 24, alignItems: 'center' },
   column: { width: '100%', maxWidth: readableWidth },

@@ -72,6 +72,14 @@ export function buildInputs(files: Map<string, string>, live: boolean) {
   );
 }
 
+// Xcode thins the keyboard's images for the target device. Reusing a signed
+// product across devices can leave the old signature on a new asset catalog.
+export function previewBuildFolder(destination?: string) {
+  return destination
+    ? "preview-device-" + digest(destination).slice(0, 16)
+    : "preview-sim";
+}
+
 function validate(app: string, expected: ReturnType<typeof identity>) {
   const check = (folder: string, key: string, value: string) => {
     const actual = execFileSync(
@@ -90,6 +98,9 @@ function validate(app: string, expected: ReturnType<typeof identity>) {
     check(product, "TalkMateAppGroup", expected.group);
     check(product, "TalkMateURLScheme", expected.scheme);
     check(product, "CFBundleDisplayName", expected.name);
+    if (expected.team) {
+      execFileSync("/usr/bin/codesign", ["--verify", "--strict", product]);
+    }
   }
 }
 
@@ -104,7 +115,7 @@ export function planBuild(device?: Device) {
   const derived = join(
     ios,
     ".build-support",
-    device ? "preview-device" : "preview-sim",
+    previewBuildFolder(device?.destination),
   );
   const app = join(
     derived,

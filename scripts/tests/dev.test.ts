@@ -11,8 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildInputs, identity } from "../../ios/Scripts/dev-build";
-import { wifiHost } from "../../ios/Scripts/install-dev";
+import {
+  buildInputs,
+  identity,
+  previewBuildFolder,
+} from "../../ios/Scripts/dev-build";
+import { liveLaunchCommand, wifiHost } from "../../ios/Scripts/install-dev";
 import { ownsMetro, switchScreens } from "../../ios/Scripts/dev";
 import {
   checkoutId,
@@ -184,6 +188,28 @@ test("the device always has one Dev app and keyboard separate from the regular a
     scheme: "talkmate-dev-sim",
   });
   expect(() => identity("")).toThrow();
+});
+
+test("physical previews pass the live screen address to the app after Xcode's options", () => {
+  const { bundle } = identity(config);
+  const cmd = liveLaunchCommand("phone", bundle, "192.168.1.4:8081");
+  expect(cmd.slice(cmd.indexOf("--device"))).toEqual([
+    "--device",
+    "phone",
+    "--terminate-existing",
+    bundle,
+    "--",
+    "-RCT_jsLocation",
+    "192.168.1.4:8081",
+  ]);
+});
+
+test("iPhone and iPad builds keep separate signed output and reuse it on the same device", () => {
+  const phone = previewBuildFolder("phone");
+  expect(previewBuildFolder("phone")).toBe(phone);
+  expect(previewBuildFolder("tablet")).not.toBe(phone);
+  expect(previewBuildFolder()).toBe("preview-sim");
+  expect(phone).not.toContain("phone");
 });
 
 test("replacing waits for a successful build, comparisons keep both, and the latest click wins", async () => {

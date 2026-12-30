@@ -9,6 +9,28 @@ import {
 import { signingConfig, planBuild } from "./dev-build";
 import { ownsMetro, switchScreens } from "./dev";
 
+export function liveLaunchCommand(
+  destination: string,
+  bundle: string,
+  address: string,
+) {
+  return [
+    "xcrun",
+    "devicectl",
+    "device",
+    "process",
+    "launch",
+    "--device",
+    destination,
+    "--terminate-existing",
+    bundle,
+    // Xcode 27 otherwise parses -RCT_jsLocation as a devicectl option.
+    "--",
+    "-RCT_jsLocation",
+    address,
+  ];
+}
+
 export function wifiHost(interfaces = networkInterfaces()) {
   for (const [name, addresses] of Object.entries(interfaces)) {
     if (!/^en\d+$/.test(name)) continue;
@@ -77,19 +99,7 @@ if (import.meta.main) {
       if (!port || !(await ownsMetro(port)))
         throw new Error("This worktree's screen server is unavailable.");
       const launch = () =>
-        run([
-          "xcrun",
-          "devicectl",
-          "device",
-          "process",
-          "launch",
-          "--device",
-          destination,
-          "--terminate-existing",
-          bundle,
-          "-RCT_jsLocation",
-          `${host}:${port}`,
-        ]);
+        run(liveLaunchCommand(destination, bundle, `${host}:${port}`));
       if (previous?.key === key) {
         if (!fresh && previous.checkout === id && previous.port === port) {
           console.log(`TalkMate Dev is already showing ${label}.`);

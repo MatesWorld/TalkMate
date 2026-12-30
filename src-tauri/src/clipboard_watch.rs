@@ -38,14 +38,31 @@ static OWN_COUNT: AtomicI64 = AtomicI64::new(i64::MIN);
 #[must_use]
 pub(crate) fn own_write() -> OwnWrite {
     OWN_WRITES.fetch_add(1, Ordering::SeqCst);
-    OwnWrite
+    OwnWrite {
+        before: platform::change_count(),
+        after: None,
+    }
 }
 
-pub(crate) struct OwnWrite;
+pub(crate) struct OwnWrite {
+    before: i64,
+    after: Option<i64>,
+}
+
+impl OwnWrite {
+    /// Use the exact change this writer owns, even if a newer copy arrived.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn finish_at(mut self, count: Option<i64>) {
+        self.after = Some(count.unwrap_or(self.before));
+    }
+}
 
 impl Drop for OwnWrite {
     fn drop(&mut self) {
-        OWN_COUNT.store(platform::change_count(), Ordering::SeqCst);
+        let after = self.after.unwrap_or_else(platform::change_count);
+        if self.before != after {
+            OWN_COUNT.store(after, Ordering::SeqCst);
+        }
         OWN_WRITES.fetch_sub(1, Ordering::SeqCst);
     }
 }
@@ -338,6 +355,15 @@ mod tests {
         assert!(!watch.should_read(3, true, false, 3));
         // The user's next copy is read.
         assert!(watch.should_read(4, true, false, 3));
+    }
+
+    #[test]
+    fn copies_between_writes_and_after_a_lost_write_reach_history() {
+        let mut watch = watching();
+        assert!(!watch.should_read(2, true, false, 2));
+        assert!(watch.should_read(3, true, false, 2));
+        assert!(!watch.should_read(4, true, true, 2));
+        assert!(watch.should_read(4, true, false, 2));
     }
 
     #[test]

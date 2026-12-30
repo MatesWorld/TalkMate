@@ -149,16 +149,20 @@ fn on_paste_result(
 /// a dictation's spacing (recent dictations, Voice Shortcuts).
 pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool) {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let snapshot = handle
-            .state::<Arc<FocusedInsertionService>>()
+    let service = Arc::clone(&app.state::<Arc<FocusedInsertionService>>());
+    let capture = move || {
+        service
             .capture(false)
             .unwrap_or_else(|error| {
                 debug!("Focused paste target unavailable: {error:#}");
                 None
             })
-            .filter(|value| !value.secure);
-        let Some(snapshot) = snapshot else {
+            .filter(|value| !value.secure)
+    };
+    #[cfg(target_os = "linux")]
+    let capture = queued_history_target(capture);
+    let _ = crate::clipboard::dispatch_insertion(app, move || {
+        let Some(snapshot) = capture() else {
             show_copy_fallback(&handle, text, "No text field is focused");
             return;
         };
@@ -183,6 +187,16 @@ pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool
             }
         }
     });
+}
+
+/// The Linux queue can be busy with another paste. Bind the request now
+/// and check its destination again when the worker reaches it.
+#[cfg(any(target_os = "linux", test))]
+fn queued_history_target(
+    capture: impl Fn() -> Option<crate::insertion::FocusedInsertionSnapshot>,
+) -> impl FnOnce() -> Option<crate::insertion::FocusedInsertionSnapshot> {
+    let intended = capture();
+    move || capture().filter(|now| unchanged_target(intended.as_ref(), now))
 }
 
 fn show_transcription_failure(app: &AppHandle, samples: Arc<Vec<f32>>, session: DictationSession) {
@@ -1392,8 +1406,8 @@ async fn process_recorded_samples(
         .filter(|t| t.shown)
         .map(|t| t.text)
         .collect();
-    ah.run_on_main_thread(move || {
-        // Keep completion tied to this paste, including time queued on the UI thread.
+    crate::clipboard::dispatch_insertion(&ah, move || {
+        // Keep completion tied to this paste, including time in the queue.
         let _finish_guard = finish_guard;
         let mut keep_overlay_open = false;
         let mut outcome = "pasted";
@@ -1448,9 +1462,16 @@ async fn process_recorded_samples(
                     if rm_for_paste.was_cancelled_since(cancel_generation) {
                         return Ok(());
                     }
-                    crate::clipboard::after_draft(&ah_clone, text, send_after_paste, || {
-                        confirmed() && !rm_for_paste.was_cancelled_since(cancel_generation)
-                    })
+                    let original = start_target
+                        .as_ref()
+                        .ok_or("Missing original draft target")?;
+                    crate::clipboard::after_draft(
+                        &ah_clone,
+                        text,
+                        send_after_paste,
+                        &original.target_identifier,
+                        || confirmed() && !rm_for_paste.was_cancelled_since(cancel_generation),
+                    )
                 },
             );
             let mut inserts = false;
@@ -1576,7 +1597,7 @@ async fn process_recorded_samples(
         set_tray_state(&ah_clone, TrayIconState::Idle);
     })
     .unwrap_or_else(|error| {
-        error!("Failed to run paste on main thread: {error:?}");
+        error!("Failed to queue paste: {error:?}");
     });
 }
 
@@ -2703,6 +2724,33 @@ mod tests {
         assert_eq!(FieldTiming::speech_route(&session), "upload");
         session.cloud_speech = None;
         assert_eq!(FieldTiming::speech_route(&session), "local_fallback");
+    }
+
+    #[test]
+    fn queued_history_cannot_follow_focus_to_another_field() {
+        use crate::insertion::{FocusedInsertionSnapshot, FocusedTextTargetIdentifier};
+        let focus = std::cell::Cell::new(Some(1));
+        let capture = || {
+            Some(FocusedInsertionSnapshot {
+                target_identifier: FocusedTextTargetIdentifier {
+                    process_identifier: 24,
+                    element_identifier: vec![focus.get()?],
+                },
+                selection: None,
+                context: None,
+                secure: false,
+                destination: None,
+                unverified: false,
+            })
+        };
+        assert_eq!(super::queued_history_target(capture)(), capture());
+        let queued = super::queued_history_target(capture);
+        focus.set(Some(2));
+        assert!(queued().is_none());
+        focus.set(None);
+        let queued = super::queued_history_target(capture);
+        focus.set(Some(1));
+        assert!(queued().is_none());
     }
 
     #[test]

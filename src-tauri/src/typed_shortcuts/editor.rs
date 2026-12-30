@@ -18,7 +18,7 @@ pub(super) struct Candidate {
     pub ticket: u64,
     owner: isize,
     element: IUIAutomationElement,
-    caret: IUIAutomationTextRange,
+    original: IUIAutomationTextRange,
     pub anchor: RECT,
     typed: String,
     pub text: String,
@@ -55,7 +55,7 @@ impl Candidate {
                 ticket,
                 owner,
                 element,
-                caret,
+                original: left,
                 anchor,
                 typed: hit.typed.to_owned(),
                 text: hit.shortcut.replacement.clone(),
@@ -73,10 +73,16 @@ impl Candidate {
             if !ui.CompareElements(&self.element, &element).ok()?.as_bool() {
                 return None;
             }
-            if self.inserted.is_none() && self.caret.CompareEndpoints(END, &caret, END).ok()? != 0 {
+            if self.inserted.is_none()
+                && self.original.CompareEndpoints(END, &caret, END).ok()? != 0
+            {
                 return None;
             }
-            let (range, units) = preceding(&caret, self.inserted.as_ref().unwrap_or(&self.typed))?;
+            let (range, units) = replacement_at(
+                &self.original,
+                &caret,
+                self.inserted.as_ref().unwrap_or(&self.typed),
+            )?;
             if range.CompareEndpoints(START, &document, START).ok()? < 0 {
                 return None;
             }
@@ -163,6 +169,17 @@ unsafe fn editable_caret(
         return None;
     }
     Some((caret, document))
+}
+
+/// The end moves when expanding. The start of the replaced shortcut must
+/// still match, even when another occurrence has an identical suffix.
+unsafe fn replacement_at(
+    original: &IUIAutomationTextRange,
+    caret: &IUIAutomationTextRange,
+    expected: &str,
+) -> Option<(IUIAutomationTextRange, u32)> {
+    let (range, units) = preceding(caret, expected)?;
+    (original.CompareEndpoints(START, &range, START).ok()? == 0).then_some((range, units))
 }
 
 /// A Windows text unit may cover an entire emoji or CRLF. Ask the provider
@@ -272,11 +289,11 @@ mod tests {
                     let window = CreateWindowExW(
                         WS_EX_NOACTIVATE,
                         w!("EDIT"),
-                        w!("Send Mag"),
+                        w!("Send Mag sam@example.com "),
                         WS_POPUP | WINDOW_STYLE(style as u32),
                         0,
                         0,
-                        300,
+                        900,
                         40,
                         None,
                         None,
@@ -340,9 +357,23 @@ mod tests {
                 } else {
                     "sam@example.com"
                 };
-                change("Mag", expansion)?;
-                change(expansion, "Mag")?;
-                preceding(&caret(i)?.0, "Send Mag")?;
+                let shortcut = preceding(&original, "Mag").expect("original shortcut").0;
+                change("Mag", expansion).expect("expand");
+                let expanded = caret(i).expect("expanded caret").0;
+                preceding(&expanded, expansion).expect("first suffix");
+                replacement_at(&shortcut, &expanded, expansion).expect("first location");
+                let window = HWND(windows[i] as _);
+                let select = |pos: usize| {
+                    SendMessageW(window, 0xB1, Some(WPARAM(pos)), Some(LPARAM(pos as isize)));
+                };
+                select(5 + expansion.len() + 1 + expansion.len());
+                let other = caret(i).expect("moved caret").0;
+                preceding(&other, expansion).expect("identical suffix");
+                assert!(replacement_at(&shortcut, &other, expansion).is_none());
+                select(5 + expansion.len());
+                replacement_at(&shortcut, &caret(i)?.0, expansion).expect("restored location");
+                change(expansion, "Mag").expect("undo");
+                preceding(&caret(i)?.0, "Send Mag").expect("original text");
                 Some(())
             };
             let single = exercise(0, false);

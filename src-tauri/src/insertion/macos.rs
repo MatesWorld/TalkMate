@@ -127,35 +127,115 @@ fn announce_assistive_access(pid: i32, announced: &Arc<Mutex<HashSet<i32>>>) {
 /// browser, the website's host name, for Automatic styling.
 pub fn capture(with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
     with_frontmost_application(move |pid| capture_in_application(pid, with_destination))
-        .unwrap_or(Ok(None))
+        .ok_or_else(|| anyhow::anyhow!("No frontmost application"))?
 }
 
 fn capture_in_application(
     pid: i32,
     with_destination: bool,
 ) -> Result<Option<FocusedInsertionSnapshot>> {
-    let Some(element) = focused_text_input(pid) else {
+    let Some(element) = checked_text_input(pid)? else {
         return Ok(None);
     };
-    if !accepts_paste(&element, pid) {
+    let secure = field_security(&element)?;
+    super::while_focused(
+        || capture_field(&element, pid, with_destination, secure),
+        || Ok(secure || still_focused(&element, pid)?),
+    )
+}
+
+/// A terminal that accepted the original manual copy may disable its Paste
+/// command for an image alone. Distinguish that from a focus or privacy
+/// failure so the original copy can be tried after restoration.
+pub(crate) fn image_paste_enabled(expected: &FocusedTextTargetIdentifier) -> Result<bool> {
+    with_frontmost_application(|pid| {
+        let field =
+            checked_text_input(pid)?.ok_or_else(|| anyhow::anyhow!("Lost the original field"))?;
+        anyhow::ensure!(
+            target_identifier(&field)? == *expected && !field_security(&field)?,
+            "The paste destination changed"
+        );
+        super::while_focused(
+            || Ok(accepts_paste(&field, pid)),
+            || still_focused(&field, pid),
+        )
+    })
+    .ok_or_else(|| anyhow::anyhow!("No frontmost application"))?
+}
+
+fn still_focused(element: &AXUIElement, pid: i32) -> Result<bool> {
+    if frontmost_process_identifier() != Some(pid) {
+        return Ok(false);
+    }
+    let app = unsafe { AXUIElement::new_application(pid) };
+    unsafe { app.set_messaging_timeout(0.5) };
+    let (root, via_focus) = match focused_root(&app, "AXFocusedUIElement")? {
+        Some(root) => (root, true),
+        None => (
+            focused_root(&app, "AXFocusedWindow")?
+                .ok_or_else(|| anyhow::anyhow!("No focused window"))?,
+            false,
+        ),
+    };
+    // The application's focused container can stay the same while focus
+    // moves to a password input inside it. Resolve its current child first.
+    let nested = resolve_input(&root, pid, via_focus)?;
+    if !same_public_input(
+        element,
+        via_focus.then_some(&*root),
+        nested.as_deref(),
+        field_security,
+    )? {
+        return Ok(false);
+    }
+    let latest = focused_root(&app, "AXFocusedUIElement")?;
+    let same_root = if via_focus {
+        latest.as_ref() == Some(&root)
+    } else {
+        latest.is_none()
+            && checked_flag(element, "AXFocused")?
+            && focused_root(&app, "AXFocusedWindow")?.as_ref() == Some(&root)
+    };
+    Ok(same_root && frontmost_process_identifier() == Some(pid))
+}
+
+fn same_public_input<T: PartialEq>(
+    expected: &T,
+    root: Option<&T>,
+    nested: Option<&T>,
+    protected: impl FnOnce(&T) -> Result<bool>,
+) -> Result<bool> {
+    let Some(current) = nested.or(root) else {
+        return Ok(false);
+    };
+    Ok(current == expected && !protected(current)?)
+}
+
+fn capture_field(
+    element: &CFRetained<AXUIElement>,
+    pid: i32,
+    with_destination: bool,
+    secure: bool,
+) -> Result<Option<FocusedInsertionSnapshot>> {
+    if !secure && !accepts_paste(element, pid) {
+        confirm_non_text_role(string_attribute(element, "AXRole").as_deref())?;
         return Ok(None);
     }
-    let target_identifier = target_identifier(&element)?;
-    let secure = is_secure(&element);
+    let target_identifier = target_identifier(element)?;
     // Selection and nearby text are best effort: a focused text input that
     // does not expose them is still a paste target.
-    let mut selection = selected_range(&element);
+    let mut selection = (!secure).then(|| selected_range(element)).flatten();
     let value = (!secure && selection.is_some())
-        .then(|| string_attribute(&element, "AXValue"))
+        .then(|| string_attribute(element, "AXValue"))
         .flatten();
     if let (Some(current), Some(value)) = (selection, value.as_deref()) {
-        selection = Some(align_empty_paragraph(&element, current, value).unwrap_or(current));
+        selection = Some(align_empty_paragraph(element, current, value).unwrap_or(current));
     }
     let context = selection
         .zip(value.as_deref())
         .and_then(|(selection, value)| context(value, selection));
     let destination = (with_destination && !secure)
-        .then(|| read_destination(&element, pid))
+        .then(|| read_destination(element, pid))
         .flatten();
     Ok(Some(FocusedInsertionSnapshot {
         target_identifier,
@@ -414,38 +494,79 @@ fn with_frontmost_application<T: Send>(query: impl FnOnce(i32) -> T + Send) -> O
 }
 
 fn focused_text_input(pid: i32) -> Option<CFRetained<AXUIElement>> {
+    checked_text_input(pid).ok().flatten()
+}
+
+fn focused_root(
+    app: &AXUIElement,
+    attribute: &'static str,
+) -> Result<Option<CFRetained<AXUIElement>>> {
+    checked_attribute(app, attribute)?
+        .map(|value| {
+            value
+                .downcast::<AXUIElement>()
+                .map_err(|_| anyhow::anyhow!("Invalid focused element"))
+        })
+        .transpose()
+}
+
+fn resolve_input(
+    root: &CFRetained<AXUIElement>,
+    pid: i32,
+    via_focus: bool,
+) -> Result<Option<CFRetained<AXUIElement>>> {
+    // On the UI thread, follow only the focus chain. Walking all of
+    // TalkMate's own WebKit children can freeze a large History page.
+    let search = if pid == std::process::id() as i32 {
+        &FOCUS_SEARCH_ATTRIBUTES[..1]
+    } else {
+        &FOCUS_SEARCH_ATTRIBUTES[..]
+    };
+    find_focused_text_input(root.clone(), via_focus, 8, &mut HashSet::new(), search)
+}
+
+/// Ok(None) permits a manual paste into a canvas. A missing focused
+/// element or an accessibility error cannot establish that destination.
+fn checked_text_input(pid: i32) -> Result<Option<CFRetained<AXUIElement>>> {
     let local = pid == std::process::id() as i32;
     // Also guard direct callers, including the background correction observer.
     if local && MainThreadMarker::new().is_none() {
-        return None;
+        anyhow::bail!("Local accessibility requires the main thread");
     }
     let application = application_element(pid);
+    let mut direct_focus = None;
     for attribute in ["AXFocusedUIElement", "AXFocusedWindow"] {
-        let Some(root) = element_attribute(&application, attribute) else {
+        let Some(root) = focused_root(&application, attribute)? else {
             continue;
         };
-        if is_text_input(&root) {
-            return Some(root);
+        let focused = attribute == "AXFocusedUIElement";
+        if focused {
+            direct_focus = Some(root.clone());
         }
-        // TalkMate's own windows are queried on the UI thread, where walking
-        // every child of a large page (Home's transcript list) froze the app
-        // for seconds. There, follow only the focus chain to the focused field.
-        let search = if local {
-            &FOCUS_SEARCH_ATTRIBUTES[..1]
-        } else {
-            &FOCUS_SEARCH_ATTRIBUTES[..]
-        };
-        if let Some(found) = find_focused_text_input(root.clone(), 8, &mut HashSet::new(), search) {
-            return Some(found);
+        if let Some(found) = resolve_input(&root, pid, focused)? {
+            return Ok(Some(found));
         }
         // Some web and office editors expose only their focused container.
         // capture_in_application requires writable text and enabled Paste.
         // A focused window alone is not evidence of a keyboard destination.
-        if attribute == "AXFocusedUIElement" && is_paste_container(&root) {
-            return Some(root);
+        if focused && is_paste_container(&root) {
+            return Ok(Some(root));
         }
     }
-    None
+    let root = direct_focus.ok_or_else(|| anyhow::anyhow!("No focused element"))?;
+    confirm_non_text_role(string_attribute(&root, "AXRole").as_deref())?;
+    anyhow::ensure!(still_focused(&root, pid)?, "Focus changed during lookup");
+    Ok(None)
+}
+
+fn confirm_non_text_role(role: Option<&str>) -> Result<()> {
+    match role {
+        Some(
+            "AXCanvas" | "AXGroup" | "AXImage" | "AXScrollArea" | "AXWebArea" | "AXBrowser"
+            | "AXList" | "AXTable" | "AXOutline" | "AXRow" | "AXCell",
+        ) => Ok(()),
+        _ => anyhow::bail!("Could not confirm a non-text paste destination"),
+    }
 }
 
 fn application_element(pid: i32) -> CFRetained<AXUIElement> {
@@ -474,31 +595,48 @@ const FOCUS_SEARCH_ATTRIBUTES: [&str; 4] = [
 
 fn find_focused_text_input(
     element: CFRetained<AXUIElement>,
+    via_focus: bool,
     depth: usize,
     visited: &mut HashSet<usize>,
     search: &[&'static str],
-) -> Option<CFRetained<AXUIElement>> {
+) -> Result<Option<CFRetained<AXUIElement>>> {
     let identifier = CFHash(Some(&element));
     if !visited.insert(identifier) {
-        return None;
+        return Ok(None);
     }
     unsafe {
         element.set_messaging_timeout(0.5);
     }
-    if bool_attribute(&element, "AXFocused") == Some(true) && is_text_input(&element) {
-        return Some(element);
-    }
-    if depth == 0 {
-        return None;
+    let focused = via_focus || checked_flag(&element, "AXFocused")?;
+    if focused {
+        // A password field may have no AXEditable attribute. Keep that
+        // field as the target so no enclosing group can receive its paste.
+        if field_security(&element)? || (is_text_input(&element) && !is_paste_container(&element)) {
+            return Ok(Some(element));
+        }
     }
     for &attribute in search {
-        for child in element_attributes(&element, attribute) {
-            if let Some(found) = find_focused_text_input(child, depth - 1, visited, search) {
-                return Some(found);
+        for child in checked_element_attributes(&element, attribute)? {
+            if let Some(found) = find_focused_text_input(
+                child,
+                attribute == "AXFocusedUIElement",
+                next_focus_depth(depth)?,
+                visited,
+                search,
+            )? {
+                return Ok(Some(found));
             }
         }
     }
-    None
+    Ok((focused && is_text_input(&element)).then_some(element))
+}
+
+/// A leaf at the limit is fine. An uninspected child must not let its
+/// parent qualify as the destination.
+fn next_focus_depth(depth: usize) -> Result<usize> {
+    depth
+        .checked_sub(1)
+        .ok_or_else(|| anyhow::anyhow!("Focused element search exceeded its limit"))
 }
 
 fn is_text_input(element: &AXUIElement) -> bool {
@@ -527,9 +665,50 @@ fn is_paste_container(element: &AXUIElement) -> bool {
 }
 
 fn is_secure(element: &AXUIElement) -> bool {
-    string_attribute(element, "AXSubrole").is_some_and(|subrole| {
-        subrole == "AXSecureTextField" || subrole.to_ascii_lowercase().contains("secure")
-    })
+    field_security(element).unwrap_or(true)
+}
+
+fn protected_subrole(attribute: Result<Option<CFRetained<CFType>>>) -> Result<bool> {
+    let Some(value) = attribute? else {
+        return Ok(false);
+    };
+    let subrole = value
+        .downcast::<CFString>()
+        .map_err(|_| anyhow::anyhow!("Invalid AXSubrole"))?
+        .to_string()
+        .to_ascii_lowercase();
+    Ok(subrole.contains("secure") || subrole.contains("password"))
+}
+
+fn field_security(element: &AXUIElement) -> Result<bool> {
+    let role =
+        string_attribute(element, "AXRole").ok_or_else(|| anyhow::anyhow!("Missing AXRole"))?;
+    protected_field(
+        &role,
+        || protected_subrole(checked_attribute(element, "AXSubrole")),
+        |name| checked_flag(element, name),
+    )
+}
+
+fn protected_field(
+    role: &str,
+    subrole: impl FnOnce() -> Result<bool>,
+    flag: impl Fn(&'static str) -> Result<bool>,
+) -> Result<bool> {
+    Ok(role == "AXSecureTextField"
+        || subrole()?
+        || flag("AXContainsProtectedContent")?
+        || flag("AXSecure")?)
+}
+
+fn checked_flag(element: &AXUIElement, name: &'static str) -> Result<bool> {
+    let Some(value) = checked_attribute(element, name)? else {
+        return Ok(false);
+    };
+    let flag = value
+        .downcast::<CFBoolean>()
+        .map_err(|_| anyhow::anyhow!("Invalid {name}"))?;
+    Ok(flag.value())
 }
 
 fn accepts_paste(element: &AXUIElement, pid: i32) -> bool {
@@ -661,15 +840,29 @@ fn context(value: &str, selection: FocusedTextSelection) -> Option<FocusedTextCo
 }
 
 fn attribute(element: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
+    checked_attribute(element, name).ok().flatten()
+}
+
+fn checked_attribute(
+    element: &AXUIElement,
+    name: &'static str,
+) -> Result<Option<CFRetained<CFType>>> {
     let mut value: *const CFType = std::ptr::null();
     let result = unsafe {
         element.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut value))
     };
-    if result != AXError::Success {
-        return None;
+    let value = optional_ax_value(result, NonNull::new(value.cast_mut()))?;
+    Ok(value.map(|ptr| unsafe { CFRetained::from_raw(ptr) }))
+}
+
+/// Native controls often omit optional attributes. A timeout or denied
+/// access is different: the attribute may exist and indicate protection.
+fn optional_ax_value<T>(status: AXError, value: Option<T>) -> Result<Option<T>> {
+    match status {
+        AXError::AttributeUnsupported | AXError::NoValue => Ok(None),
+        AXError::Success if value.is_some() => Ok(value),
+        _ => anyhow::bail!("Accessibility read failed: {}", status.0),
     }
-    let value = NonNull::new(value.cast_mut())?;
-    Some(unsafe { CFRetained::from_raw(value) })
 }
 
 /// Chromium can report an empty paragraph's caret before its preceding newline.
@@ -790,19 +983,31 @@ fn element_attribute(element: &AXUIElement, name: &'static str) -> Option<CFReta
 }
 
 fn element_attributes(element: &AXUIElement, name: &'static str) -> Vec<CFRetained<AXUIElement>> {
-    let Some(value) = attribute(element, name) else {
-        return Vec::new();
+    checked_element_attributes(element, name).unwrap_or_default()
+}
+
+fn checked_element_attributes(
+    element: &AXUIElement,
+    name: &'static str,
+) -> Result<Vec<CFRetained<AXUIElement>>> {
+    let Some(value) = checked_attribute(element, name)? else {
+        return Ok(Vec::new());
     };
     if let Some(single) = value.downcast_ref::<AXUIElement>() {
-        return vec![single.retain()];
+        return Ok(vec![single.retain()]);
     }
     let Ok(array) = value.downcast::<CFArray>() else {
-        return Vec::new();
+        anyhow::bail!("Invalid {name} elements");
     };
     let array = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(array) };
     array
         .iter()
-        .filter_map(|value| value.retain().downcast::<AXUIElement>().ok())
+        .map(|value| {
+            value
+                .retain()
+                .downcast::<AXUIElement>()
+                .map_err(|_| anyhow::anyhow!("Invalid {name} child"))
+        })
         .collect()
 }
 
@@ -919,6 +1124,114 @@ impl super::draft::Editor for DraftEditor {
 mod tests {
     use super::*;
     use crate::insertion::TextInsertionFormatter;
+
+    #[test]
+    fn an_unresolved_focus_chain_cannot_fall_back_to_its_container() {
+        use crate::clipboard::DrawTarget;
+        let last = next_focus_depth(1).unwrap();
+        assert_eq!(last, 0);
+        let unresolved = next_focus_depth(last).map(|_| None);
+        assert_eq!(
+            DrawTarget::from_capture(unresolved),
+            DrawTarget::Unavailable
+        );
+    }
+
+    #[test]
+    fn a_nested_password_field_invalidates_an_unchanged_container() {
+        let container = 1;
+        let password = 2;
+        let nested = std::cell::Cell::new(None);
+        let check = || {
+            same_public_input(&container, Some(&container), nested.get().as_ref(), |id| {
+                Ok(*id == password)
+            })
+        };
+        assert!(check().unwrap());
+        let result = super::super::while_focused(
+            || {
+                nested.set(Some(password));
+                Ok(container)
+            },
+            check,
+        );
+        assert!(result.is_err());
+        assert!(!same_public_input(&container, Some(&container), None, |_| Ok(true)).unwrap());
+        assert!(
+            !same_public_input(&password, Some(&container), Some(&password), |_| Ok(true)).unwrap()
+        );
+        assert!(
+            same_public_input(&container, Some(&container), None, |_| anyhow::bail!(
+                "timeout"
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_secure_role_or_either_protection_flag_alone_blocks_field_reads() {
+        assert!(protected_field(
+            "AXSecureTextField",
+            || panic!("role alone is sufficient"),
+            |_| panic!()
+        )
+        .unwrap());
+        for flag in ["AXSecure", "AXContainsProtectedContent"] {
+            assert!(protected_field("AXGroup", || Ok(false), |name| Ok(name == flag)).unwrap());
+            assert!(protected_field(
+                "AXTextField",
+                || Ok(false),
+                |name| {
+                    if name == flag {
+                        anyhow::bail!("timeout");
+                    }
+                    Ok(false)
+                }
+            )
+            .is_err());
+        }
+        assert!(!protected_field("AXTextArea", || Ok(false), |_| Ok(false)).unwrap());
+    }
+
+    #[test]
+    fn an_unavailable_password_check_is_not_an_absent_subrole() {
+        for status in [
+            AXError::CannotComplete,
+            AXError::APIDisabled,
+            AXError::InvalidUIElement,
+            AXError::Success,
+        ] {
+            assert!(protected_subrole(optional_ax_value(status, None)).is_err());
+        }
+        for status in [AXError::NoValue, AXError::AttributeUnsupported] {
+            assert!(!protected_subrole(optional_ax_value(status, None)).unwrap());
+        }
+        for (subrole, secure) in [
+            ("AXSecureTextField", true),
+            ("AXPasswordField", true),
+            ("AXSearchField", false),
+        ] {
+            let value = CFString::from_static_str(subrole).into();
+            assert_eq!(protected_subrole(Ok(Some(value))).unwrap(), secure);
+        }
+    }
+
+    #[test]
+    fn missing_focus_cannot_be_used_for_a_canvas_paste() {
+        use crate::clipboard::DrawTarget;
+        let capture = |role| DrawTarget::from_capture(confirm_non_text_role(role).map(|()| None));
+        for role in [
+            None,
+            Some("AXWindow"),
+            Some("AXUnknown"),
+            Some("AXTextField"),
+            Some("AXSecureTextField"),
+        ] {
+            assert_eq!(capture(role), DrawTarget::Unavailable);
+        }
+        assert_eq!(capture(Some("AXCanvas")), DrawTarget::NoField);
+        assert_eq!(capture(Some("AXList")), DrawTarget::NoField);
+    }
 
     #[test]
     fn native_read_only_text_area_requires_an_enabled_paste_command() {

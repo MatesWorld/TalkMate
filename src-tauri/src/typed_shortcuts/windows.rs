@@ -310,19 +310,47 @@ fn apply(edit: Edit) -> bool {
         clear();
         return false;
     };
-    if owner != foreground() || enabled().is_none() || !insert(insertion) {
+    if owner != foreground() || enabled().is_none() {
         clear();
         return false;
     }
-    if edit != Edit::Undo {
-        ARMED.set(Some((Phase::Undo, owner)));
+    let input = events(insertion);
+    let sent = unsafe { SendInput(&input, std::mem::size_of::<INPUT>() as i32) };
+    match delivery(sent, input.len()) {
+        Delivery::Complete => {
+            if edit != Edit::Undo {
+                ARMED.set(Some((Phase::Undo, owner)));
+            }
+            true
+        }
+        Delivery::Partial => {
+            // Some deletions may already have landed. Neither replay the
+            // trigger nor offer undo for a replacement we didn't finish.
+            clear();
+            true
+        }
+        Delivery::None => {
+            clear();
+            false
+        }
     }
-    true
 }
 
-fn insert(change: Insertion) -> bool {
-    let input = events(change);
-    unsafe { SendInput(&input, std::mem::size_of::<INPUT>() as i32) > 0 }
+#[derive(Debug, PartialEq)]
+enum Delivery {
+    None,
+    Partial,
+    Complete,
+}
+
+fn delivery(sent: u32, total: usize) -> Delivery {
+    if sent == 0 {
+        Delivery::None
+    } else if sent as usize == total {
+        Delivery::Complete
+    } else {
+        Delivery::Partial
+    }
 }
 
 fn events(change: Insertion) -> Vec<INPUT> {
@@ -426,28 +454,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_complete_batch_can_arm_undo() {
+        let total = events(Insertion {
+            remove: 3,
+            text: "🙂 ".into(),
+        })
+        .len();
+        assert_eq!(delivery(0, total), Delivery::None);
+        for sent in 1..total {
+            assert_eq!(delivery(sent as u32, total), Delivery::Partial);
+        }
+        assert_eq!(delivery(total as u32, total), Delivery::Complete);
+    }
+
+    #[test]
     fn replacement_is_one_unicode_batch_without_a_return_hotkey() {
         let input = events(Insertion {
             remove: 3,
             text: "A🙂\nB ".into(),
         });
-        let pressed: Vec<_> = input
-            .chunks_exact(2)
-            .map(|pair| unsafe {
-                let down = pair[0].Anonymous.ki;
-                let up = pair[1].Anonymous.ki;
-                assert_eq!(down.wVk, up.wVk);
-                assert_eq!(up.dwFlags, down.dwFlags | KEYEVENTF_KEYUP);
-                (down.wVk, down.wScan)
-            })
-            .collect();
-        assert_eq!(&pressed[..3], &[(VK_BACK, 0); 3]);
-        assert_eq!(
-            pressed[3..],
+        let expected = [(VK_BACK, 0, KEYBD_EVENT_FLAGS(0)); 3].into_iter().chain(
             "A🙂\rB "
                 .encode_utf16()
-                .map(|c| (VIRTUAL_KEY(0), c))
-                .collect::<Vec<_>>()
+                .map(|unit| (VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE)),
         );
+        assert_eq!(input.len(), 2 * (3 + "A🙂\rB ".encode_utf16().count()));
+        for (pair, (vk, scan, flags)) in input.chunks_exact(2).zip(expected) {
+            for (event, flags) in pair.iter().zip([flags, flags | KEYEVENTF_KEYUP]) {
+                assert_eq!(event.r#type, INPUT_KEYBOARD);
+                let key = unsafe { event.Anonymous.ki };
+                assert_eq!((key.wVk, key.wScan, key.dwFlags), (vk, scan, flags));
+            }
+        }
     }
 }

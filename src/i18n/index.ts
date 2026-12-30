@@ -1,7 +1,6 @@
 import i18n, { type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 import { locale } from "@tauri-apps/plugin-os";
-import { LANGUAGE_METADATA } from "./languages";
 import { commands } from "@/bindings";
 import english from "./locales/en/translation.json";
 import { initializeRTL } from "@/lib/utils/rtl";
@@ -32,40 +31,16 @@ const languageBackend: BackendModule = {
   },
 };
 
-// Build supported languages list from discovered locales + metadata
-export const SUPPORTED_LANGUAGES = [
-  "en",
-  ...Object.keys(localeModules).map((path) => path.split("/")[2]),
-]
-  .map((code) => {
-    const meta = LANGUAGE_METADATA[code];
-    if (!meta) {
-      console.warn(`Missing metadata for locale "${code}" in languages.ts`);
-      return { code, name: code, nativeName: code, priority: undefined };
-    }
-    return {
-      code,
-      name: meta.name,
-      nativeName: meta.nativeName,
-      priority: meta.priority,
-    };
-  })
-  .sort((a, b) => {
-    // Sort by priority first (lower = higher), then alphabetically
-    if (a.priority !== undefined && b.priority !== undefined) {
-      return a.priority - b.priority;
-    }
-    if (a.priority !== undefined) return -1;
-    if (b.priority !== undefined) return 1;
-    return a.name.localeCompare(b.name);
-  });
-
-export type SupportedLanguageCode = string;
+const supportedLanguages = new Map(
+  ["en", ...Object.keys(localeModules).map((path) => path.split("/")[2])].map(
+    (code) => [code.toLowerCase(), code],
+  ),
+);
 
 // Check if a language code is supported
 export const getSupportedLanguage = (
   langCode: string | null | undefined,
-): SupportedLanguageCode | null => {
+): string | null => {
   if (!langCode) return null;
 
   const normalized = langCode.toLowerCase().replace(/_/g, "-");
@@ -77,23 +52,15 @@ export const getSupportedLanguage = (
     subtags.includes(region),
   );
 
-  // Try exact match first
-  let supported = SUPPORTED_LANGUAGES.find(
-    (lang) => lang.code.toLowerCase() === normalized,
-  );
-  if (!supported) {
-    let fallback = language;
-    if (language === "zh" && (isHant || (!isHans && isTraditionalRegion))) {
-      fallback = "zh-tw";
-    } else if (language === "yue") {
-      // Cantonese uses Traditional Chinese unless explicitly tagged as Hans.
-      fallback = isHans ? "zh" : "zh-tw";
-    }
-    supported = SUPPORTED_LANGUAGES.find(
-      (lang) => lang.code.toLowerCase() === fallback,
-    );
+  const exact = supportedLanguages.get(normalized);
+  if (exact) return exact;
+  if (language === "zh" && (isHant || (!isHans && isTraditionalRegion))) {
+    return supportedLanguages.get("zh-tw") ?? null;
   }
-  return supported ? supported.code : null;
+  // Cantonese uses Traditional Chinese unless explicitly tagged as Hans.
+  if (language === "yue")
+    return supportedLanguages.get(isHans ? "zh" : "zh-tw") ?? null;
+  return supportedLanguages.get(language) ?? null;
 };
 
 // Initialize i18n with English as default

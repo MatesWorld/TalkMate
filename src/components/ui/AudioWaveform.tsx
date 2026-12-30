@@ -1,3 +1,4 @@
+import { microphoneLevel } from "./microphoneLevel";
 import { useCallback, useEffect, useRef } from "react";
 
 // Springy waveform — 10 bars on a flat-topped envelope. Each bar is an
@@ -46,16 +47,7 @@ export function useAudioWaveform(
     }
   }, [scale]);
   const update = useCallback((levels: number[]) => {
-    const mean = levels.length
-      ? levels.reduce(
-          (sum, value) =>
-            sum +
-            (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0),
-          0,
-        ) / levels.length
-      : 0;
-    const target = Math.min(1, mean * 4);
-    levelRef.current = levelRef.current * 0.6 + target * 0.4;
+    levelRef.current = microphoneLevel(levelRef.current, levels);
     wakeRef.current();
   }, []);
 

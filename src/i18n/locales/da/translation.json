@@ -1034,11 +1034,7 @@
     "noInputDeviceTitle": "Ingen mikrofon fundet",
     "noInputDevice": "Ingen lydinputenhed blev registreret. Tilslut en mikrofon eller et headset, og prøv igen.",
     "recordingFailed": "Kunne ikke starte optagelse: {{error}}",
-    "modelLoadFailed": "Kunne ikke indlæse model: {{model}}",
-    "modelLoadFailedUnknown": "ukendt model",
-    "pasteFailedTitle": "Kunne ikke indsætte tekst",
-    "pasteFailed": "Teksten kunne ikke indsættes i det aktive program.",
-    "transcriptionFailedTitle": "Transskription mislykkedes"
+    "pasteFailedTitle": "Kunne ikke indsætte tekst"
   },
   "theme": {
     "title": "Applikationstema",

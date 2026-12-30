@@ -305,15 +305,15 @@ const normalize = (text: string) =>
 export function searchSettings(
   query: string,
   context: SettingsSearchContext,
-  items: readonly SettingsSearchItem[] = SETTINGS_SEARCH_ITEMS,
 ): SettingsSearchItem[] {
   const { translate, categoryLabelKey } = context;
   const normalizedQuery = normalize(query);
   if (!normalizedQuery) return [];
   const words = normalizedQuery.split(" ");
 
-  return items
-    .filter((item) => item.shownWhen?.(context) ?? true)
+  return SETTINGS_SEARCH_ITEMS.filter(
+    (item) => item.shownWhen?.(context) ?? true,
+  )
     .flatMap((item) => {
       const label = normalize(translate(item.labelKey));
       const fields = [

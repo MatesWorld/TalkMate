@@ -6,8 +6,6 @@ export type OSType = "macos" | "windows" | "linux" | "unknown";
 const capitalizeKey = (key: string): string => {
   // fn key: keep lowercase
   if (key === "fn") return "fn";
-  // Function keys: f1 -> F1
-  if (/^f\d+$/.test(key)) return key.toUpperCase();
   // Single char: a -> A
   if (key.length === 1) return key.toUpperCase();
   // Multi-word: capitalize first letter of each word

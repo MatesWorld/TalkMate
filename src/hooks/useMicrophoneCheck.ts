@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { commands, type MicrophoneCheckInput, type Result } from "@/bindings";
+import { commands, type MicrophoneCheckInput } from "@/bindings";
+import { unwrapCommand as unwrap } from "@/lib/commandResult";
 import { logInternalError } from "@/lib/internalLog";
 import { useSettingsStore } from "@/stores/settingsStore";
-
-function unwrap<T>(result: Result<T, string>): T {
-  if (result.status === "error") throw new Error(result.error);
-  return result.data;
-}
 
 interface MicrophoneLevels {
   session: string;

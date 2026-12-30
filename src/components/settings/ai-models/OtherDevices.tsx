@@ -372,27 +372,79 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
 }) => {
   const { t } = useTranslation();
   const run = useRun();
-  const [device, setDevice] = useState<"phone" | "computer">("phone");
-  const [code, setCode] = useState<PairingCode | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
   const devices = useAiModelsStore((state) => state.status?.devices.length);
-  const devicesAtStart = useRef(devices);
   // The digits have one try: a computer that got them wrong, or gave up,
   // used them up. The QR code still adds a phone until it runs out.
   const digitsUsed = useAiModelsStore(
     (state) => state.status?.pairing === true && !state.status.pairing_digits,
   );
 
+  return (
+    <PairingCodeStep
+      onBack={onBack}
+      onAdded={onAdded}
+      devices={devices}
+      digitsUsed={digitsUsed}
+      createCode={async () => {
+        const result = await queued(() => commands.createPairingCode());
+        return (await run(Promise.resolve(result))) && result.status === "ok"
+          ? result.data
+          : null;
+      }}
+      cancelCode={() => queued(() => commands.cancelPairingCode())}
+      phoneSteps={[
+        t("settings.aiModels.devices.connect.phoneStep1"),
+        t("settings.aiModels.devices.connect.phoneStep2"),
+        t("settings.aiModels.devices.connect.phoneStep3"),
+      ]}
+      computerSteps={[
+        t("settings.aiModels.devices.connect.computerStep1"),
+        t("settings.aiModels.devices.connect.computerStep2"),
+        t("settings.aiModels.devices.connect.computerStep3"),
+      ]}
+    />
+  );
+};
+
+export function PairingCodeStep({
+  onBack,
+  onAdded,
+  devices,
+  digitsUsed,
+  createCode,
+  cancelCode,
+  compact,
+  phoneSteps,
+  computerSteps,
+  children,
+}: {
+  onBack: () => void;
+  onAdded: () => void;
+  devices: number | undefined;
+  digitsUsed: boolean;
+  createCode: () => Promise<PairingCode | null>;
+  cancelCode: () => Promise<unknown>;
+  compact?: boolean;
+  phoneSteps: string[];
+  computerSteps: string[];
+  children?: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [device, setDevice] = useState<"phone" | "computer">("phone");
+  const [code, setCode] = useState<PairingCode | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const devicesAtStart = useRef(devices);
+
   const makeCode = async () => {
-    const result = await queued(() => commands.createPairingCode());
-    if (!(await run(Promise.resolve(result))) || result.status !== "ok") return;
-    setCode(result.data);
-    setSecondsLeft(result.data.expires_in);
+    const next = await createCode();
+    if (!next) return;
+    setCode(next);
+    setSecondsLeft(next.expires_in);
   };
   useEffect(() => {
     void makeCode();
     return () => {
-      void queued(() => commands.cancelPairingCode());
+      void cancelCode();
     };
     // Once, when the screen opens.
   }, []);
@@ -421,7 +473,9 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
     code !== null &&
     (secondsLeft === 0 || (device === "computer" && digitsUsed));
   const timer = (
-    <span className="text-supporting text-text-muted tabular-nums">
+    <span
+      className={`${compact ? "text-caption" : "text-supporting"} text-text-muted tabular-nums`}
+    >
       {clock(secondsLeft)}
     </span>
   );
@@ -464,20 +518,14 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
               <ScanIcon size={14} />
               {t("settings.aiModels.devices.connect.scan")} {timer}
             </span>
-            <Steps
-              steps={[
-                t("settings.aiModels.devices.connect.phoneStep1"),
-                t("settings.aiModels.devices.connect.phoneStep2"),
-                t("settings.aiModels.devices.connect.phoneStep3"),
-              ]}
-            />
+            <Steps steps={phoneSteps} />
           </>
         ) : (
           <>
             <div
               dir="ltr"
               aria-label={code.code.split("").join(" ")}
-              className="pt-[22px] pb-1.5 text-[40px] leading-tight font-semibold tabular-nums tracking-[0.08em] text-text-primary select-text"
+              className={`pt-[22px] pb-1.5 ${compact ? "text-heading-1" : "text-[40px] leading-tight"} font-semibold tabular-nums tracking-[0.08em] text-text-primary select-text`}
             >
               {`${code.code.slice(0, 3)} ${code.code.slice(3)}`}
             </div>
@@ -485,14 +533,9 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
               {t("settings.aiModels.devices.connect.expiresIn")} {timer}
             </span>
             <div className="mt-2">
-              <Steps
-                steps={[
-                  t("settings.aiModels.devices.connect.computerStep1"),
-                  t("settings.aiModels.devices.connect.computerStep2"),
-                  t("settings.aiModels.devices.connect.computerStep3"),
-                ]}
-              />
+              <Steps steps={computerSteps} />
             </div>
+            {children}
           </>
         )}
         {/* Windows asks once to let the models through its firewall. A "no"
@@ -500,7 +543,9 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
         {!expired &&
           code !== null &&
           document.documentElement.dataset.platform === "windows" && (
-            <p className="text-center text-[13px] text-text-muted">
+            <p
+              className={`text-center ${compact ? "text-caption" : "text-[13px]"} text-text-muted`}
+            >
               {t("settings.aiModels.devices.connect.firewall")}
             </p>
           )}
@@ -514,7 +559,7 @@ const ConnectStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
       </Foot>
     </>
   );
-};
+}
 
 export const CODE_LENGTH = 6;
 

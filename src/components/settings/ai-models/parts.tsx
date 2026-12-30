@@ -26,7 +26,7 @@ export function useModelText() {
 type Outcome = Result<unknown, AiModelsError> | AiModelsError | null;
 
 /** Runs a change and says so when it fails. Resolves to whether it worked. */
-export function useRun() {
+export function useRun(section: "aiModels" | "devices" = "aiModels") {
   const { t } = useTranslation();
   return useCallback(
     async (change: Promise<Outcome>) => {
@@ -39,13 +39,13 @@ export function useRun() {
           : outcome;
       if (!error) return true;
       toast.error(
-        t(`settings.aiModels.problems.${error.problem}`, {
-          defaultValue: t("settings.aiModels.problems.failed"),
+        t(`settings.${section}.problems.${error.problem}`, {
+          defaultValue: t(`settings.${section}.problems.failed`),
         }),
       );
       return false;
     },
-    [t],
+    [t, section],
   );
 }
 

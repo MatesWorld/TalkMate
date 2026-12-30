@@ -1,3 +1,4 @@
+import { microphoneLevel } from "./microphoneLevel";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // The orb indicator draws the Voice Ring: three thin strands in citron,
@@ -182,18 +183,8 @@ export function useDictationOrb(
     poseRef.current.gather = 0;
     wakeRef.current();
   }, []);
-  // Same level response as the waveform bars: mean of the bins, boosted and
-  // lightly smoothed between ~30 FPS backend updates.
   const update = useCallback((levels: number[]) => {
-    const mean = levels.length
-      ? levels.reduce(
-          (sum, value) =>
-            sum +
-            (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0),
-          0,
-        ) / levels.length
-      : 0;
-    levelRef.current = levelRef.current * 0.6 + Math.min(1, mean * 4) * 0.4;
+    levelRef.current = microphoneLevel(levelRef.current, levels);
     wakeRef.current();
   }, []);
 

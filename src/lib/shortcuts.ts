@@ -3,23 +3,15 @@ import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 
 /** Mirrors the backend's slots: every action takes up to three shortcuts,
     its own id, then `<id>_2` and `<id>_3`. */
-export const slotsOf = (action: string) =>
+export const slotsOf = <T extends string>(action: T) =>
   [action, `${action}_2`, `${action}_3`] as const;
 
 /** The action a slot belongs to: `cancel_2` is Cancel. */
 export const actionOf = (id: string) => id.replace(/_[23]$/, "");
 
 /** Up to three shortcuts per dictation action. */
-export const PUSH_TO_TALK_SLOTS = [
-  "push_to_talk",
-  "push_to_talk_2",
-  "push_to_talk_3",
-] as const;
-export const HANDS_FREE_SLOTS = [
-  "hands_free",
-  "hands_free_2",
-  "hands_free_3",
-] as const;
+export const PUSH_TO_TALK_SLOTS = slotsOf("push_to_talk");
+export const HANDS_FREE_SLOTS = slotsOf("hands_free");
 
 const MODIFIER_TOKENS = new Set([
   "ctrl",

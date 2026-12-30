@@ -17,14 +17,7 @@ import {
   MisspellingTextField,
   useMisspellings,
 } from "../../shared/MisspellingFields";
-
-/** A worked example of one shortcut: what is said, and what lands. */
-export interface ShortcutExample {
-  trigger: string;
-  spoken: string;
-  insertion: string;
-  inserted: string;
-}
+import type { ShortcutStarter } from "./VoiceShortcutPromoBanner";
 
 interface VoiceShortcutEditorDialogProps {
   mode: "add" | "edit";
@@ -33,7 +26,7 @@ interface VoiceShortcutEditorDialogProps {
   initialAliases: string[];
   initialTypedVersion?: string | null;
   /** Only a starter carries an example, so only a starter shows the preview. */
-  example?: ShortcutExample;
+  example?: ShortcutStarter;
   onCancel: () => void;
   /** Saves and returns an error message, or null once the shortcut is stored. */
   onSave: (
@@ -62,10 +55,10 @@ const splitAround = (sentence: string, fragment: string) => {
  * The worked example under the editor's fields. It shows the starter's own
  * sentences, so it does not follow edits to the fields.
  */
-const Preview: React.FC<{ example: ShortcutExample }> = ({ example }) => {
+const Preview: React.FC<{ example: ShortcutStarter }> = ({ example }) => {
   const { t } = useTranslation();
-  const spoken = splitAround(example.spoken, example.trigger);
-  const inserted = splitAround(example.inserted, example.insertion);
+  const spoken = splitAround(example.spokenExample, example.abbreviation);
+  const inserted = splitAround(example.insertedExample, example.replacement);
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface-sunk px-3.5 py-3">

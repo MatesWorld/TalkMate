@@ -185,46 +185,37 @@ public enum RetroactiveWordRepair {
 
         /// Minimal delete/insert edit to revert `right + next + ending` back to `wrong + next + ending`.
         public func undoEdit() -> EditStep {
-            let shared = RetroactiveWordRepair.sharedASCIIPrefixLength(
-                renderedCorrectedFull, renderedRestoredFull, limit: min(right.count, wrong.count)
-            )
-            return EditStep(
-                deleteCount: renderedCorrectedFull.count - shared,
-                insertText: String(renderedRestoredFull.dropFirst(shared))
-            )
+            edit(from: renderedCorrectedFull, to: renderedRestoredFull)
         }
 
         /// Minimal delete/insert edit to reapply `right + next + ending` from `wrong + next + ending`.
         public func reapplyEdit() -> EditStep {
-            let shared = RetroactiveWordRepair.sharedASCIIPrefixLength(
-                renderedRestoredFull, renderedCorrectedFull, limit: min(wrong.count, right.count)
-            )
-            return EditStep(
-                deleteCount: renderedRestoredFull.count - shared,
-                insertText: String(renderedCorrectedFull.dropFirst(shared))
-            )
+            edit(from: renderedRestoredFull, to: renderedCorrectedFull)
+        }
+
+        private func edit(from: String, to: String) -> EditStep {
+            let shared = RetroactiveWordRepair.sharedASCIIPrefixLength(from, to, limit: min(right.count, wrong.count))
+            return EditStep(deleteCount: from.count - shared, insertText: String(to.dropFirst(shared)))
         }
 
         /// Whether the live proxy still matches the post-repair text so undo is safe.
         public func isUndoIntact(in proxy: ProxySnapshot) -> Bool {
-            guard (proxy.selectedText ?? "").isEmpty,
-                  proxy.after == after,
-                  proxy.document == document,
-                  let rawBefore = proxy.rawBefore else { return false }
-            return rawBefore.utf16.count >= renderedCorrectedFull.utf16.count
-                && rawBefore.utf16.suffix(renderedCorrectedFull.utf16.count).elementsEqual(renderedCorrectedFull.utf16)
-                && SmartPunctuation.plain(rawBefore) == expectedBefore
+            isIntact(in: proxy, suffix: renderedCorrectedFull, expected: expectedBefore)
         }
 
         /// Whether the live proxy still matches the post-undo text so reapply is safe.
         public func isReapplyIntact(in proxy: ProxySnapshot) -> Bool {
+            isIntact(in: proxy, suffix: renderedRestoredFull, expected: restoredExpectedBefore)
+        }
+
+        private func isIntact(in proxy: ProxySnapshot, suffix: String, expected: String) -> Bool {
             guard (proxy.selectedText ?? "").isEmpty,
                   proxy.after == after,
                   proxy.document == document,
                   let rawBefore = proxy.rawBefore else { return false }
-            return rawBefore.utf16.count >= renderedRestoredFull.utf16.count
-                && rawBefore.utf16.suffix(renderedRestoredFull.utf16.count).elementsEqual(renderedRestoredFull.utf16)
-                && SmartPunctuation.plain(rawBefore) == restoredExpectedBefore
+            return rawBefore.utf16.count >= suffix.utf16.count
+                && rawBefore.utf16.suffix(suffix.utf16.count).elementsEqual(suffix.utf16)
+                && SmartPunctuation.plain(rawBefore) == expected
         }
     }
 
@@ -442,16 +433,9 @@ public enum RetroactiveWordRepair {
         let previous = TypingDecoder.previousWord(beforeWord, word: word)
         let starts = startsSentence(before: beforeWord, token: word)
 
-        guard word.filter({ $0 != "'" && $0 != "’" }).count == typed.count else {
-            return FinishedWord(
-                text: word, typed: word, before: plainBefore, rawBefore: rawBefore, rawWord: rawWord,
-                previous: previous, startsSentence: starts, after: after, document: document,
-                selectionEpoch: selectionEpoch, at: now, taps: nil, candidates: []
-            )
-        }
-
+        let matchesLength = word.filter({ $0 != "'" && $0 != "’" }).count == typed.count
         var candidates: [Candidate] = []
-        if word.caseInsensitiveCompare(typed) == .orderedSame, !typed.contains("'"), !typed.contains("’"),
+        if matchesLength, word.caseInsensitiveCompare(typed) == .orderedSame, !typed.contains("'"), !typed.contains("’"),
            autocorrectEnabled, fieldAllowed {
             candidates = snapshotCandidates(
                 typed: typed, taps: taps, model: model, keys: keys,
@@ -459,9 +443,9 @@ public enum RetroactiveWordRepair {
             )
         }
         return FinishedWord(
-            text: word, typed: typed, before: plainBefore, rawBefore: rawBefore, rawWord: rawWord,
+            text: word, typed: matchesLength ? typed : word, before: plainBefore, rawBefore: rawBefore, rawWord: rawWord,
             previous: previous, startsSentence: starts, after: after, document: document,
-            selectionEpoch: selectionEpoch, at: now, taps: taps, candidates: candidates
+            selectionEpoch: selectionEpoch, at: now, taps: matchesLength ? taps : nil, candidates: candidates
         )
     }
 

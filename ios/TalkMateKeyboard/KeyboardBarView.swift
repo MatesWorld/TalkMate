@@ -1,18 +1,8 @@
 import UIKit
 import TalkMateCore
 
-/// The Keyboard Bar: the row above the keys, in place of Apple's suggestion bar. It holds the Options
-/// Button, the Suggestions, and the Talk Button. The Options menu floats over the keys.
-/// On iPhone a downward swipe on the bar hides the keyboard. On iPad the keys have their own Hide
-/// keyboard key, as Apple's do.
-/// While a dictation is active, the Dictation Screen covers the bar and the keys (`DictationScreenView`).
-/// When Talk cannot dictate, a message in the row says why. An open Options Screen hides the bar;
-/// see `OptionsScreenView`.
-///
-/// Its buttons answer like the keys: each shows its pressed look and gives the keys' click and haptic
-/// the moment a finger lands; the Talk Button gives none of the three while its tap does nothing. A
-/// tap on the Talk Button starts a hands-free dictation; holding it dictates until the finger lifts.
-/// The bar stays under the Dictation Screen, unseen, so a finger holding Talk keeps its touch.
+/// Swipe down here to dismiss the keyboard on iPhone. On iPad, use the Hide keyboard key.
+/// Tap Talk for hands-free dictation or hold it to dictate until the finger lifts.
 @MainActor
 final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecognizerDelegate {
     struct Suggestion: Equatable {
@@ -188,20 +178,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         message.isAccessibilityElement = true
         message.accessibilityTraits = .staticText
 
-        var undoConfig = UIButton.Configuration.plain()
-        undoConfig.image = UIImage(
-            systemName: "arrow.uturn.backward",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 12.5, weight: .medium)
-        )
-        undoConfig.imagePadding = 6
-        undoConfig.title = "Undo dictation"
-        undoConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .systemFont(ofSize: 14.5, weight: .medium)
-            return attributes
-        }
-        undoConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 13, bottom: 0, trailing: 13)
-        undoConfig.cornerStyle = .capsule
+        let undoConfig = Self.capsule("Undo dictation", font: .systemFont(ofSize: 14.5, weight: .medium),
+                                      symbol: "arrow.uturn.backward", inset: 13)
         undoButton.configuration = undoConfig
         undoButton.accessibilityLabel = "Undo dictation"
         undoButton.accessibilityHint = "Removes the dictation just inserted"
@@ -217,41 +195,16 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         deselectButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         deselectButton.addAction(UIAction { [weak self] _ in self?.onDeselect?() }, for: .touchUpInside)
 
-        var pasteConfig = UIButton.Configuration.plain()
-        pasteConfig.image = UIImage(
-            systemName: "doc.on.clipboard",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-        )
-        pasteConfig.imagePadding = 5
-        pasteConfig.title = "Paste"
-        pasteConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .systemFont(ofSize: 15, weight: .medium)
-            return attributes
-        }
-        pasteConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
-        pasteConfig.cornerStyle = .capsule
-        pasteButton.configuration = pasteConfig
+        pasteButton.configuration = Self.capsule("Paste", font: .systemFont(ofSize: 15, weight: .medium),
+                                                 symbol: "doc.on.clipboard", symbolSize: 13, padding: 5)
         pasteButton.accessibilityLabel = "Paste"
         pasteButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         pasteButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         pasteButton.addAction(UIAction { [weak self] _ in self?.onPaste?() }, for: .touchUpInside)
 
-        var codeConfig = UIButton.Configuration.plain()
-        codeConfig.image = UIImage(
-            systemName: "keyboard",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 12.5, weight: .medium)
-        )
-        codeConfig.imagePadding = 6
-        codeConfig.title = "Code from Messages"
+        var codeConfig = Self.capsule("Code from Messages", font: .systemFont(ofSize: 14, weight: .medium),
+                                      symbol: "keyboard")
         codeConfig.titleLineBreakMode = .byTruncatingTail
-        codeConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .systemFont(ofSize: 14, weight: .medium)
-            return attributes
-        }
-        codeConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
-        codeConfig.cornerStyle = .capsule
         codeButton.configuration = codeConfig
         codeButton.accessibilityLabel = "Code from Messages"
         codeButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
@@ -278,16 +231,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         noticeLines.spacing = 1
         noticeLines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        var noticeBtnConfig = UIButton.Configuration.plain()
-        noticeBtnConfig.title = "Settings"
-        noticeBtnConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .systemFont(ofSize: 13, weight: .semibold)
-            return attributes
-        }
-        noticeBtnConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
-        noticeBtnConfig.cornerStyle = .capsule
-        actionNoticeButton.configuration = noticeBtnConfig
+        actionNoticeButton.configuration = Self.capsule("Settings", font: .systemFont(ofSize: 13, weight: .semibold))
         actionNoticeButton.setContentHuggingPriority(.required, for: .horizontal)
         actionNoticeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         actionNoticeButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
@@ -362,6 +306,24 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         updateColors()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private static func capsule(_ title: String, font: UIFont, symbol: String? = nil,
+                                symbolSize: CGFloat = 12.5, padding: CGFloat = 6, inset: CGFloat = 12) -> UIButton.Configuration {
+        var config = UIButton.Configuration.plain()
+        config.title = title
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = font
+            return attributes
+        }
+        if let symbol {
+            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: symbolSize, weight: .medium))
+            config.imagePadding = padding
+        }
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
+        config.cornerStyle = .capsule
+        return config
+    }
 
     private static func arrangeSlots(_ buttons: [UIButton], in row: UIStackView) -> [UIView] {
         row.axis = .horizontal
@@ -1044,18 +1006,8 @@ final class WaveformView: UIView {
 
 // MARK: Dictation Screen
 
-/// The Dictation Screen: while a dictation is active it takes the whole keyboard, at the keyboard's
-/// height, in place of the keys and the Keyboard Bar. The Cancel Button sits top left in every
-/// state. Top right, one round button follows the dictation: a spinner while the microphone starts
-/// and while the text is processed, the Done Button while listening, Talk to try again after
-/// a message, Retry to transcribe the same recording again after the speech model failed on it,
-/// or Open, which opens TalkMate at a setup step. While listening in a field whose Return key
-/// sends, the Send Button sits beside the Done Button. In the middle the waveform's ten dots,
-/// and two lines under them: what is happening, then a detail. The globe sits bottom left where
-/// iOS shows none.
-///
-/// Its top buttons sit on the bar's row, the Done Button exactly over the Talk Button, which stays
-/// under the screen: a finger holding Talk keeps its touch, so holding still dictates until it lifts.
+/// Done sits directly over Talk. Keep the Keyboard Bar mounted underneath so a finger
+/// holding Talk keeps its touch until it lifts.
 @MainActor
 final class DictationScreenView: UIView {
     /// What the top right button does now.
@@ -1226,22 +1178,23 @@ final class DictationScreenView: UIView {
             actionButton.accessibilityLabel = content.waveform == .processing ? "Processing dictation" : "Starting dictation"
             actionButton.accessibilityTraits = [.button, .notEnabled]
             spinner.startAnimating()
-        case .done:
-            actionButton.setSymbol("checkmark")
-            actionButton.tintColor = onAccent
-            actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
-            actionButton.accessibilityLabel = "Done"
-            actionButton.accessibilityTraits = .button
-            spinner.stopAnimating()
-        case .retry, .replay, .open:
+        case .done, .retry, .replay, .open:
             switch content.action {
-            case .retry: actionButton.setIcon(KeyboardBarView.talkIcon)
-            case .replay: actionButton.setSymbol("arrow.clockwise")
-            default: actionButton.setSymbol("arrow.up.right.square")
+            case .done:
+                actionButton.setSymbol("checkmark")
+                actionButton.accessibilityLabel = "Done"
+            case .retry:
+                actionButton.setIcon(KeyboardBarView.talkIcon)
+                actionButton.accessibilityLabel = "Talk"
+            case .replay:
+                actionButton.setSymbol("arrow.clockwise")
+                actionButton.accessibilityLabel = "Retry"
+            default:
+                actionButton.setSymbol("arrow.up.right.square")
+                actionButton.accessibilityLabel = "Open TalkMate"
             }
             actionButton.tintColor = onAccent
             actionButton.setFills(rest: accent, pressed: accent.withAlphaComponent(0.7))
-            actionButton.accessibilityLabel = switch content.action { case .retry: "Talk"; case .replay: "Retry"; default: "Open TalkMate" }
             actionButton.accessibilityTraits = .button
             spinner.stopAnimating()
         }

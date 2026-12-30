@@ -61,6 +61,7 @@ commands.allow = [
   "complete_window_startup",
   "connect_to_computer",
   "copy_screenshot",
+  "copy_sync_code",
   "create_note",
   "create_pairing_code",
   "create_sync_code",

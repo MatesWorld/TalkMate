@@ -3,63 +3,48 @@ import SwiftUI
 import TalkMateCore
 import VisionKit
 
-/// Settings › Computer: connects this device to a computer of the user's by scanning the code the
-/// computer shows, then names the Connected Computer, says whether it is reachable now, turns
-/// **Use computer** on or off, and forgets it. While it answers, the page also shows and changes
-/// the computer's own Speech, Cleanup and models, which every device that uses it shares. `offered` is a code opened from outside TalkMate,
-/// such as with the Camera app, which the user confirms here before anything is sent.
+/// Model settings for a computer already connected in Devices.
 struct ComputerView: View {
-    var offered: PairingLink?
-    /// A code that was opened from outside TalkMate but cannot be used, such as an older one.
-    var offeredOutdated = false
+    @ObservedObject var network: NetworkSync
+    var legacy: ConnectedComputer? = nil
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var computer = ComputerStore.computer
     @AppStorage(ComputerUse.key, store: KeyboardPreferences.store) private var inUse = true
     @State private var reachable: Bool?
-    @State private var scanning = false
     @State private var busy = false
-    @State private var problem: String?
     @StateObject private var shared = ComputerSettings()
-    private static let outdated = "This code is out of date. Show a new code on your computer and scan it."
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let computer {
+                if let computer = legacy ?? computer {
+                    let selected = computer.device == self.computer?.device
+                    let enabled = selected && inUse
                     SettingsCard {
                         LabeledContent(computer.name) {
-                            if let status { Text(status).foregroundStyle(Palette.muted) }
+                            if !enabled { Text("Off").foregroundStyle(Palette.muted) }
+                            else if let status { Text(status).foregroundStyle(Palette.muted) }
                         }
-                        Toggle("Use computer", isOn: $inUse)
+                        if let legacy {
+                            Toggle("Use for transcription", isOn: Binding(
+                                get: { enabled }, set: { network.setLegacyTranscription(legacy, on: $0) }
+                            ))
+                        }
                     }
-                    footnote(inUse
-                        ? "If your computer is unavailable, TalkMate uses this \(device)’s settings, including any API providers you chose."
-                        : "Your computer stays paired. TalkMate uses this \(device)’s settings, including any API providers you chose.")
-                    if inUse, reachable == true, let status = shared.status {
+                    if enabled, reachable == true, let status = shared.status {
                         SharedComputerSettings(computer: computer, status: status, shared: shared)
                     }
-                    SettingsCard {
-                        Button { forget() } label: { ActionRow(title: "Forget computer", color: Palette.error) }
-                            .buttonStyle(.plain)
-                    }
-                    footnote("If you forget this computer, you’ll need a new code to pair it again.")
-                } else {
-                    if let offered {
-                        Button { pair(offered) } label: { Text("Connect to \(offered.name)").frame(maxWidth: .infinity) }
-                            .buttonStyle(PrimaryButtonStyle())
-                    } else {
-                        if DataScannerViewController.isSupported {
-                            Button { scan() } label: { Text("Scan QR code").frame(maxWidth: .infinity) }
-                                .buttonStyle(PrimaryButtonStyle())
-                        }
+                    if legacy != nil {
                         SettingsCard {
-                            Button { paste() } label: { ActionRow(title: "Paste code") }
+                            Button { forget(computer) } label: { ActionRow(title: "Remove device", color: Palette.error) }
                                 .buttonStyle(.plain)
                         }
                     }
+                } else {
+                    footnote("Device removed")
                 }
                 if busy { ProgressView().frame(maxWidth: .infinity) }
-                if let problem { footnote(problem) }
             }
             .disabled(busy)
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
@@ -70,8 +55,6 @@ struct ComputerView: View {
         .navigationBarTitleDisplayMode(.inline)
         // The computer can disconnect this device, and come and go, while TalkMate is in the background.
         .task(id: scenePhase) { if scenePhase == .active { await check() } }
-        .onAppear { if offeredOutdated, computer == nil { problem = Self.outdated } }
-        // Only the user turns it off or on. Back on, the computer is asked at once.
         .onChange(of: inUse) { _, on in
             reachable = nil
             if on { Task { await check() } }
@@ -81,15 +64,7 @@ struct ComputerView: View {
             guard ComputerStore.computer != computer else { return }
             computer = ComputerStore.computer
             reachable = nil
-            if computer != nil { problem = nil; Task { await check() } }
-        }
-        .sheet(isPresented: $scanning) {
-            CodeScanner { text in
-                scanning = false
-                read(text)
-            }
-            .ignoresSafeArea()
-            .undoBanner()
+            if computer != nil { Task { await check() } }
         }
     }
 
@@ -98,8 +73,6 @@ struct ComputerView: View {
         guard inUse else { return "Off" }
         return reachable.map { $0 ? "Connected" : "Not reachable now" }
     }
-
-    private var device: String { UIDevice.current.model }
 
     private func footnote(_ text: String) -> some View {
         Text(text).font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
@@ -114,47 +87,11 @@ struct ComputerView: View {
         shared.status = reached?.status
     }
 
-    private func scan() {
-        problem = nil
-        Task {
-            if await AVCaptureDevice.requestAccess(for: .video) { scanning = true }
-            else { problem = "Allow TalkMate to use the camera in Settings, or paste the code." }
-        }
-    }
-
-    private func paste() { read(UIPasteboard.general.string ?? "") }
-
-    private func read(_ text: String) {
-        if let link = PairingLink(text) { pair(link) }
-        else { problem = PairingLink.isOutdated(text) ? Self.outdated : "This is not a code from TalkMate on your computer." }
-    }
-
-    private func pair(_ link: PairingLink) {
-        problem = nil
+    private func forget(_ target: ConnectedComputer) {
         busy = true
         Task {
-            defer { busy = false }
-            let device = UIDevice.current
-            switch await ComputerLink.shared.pair(link, name: device.name, system: device.model) {
-            case .success(let connected):
-                computer = connected
-                await check()
-            case .failure(.noAnswer):
-                problem = "\(link.name) did not answer. Check that TalkMate is open on it, and that it is on the same Wi-Fi as this \(device.model)."
-            case .failure(.wrongCode):
-                problem = "This code no longer works. Show a new one on your computer."
-            case .failure(.failed):
-                problem = "TalkMate could not connect to \(link.name)."
-            }
-        }
-    }
-
-    private func forget() {
-        busy = true
-        Task {
-            await ComputerLink.shared.disconnect()
-            computer = nil
-            reachable = nil
+            await ComputerLink.shared.disconnect(target)
+            dismiss()
             busy = false
         }
     }
@@ -353,11 +290,14 @@ private struct ComputerModelsView: View {
     }
 }
 
-/// The camera, reporting the first code from a computer's TalkMate that it sees, as its text.
-/// `accepts` says which codes count: by default, a Connected Computer's, outdated ones included, so
-/// the user is told to show a new one.
+/// Recognize older codes too so the user can be directed to Devices.
 struct CodeScanner: View {
-    var accepts: (String) -> Bool = { PairingLink($0) != nil || PairingLink.isOutdated($0) }
+    nonisolated static func acceptsDevice(_ text: String) -> Bool {
+        guard let url = URL(string: text), url.scheme == "talkmate" else { return false }
+        return url.host == "sync" || url.host == "pair"
+    }
+
+    let accepts: (String) -> Bool
     let found: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss

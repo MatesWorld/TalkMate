@@ -10,8 +10,7 @@ import UIKit
 enum ContainingAppOpener {
     private static var activeHost: UIHostingController<TriggerView>?
 
-    @discardableResult
-    static func open(_ url: URL, from controller: UIViewController) -> Bool {
+    static func open(_ url: URL, from controller: UIViewController) {
         tearDown()
         let host = UIHostingController(rootView: TriggerView(url: url) {
             tearDown()
@@ -24,7 +23,6 @@ enum ContainingAppOpener {
         controller.view.addSubview(host.view)
         host.didMove(toParent: controller)
         activeHost = host
-        return true
     }
 
     private static func tearDown() {

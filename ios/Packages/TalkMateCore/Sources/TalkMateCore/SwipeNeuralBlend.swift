@@ -58,9 +58,7 @@ public enum SwipeNeuralBlend {
                 if isRareName(item.text) { adjusted.cost += rareNameCost }
                 return adjusted
             }
-            .enumerated()
-            .sorted { $0.element.cost != $1.element.cost ? $0.element.cost < $1.element.cost : $0.offset < $1.offset }
-            .map(\.element)
+            .sorted { $0.cost < $1.cost }
 
         guard let snapshot, !baseRanked.isEmpty, weight > 0 else {
             return baseRanked
@@ -93,9 +91,6 @@ public enum SwipeNeuralBlend {
             blended.append(updated)
         }
 
-        return blended
-            .enumerated()
-            .sorted { $0.element.cost != $1.element.cost ? $0.element.cost < $1.element.cost : $0.offset < $1.offset }
-            .map(\.element)
+        return blended.sorted { $0.cost < $1.cost }
     }
 }

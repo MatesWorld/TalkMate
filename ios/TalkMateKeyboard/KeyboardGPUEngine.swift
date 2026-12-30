@@ -58,8 +58,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         set { files.shouldDeferModelData = newValue }
     }
     private let files: GPUEngineFiles
-    private let pagePath: String
-    private let messageName: String
+    private let messageName = "gpu"
     private var webView: WKWebView?
     private weak var host: UIView?
     private(set) var visible = false
@@ -105,11 +104,8 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private static let deathLimit = 2
     private static let supportKey = "gpuEngine.support." + ProcessInfo.processInfo.operatingSystemVersionString
 
-    /// `files` serves the page; `page` is its path there, and `messageName` its message channel.
-    init(files: GPUEngineFiles = GPUEngineFiles(), page: String = "engine.html", messageName: String = "gpu") {
+    init(files: GPUEngineFiles = GPUEngineFiles()) {
         self.files = files
-        pagePath = page
-        self.messageName = messageName
         support = UserDefaults.standard.string(forKey: Self.supportKey).flatMap(Support.init) ?? .unknown
         super.init()
     }
@@ -479,7 +475,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         let started = Date()
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(files, forURLScheme: GPUEngineFiles.scheme)
-        configuration.userContentController.add(WeakGPUMessages(self), name: messageName)
+        configuration.userContentController.add(WeakMessageHandler(self), name: messageName)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 2, height: 2), configuration: configuration)
         webView.navigationDelegate = self
         webView.isUserInteractionEnabled = false
@@ -492,7 +488,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 readyWaiter = continuation
-                webView.load(URLRequest(url: URL(string: "\(GPUEngineFiles.scheme)://app/\(pagePath)")!))
+                webView.load(URLRequest(url: URL(string: "\(GPUEngineFiles.scheme)://app/engine.html")!))
                 Task { [weak self] in
                     try? await Task.sleep(for: .seconds(20))
                     guard let self, self.generation == gen, let waiter = self.readyWaiter else { return }
@@ -675,12 +671,14 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        guard webView === self.webView else { return }
-        log("gpu page: the page did not load")
-        close(.dead)
+        pageFailed(webView)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        pageFailed(webView)
+    }
+
+    private func pageFailed(_ webView: WKWebView) {
         guard webView === self.webView else { return }
         log("gpu page: the page did not load")
         close(.dead)
@@ -749,8 +747,8 @@ private struct PageAnswer: @unchecked Sendable {
     let value: Any
 }
 
-/// The page's message channel keeps its handler alive, so it holds the engine weakly.
-private final class WeakGPUMessages: NSObject, WKScriptMessageHandler {
+/// WebKit retains its handler, so forward to the engine or microphone weakly.
+final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
     init(_ target: WKScriptMessageHandler) { self.target = target }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

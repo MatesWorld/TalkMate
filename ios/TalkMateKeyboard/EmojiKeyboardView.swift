@@ -136,7 +136,6 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private var searching = false
     private var showsEmptyQueryCatalog: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private var selectedGroup: EmojiGroup = .recent
     private var suppressingScrollSync = false
     private var skinTonePopup: EmojiSkinTonePopup?
     private var skinToneBase: String?
@@ -296,7 +295,6 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
         dismissSkinTonePopup()
         browseGrid.setContentOffset(.zero, animated: false)
         searchStrip.setContentOffset(.zero, animated: false)
-        selectedGroup = .recent
         categoryBar.selected = .recent
     }
 
@@ -432,11 +430,6 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     // MARK: Collection Views
 
     private func makeBrowseGrid() -> UICollectionView {
-        browseLayout.rows = browseRows
-        browseLayout.cellSize = Self.browseCellSize
-        browseLayout.headerHeight = Self.headingHeight
-        browseLayout.leadingInset = Self.searchInset
-        browseLayout.trailingInset = Self.searchInset
         let collection = UICollectionView(frame: .zero, collectionViewLayout: browseLayout)
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
@@ -524,7 +517,6 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
     private func jump(to group: EmojiGroup) {
         guard let index = browseSections.firstIndex(where: { $0.group == group }),
               let originX = browseLayout.originX(forSection: index) else { return }
-        selectedGroup = group
         categoryBar.selected = group
         let maxOffset = max(0, browseGrid.contentSize.width - browseGrid.bounds.width)
         let targetX = max(0, min(maxOffset, originX - browseLayout.leadingInset))
@@ -549,11 +541,7 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
             sectionIndex = browseLayout.sectionIndex(at: probeX)
         }
         guard browseSections.indices.contains(sectionIndex) else { return }
-        let group = browseSections[sectionIndex].group
-        if group != selectedGroup {
-            selectedGroup = group
-            categoryBar.selected = group
-        }
+        categoryBar.selected = browseSections[sectionIndex].group
     }
 
     // MARK: Long-press skin tones
@@ -1247,8 +1235,7 @@ private final class EmojiSearchField: UIView {
         placeholderColor = palette.hint
         magnifier.tintColor = placeholderColor
         clear.tintColor = placeholderColor
-        let current = query
-        query = current
+        label.textColor = query.isEmpty ? placeholderColor : .label
     }
 }
 

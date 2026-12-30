@@ -54,6 +54,8 @@ async function mountAiModels(
             ]);
             return args.handler;
           }
+          if (command === "get_network_sync")
+            return { enabled: false, listening: false, devices: [] };
           return models.handle(command, args)?.value ?? null;
         },
       },
@@ -85,7 +87,7 @@ async function mountAiModels(
   await page.goto("/ai-models-test");
   await (
     options.devices
-      ? page.getByRole("heading", { name: "Model sharing" })
+      ? page.getByRole("switch", { name: "Network access", disabled: false })
       : page.getByRole("combobox", { name: "Speech", exact: true })
   ).waitFor({ timeout: 15000 });
 }
@@ -1948,30 +1950,14 @@ test("Advanced settings opens the models' own page", async ({ page }) => {
 });
 
 test(
-  "Other devices shows one live pairing code, then lists the device it added",
+  "Network access off hides pairing but lets you remove an existing model connection",
   { tag: "@webkit" },
   async ({ page }) => {
     await mountAiModels(page, aiModelsStatus(), { devices: true });
-    // Opening the dialog and switching tabs must not consume countdown time.
-    await page.clock.install({ time: new Date("2026-01-01T11:59:00Z") });
-    await page.clock.pauseAt(new Date("2026-01-01T12:00:00Z"));
-    const sharing = page.getByRole("region", { name: "Model sharing" });
-    await expect(sharing.getByText("No devices yet")).toBeVisible();
-    await sharing.getByRole("button", { name: "Add device" }).click();
-    await page.getByRole("button", { name: /Yes, connect it/ }).click();
-    const connect = page.getByRole("dialog", { name: "Connect a device" });
-    // A phone scans the code; a computer types the same code.
-    await expect(connect.getByText("Scan in the TalkMate app")).toBeVisible();
-    await expect(
-      connect.locator('svg[role="img"]:has(path[fill="#111111"])'),
-    ).toBeVisible();
-    await connect.getByRole("tab", { name: "Computer" }).click();
-    await expect(connect.getByText("482 913")).toBeVisible();
-    await page.clock.runFor(6000);
-    await expect(connect.getByText("1:54")).toBeVisible();
-    await page.clock.resume();
-
-    // The device trades the code: the window closes and the list shows it.
+    const sharing = page.getByRole("region", { name: "Paired devices" });
+    await expect(sharing).toHaveCount(0);
+    await expect(page.getByText("Model sharing")).toHaveCount(0);
+    await expect(page.getByText("Add device")).toHaveCount(0);
     await page.evaluate(() => {
       const models = (window as any).aiModels;
       models.status.devices = [
@@ -1986,15 +1972,13 @@ test(
       ];
       models.push();
     });
-    await expect(connect).toHaveCount(0);
-    await expect(sharing.getByText("Active 7h ago")).toBeVisible();
-    // The code does not outlive its window.
-    await expect.poll(() => calls(page)).toContain("cancel_pairing_code");
-    await expect(sharing.getByText("No devices yet")).toHaveCount(0);
+    await expect(sharing.getByText("Not syncing")).toBeVisible();
+    await expect(sharing.getByText("Finish pairing")).toHaveCount(0);
+    await expect(sharing.getByText("Add device")).toHaveCount(0);
     await sharing
       .getByRole("button", { name: "Remove Anshy's iPhone" })
       .click();
-    await expect(sharing.getByText("No devices yet")).toBeVisible();
+    await expect(sharing).toHaveCount(0);
     expect(await calls(page)).toContain("disconnect_device:d1");
   },
 );

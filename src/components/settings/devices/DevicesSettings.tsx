@@ -284,7 +284,11 @@ export const DevicesSettings: React.FC = () => {
             </Row>
           </SettingsGroup>
           {(status?.enabled || hasDevices) && (
-            <SettingsGroup title={t("settings.devices.paired")} action={add}>
+            <SettingsGroup
+              namedRegion
+              title={t("settings.devices.paired")}
+              action={add}
+            >
               {!hasDevices && (
                 <Row title={t("settings.devices.synced.none")}>{null}</Row>
               )}

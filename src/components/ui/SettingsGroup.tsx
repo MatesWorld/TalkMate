@@ -6,10 +6,12 @@ import React, { useId } from "react";
 // the title, for the whole group.
 export function SettingsGroup({
   title,
+  namedRegion = false,
   action,
   children,
 }: {
   title?: string;
+  namedRegion?: boolean;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -17,7 +19,7 @@ export function SettingsGroup({
   return (
     // Settings search finds a group with an action by its title, as it finds a row.
     <section
-      aria-labelledby={title ? titleId : undefined}
+      aria-labelledby={namedRegion && title ? titleId : undefined}
       data-setting-row={action ? "" : undefined}
     >
       {title && (

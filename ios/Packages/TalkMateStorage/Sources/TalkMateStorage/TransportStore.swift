@@ -45,9 +45,11 @@ public actor TransportStore {
 
     /// Replaces the text of an entry still in History. One deleted meanwhile, such as on Home
     /// while the keyboard cleans it, stays deleted.
-    public func updateHistory(_ entry: HistoryEntry) throws {
-        guard entry.hasTranscript else { return }
+    @discardableResult
+    public func updateHistory(_ entry: HistoryEntry) throws -> Bool {
+        guard entry.hasTranscript else { return false }
         try connection.execute("UPDATE history SET payload=? WHERE id=?", [.data(try encoder.encode(entry)), .text(entry.id.uuidString)])
+        return sqlite3_changes(connection.db) > 0
     }
 
     /// The newest unexpired entries first.

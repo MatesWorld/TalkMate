@@ -421,12 +421,13 @@ at their native size.
   count the 17 points iOS sometimes draws above the keyboard toward
   that top margin. Keep the keys in place. Controls inside fields
   and emoji categories keep their compact icons.
-  Talk uses Apple's waveform symbol. Options shows four solid rounded
-  squares in a grid. Replace the grid with ✕ when the Options Menu or
-  Dictation Screen opens. Swap the icons without rotating them or moving
-  the circle. Use Apple’s xmark for Close and Cancel, with the same 17pt
-  semibold style as Search and Filter. Emoji and emoji search use the same
-  Close Button as Recents.
+  Talk uses Apple's waveform symbol. Use Apple's 17pt semibold SF Symbols
+  for Options (four outlined squares, `square.grid.2x2`), Done (`checkmark`),
+  Retry (`arrow.clockwise`) and Open TalkMate (`arrow.up.right.square`).
+  Centre them at their native size, like Close and Cancel (`xmark`), Search
+  and Filter. Replace the grid with ✕ when the Options Menu or Dictation
+  Screen opens. Swap the icons without rotating them or moving the circle.
+  Emoji and emoji search use the same Close Button as Recents.
   Recents and Shortcuts replace the keys. Both have ✕ at the left to
   return to typing and Search at the right. In Recents the filter sits
   beside Search. Options and Filter open matching dropdowns below their

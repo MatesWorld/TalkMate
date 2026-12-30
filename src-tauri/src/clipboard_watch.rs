@@ -105,7 +105,8 @@ pub fn refresh(app: &tauri::AppHandle) {
 
     static WATCH: LazyLock<Mutex<Watch>> = LazyLock::new(Mutex::default);
     let mut watch = WATCH.lock().unwrap_or_else(|e| e.into_inner());
-    let bar_on = crate::overlay::bar_enabled(&crate::settings::get_settings(app));
+    let bar_on = crate::overlay::bar_enabled(&crate::settings::get_settings(app))
+        && (!tauri::is_dev() || !crate::pause::is_paused());
     let count = platform::change_count();
     // Read after the count, so a write that ends in between has set OWN_COUNT already.
     let own_busy = OWN_WRITES.load(Ordering::SeqCst) > 0;

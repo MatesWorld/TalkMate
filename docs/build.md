@@ -60,13 +60,23 @@ sudo apt install build-essential cmake clang curl pkg-config libssl-dev \
 
 Also install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#linux) and check that `glslc --version` works.
 
-## Run the app
+## Preview a worktree
 
-Quit any installed TalkMate first. Your build uses the same settings, history and models as the installed app. To protect them, back up the [data folder](privacy.md#what-is-stored-and-for-how-long) or use a separate computer or user account.
+Keep your everyday TalkMate open. In T3 Code, choose **Preview desktop** in the thread you want to try. It prepares that worktree, waits for any dictation in the previous preview to finish, then closes the old preview and its server. Run it again to bring the same window forward. If the actions are missing, import [t3.json](../t3.json) in **Settings → Projects → Actions**. Creating a worktree never starts a preview.
+
+The same action works from the checkout in a terminal.
 
 ```sh
-bun run tauri dev
+bun run dev:desktop
 ```
+
+To compare two desktop features, open the second thread and choose **Open side by side** (`bun run dev:compare`). Choose **Preview desktop** in the thread you want to keep to return to one window.
+
+Each checkout has its own settings, history, credentials and speech service. The last preview you select gets **Ctrl+Shift+F9** for Push to talk. Switching to another preview releases the first one's microphone and models after any current dictation. Close the window or press Ctrl+C to stop. Your regular TalkMate keeps its hotkeys.
+
+The first build can take several minutes. Later previews reuse matching builds and packages. Interface edits refresh live. Native edits rebuild the affected code. The launcher can copy the two recommended models from the installed app into a separate development cache after checking their contents. You can also choose models in Settings or open Setup Assistant from Help.
+
+`bun run tauri dev` uses this launcher too. Pass Tauri options, such as `bun run tauri dev --no-watch`, to use the standard CLI with its fixed port and regenerate `src/bindings.ts`. Local previews never install official updates.
 
 ## Build an installer
 
@@ -115,4 +125,16 @@ ios/Scripts/prepare-llama.sh
 ios/Scripts/check.sh
 ```
 
-To run TalkMate on your own iPhone or iPad, copy `ios/Configuration/Local.xcconfig.example` to `ios/Configuration/Local.xcconfig`. Fill in your own Apple team, bundle ID and app group. Then open `ios/TalkMate.xcodeproj` in Xcode and run the **TalkMate** scheme. `Local.xcconfig` stays out of Git.
+### Preview on a Mac
+
+Choose **Preview iPhone** or **Preview iPad** in T3 Code, or run `bun run dev:ios` or `bun run dev:ipad`. TalkMate reuses one simulator per device type. Choosing a new worktree for the iPhone switches its screens and leaves the iPad alone. The test data stays on that simulator. Screens refresh live, and the old screen server stops when neither simulator needs it. Run the action again after a change to Swift, the keyboard, shared dictation rules or native packages. Matching builds are reused. Press Ctrl+C to stop the screen server.
+
+### Install on your own iPhone or iPad
+
+In the main checkout, copy `ios/Configuration/Local.xcconfig.example` to `ios/Configuration/Local.xcconfig`. Fill in your Apple team, bundle ID and App Group. The file stays out of Git. Xcode needs permission to sign the app and keyboard and use their shared development App Group.
+
+Connect one device to the Mac. Choose **Install standalone build** or run `bun run dev:device`. You get one **TalkMate Dev** app with its own keyboard. Enable the test keyboard once in iOS Settings. Both preview modes replace the same development app and keep its test data as you switch worktrees. The installer checks the app and keyboard identities before installation and leaves the App Store or TestFlight copy alone.
+
+For live screen edits, put the Mac and the unlocked device on the same **trusted Wi-Fi**. Choose **Preview physical device** or run `bun run dev:device:live`. The Mac opens a matching development build or installs one and serves the screens over the local network. Other devices on that network can reach the development server. Press Ctrl+C to stop sharing. Choose **Install standalone build** again to use TalkMate Dev away from the Mac. Neither option publishes an update.
+
+Running the standard **TalkMate** scheme directly in Xcode uses the signing IDs in your local configuration. If you use the production IDs there, it can replace the installed app.

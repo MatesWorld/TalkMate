@@ -76,7 +76,7 @@ final class KeyboardViewController: UIInputViewController {
     /// hidden or the dictation cancelled. Hiding keeps the dictation. Cancel discards it.
     private var localInsertion = false
     /// The keyboard's own finished dictation, waiting for a finger to leave the keys.
-    private var localText: (text: String, id: UUID, isRetry: Bool)?
+    private var localText: (text: String, id: UUID, isRetry: Bool, saved: Bool)?
     /// A Talk tap waiting for storage or the Connected Computer before it starts recording.
     private var pendingStart: Task<Void, Never>?
     /// Covers the keys and the bar while a dictation is active (`DictationScreenView`), created
@@ -548,7 +548,7 @@ final class KeyboardViewController: UIInputViewController {
         storeOpening?.cancel()
         // The recording ends with the keyboard: what was heard goes to History.
         localInsertion = false
-        if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away, saved in History") }
+        if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away") }
         localText = nil
         if local.phase == .recording { local.stop() } else if local.phase == .starting { local.cancel() }
         local.keyboardWillHide(in: view)
@@ -743,11 +743,11 @@ final class KeyboardViewController: UIInputViewController {
     /// The dictation ended. Its text goes in at the cursor once no key is held.
     private func finishLocal(_ ending: KeyboardDictation.Ending) {
         switch ending {
-        case .text(let text, let id, let isRetry):
-            if localInsertion, isVisible { localText = (text, id, isRetry); deliverLocal() }
+        case .text(let text, let id, let isRetry, let saved):
+            if localInsertion, isVisible { localText = (text, id, isRetry, saved); deliverLocal() }
             else {
-                KeyboardDictationLog.write("not inserted: the keyboard went away, saved in History")
-                UIAccessibility.post(notification: .announcement, argument: "Saved in History")
+                KeyboardDictationLog.write("not inserted: the keyboard went away")
+                UIAccessibility.post(notification: .announcement, argument: Self.historyMessage(saved))
             }
         case .message(let text):
             cancelDraft()
@@ -868,7 +868,7 @@ final class KeyboardViewController: UIInputViewController {
         if draft == nil {
             let target = finalOnly
             finalOnly = nil
-            guard let target, target == finalOnlyField else { return keepInHistory() }
+            guard let target, target == finalOnlyField else { return keepInHistory(pending.saved) }
             KeyboardPreferences.insertedDictation = pending.id
             textDocumentProxy.insertText(pending.text)
             if !pending.text.isEmpty { local.fieldVisible(.final, id: pending.id) }
@@ -878,20 +878,20 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard let draft, draft.verify(draftField),
-              let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory() }
+              let formatted = insertDictation(pending.text, id: pending.id, draft: draft) else { return keepInHistory(pending.saved) }
         if let first = draft.firstConfirmedAt {
             local.fieldVisible(.draft, id: pending.id, at: first)
         }
-        confirmInsertion(formatted, id: pending.id, draft: draft, send: send, deadline: .now + .milliseconds(300))
+        confirmInsertion(formatted, id: pending.id, draft: draft, send: send, saved: pending.saved, deadline: .now + .milliseconds(300))
     }
 
-    private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, deadline: ContinuousClock.Instant) {
+    private func confirmInsertion(_ text: String, id: UUID, draft: DictationDraft, send: Bool, saved: Bool, deadline: ContinuousClock.Instant) {
         let field = draftField
         if draft.awaitingCommit(in: field), ContinuousClock.now < deadline {
             settling = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(20))
                 guard !Task.isCancelled, let self, self.isVisible else { return }
-                self.confirmInsertion(text, id: id, draft: draft, send: send, deadline: deadline)
+                self.confirmInsertion(text, id: id, draft: draft, send: send, saved: saved, deadline: deadline)
             }
             return
         }
@@ -901,7 +901,7 @@ final class KeyboardViewController: UIInputViewController {
             local.fieldVisible(.final, id: id)
             KeyboardDictationLog.write("final insertion confirmed at \(elapsedMilliseconds) ms")
         }
-        if draft.marked, !confirmed { return keepInHistory() }
+        if draft.marked, !confirmed { return keepInHistory(saved) }
         if confirmed { trackInsertion(text, draft: draft) }
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             KeyboardPreferences.recordCompletedDictation()
@@ -914,10 +914,14 @@ final class KeyboardViewController: UIInputViewController {
         UIAccessibility.post(notification: .announcement, argument: "Inserted")
     }
 
-    private func keepInHistory() {
+    static func historyMessage(_ saved: Bool) -> String {
+        saved ? "Saved in History" : "Couldn't save to History"
+    }
+
+    private func keepInHistory(_ saved: Bool) {
         sendsDictation = false
         updateDictation()
-        flash("Saved in History")
+        flash(Self.historyMessage(saved))
     }
 
     /// Puts a finished dictation in at the cursor, watches it for Learn how I type, and offers

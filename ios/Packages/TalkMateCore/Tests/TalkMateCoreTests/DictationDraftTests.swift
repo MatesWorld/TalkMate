@@ -153,42 +153,98 @@ struct DictationDraftTests {
         let t0 = ContinuousClock.now
         let draft = DictationDraft(field())
         let first = try #require(draft.preview("Hello world", milliseconds: nil, in: field(), now: t0))
-        // Host echoes textDidChange and paired selectionDidChange for the (0, 0) probe.
+        // Nested UIKit batch: selectionWillChange + textWillChange -> textDidChange -> selectionDidChange.
+        draft.noteHostWillChange(isSelection: true)
+        draft.noteHostWillChange(isSelection: false)
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(10)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(12)))
-        // Advance caret to end; host echoes textDidChange + paired selectionDidChange.
+        // Advance caret to end; selection-first UIKit batch (selectionDidChange -> textDidChange).
         _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(15)))
-        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(25)))
-        #expect(draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(27)))
+        #expect(draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(25)))
+        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(27)))
         #expect(draft.active)
 
         // User taps the end of the preview: the host commits the mark with identical text & caret
-        // and fires an unexplained selectionDidChange. Draft must immediately lose ownership.
-        #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(50)))
+        // and fires an external selectionDidChange. Draft must immediately lose ownership.
+        draft.noteHostWillChange(isSelection: true)
+        #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(35)))
         #expect(!draft.active)
         #expect(draft.preview("Hello world again", milliseconds: nil, in: marked(first.text), now: t0 + .milliseconds(60)) == nil)
         #expect(!draft.finish(in: marked(first.text), now: t0 + .milliseconds(60)))
 
-        // Even if the host never sent a paired selectionDidChange, a late tap past the echo window invalidates.
-        let late = DictationDraft(field())
-        let lateFirst = try #require(late.preview("Hello", milliseconds: nil, in: field(), now: t0))
-        #expect(late.noteHostChange(isSelection: false, in: probed(lateFirst.text), now: t0 + .milliseconds(10)))
-        _ = try #require(late.advanceCaret(in: probed(lateFirst.text), now: t0 + .milliseconds(12)))
-        #expect(late.noteHostChange(isSelection: false, in: marked(lateFirst.text), now: t0 + .milliseconds(20)))
-        #expect(!late.noteHostChange(isSelection: true, in: marked(lateFirst.text), now: t0 + .milliseconds(300)))
-        #expect(!late.active)
-
-        // Synchronous advanceCaret inside textDidChange tolerates the probe's queued selectionDidChange.
+        // Synchronous advanceCaret inside nested textDidChange tolerates the probe's closing selectionDidChange.
         let chained = DictationDraft(field())
         let chainedFirst = try #require(chained.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        chained.noteHostWillChange(isSelection: true)
+        chained.noteHostWillChange(isSelection: false)
         #expect(chained.noteHostChange(isSelection: false, in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
         _ = try #require(chained.advanceCaret(in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
-        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(6)))
-        #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(7)))
-        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(8)))
+        // Probe's closing selectionDidChange arrives while advanceCaret is still in flight (stale snapshot).
+        #expect(!chained.noteHostChange(isSelection: true, in: probed(chainedFirst.text), now: t0 + .milliseconds(6)))
+        #expect(chained.active)
+        #expect(chained.pending)
+        // Advance's own UIKit batch arrives next.
+        chained.noteHostWillChange(isSelection: true)
+        chained.noteHostWillChange(isSelection: false)
+        #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(10)))
+        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(11)))
         #expect(chained.active)
         #expect(!chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(20)))
         #expect(!chained.active)
+    }
+
+    @Test func textOnlyHostEarlyTapAndAppendedFinalNeverDuplicateOrAutoSend() throws {
+        let t0 = ContinuousClock.now
+        let start = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: nil)
+        for tapDelay in [10, 90] {
+            let draft = DictationDraft(start)
+            _ = draft.preview("Hi again", milliseconds: 0, in: start, now: t0)
+            let first = try #require(draft.preview("Hi again", milliseconds: 300, in: start, now: t0 + .milliseconds(300)))
+            #expect(first.text == "Hi ")
+            let probedHi = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: "Hi ")
+            // Host sends ONLY textDidChange (no selectionWillChange / selectionDidChange).
+            #expect(draft.noteHostChange(isSelection: false, in: probedHi, now: t0 + .milliseconds(305)))
+            _ = try #require(draft.advanceCaret(in: probedHi, now: t0 + .milliseconds(305)))
+            let markedHi = DictationDraft.Field(document: document, before: "Hi Hi ", selection: nil, after: nil)
+            #expect(draft.noteHostChange(isSelection: false, in: markedHi, now: t0 + .milliseconds(310)))
+            #expect(draft.active)
+
+            // User taps the end of the preview shortly after confirmation; draft must lose ownership immediately.
+            #expect(!draft.noteHostChange(isSelection: true, in: markedHi, now: t0 + .milliseconds(310 + tapDelay)))
+            #expect(!draft.active)
+            #expect(!draft.finish(in: markedHi, now: t0 + .milliseconds(320 + tapDelay)))
+        }
+
+        // Defense in depth: even if final text is appended after an unreplaced preview matching original.before,
+        // readback must reject the duplicated field and never authorize Send.
+        let appendCheck = DictationDraft(start)
+        _ = appendCheck.preview("Hi again", milliseconds: 0, in: start)
+        let first = try #require(appendCheck.preview("Hi again", milliseconds: 300, in: start))
+        #expect(first.text == "Hi ")
+        let probedHi = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: "Hi ")
+        #expect(appendCheck.verify(probedHi))
+        _ = try #require(appendCheck.advanceCaret(in: probedHi))
+        let markedHi = DictationDraft.Field(document: document, before: "Hi Hi ", selection: nil, after: nil)
+        #expect(appendCheck.verify(markedHi))
+        #expect(appendCheck.finish(in: markedHi))
+
+        let duplicated = DictationDraft.Field(document: document, before: "Hi Hi Hi there ", selection: nil, after: nil)
+        #expect(!appendCheck.confirms("Hi there ", in: duplicated, requireWholeText: false))
+        #expect(!appendCheck.confirms("Hi there ", in: duplicated, requireWholeText: true))
+
+        let replaced = DictationDraft.Field(document: document, before: "Hi Hi there ", selection: nil, after: nil)
+        #expect(appendCheck.confirms("Hi there ", in: replaced, requireWholeText: true))
+
+        // Live preview verification also rejects an appended preview when shown matches original.before.
+        let liveAppend = DictationDraft(start)
+        _ = liveAppend.preview("Hi again", milliseconds: 0, in: start)
+        _ = try #require(liveAppend.preview("Hi again", milliseconds: 300, in: start))
+        #expect(liveAppend.verify(probedHi))
+        _ = try #require(liveAppend.advanceCaret(in: probedHi))
+        #expect(liveAppend.verify(markedHi))
+        _ = try #require(liveAppend.preview("Hi there", milliseconds: nil, in: markedHi))
+        #expect(!liveAppend.verify(duplicated))
+        #expect(!liveAppend.active)
     }
 
     @Test func cursorTapDuringCaretAdvanceDoesNotPoisonDocumentAsNonMarking() throws {

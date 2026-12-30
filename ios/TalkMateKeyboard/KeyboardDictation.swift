@@ -914,7 +914,7 @@ final class KeyboardDictation {
         self.recording?.ahead = Task { [weak self, speech] in
             await previous?.value
             guard self?.recording?.id == id else { return }
-            let live = self?.phase == .recording ? preview : nil
+            let live = (self?.phase == .recording && self?.canPreview?() == true) ? preview : nil
             await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page, preview: live)
         }
     }

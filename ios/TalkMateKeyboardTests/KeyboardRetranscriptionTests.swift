@@ -614,4 +614,48 @@ struct SpeechPreviewTests {
         for await count in done where count >= 11 * chunk { break }
         await speech.discardAhead(id: id)
     }
+
+    @Test func sustainedLeadingSilenceSkipsDecodingAndClearingPreviewStopsSpeculation() async throws {
+        let speech = SpeechRecognizer()
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(SpeechModel.cohereNano.folder)
+        let chunk = SpeechWindow.sampleRate / 10 // 0.1 s
+        let silence = [Float](repeating: 0, count: chunk)
+        let voice = [Float](repeating: 0.2, count: chunk)
+
+        actor Counter {
+            var counts: [Int] = []
+            func add(_ n: Int) { counts.append(n) }
+        }
+        let counter = Counter()
+        let (done, signal) = AsyncStream.makeStream(of: Int.self)
+        let page: SpeechRecognizer.WindowHearer = { audio in
+            await counter.add(audio.count)
+            signal.yield(audio.count)
+            return "words \(audio.count)"
+        }
+
+        // 2.5 s of leading silence should never invoke the page model.
+        for i in 0..<25 {
+            await speech.transcribeAhead(silence, from: i * chunk, id: id, directory: directory, page: page, preview: { _ in })
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(await counter.counts.isEmpty)
+
+        // Speech after sustained leading silence wakes previews immediately.
+        await speech.transcribeAhead(voice, from: 25 * chunk, id: id, directory: directory, page: page, preview: { _ in })
+        for await count in done where count >= 26 * chunk { break }
+        let afterFirstVoice = await counter.counts.count
+        #expect(afterFirstVoice == 1)
+
+        // Losing draft ownership (preview: nil) must stop all further speculative page calls.
+        for i in 26..<32 {
+            await speech.transcribeAhead(voice, from: i * chunk, id: id, directory: directory, page: page, preview: nil)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(await counter.counts.count == afterFirstVoice)
+        await speech.discardAhead(id: id)
+    }
 }

@@ -114,7 +114,8 @@ actor SpeechRecognizer {
         guard ahead?.received == offset, (ahead?.page != nil) == (page != nil) else { ahead?.failed = true; return }
         ahead?.pending += samples
         ahead?.received += samples.count
-        if let preview { ahead?.preview = preview }
+        ahead?.preview = preview
+        if preview == nil, ahead?.previewing == true { ahead?.task?.cancel() }
         guard ahead?.task == nil else { return }
         ahead?.task = Task { await finishWindows(id: id, directory: directory) }
     }
@@ -182,7 +183,7 @@ actor SpeechRecognizer {
                 }
             }
             guard let state = ahead, state.id == id, !state.failed else { return }
-            guard let preview = state.preview, !state.stopped, !Task.isCancelled else {
+            guard state.preview != nil, !state.stopped, !Task.isCancelled else {
                 if SpeechWindow.cut(state.pending[...], bounds: bounds) != nil { continue }
                 return
             }
@@ -262,18 +263,20 @@ actor SpeechRecognizer {
                     }
                 } else {
                     ahead?.lastPreviewReceived = state.received
+                    ahead?.lastPreviewTranscribed = state.transcribed
                 }
             }
             if let after = ahead, after.id == id, !after.stopped, !Task.isCancelled,
+               let livePreview = after.preview,
                let text = DictationDraft.reading(windows: after.spans, completedWindow: completedWindow,
                                                  needsTail: needsTail, tail: tail) {
-                await preview(text)
+                await livePreview(text)
             }
 
             // Catch up if another window cut or enough new audio arrived during the pass.
             guard let latest = ahead, latest.id == id, !latest.failed, !Task.isCancelled else { return }
             if SpeechWindow.cut(latest.pending[...], bounds: bounds) != nil { continue }
-            guard ranTail, !latest.stopped, latest.page != nil else { return }
+            guard ranTail, !latest.stopped, latest.preview != nil, latest.page != nil else { return }
             let nextStep = Self.pagePreviewStep(lastDuration: latest.lastPreviewDuration)
             if latest.received - latest.lastPreviewReceived >= nextStep { continue }
             return

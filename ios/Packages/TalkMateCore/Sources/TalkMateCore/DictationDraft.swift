@@ -71,7 +71,12 @@ public final class DictationDraft {
     private var lastConfirmedField: Field?
     /// Host snapshot captured right before final commit in `finish(in:)`.
     private var committedFromField: Field?
-    /// Host callbacks still expected as echoes of our latest `setMarkedText` call.
+    /// Paired callbacks still expected for our latest `setMarkedText` write:
+    /// - `expectedSelectionEchoes` is armed ONLY when `selectionWillChange`
+    ///   fires while a write is still `pending`, so an unbracketed
+    ///   `selectionDidChange` after confirmation is never mistaken for an echo.
+    /// - `expectedTextEchoes` allows the paired `textDidChange` right after
+    ///   `selectionDidChange` confirms a write.
     private var expectedTextEchoes = 0
     private var expectedSelectionEchoes = 0
     private var markConfirmedAt: ContinuousClock.Instant?
@@ -166,14 +171,45 @@ public final class DictationDraft {
             || text[...newline].utf16.elementsEqual(actual)
     }
 
+    /// Whether `field.before` ends with `prior + text` (the previous preview
+    /// remained in place and `text` was appended after it instead of replacing it).
+    private func hasAppendedAfterShown(_ text: String, in field: Field,
+                                       priorShown: String?, priorField: Field?) -> Bool {
+        let actual = field.before.utf16
+        let inserted = text.utf16
+        guard actual.count >= inserted.count,
+              actual.suffix(inserted.count).elementsEqual(inserted) else { return false }
+        let prefix = actual.dropLast(inserted.count)
+        if let priorShown, !priorShown.isEmpty {
+            let unreplaced = (original.before + priorShown).utf16
+            if prefix.count >= unreplaced.count,
+               prefix.suffix(unreplaced.count).elementsEqual(unreplaced) {
+                return true
+            }
+        }
+        if let priorField, !priorField.before.isEmpty,
+           !priorField.before.utf16.elementsEqual(original.before.utf16) {
+            let prev = priorField.before.utf16
+            if prefix.count >= prev.count,
+               prefix.suffix(prev.count).elementsEqual(prev) {
+                return true
+            }
+        }
+        return false
+    }
+
     private func matchesExpected(_ field: Field) -> Bool {
         switch phase {
         case .idle:
-            field == original
+            return field == original
         case .probing(let text):
-            matchesAfterCaret(text, in: field)
+            return matchesAfterCaret(text, in: field)
         case .marked(let text):
-            matchesBeforeCaret(text, in: field, requireWholeText: false, allowDroppedPrefix: false)
+            if case .marked(let prior) = previousPhase,
+               hasAppendedAfterShown(text, in: field, priorShown: prior, priorField: previousField) {
+                return false
+            }
+            return matchesBeforeCaret(text, in: field, requireWholeText: false, allowDroppedPrefix: false)
         }
     }
 
@@ -191,13 +227,23 @@ public final class DictationDraft {
     }
 
     private func armEchoes(now: ContinuousClock.Instant) {
-        let recent = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(150) } ?? false
-        if recent {
-            expectedTextEchoes = min(expectedTextEchoes + 1, 2)
+        let recent = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
+        if !recent {
+            expectedTextEchoes = 0
+            expectedSelectionEchoes = 0
+        }
+    }
+
+    /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
+    /// (`isSelection: true`). Only notifications that open while our own
+    /// `setMarkedText` write is still `pending` may pair with a closing
+    /// `selectionDidChange` after confirmation.
+    public func noteHostWillChange(isSelection: Bool) {
+        guard active, pending else { return }
+        if isSelection {
             expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
         } else {
-            expectedTextEchoes = 1
-            expectedSelectionEchoes = 1
+            expectedTextEchoes = min(expectedTextEchoes + 1, 2)
         }
     }
 
@@ -243,10 +289,10 @@ public final class DictationDraft {
     }
 
     /// Processes `textDidChange` (`isSelection: false`) and `selectionDidChange`
-    /// (`isSelection: true`). Accepts only the paired echoes of our own
-    /// `setMarkedText` writes within 150 ms of confirmation, and permanently
-    /// invalidates draft ownership on any later external notification (such as
-    /// tapping the end of a marked preview to commit it without moving the caret).
+    /// (`isSelection: true`). Accepts a post-confirmation `selectionDidChange`
+    /// only when its matching `selectionWillChange` began while our write was
+    /// still pending, and permanently invalidates draft ownership on any
+    /// ambiguous or external notification.
     @discardableResult
     public func noteHostChange(isSelection: Bool, in field: Field?,
                                now: ContinuousClock.Instant = .now) -> Bool {
@@ -254,6 +300,15 @@ public final class DictationDraft {
         if pending {
             let confirmed = verify(field, now: now)
             if confirmed {
+                if isSelection {
+                    expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
+                    expectedTextEchoes = max(expectedTextEchoes, 1)
+                } else {
+                    expectedTextEchoes = max(0, expectedTextEchoes - 1)
+                }
+            } else if active, let field, field == previousField {
+                // Consume a closing echo from an earlier synchronous probe while
+                // `advanceCaret` is still waiting on the host proxy.
                 if isSelection {
                     expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
                 } else {
@@ -265,7 +320,7 @@ public final class DictationDraft {
         guard marked else {
             return verify(field, now: now)
         }
-        let withinEchoWindow = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(150) } ?? false
+        let withinEchoWindow = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
         if withinEchoWindow {
             if isSelection, expectedSelectionEchoes > 0 {
                 expectedSelectionEchoes -= 1
@@ -388,10 +443,16 @@ public final class DictationDraft {
         switch phase {
         case .idle:
             if field == (committedFromField ?? original) { return false }
-        case .probing:
+        case .probing(let shown):
             if let preCommit = committedFromField ?? lastConfirmedField, field == preCommit { return false }
+            if hasAppendedAfterShown(text, in: field, priorShown: shown, priorField: committedFromField ?? lastConfirmedField) {
+                return false
+            }
         case .marked(let shown):
             if stillShowsUnreplacedPreview(shown: shown, target: text, in: field) { return false }
+            if hasAppendedAfterShown(text, in: field, priorShown: shown, priorField: committedFromField ?? lastConfirmedField) {
+                return false
+            }
         }
         return matchesBeforeCaret(text, in: field, requireWholeText: requireWholeText, allowDroppedPrefix: true)
     }

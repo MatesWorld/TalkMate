@@ -243,7 +243,7 @@ fn dib(image: &image::RgbaImage) -> Vec<u8> {
 }
 
 /// Shared, cross-thread record of one paste transaction.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct TxState {
     /// When the paste chord was injected. Only receipts *after* this count as
     /// evidence the target read the transcript — earlier reads are eager third
@@ -280,21 +280,7 @@ pub(crate) struct TxState {
 
 impl TxState {
     pub fn new() -> Self {
-        Self {
-            injected_at: None,
-            sent_at: None,
-            injection_succeeded: false,
-            injection_failed: false,
-            receipts: Vec::new(),
-            ownership_lost: false,
-            restored: false,
-            cancelled: false,
-            logged_receipt: false,
-            read_wait: None,
-            read_reported: None,
-            #[cfg(target_os = "windows")]
-            read_sender: None,
-        }
+        Self::default()
     }
 
     /// Records a read receipt, logging the first one that counts as evidence.

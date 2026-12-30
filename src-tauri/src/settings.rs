@@ -924,15 +924,6 @@ impl Default for AppSettings {
     }
 }
 
-/// Startup entry point. Same load-or-create/salvage/migrate behavior as
-/// `get_settings`; kept as a named alias for call-site clarity, plus a
-/// one-time debug dump of the loaded settings.
-pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
-    let settings = get_settings(app);
-    debug!("Loaded settings: {:?}", settings);
-    settings
-}
-
 pub fn get_settings(app: &AppHandle) -> AppSettings {
     let store = settings_store(app);
 

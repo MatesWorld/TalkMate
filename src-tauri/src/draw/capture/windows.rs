@@ -9,14 +9,11 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+use crate::windows_capture::{read_pixels, Canvas, Dc};
 use image::RgbaImage;
 use windows::core::{BOOL, HRESULT};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
-    HBITMAP, HDC, HGDIOBJ, SRCCOPY,
-};
+use windows::Win32::Graphics::Gdi::{BitBlt, GetDC, CAPTUREBLT, SRCCOPY};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowDisplayAffinity, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WINDOW_DISPLAY_AFFINITY,
@@ -177,84 +174,10 @@ unsafe fn grab(bounds: RECT, width: i32, height: i32) -> Result<RgbaImage, Strin
     )
     .map_err(|_| failed())?;
 
-    let mut info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            // Negative: the top row first.
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    // A bitmap is read only once no drawing context holds it.
-    SelectObject(canvas.dc, canvas.previous);
-    let rows = GetDIBits(
-        screen.0,
-        canvas.bitmap,
-        0,
-        height as u32,
-        Some(pixels.as_mut_ptr().cast()),
-        &mut info,
-        DIB_RGB_COLORS,
-    );
-    if rows != height {
-        return Err(failed());
-    }
-    // Windows gives blue first and leaves alpha empty.
+    let mut pixels = read_pixels(&canvas, screen.0, width, height).ok_or_else(failed)?;
+    // Draw needs RGBA rather than Windows' BGRA.
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
-        pixel[3] = u8::MAX;
     }
     RgbaImage::from_raw(width as u32, height as u32, pixels).ok_or_else(failed)
-}
-
-/// The screen's drawing context, given back when dropped.
-struct Dc(HDC);
-
-impl Drop for Dc {
-    fn drop(&mut self) {
-        unsafe { ReleaseDC(None, self.0) };
-    }
-}
-
-/// A picture in memory to draw into, deleted when dropped.
-struct Canvas {
-    dc: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
-}
-
-impl Canvas {
-    unsafe fn new(screen: HDC, width: i32, height: i32) -> Option<Self> {
-        let dc = CreateCompatibleDC(Some(screen));
-        if dc.is_invalid() {
-            return None;
-        }
-        let bitmap = CreateCompatibleBitmap(screen, width, height);
-        if bitmap.is_invalid() {
-            let _ = DeleteDC(dc);
-            return None;
-        }
-        let previous = SelectObject(dc, bitmap.into());
-        Some(Self {
-            dc,
-            bitmap,
-            previous,
-        })
-    }
-}
-
-impl Drop for Canvas {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.previous);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
-    }
 }

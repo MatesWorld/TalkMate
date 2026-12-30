@@ -107,7 +107,7 @@ impl ManagerState {
                     self.matches(hotkey, event)
                         && (!self.pressed_hotkeys.contains(&id)
                             || mouse_press
-                            || (event.key.is_some() && self.interrupted_hotkeys.contains(&id)))
+                            || self.interrupted_hotkeys.contains(&id))
                 })
                 .map(|(&id, _)| id)
                 .collect();

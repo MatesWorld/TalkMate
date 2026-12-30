@@ -2,7 +2,7 @@ use crate::input::{self, EnigoState};
 #[cfg(target_os = "linux")]
 use crate::settings::TypingTool;
 use crate::settings::{get_settings, AutoSubmitKey, ClipboardHandling, PasteMethod};
-use enigo::{Direction, Enigo, Key, Keyboard};
+use enigo::{Enigo, Key};
 use log::info;
 use std::process::Command;
 #[cfg(target_os = "linux")]
@@ -395,14 +395,12 @@ fn paste_via_clipboard(
     // Capture key injection errors so the original clipboard is restored before
     // propagating them to the caller.
     let paste_result = (|| -> Result<(), String> {
-        // Send paste key combo
         #[cfg(target_os = "linux")]
         let key_combo_sent = try_send_key_combo_linux(paste_method, check)?;
 
         #[cfg(not(target_os = "linux"))]
         let key_combo_sent = false;
 
-        // Fall back to enigo if no native tool handled it
         if !key_combo_sent {
             with_enigo(app_handle, |enigo| {
                 check()?;
@@ -457,112 +455,87 @@ fn try_send_key_combo_linux(
     paste_method: &PasteMethod,
     check: impl FnOnce() -> Result<(), String>,
 ) -> Result<bool, String> {
-    if is_wayland() {
-        // Wayland: prefer wtype (but not on KDE), then dotool, then ydotool
-        // Note: wtype doesn't work on KDE (no zwp_virtual_keyboard_manager_v1 support)
-        if !is_kde_wayland() && is_wtype_available() {
-            info!("Using wtype for key combo");
+    use TypingTool::*;
+    let Some(tool) = select_tool(Auto, true)? else {
+        return Ok(false);
+    };
+    info!("Using {tool:?} for key combo");
+    // All probes, including ydotool's version check, precede the final focus check.
+    let send = match tool {
+        Wtype => send_key_combo_via_wtype,
+        Dotool => send_key_combo_via_dotool,
+        Xdotool => send_key_combo_via_xdotool,
+        Ydotool => {
+            let syntax = detect_ydotool_key_syntax();
             check()?;
-            send_key_combo_via_wtype(paste_method)?;
+            send_key_combo_via_ydotool(paste_method, syntax)?;
             return Ok(true);
         }
-        if is_dotool_available() {
-            info!("Using dotool for key combo");
-            check()?;
-            send_key_combo_via_dotool(paste_method)?;
-            return Ok(true);
-        }
-    } else if is_xdotool_available() {
-        info!("Using xdotool for key combo");
-        check()?;
-        send_key_combo_via_xdotool(paste_method)?;
-        return Ok(true);
-    }
-    if is_ydotool_available() {
-        info!("Using ydotool for key combo");
-        let syntax = detect_ydotool_key_syntax();
-        check()?;
-        send_key_combo_via_ydotool(paste_method, syntax)?;
-        return Ok(true);
-    }
-
-    Ok(false)
+        Auto | Kwtype => unreachable!("no key combo support"),
+    };
+    check()?;
+    send(paste_method)?;
+    Ok(true)
 }
 
-/// Resolve all potentially slow tool probes before the final focus check.
 #[cfg(target_os = "linux")]
-type DirectTyper = fn(&str) -> Result<(), String>;
-
-#[cfg(target_os = "linux")]
-fn direct_typer(preferred: TypingTool) -> Result<Option<DirectTyper>, String> {
+fn select_tool(preferred: TypingTool, combo: bool) -> Result<Option<TypingTool>, String> {
     use TypingTool::*;
     let candidates: &[TypingTool] = match preferred {
-        Auto if is_kde_wayland() => &[Kwtype, Dotool, Ydotool],
+        // KDE lacks the virtual keyboard protocol and kwtype can only type text.
+        Auto if is_kde_wayland() => {
+            if combo {
+                &[Dotool, Ydotool]
+            } else {
+                &[Kwtype, Dotool, Ydotool]
+            }
+        }
         Auto if is_wayland() => &[Wtype, Dotool, Ydotool],
         Auto => &[Xdotool, Ydotool],
         _ => std::slice::from_ref(&preferred),
     };
-    for tool in candidates {
-        let type_text: DirectTyper = match tool {
-            Wtype if is_wtype_available() => type_text_via_wtype,
-            Kwtype if is_kwtype_available() => type_text_via_kwtype,
-            Dotool if is_dotool_available() => type_text_via_dotool,
-            Ydotool if is_ydotool_available() => type_text_via_ydotool,
-            Xdotool if is_xdotool_available() => type_text_via_xdotool,
-            _ => continue,
-        };
-        info!("Using {tool:?} for direct text input");
-        return Ok(Some(type_text));
-    }
-    if preferred != Auto {
+    let tool = candidates
+        .iter()
+        .copied()
+        .find(|&tool| tool_available(tool_name(tool)));
+    if tool.is_none() && preferred != Auto {
         return Err(format!(
             "Typing tool {preferred:?} is not available on this system"
         ));
     }
-    Ok(None)
+    Ok(tool)
 }
 
-/// Returns the list of available typing tools on this system.
-/// Always includes "auto" as the first entry.
+#[cfg(target_os = "linux")]
+fn tool_name(tool: TypingTool) -> &'static str {
+    use TypingTool::*;
+    match tool {
+        Auto => "auto",
+        Wtype => "wtype",
+        Kwtype => "kwtype",
+        Dotool => "dotool",
+        Ydotool => "ydotool",
+        Xdotool => "xdotool",
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn tool_available(name: &str) -> bool {
+    Command::new("which")
+        .arg(name)
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 #[cfg(target_os = "linux")]
 pub fn get_available_typing_tools() -> Vec<String> {
-    let mut tools = vec!["auto".to_string()];
-    if is_wtype_available() {
-        tools.push("wtype".to_string());
-    }
-    if is_kwtype_available() {
-        tools.push("kwtype".to_string());
-    }
-    if is_dotool_available() {
-        tools.push("dotool".to_string());
-    }
-    if is_ydotool_available() {
-        tools.push("ydotool".to_string());
-    }
-    if is_xdotool_available() {
-        tools.push("xdotool".to_string());
-    }
-    tools
-}
-
-/// Check if wtype is available (Wayland text input tool)
-#[cfg(target_os = "linux")]
-fn is_wtype_available() -> bool {
-    Command::new("which")
-        .arg("wtype")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
-/// Check if dotool is available (another Wayland text input tool)
-#[cfg(target_os = "linux")]
-fn is_dotool_available() -> bool {
-    Command::new("which")
-        .arg("dotool")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
+    use TypingTool::*;
+    [Auto, Wtype, Kwtype, Dotool, Ydotool, Xdotool]
+        .into_iter()
+        .map(tool_name)
+        .filter(|&name| name == "auto" || tool_available(name))
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -646,50 +619,21 @@ fn ydotool_key_syntax(
     }
 }
 
-/// Check if ydotool is available (uinput-based, works on both Wayland and X11)
+/// Keep leading dashes in the text out of the tool's options and suppress
+/// diagnostic output that might include the dictated text.
 #[cfg(target_os = "linux")]
-fn is_ydotool_available() -> bool {
-    Command::new("which")
-        .arg("ydotool")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
-#[cfg(target_os = "linux")]
-fn is_xdotool_available() -> bool {
-    Command::new("which")
-        .arg("xdotool")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
-/// Check if kwtype is available (KDE Wayland virtual keyboard input tool)
-#[cfg(target_os = "linux")]
-fn is_kwtype_available() -> bool {
-    Command::new("which")
-        .arg("kwtype")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
-/// Type text directly via wtype on Wayland.
-#[cfg(target_os = "linux")]
-fn type_text_via_wtype(text: &str) -> Result<(), String> {
-    let output = Command::new("wtype")
-        .arg("--") // Protect against text starting with -
+fn run_typing_tool(tool: &str, args: &[&str], text: &str) -> Result<(), String> {
+    let output = Command::new(tool)
+        .args(args)
+        .arg("--")
         .arg(text)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("Failed to execute wtype: {}", e))?;
-
+        .map_err(|e| format!("Failed to execute {tool}: {e}"))?;
     if !output.status.success() {
-        return Err(format!("wtype typing failed with {}", output.status));
+        return Err(format!("{tool} typing failed with {}", output.status));
     }
-
     Ok(())
 }
 
@@ -794,43 +738,6 @@ fn type_text_via_dotool(text: &str) -> Result<(), String> {
 
     if !output.status.success() {
         return Err(format!("dotool typing failed with {}", output.status));
-    }
-
-    Ok(())
-}
-
-/// Type text directly via ydotool (uinput-based, requires ydotoold daemon).
-#[cfg(target_os = "linux")]
-fn type_text_via_ydotool(text: &str) -> Result<(), String> {
-    let output = Command::new("ydotool")
-        .arg("type")
-        .arg("--")
-        .arg(text)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("Failed to execute ydotool: {}", e))?;
-
-    if !output.status.success() {
-        return Err(format!("ydotool typing failed with {}", output.status));
-    }
-
-    Ok(())
-}
-
-/// Type text directly via kwtype (KDE Wayland virtual keyboard, uses KDE Fake Input protocol).
-#[cfg(target_os = "linux")]
-fn type_text_via_kwtype(text: &str) -> Result<(), String> {
-    let output = Command::new("kwtype")
-        .arg("--")
-        .arg(text)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("Failed to execute kwtype: {}", e))?;
-
-    if !output.status.success() {
-        return Err(format!("kwtype typing failed with {}", output.status));
     }
 
     Ok(())
@@ -988,9 +895,18 @@ fn paste_direct(
     #[cfg(target_os = "linux")] typing_tool: TypingTool,
 ) -> Result<(), String> {
     #[cfg(target_os = "linux")]
-    if let Some(type_text) = direct_typer(typing_tool)? {
+    if let Some(tool) = select_tool(typing_tool, false)? {
+        use TypingTool::*;
+        info!("Using {tool:?} for direct text input");
         check_target(app_handle, target)?;
-        return type_text(text);
+        return match tool {
+            Wtype => run_typing_tool("wtype", &[], text),
+            Kwtype => run_typing_tool("kwtype", &[], text),
+            Ydotool => run_typing_tool("ydotool", &["type"], text),
+            Xdotool => type_text_via_xdotool(text),
+            Dotool => type_text_via_dotool(text),
+            Auto => unreachable!("auto resolves to a concrete tool"),
+        };
     }
     with_enigo(app_handle, |enigo| {
         check_target(app_handle, target)?;
@@ -999,46 +915,12 @@ fn paste_direct(
 }
 
 fn send_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Result<(), String> {
-    match key_type {
-        AutoSubmitKey::Enter => {
-            enigo
-                .key(Key::Return, Direction::Press)
-                .map_err(|e| format!("Failed to press Return key: {}", e))?;
-            enigo
-                .key(Key::Return, Direction::Release)
-                .map_err(|e| format!("Failed to release Return key: {}", e))?;
-        }
-        AutoSubmitKey::CtrlEnter => {
-            enigo
-                .key(Key::Control, Direction::Press)
-                .map_err(|e| format!("Failed to press Control key: {}", e))?;
-            enigo
-                .key(Key::Return, Direction::Press)
-                .map_err(|e| format!("Failed to press Return key: {}", e))?;
-            enigo
-                .key(Key::Return, Direction::Release)
-                .map_err(|e| format!("Failed to release Return key: {}", e))?;
-            enigo
-                .key(Key::Control, Direction::Release)
-                .map_err(|e| format!("Failed to release Control key: {}", e))?;
-        }
-        AutoSubmitKey::CmdEnter => {
-            enigo
-                .key(Key::Meta, Direction::Press)
-                .map_err(|e| format!("Failed to press Meta/Cmd key: {}", e))?;
-            enigo
-                .key(Key::Return, Direction::Press)
-                .map_err(|e| format!("Failed to press Return key: {}", e))?;
-            enigo
-                .key(Key::Return, Direction::Release)
-                .map_err(|e| format!("Failed to release Return key: {}", e))?;
-            enigo
-                .key(Key::Meta, Direction::Release)
-                .map_err(|e| format!("Failed to release Meta/Cmd key: {}", e))?;
-        }
-    }
-
-    Ok(())
+    let keys: &[Key] = match key_type {
+        AutoSubmitKey::Enter => &[Key::Return],
+        AutoSubmitKey::CtrlEnter => &[Key::Control, Key::Return],
+        AutoSubmitKey::CmdEnter => &[Key::Meta, Key::Return],
+    };
+    input::send_chord(enigo, keys, None)
 }
 
 fn should_send_auto_submit(auto_submit: bool, paste_method: PasteMethod) -> bool {
@@ -1134,7 +1016,6 @@ pub(crate) fn paste_with_settings(
     let copy_after = needs_final_copy(paste_method, settings.clipboard_handling)
         .then(|| final_copy(&app_handle));
 
-    // Perform the paste operation
     match paste_method {
         PasteMethod::None => {
             info!("PasteMethod::None selected - skipping paste action");

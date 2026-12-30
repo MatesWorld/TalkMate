@@ -769,7 +769,7 @@ fn classify_text_input(
         TextInputEligibility::Unrecognized
     } else if control_type.is_some_and(is_non_text_control) {
         TextInputEligibility::Blocked
-    } else if allows_editable_ancestor(control_type, text_is_read_only, value_is_read_only) {
+    } else if allows_editable_ancestor(control_type) {
         TextInputEligibility::SearchParent
     } else {
         TextInputEligibility::Unrecognized
@@ -805,14 +805,7 @@ fn is_non_text_control(control_type: i32) -> bool {
     .any(|kind| control_type == kind.0)
 }
 
-fn allows_editable_ancestor(
-    control_type: Option<i32>,
-    text_is_read_only: Option<bool>,
-    value_is_read_only: Option<bool>,
-) -> bool {
-    if text_is_read_only == Some(true) || value_is_read_only == Some(true) {
-        return false;
-    }
+fn allows_editable_ancestor(control_type: Option<i32>) -> bool {
     // A focused button or other non-text control must not borrow its parent's
     // editability. Only editor containers and text children can use this path.
     control_type.is_some_and(|value| {
@@ -871,9 +864,7 @@ unsafe fn runtime_identifier(element: &IUIAutomationElement) -> Result<Vec<i32>>
     struct SafeArrayGuard(*mut SAFEARRAY);
     impl Drop for SafeArrayGuard {
         fn drop(&mut self) {
-            if !self.0.is_null() {
-                let _ = unsafe { SafeArrayDestroy(self.0) };
-            }
+            let _ = unsafe { SafeArrayDestroy(self.0) };
         }
     }
 
@@ -900,9 +891,6 @@ unsafe fn runtime_identifier(element: &IUIAutomationElement) -> Result<Vec<i32>>
         )
         .context("read runtime ID element")?;
         runtime_id.push(value);
-    }
-    if runtime_id.is_empty() {
-        anyhow::bail!("focused runtime ID had no elements");
     }
     Ok(runtime_id)
 }

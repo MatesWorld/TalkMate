@@ -25,6 +25,8 @@ pub mod licensing;
 mod live_api;
 mod live_transcription;
 mod login_entry;
+#[cfg(target_os = "macos")]
+mod macos_capture;
 mod managers;
 mod memory;
 mod model_move;
@@ -50,6 +52,8 @@ mod typed_shortcuts;
 mod usage;
 mod utils;
 mod window_presentation;
+#[cfg(windows)]
+mod windows_capture;
 mod write;
 
 pub use cli::CliArgs;

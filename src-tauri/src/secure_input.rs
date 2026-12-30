@@ -15,8 +15,6 @@
 //!   not affected by secure input (modifier-only bindings need no fallback)
 //! - dynamically shadows the Cancel binding while recording, so Escape and
 //!   other keyed cancellation shortcuts remain available under secure input
-//! - exposes a count-only keyboard diagnostic for the debug window. Only
-//!   event *kinds* are counted — key identity is never logged or returned.
 
 use serde::Serialize;
 use specta::Type;
@@ -51,41 +49,17 @@ pub fn get_secure_input_status(app: AppHandle) -> SecureInputStatus {
     imp::status(&app)
 }
 
-/// True if secure input is enabled right now (live check, macOS only).
-pub fn is_enabled_now() -> bool {
-    imp::is_enabled()
-}
-
-/// Record that a shortcut-recording attempt was refused because secure input
-/// is active. Flips the warning state so the banner/tray explain the refusal
-/// even when every registered binding is covered by the fallback.
-pub fn note_recorder_blocked(app: &AppHandle) {
-    imp::note_recorder_blocked(app)
-}
-
-/// Register/unregister the dynamic Cancel binding through the Carbon fallback
-/// while a recording and sustained Secure Input overlap.
-pub fn register_cancel_fallback(app: &AppHandle) {
-    imp::register_cancel_fallback(app)
-}
-
-pub fn unregister_cancel_fallback(app: &AppHandle) {
-    imp::unregister_cancel_fallback(app)
-}
-
 #[cfg(target_os = "macos")]
 pub use imp::set_send_fallback;
-
-/// Rebuild Carbon fallback registrations from the current settings and
-/// lifecycle state. This is called after shortcut-related settings change.
-pub fn reconcile_fallback(app: &AppHandle) {
-    imp::reconcile_fallback(app)
-}
+pub use imp::{
+    is_enabled as is_enabled_now, note_recorder_blocked, reconcile_fallback,
+    register_cancel_fallback, unregister_cancel_fallback,
+};
 
 /// Managed state + monitor startup. On non-macOS platforms the state exists
 /// but the monitor never runs and everything reports disabled.
 pub fn init(app: &AppHandle) {
-    app.manage(imp::SecureInputState::new());
+    app.manage::<imp::SecureInputState>(Default::default());
     imp::start_monitor(app);
 }
 
@@ -146,6 +120,7 @@ mod imp {
         uncovered: Vec<String>,
     }
 
+    #[derive(Default)]
     pub struct SecureInputState {
         enabled: AtomicBool,
         sustained: AtomicBool,
@@ -162,21 +137,6 @@ mod imp {
     }
 
     impl SecureInputState {
-        pub fn new() -> Self {
-            Self {
-                enabled: AtomicBool::new(false),
-                sustained: AtomicBool::new(false),
-                enabled_since: Mutex::new(None),
-                culprit: Mutex::new(None),
-                fallback: Mutex::new(FallbackState::default()),
-                fallback_operation: Mutex::new(()),
-                recorder_blocked: AtomicBool::new(false),
-                cancel_requested: AtomicBool::new(false),
-                send_bindings: Mutex::new(Vec::new()),
-                monitor_started: AtomicBool::new(false),
-            }
-        }
-
         pub fn is_sustained(&self) -> bool {
             self.sustained.load(Ordering::SeqCst)
         }
@@ -236,7 +196,7 @@ mod imp {
         let state = app.state::<SecureInputState>();
 
         // Culprit discovery shells out to ioreg and is intentionally performed
-        // only by the monitor (or the blocking diagnostic), never by this
+        // only by the monitor, never by this
         // synchronous Tauri command.
         let culprit = state.culprit.lock().unwrap().clone();
         let fallback = state.fallback.lock().unwrap();
@@ -257,7 +217,7 @@ mod imp {
         let state = app.state::<SecureInputState>();
         if !state.recorder_blocked.swap(true, Ordering::SeqCst) {
             warn!("SecureInput: shortcut recording attempt blocked — surfacing warning");
-            refresh_tray(app);
+            crate::tray::refresh_tray_icon(app);
             emit_status(app);
         }
     }
@@ -267,12 +227,6 @@ mod imp {
         if let Err(e) = app.emit("secure-input-changed", &payload) {
             error!("Failed to emit secure-input-changed: {e}");
         }
-    }
-
-    fn refresh_tray(app: &AppHandle) {
-        // No-op before the tray is built; otherwise a diffed, coalesced,
-        // main-thread apply that never blocks this thread.
-        crate::tray::refresh_tray_icon(app);
     }
 
     pub fn start_monitor(app: &AppHandle) {
@@ -316,7 +270,7 @@ mod imp {
                     if state.sustained.swap(false, Ordering::SeqCst) {
                         reconcile_fallback(&app);
                     } else if was_enabled || was_blocked {
-                        refresh_tray(&app);
+                        crate::tray::refresh_tray_icon(&app);
                         emit_status(&app);
                     }
                     continue;
@@ -538,7 +492,7 @@ mod imp {
         // The tray sync diffs against what is displayed, so this is free when
         // the warning state did not change. Lock is released first: the sync
         // reads app state and must not nest under the operation mutex.
-        refresh_tray(app);
+        crate::tray::refresh_tray_icon(app);
         emit_status(app);
     }
 
@@ -584,12 +538,10 @@ mod imp {
 mod imp {
     use super::*;
 
+    #[derive(Default)]
     pub struct SecureInputState;
 
     impl SecureInputState {
-        pub fn new() -> Self {
-            Self
-        }
         pub fn warning_active(&self) -> bool {
             false
         }

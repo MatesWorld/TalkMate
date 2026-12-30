@@ -19,18 +19,61 @@ enum ComputerStore {
         return computer
     }
 
-    /// Keeps a computer that has just given this device its key. False when either could not be kept.
+    /// A phone can sync with several computers. Their model keys are
+    /// independent. Only the selected computer may receive dictations.
     static func save(_ computer: ConnectedComputer, key: String) -> Bool {
         guard let store = KeyboardPreferences.store, let data = try? JSONEncoder().encode(computer) else { return false }
-        SecItemDelete(item as CFDictionary)
+        let item = keyItem(computer.device)
         let attributes = item.merging([kSecValueData as String: Data(key.utf8),
                                        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { first, _ in first }
         guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { return false }
-        store.set(data, forKey: computerKey)
-        awayUntil = .distantPast
-        ComputerUse.reset(in: store)
+        store.set(data, forKey: savedKey(computer.device))
+        if self.computer == nil {
+            ComputerUse.reset(in: store)
+            store.set(data, forKey: computerKey)
+            awayUntil = .distantPast
+        }
         NotificationCenter.default.post(name: changed, object: nil)
         return true
+    }
+
+    private static func savedKey(_ device: String) -> String { "computer.saved." + device }
+
+    static func saved(_ device: String?) -> ConnectedComputer? {
+        guard let device else { return nil }
+        if let current = computer, current.device == device { return current }
+        guard let data = KeyboardPreferences.store?.data(forKey: savedKey(device)) else { return nil }
+        return try? JSONDecoder().decode(ConnectedComputer.self, from: data)
+    }
+
+    /// Include older connections even after a different computer is selected.
+    static var savedComputers: [ConnectedComputer] {
+        var result = [computer].compactMap { $0 }
+        guard let store = KeyboardPreferences.store else { return result }
+        for name in store.dictionaryRepresentation().keys.sorted() where name.hasPrefix("computer.saved.") {
+            guard let data = store.data(forKey: name),
+                  let saved = try? JSONDecoder().decode(ConnectedComputer.self, from: data),
+                  !result.contains(where: { $0.device == saved.device }) else { continue }
+            result.append(saved)
+        }
+        return result
+    }
+
+    static func select(_ next: ConnectedComputer) {
+        guard let store = KeyboardPreferences.store, let data = try? JSONEncoder().encode(next) else { return }
+        if let old = computer, old.device != next.device, let saved = try? JSONEncoder().encode(old) {
+            store.set(saved, forKey: savedKey(old.device))
+            // A pairing from before multiple computers had a single unscoped key.
+            if readKey(keyItem(old.device)) == nil, let key {
+                let attributes = keyItem(old.device).merging([kSecValueData as String: Data(key.utf8),
+                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { first, _ in first }
+                guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { return }
+                SecItemDelete(item as CFDictionary)
+            }
+        }
+        ComputerUse.reset(in: store)
+        store.set(data, forKey: computerKey)
+        awayUntil = .distantPast
     }
 
     /// Posted in this process when a computer is connected or forgotten, so a screen that shows it
@@ -44,7 +87,18 @@ enum ComputerStore {
     }
 
     /// Forgets the computer and its key: this device's own models do everything again.
-    static func forget() {
+    static func forget(_ device: String? = nil) {
+        let current = KeyboardPreferences.store?.data(forKey: computerKey).flatMap {
+            try? JSONDecoder().decode(ConnectedComputer.self, from: $0)
+        }
+        if let id = device ?? current?.device {
+            KeyboardPreferences.store?.removeObject(forKey: savedKey(id))
+            SecItemDelete(keyItem(id) as CFDictionary)
+            if id != current?.device {
+                NotificationCenter.default.post(name: changed, object: nil)
+                return
+            }
+        }
         KeyboardPreferences.store?.removeObject(forKey: computerKey)
         SecItemDelete(item as CFDictionary)
         awayUntil = .distantPast
@@ -58,6 +112,22 @@ enum ComputerStore {
     static var active: ConnectedComputer? { ComputerUse.active(computer, in: KeyboardPreferences.store) }
 
     static var key: String? {
+        guard let computer else { return nil }
+        return key(for: computer)
+    }
+
+    static func key(for computer: ConnectedComputer) -> String? {
+        if let key = readKey(keyItem(computer.device)) { return key }
+        return self.computer?.device == computer.device ? readKey(item) : nil
+    }
+
+    private static func keyItem(_ device: String) -> [String: Any] {
+        var fields = item
+        fields[kSecAttrAccount as String] = savedKey(device)
+        return fields
+    }
+
+    private static func readKey(_ item: [String: Any]) -> String? {
         var result: CFTypeRef?
         let query = item.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { first, _ in first }
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
@@ -78,6 +148,11 @@ enum ComputerStore {
         if let group = SharedContainer.identifier { item[kSecAttrAccessGroup as String] = group }
         return item
     }
+}
+
+extension ConnectedComputer {
+    /// A separate row for an older connection, without exposing its key.
+    var legacyID: String { "legacy:" + device }
 }
 
 /// The Connected Computer once it has answered: what it offers now, and where it answered.
@@ -242,7 +317,7 @@ actor ComputerLink {
         guard ComputerStore.active == computer else { return nil }
         if let asking {
             let answer = await asking.value
-            return ComputerStore.inUse ? answer : nil
+            return ComputerStore.active?.device == answer?.computer.device ? answer : nil
         }
         let network = NetworkChanges.count
         // An answer that started on an earlier network is no answer, for every caller waiting on it.
@@ -274,8 +349,8 @@ actor ComputerLink {
 
     /// Asks every address at once what the computer offers; the first that answers as this
     /// computer is used. A computer that refuses the key has disconnected this device.
-    private static func status(of computer: ConnectedComputer) async -> ReachedComputer? {
-        guard let key = ComputerStore.key else { return nil }
+    static func status(of computer: ConnectedComputer) async -> ReachedComputer? {
+        guard let key = ComputerStore.key(for: computer) else { return nil }
         enum Answer { case reached(ReachedComputer), refused }
         let session = session(pinning: computer.fingerprint)
         let answer: Answer? = await first(computer.hosts) { host in
@@ -295,7 +370,7 @@ actor ComputerLink {
         switch answer {
         case .reached(let reached): return reached
         case .refused:
-            if ComputerStore.computer == computer { ComputerStore.forget() }
+            if ComputerStore.key(for: computer) == key { ComputerStore.forget(computer.device) }
             return nil
         case nil: return nil
         }
@@ -468,9 +543,9 @@ actor ComputerLink {
 
     /// Disconnects: tells the computer, which ends this device's key there, and forgets it here.
     /// A computer that is away is forgotten all the same; its list keeps the device until removed there.
-    func disconnect() async {
-        guard let computer = ComputerStore.computer else { return }
-        if let key = ComputerStore.key {
+    func disconnect(_ target: ConnectedComputer? = nil) async {
+        guard let computer = target ?? ComputerStore.computer else { return }
+        if let key = ComputerStore.key(for: computer) {
             let session = Self.session(pinning: computer.fingerprint)
             _ = await Self.first(computer.hosts) { host -> Bool? in
                 guard let request = Self.request(computer.url("/v1/devices/\(computer.device)", host: host), key: key,
@@ -479,7 +554,7 @@ actor ComputerLink {
                 return (response as? HTTPURLResponse)?.statusCode == 204 ? true : nil
             }
         }
-        ComputerStore.forget()
+        ComputerStore.forget(computer.device)
         last = nil
     }
 
@@ -617,20 +692,43 @@ enum ComputerFinder {
         return found
     }
 
-    private static func services(server: String, service: String) async -> [NWEndpoint] {
+    struct Candidate: Sendable {
+        let host: String
+        let port: Int
+        let fingerprint: String
+    }
+
+    static func pairingCandidates() async -> [Candidate] {
+        var candidates: [Candidate] = []
+        for result in await browse("_talkmate-sync._tcp") {
+            guard case .bonjour(let txt) = result.metadata,
+                  let fingerprint = txt["fp"], ServerKey.isFingerprint(fingerprint),
+                  !candidates.contains(where: { $0.fingerprint == fingerprint }),
+                  let address = await resolve(result.endpoint) else { continue }
+            candidates.append(Candidate(host: address.host, port: address.port, fingerprint: fingerprint))
+        }
+        return candidates
+    }
+
+    private static func browse(_ service: String) async -> [NWBrowser.Result] {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: service, domain: "local."), using: NWParameters())
         let latest = Matches()
         browser.browseResultsChangedHandler = { results, _ in latest.set(results) }
         browser.start(queue: .global(qos: .userInitiated))
         try? await Task.sleep(for: browsing)
         browser.cancel()
+        return latest.all
+    }
+
+    private static func services(server: String, service: String) async -> [NWEndpoint] {
+        let results = await browse(service)
         let named = { (result: NWBrowser.Result) -> Bool in
             if case .bonjour(let txt) = result.metadata { return txt["id"] == server }
             return false
         }
-        let matches = latest.all.filter(named).map(\.endpoint)
+        let matches = results.filter(named).map(\.endpoint)
         if service == "_talkmate-sync._tcp" { return matches }
-        return matches + latest.all.filter { !named($0) }.map(\.endpoint)
+        return matches + results.filter { !named($0) }.map(\.endpoint)
     }
 
     /// The service's address, through a connection that resolves it and is closed at once. Asking

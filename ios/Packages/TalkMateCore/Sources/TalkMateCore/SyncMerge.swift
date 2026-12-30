@@ -4,8 +4,7 @@ internal import TalkMateBridge
 public enum SyncKind: String, CaseIterable, Codable, Sendable {
     case shortcut, vocabulary, note, dictation, clipboard
 
-    /// Sharing the Clipboard list requires a separate choice.
-    public static let defaults: Set<SyncKind> = [.shortcut, .vocabulary, .note, .dictation]
+    public static let defaults: Set<SyncKind> = [.shortcut, .vocabulary, .note, .dictation, .clipboard]
 
     var bridged: SyncItemKind {
         switch self {

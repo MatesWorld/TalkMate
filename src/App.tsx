@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
-import { toast } from "@ui-sdk/react/toast";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,7 +10,6 @@ import {
   checkAccessibilityPermission,
   checkMicrophonePermission,
 } from "tauri-plugin-macos-permissions-api";
-import { ModelStateEvent } from "./lib/types/events";
 import "./App.css";
 import { AppToaster } from "./components/AppToaster";
 import { TipLayer } from "./components/ui/TipLayer";
@@ -33,7 +31,7 @@ import { firstAiModels, missingModels } from "./stores/aiModelsStore";
 import { commands } from "@/bindings";
 import { unwrapCommand } from "@/lib/commandResult";
 import { developmentLabel } from "@/lib/development";
-import { getLanguageDirection, initializeRTL } from "@/lib/utils/rtl";
+import { getLanguageDirection } from "@/lib/utils/rtl";
 
 /** Wizard step index (0 = welcome) to resume at when a returning user is
     missing a permission: the first permission step. */
@@ -68,7 +66,6 @@ const renderSection = (section: SidebarSection) => {
 function App() {
   const { t, i18n } = useTranslation();
   const [currentSection, setCurrentSection] = useState<SidebarSection>("home");
-  // The open Settings modal's category, or null while it is closed.
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory | null>(null);
   // Usage is a modal like Settings; only one of them is open at a time.
@@ -82,14 +79,10 @@ function App() {
     setUsageOpen(true);
   };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // Kicks off the settings store load as soon as the app mounts.
   const { settings } = useSettings();
   const direction = getLanguageDirection(i18n.language);
   const refreshAudioDevices = useSettingsStore(
     (state) => state.refreshAudioDevices,
-  );
-  const refreshOutputDevices = useSettingsStore(
-    (state) => state.refreshOutputDevices,
   );
   // Set when startup finds a returning user's permissions in place, so the
   // shortcuts work while the models are checked.
@@ -150,13 +143,8 @@ function App() {
     void checkOnboardingStatus();
   }, []);
 
-  // Initialize RTL direction when language changes
-  useEffect(() => {
-    initializeRTL(i18n.language);
-  }, [i18n.language]);
-
   // Turn on text insertion and the shortcuts once: early for a returning
-  // user, otherwise when the main app opens. The audio device lists wait
+  // user, otherwise when the main app opens. The microphone list waits
   // for the main app.
   useEffect(() => {
     if (earlyInput || initializeMain) {
@@ -180,23 +168,12 @@ function App() {
     if (initializeMain && !devicesListed.current) {
       devicesListed.current = true;
       refreshAudioDevices();
-      refreshOutputDevices();
     }
-  }, [
-    earlyInput,
-    initializeMain,
-    presentation?.id,
-    refreshAudioDevices,
-    refreshOutputDevices,
-  ]);
+  }, [earlyInput, initializeMain, presentation?.id, refreshAudioDevices]);
 
   // Early input shows its recording errors until startup picks a window.
   useRecordingErrors(active || (earlyInput && (presentation?.id ?? 0) === 0));
 
-  // Listen for paste failures and show a toast.
-  // The technical error detail is logged to talkmate.log on the Rust side
-  // (see actions.rs `error!("Failed to paste transcription: ...")`),
-  // so we show a localized, user-friendly message here instead of the raw error.
   // The window closed and the app keeps running: the deletes that waited
   // for their Undo are taken back, as Undo is out of reach.
   useEffect(() => {
@@ -210,37 +187,6 @@ function App() {
       focused.then((fn) => fn());
     };
   }, []);
-
-  useEffect(() => {
-    const unlisten = listen("paste-error", () => {
-      toast.error(t("errors.pasteFailedTitle"), {
-        description: t("errors.pasteFailed"),
-      });
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [t]);
-
-  // Listen for model loading failures and show a toast
-  useEffect(() => {
-    const unlisten = listen<ModelStateEvent>("model-state-changed", (event) => {
-      if (event.payload.event_type === "loading_failed") {
-        toast.error(
-          t("errors.modelLoadFailed", {
-            model:
-              event.payload.model_name || t("errors.modelLoadFailedUnknown"),
-          }),
-          {
-            description: event.payload.error,
-          },
-        );
-      }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [t]);
 
   const checkOnboardingStatus = async () => {
     try {
@@ -351,8 +297,6 @@ function App() {
             panel inset from the window edges. On macOS the title bar
             is a transparent overlay, so `window-chrome-offset` clears the
             traffic lights. */}
-      {/* Only macOS has the transparent overlay strip, so the 32pt band at
-            the top of the window is ours to furnish. */}
       {platform() === "macos" && (
         <>
           {/* Stands in for the title bar the Overlay style takes away:

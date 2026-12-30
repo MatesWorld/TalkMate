@@ -64,6 +64,7 @@ pub struct Code {
     /// The QR code's secret, for a phone: 16 random bytes as 22 characters
     /// of URL-safe base64.
     pub secret: String,
+    pub model_link: Option<String>,
     expires: Instant,
     /// Whether the digits still have their try.
     digits_live: bool,
@@ -76,6 +77,7 @@ impl Code {
     pub fn new(now: Instant) -> anyhow::Result<Self> {
         Ok(Self {
             digits: digits()?,
+            model_link: None,
             secret: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(super::random::<16>()?),
             expires: now + LIFETIME,
             digits_live: true,

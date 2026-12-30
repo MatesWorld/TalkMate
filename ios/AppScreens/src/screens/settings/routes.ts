@@ -28,6 +28,7 @@ export type SettingsRoutes = {
   cost: undefined;
   // ./devices
   devices: undefined;
+  device: { id: string; name: string };
   // ./computer
   computer: undefined;
   /** Computer › Models: the computer's own models. */

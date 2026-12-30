@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// The pages that open from Settings.
 private enum SettingsPage: Hashable {
-    case setup, dictation, cleanup, keyboard, computer, devices, apiKeys, usage, about
+    case setup, dictation, cleanup, keyboard, devices, apiKeys, usage, about
 }
 
 /// TalkMate's settings: a short overview, where each row says what is set now and opens the page
@@ -12,9 +12,8 @@ private enum SettingsPage: Hashable {
 struct SettingsView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @Environment(\.scenePhase) private var scenePhase
+    @State private var deviceNames: [String] = []
     @State private var keyboardReady = KeyboardPreferences.keyboardSetUp
-    @State private var computer = ComputerStore.computer
-    @AppStorage(ComputerUse.key, store: KeyboardPreferences.store) private var computerInUse = true
     /// What this device uses its own API keys for, with only the keys that are saved.
     @State private var api = PersonalAPI.choice
     /// The providers with a key saved, read once the page shows.
@@ -35,9 +34,6 @@ struct SettingsView: View {
                         }
                     }
                     SettingsCard {
-                        link(.computer) {
-                            NavRow(icon: .laptop, title: "Computer", value: computer.map { computerInUse ? $0.name : "Off" } ?? "Not connected")
-                        }
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
                         link(.apiKeys) { NavRow(icon: .lockClosed, title: "API keys", value: savedKeys) }
                         link(.usage) { NavRow(icon: .histogram, title: "Usage", value: "Cloud transcription and cleanup") }
@@ -58,6 +54,7 @@ struct SettingsView: View {
         // The keyboard is set up in iOS Settings, and a computer on its own page, so check again on coming back.
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: ComputerStore.changed).receive(on: RunLoop.main)) { _ in refresh() }
+        .onReceive(coordinator.network.$computers.receive(on: RunLoop.main)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: APIKeys.changed).receive(on: RunLoop.main)) { _ in refresh() }
     }
 
@@ -72,7 +69,6 @@ struct SettingsView: View {
         case .dictation: DictationSettingsView(coordinator: coordinator)
         case .cleanup: CleanupSettingsView(coordinator: coordinator)
         case .keyboard: KeyboardSettingsView()
-        case .computer: ComputerView()
         case .devices: DevicesView(network: coordinator.network)
         case .apiKeys: APIKeysView()
         case .usage: UsageView()
@@ -81,8 +77,8 @@ struct SettingsView: View {
     }
 
     private func refresh() {
+        deviceNames = coordinator.network.computers.map(\.name) + coordinator.network.legacyComputers.map(\.name)
         keyboardReady = KeyboardPreferences.keyboardSetUp
-        computer = ComputerStore.computer
         api = PersonalAPI.choice
         keys = APIKeys.saved
     }
@@ -91,11 +87,10 @@ struct SettingsView: View {
 
     /// What the Devices row says: the computers this iPhone syncs with directly.
     private var devices: String {
-        let computers = coordinator.network.computers
-        return switch computers.count {
+        switch deviceNames.count {
         case 0: "None"
-        case 1: computers[0].name
-        default: "\(computers.count) computers"
+        case 1: deviceNames[0]
+        default: "\(deviceNames.count) computers"
         }
     }
 
@@ -763,7 +758,7 @@ struct LinkRow: View {
 
 /// A row that opens a page or a picker: an optional icon on a tile, the title over what is set there
 /// now, then a quiet arrow. A warning puts an amber dot before the arrow.
-private struct NavRow: View {
+struct NavRow: View {
     var icon: IconName?
     let title: String
     let value: String

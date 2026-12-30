@@ -26,6 +26,9 @@ public struct SyncPairingLink: Equatable, Sendable, Identifiable {
     /// The computer's addresses, the likeliest first: Wi-Fi, a cable, Tailscale.
     public let hosts: [String]
 
+    /// Optional second one-time code from this computer's model server.
+    public let models: PairingLink?
+
     public var id: String { computer + code }
 
     /// Reads `talkmate://sync?v=1&code=…&fp=…&port=…&id=…&name=…&host=…&host=…`. Unknown fields are
@@ -43,8 +46,63 @@ public struct SyncPairingLink: Equatable, Sendable, Identifiable {
               let name = first("name"), !name.isEmpty else { return nil }
         let hosts = items.filter { $0.0 == "host" }.map(\.1)
         guard !hosts.isEmpty, hosts.allSatisfy(PairingLink.isIPv4) else { return nil }
+        if let text = first("models") {
+            guard let link = PairingLink(text), !Set(hosts).isDisjoint(with: link.hosts) else { return nil }
+            models = link
+        } else {
+            models = nil
+        }
         (self.code, self.fingerprint, self.port, self.computer, self.name, self.hosts) = (code, fingerprint, port, computer, name, hosts)
     }
+}
+
+/// Each setting keeps its own revision. If both devices edited the same
+/// switch offline, off wins a tie (also when migrating older permissions).
+public struct PeerChoice: Codable, Sendable, Equatable {
+    public let revision: UInt64
+    public let on: Bool
+
+    public init(_ on: Bool, revision: UInt64 = 0) {
+        self.on = on
+        self.revision = revision
+    }
+
+    public func merged(with other: Self) -> Self {
+        if revision == other.revision { return on ? other : self }
+        return revision > other.revision ? self : other
+    }
+}
+
+public typealias PeerChoices = [String: PeerChoice]
+
+public extension Dictionary where Key == String, Value == PeerChoice {
+    static func initial(_ kinds: Set<SyncKind>) -> Self {
+        var result = Self(uniqueKeysWithValues: SyncKind.allCases.map { ($0.rawValue, PeerChoice(kinds.contains($0))) })
+        result["transcription"] = PeerChoice(false)
+        return result
+    }
+
+    mutating func change(_ field: String, on: Bool) {
+        guard let old = self[field], old.revision < UInt64.max else { return }
+        self[field] = PeerChoice(on, revision: old.revision + 1)
+    }
+
+    var sharedKinds: [SyncKind] { SyncKind.allCases.filter { self[$0.rawValue]?.on == true } }
+}
+
+/// The mobile client of the desktop's existing six-digit pairing protocol.
+/// The fingerprint is pinned on the network and confirmed by both sides.
+public final class PairingDigits {
+    private let exchange: PhonePairing
+    public init?(_ digits: String) {
+        guard digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        exchange = PhonePairing(digits: digits)
+    }
+    public var message: String { exchange.message() }
+    public func confirm(reply: String, fingerprint: String) -> String? {
+        exchange.confirmation(reply: reply, fingerprint: fingerprint)
+    }
+    public func verified(_ proof: String) -> Bool { exchange.verified(confirm: proof) }
 }
 
 /// A computer this iPhone syncs with. Its Device Key is kept apart, in the Keychain.
@@ -57,6 +115,9 @@ public struct SyncedComputer: Codable, Equatable, Sendable, Identifiable {
     public var hosts: [String]
     /// When the two last finished a sync.
     public var lastSynced: Date?
+    public var choices: PeerChoices?
+    /// The model connection belongs to this sync pairing only when the device IDs match.
+    public var modelDevice: String?
 
     public init(id: String, name: String, fingerprint: String, port: Int, hosts: [String]) {
         (self.id, self.name, self.fingerprint, self.port, self.hosts) = (id, name, fingerprint, port, hosts)
@@ -123,13 +184,15 @@ public struct PeerHello: Codable, Equatable, Sendable {
 /// The requests to a computer, as JSON.
 public enum PeerRequest {
     /// `POST /peer/v1/pair/link`: trades the QR code's secret for this iPhone's Device Key.
-    public static func pair(secret: String, phone: PeerHello) -> Data {
-        (try? JSONEncoder().encode(PairLink(secret: secret, device: phone))) ?? Data()
+    public static func pair(secret: String, phone: PeerHello, modelDevice: String? = nil, fresh: Bool = false) -> Data {
+        (try? JSONEncoder().encode(PairLink(secret: secret, device: phone, model_device: modelDevice, fresh: fresh))) ?? Data()
     }
 
     private struct PairLink: Encodable {
         let secret: String
         let device: PeerHello
+        let model_device: String?
+        let fresh: Bool
     }
 
     /// The computer's answer to a pairing.
@@ -137,6 +200,7 @@ public enum PeerRequest {
         /// The Device Key this iPhone sends with every request.
         public let key: String
         public let device: PeerHello
+        public let fresh: Bool?
     }
 }
 
@@ -203,7 +267,11 @@ public enum PeerSyncEngine {
 
     public static func refresh(ledger: String, id: String, local: some PeerSyncLocal) async throws {
         let device = Phone(local: local, send: { _ in throw PeerProblem.failed })
-        try await peerSyncRefresh(device: device, ledger: ledger, id: id, epoch: UUID().uuidString.lowercased())
+        do {
+            try await peerSyncRefresh(device: device, ledger: ledger, id: id, epoch: UUID().uuidString.lowercased())
+        } catch {
+            throw await device.failure ?? error
+        }
     }
 
     /// Only the kinds both devices share are sent or taken.

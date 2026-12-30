@@ -51,6 +51,17 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
     #expect(json["api"] as? Int == 1)
 }
 
+@Test func eitherSideCanRequestFreshPreferencesWhenPairingAgain() throws {
+    let phone = PeerHello(id: "phone", name: "iPad", system: "iPad")
+    let data = PeerRequest.pair(secret: secret, phone: phone, fresh: true)
+    let sent = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(sent["fresh"] as? Bool == true)
+    let current = Data(#"{"key":"test","device":{"id":"desk"},"fresh":true}"#.utf8)
+    let older = Data(#"{"key":"test","device":{"id":"desk"}}"#.utf8)
+    #expect(try JSONDecoder().decode(PeerRequest.Paired.self, from: current).fresh == true)
+    #expect(try JSONDecoder().decode(PeerRequest.Paired.self, from: older).fresh == nil)
+}
+
 @Test func refusalsSayWhatToDo() {
     let body = { (problem: String) in Data(#"{"error":{"problem":"\#(problem)","message":"no"}}"#.utf8) }
     #expect(PeerProblem(status: 200, body: Data()) == nil)
@@ -62,8 +73,14 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
     #expect(PeerProblem(status: 500, body: Data("not json".utf8)) == .failed)
 }
 
-@Test func clipboardSharingStartsOff() {
-    #expect(!SyncKind.defaults.contains(.clipboard))
+@Test func newPairsStartWithAllListsButNoTranscription() {
+    var choices = PeerChoices.initial(SyncKind.defaults)
+    #expect(choices.sharedKinds == SyncKind.allCases)
+    #expect(choices["transcription"]?.on == false)
+    choices.change("clipboard", on: false)
+    #expect(!choices.sharedKinds.contains(.clipboard))
+    #expect(choices["clipboard"]?.merged(with: PeerChoice(true, revision: 1)).on == false)
+    #expect(choices["clipboard"]?.merged(with: PeerChoice(true, revision: 2)).on == true)
 }
 
 @Test func computersThatWereSwitchedOffAreLeftOut() throws {
@@ -77,4 +94,17 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
     let new = try SyncedComputer.read(JSONEncoder().encode(old.paired))
     #expect(new.paired == old.paired)
     #expect(new.switchedOff.isEmpty)
+}
+
+@Test func aSingleScanKeepsBothPairingCodesAndTheirSeparateIdentities() throws {
+    let sync = "talkmate://sync?v=1&code=\(secret)&fp=\(fingerprint)&port=47821&id=pc&name=PC&host=192.168.1.20"
+    let server = String(repeating: "cd", count: 32)
+    let models = "talkmate%3A%2F%2Fpair%3Fv%3D2%26code%3D\(secret)%26fp%3D\(server)%26port%3D47956%26id%3Dai%26name%3DMy%2BPC%26host%3D"
+    let offer = try #require(SyncPairingLink(sync + "&models=" + models + "192.168.1.20"))
+    #expect(offer.computer == "pc" && offer.fingerprint == fingerprint)
+    #expect(offer.models?.server == "ai" && offer.models?.fingerprint == server)
+    #expect(offer.models?.name == "My PC")
+    #expect(SyncPairingLink(sync)?.models == nil)
+    #expect(SyncPairingLink(sync + "&models=invalid") == nil)
+    #expect(SyncPairingLink(sync + "&models=" + models + "192.168.1.21") == nil)
 }

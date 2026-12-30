@@ -1,14 +1,11 @@
+import { CopyLabel, COPY_LABEL_KEYS, type CopyState } from "./CopyLabel";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type WriteCard, type WriteNotice } from "@/bindings";
 import { BrandMark } from "@/components/icons/TalkMateLogo";
-import {
-  FallbackCheckmarkIcon,
-  FallbackXmarkIcon,
-  PencilIcon,
-} from "@/components/icons/sf";
+import { FallbackXmarkIcon, PencilIcon } from "@/components/icons/sf";
 import { FadingScroll } from "./FadingScroll";
 
 // How long a card waits before it goes by itself. While one shows, Escape,
@@ -36,14 +33,6 @@ const NOTICE_KEYS: Record<WriteNotice, string> = {
   declined: "write.notice.declined",
   not_pasted: "write.notice.notPasted",
 };
-
-const COPY_LABEL_KEYS = {
-  idle: "talkmateUi.common.copy",
-  copied: "talkmateUi.fallback.copied",
-  failed: "talkmateUi.fallback.copyFailed",
-} as const;
-
-type CopyState = keyof typeof COPY_LABEL_KEYS;
 
 const dismiss = () => void commands.cancelOperation();
 
@@ -108,25 +97,6 @@ const Press = React.forwardRef<
   );
 });
 Press.displayName = "Press";
-
-/** The copy button's labels, stacked so the button keeps the widest one's
-    width as Copy turns to Copied. */
-const CopyLabel: React.FC<{ state: CopyState }> = ({ state }) => {
-  const { t } = useTranslation();
-  return (
-    <span className="fb-copy-label" aria-hidden="true">
-      {(["idle", "copied", "failed"] as const).map((candidate) => (
-        <span
-          key={candidate}
-          className={`fb-copy-state${candidate === "copied" ? " fb-copied" : ""}${candidate === state ? "" : " hidden"}`}
-        >
-          {t(COPY_LABEL_KEYS[candidate])}
-          {candidate === "copied" && <FallbackCheckmarkIcon />}
-        </span>
-      ))}
-    </span>
-  );
-};
 
 type Control = "close" | "edit" | "main";
 

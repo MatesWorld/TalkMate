@@ -36,19 +36,7 @@ export function untilAiModels(
   wanted: (status: AiModelsStatus) => boolean,
   withinMs: number,
 ): Promise<void> {
-  const is = ({ status }: AiModelsStore) => !!status && wanted(status);
-  if (is(useAiModelsStore.getState())) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      stop();
-      resolve();
-    };
-    const stop = useAiModelsStore.subscribe((now) => {
-      if (is(now)) done();
-    });
-    const timer = setTimeout(done, withinMs);
-  });
+  return waitForModels(withinMs, wanted).then(() => {});
 }
 
 /** The text provider that runs a cleanup model on the computer. */
@@ -80,8 +68,15 @@ export function followAiModels() {
 export function firstAiModels(
   withinMs: number,
 ): Promise<AiModelsStatus | null> {
+  return waitForModels(withinMs, () => true);
+}
+
+function waitForModels(
+  withinMs: number,
+  wanted: (status: AiModelsStatus) => boolean,
+): Promise<AiModelsStatus | null> {
   const now = useAiModelsStore.getState().status;
-  if (now) return Promise.resolve(now);
+  if (now && wanted(now)) return Promise.resolve(now);
   return new Promise((resolve) => {
     const done = (status: AiModelsStatus | null) => {
       clearTimeout(timer);
@@ -89,7 +84,7 @@ export function firstAiModels(
       resolve(status);
     };
     const stop = useAiModelsStore.subscribe(({ status }) => {
-      if (status) done(status);
+      if (status && wanted(status)) done(status);
     });
     const timer = setTimeout(() => done(null), withinMs);
   });

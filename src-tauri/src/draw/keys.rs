@@ -77,8 +77,8 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
                 loop {
                     // Non-activating panels cannot rely on hover events, and
                     // a held mouse button belongs to the app under it.
-                    let event =
-                        listener.recv_timeout(cursor.timeout(gesture.pen_down, Instant::now()));
+                    let event = listener
+                        .recv_timeout(cursor.timeout(gesture.active.is_some(), Instant::now()));
                     let now = Instant::now();
                     if cursor.deadline.is_some_and(|at| now >= at) {
                         cursor.commit(app, now);
@@ -89,8 +89,8 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
                     let event = match event {
                         Ok(event) => event,
                         Err(handy_keys::Error::Timeout) => {
-                            if gesture.pen_down || cursor.deadline.is_some() {
-                                cursor.sample(app, gesture.pen_down, now);
+                            if gesture.active.is_some() || cursor.deadline.is_some() {
+                                cursor.sample(app, gesture.active.is_some(), now);
                             }
                             continue;
                         }
@@ -123,7 +123,7 @@ fn listen(app: &tauri::AppHandle, running: Arc<AtomicBool>) {
                         None => {}
                     }
                 }
-                if gesture.pen_down {
+                if gesture.active.is_some() {
                     super::lift(app, Pen::Cancel, Instant::now());
                 }
                 cursor.commit(app, Instant::now());
@@ -239,7 +239,6 @@ pub(super) type Triggers = [Option<Hotkey>; 3];
 /// Turns raw key events into pen actions. It holds no clock and no app
 /// state, so tests drive it directly.
 struct Gesture {
-    pen_down: bool,
     /// The Draw shortcut that put the pen down.
     active: Option<Hotkey>,
     generation: Option<u64>,
@@ -257,7 +256,6 @@ struct Gesture {
 impl Default for Gesture {
     fn default() -> Self {
         Self {
-            pen_down: false,
             active: None,
             generation: None,
             mask: Modifiers::empty(),
@@ -273,7 +271,7 @@ impl Gesture {
     /// Push to talk key between strokes. Escape cancels the dictation.
     fn commits_picture(&self, event: &KeyEvent) -> bool {
         event.is_key_down
-            && !self.pen_down
+            && self.active.is_none()
             && event.key != self.starting_key
             && event.key.is_some_and(|key| key != Key::Escape)
     }
@@ -285,7 +283,6 @@ impl Gesture {
         context: Option<Context>,
     ) -> Option<Pen> {
         if let Some(context) = context.filter(|c| self.generation != Some(c.generation)) {
-            self.pen_down = false;
             self.active = None;
             self.generation = Some(context.generation);
             self.mask = context
@@ -333,13 +330,7 @@ impl Gesture {
             return self.lift(Pen::Up);
         };
         let modifiers = event.modifiers - self.mask;
-        if self.pen_down {
-            let Some(trigger) = self
-                .active
-                .or_else(|| context.triggers.iter().flatten().next().copied())
-            else {
-                return self.lift(Pen::Up);
-            };
+        if let Some(trigger) = self.active {
             if joined {
                 return self.lift(Pen::Cancel);
             }
@@ -379,7 +370,6 @@ impl Gesture {
         self.held
             .retain(|_, down_at| now.duration_since(*down_at) <= HELD_KEY_MEMORY);
         if let Some(trigger) = start.filter(|_| self.held.is_empty() && context.recording) {
-            self.pen_down = true;
             self.active = Some(trigger);
             return Some(Pen::Down);
         }
@@ -387,8 +377,7 @@ impl Gesture {
     }
 
     fn lift(&mut self, pen: Pen) -> Option<Pen> {
-        self.active = None;
-        std::mem::take(&mut self.pen_down).then_some(pen)
+        self.active.take().map(|_| pen)
     }
 }
 

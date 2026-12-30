@@ -112,7 +112,7 @@ impl VocabularyMasker {
                 }
                 masked = replaced;
                 insertions.push(Insertion {
-                    sentence_start_capital: starts_lowercase(&surface)
+                    sentence_start_capital: surface.chars().next().is_some_and(char::is_lowercase)
                         && term.chars().next().is_some_and(char::is_uppercase),
                     term: surface,
                     id,
@@ -368,12 +368,6 @@ fn token_contains_joining_symbol(token: &str) -> bool {
         .any(|c| !c.is_alphanumeric() && !c.is_whitespace() && c != '_' && c != '$')
 }
 
-/// `ranges` must be ascending and non-overlapping, which `whole_token_ranges`
-/// guarantees.
-fn starts_lowercase(text: &str) -> bool {
-    text.chars().next().is_some_and(char::is_lowercase)
-}
-
 /// Whether a restored word opens a sentence: what comes before it, in the
 /// output and then the document, ends a sentence or a line, ignoring opening
 /// quotes and brackets.
@@ -394,6 +388,8 @@ fn opens_sentence(preceding: &str, output_before: &str) -> bool {
     TextInsertionFormatter::is_clearly_sentence_start(&before)
 }
 
+/// `ranges` must be ascending and non-overlapping, which `whole_token_ranges`
+/// guarantees.
 fn replace_ranges(text: &str, ranges: &[Range<usize>], replacement: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
@@ -610,14 +606,18 @@ mod tests {
         assert_eq!(masked.insertions[0].count, 1);
     }
 
-    #[test]
-    fn restore_refuses_a_dropped_id() {
-        let insertions = vec![Insertion {
+    fn talkmate_insertions(count: usize) -> [Insertion; 1] {
+        [Insertion {
             term: "TalkMate".into(),
             id: "ZQ4801".into(),
-            count: 1,
+            count,
             sentence_start_capital: false,
-        }];
+        }]
+    }
+
+    #[test]
+    fn restore_refuses_a_dropped_id() {
+        let insertions = talkmate_insertions(1);
         assert_eq!(
             VocabularyMasker::restore("nothing left", &insertions, ""),
             None
@@ -626,12 +626,7 @@ mod tests {
 
     #[test]
     fn restore_refuses_invented_ids_but_allows_fewer() {
-        let insertions = vec![Insertion {
-            term: "TalkMate".into(),
-            id: "ZQ4801".into(),
-            count: 2,
-            sentence_start_capital: false,
-        }];
+        let insertions = talkmate_insertions(2);
         // Two inserted, one back: a deleted stutter, fine.
         assert_eq!(
             VocabularyMasker::restore("Only ZQ4801 remains.", &insertions, ""),
@@ -646,12 +641,7 @@ mod tests {
 
     #[test]
     fn restore_ignores_a_fused_id_and_reads_it_as_missing() {
-        let insertions = vec![Insertion {
-            term: "TalkMate".into(),
-            id: "ZQ4801".into(),
-            count: 1,
-            sentence_start_capital: false,
-        }];
+        let insertions = talkmate_insertions(1);
         assert_eq!(
             VocabularyMasker::restore("wordZQ4801", &insertions, ""),
             None

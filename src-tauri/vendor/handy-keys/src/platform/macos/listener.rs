@@ -172,11 +172,7 @@ fn shortcut_key(event: &CGEvent, physical: Option<Key>) -> Option<Key> {
     if len == 1 && chars[0] <= 127 {
         let letter = chars[0] as u8;
         if letter.is_ascii_alphabetic() {
-            return (letter as char)
-                .to_ascii_lowercase()
-                .to_string()
-                .parse()
-                .ok();
+            return (letter as char).to_string().parse().ok();
         }
         if letter.is_ascii_graphic() {
             return None;
@@ -255,15 +251,13 @@ unsafe extern "C-unwind" fn event_tap_callback(
                     CGEventField::KeyboardEventKeycode,
                 ) as u16;
 
-                let key = keycode_to_key(keycode);
-
                 // Skip keycodes we can't map (e.g. special function keys like
                 // Mission Control's 0xA0, or the Globe key's configured action).
                 // A key-less KeyEvent carries no usable information, and the
                 // Windows/Linux backends already emit mapped keys only.
-                if key.is_none() {
+                let Some(key) = keycode_to_key(keycode) else {
                     return event.as_ptr();
-                }
+                };
 
                 // Autorepeat carries no new edge, and unlike Windows and Linux,
                 // macOS keeps repeating the held key across modifier changes.
@@ -277,23 +271,21 @@ unsafe extern "C-unwind" fn event_tap_callback(
                 if is_autorepeat {
                     should_block = state.blocked_keys.contains(&keycode);
                 } else {
-                    should_block = state.should_block(modifiers, key)
+                    should_block = state.should_block(modifiers, Some(key))
                         || state.conditional.as_ref().is_some_and(|(hotkey, claim)| {
                             hotkey.modifiers.matches(modifiers)
-                                && hotkey.key == shortcut_key(cg_event, key)
+                                && hotkey.key == shortcut_key(cg_event, Some(key))
                                 && claim()
                         });
                     if should_block {
-                        if let Some(key) = key {
-                            state.held.insert(key);
-                        }
+                        state.held.insert(key);
                         state.blocked_keys.insert(keycode);
                     } else {
                         state.blocked_keys.remove(&keycode);
                     }
                     let _ = state.event_sender.send(KeyEvent {
                         modifiers,
-                        key,
+                        key: Some(key),
                         is_key_down: true,
                         changed_modifier: None,
                     });
@@ -305,22 +297,18 @@ unsafe extern "C-unwind" fn event_tap_callback(
                     CGEventField::KeyboardEventKeycode,
                 ) as u16;
 
-                let key = keycode_to_key(keycode);
-
                 // Skip unmapped keycodes (same as KeyDown)
-                if key.is_none() {
+                let Some(key) = keycode_to_key(keycode) else {
                     return event.as_ptr();
-                }
+                };
 
                 // Block key up if we blocked key down (to be consistent)
                 should_block = state.blocked_keys.remove(&keycode);
-                if let Some(key) = key {
-                    state.held.remove(&key);
-                }
+                state.held.remove(&key);
 
                 let _ = state.event_sender.send(KeyEvent {
                     modifiers,
-                    key,
+                    key: Some(key),
                     is_key_down: false,
                     changed_modifier: None,
                 });

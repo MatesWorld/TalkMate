@@ -279,7 +279,6 @@ mod tests {
         assert_eq!(result, "cafe\u{301} X");
     }
 
-    // Ported from VoiceShortcutExpanderTests.testExpandsWholeWordsOnly.
     #[test]
     fn expands_whole_words_only() {
         let voice_shortcuts = [shortcut("addr", "123 Main Street")];
@@ -289,7 +288,6 @@ mod tests {
         assert_eq!(result, "Send 123 Main Street to myaddr list.");
     }
 
-    // Ported from VoiceShortcutExpanderTests.testReplacementContainingTemplateMetacharactersIsInsertedLiterally.
     #[test]
     fn replacement_containing_template_metacharacters_is_inserted_literally() {
         let voice_shortcuts = [shortcut("price", "$0.99 (use \\n for newline)")];
@@ -299,7 +297,6 @@ mod tests {
         assert_eq!(result, "The $0.99 (use \\n for newline) applies.");
     }
 
-    // Ported from VoiceShortcutExpanderTests.testReplacementTextIsNeverRescannedByOtherShortcuts.
     #[test]
     fn replacement_text_is_never_rescanned_by_other_shortcuts() {
         let voice_shortcuts = [shortcut("btw", "by the way"), shortcut("way", "Willow Ave")];
@@ -313,7 +310,6 @@ mod tests {
         assert_eq!(reversed, result);
     }
 
-    // Ported from VoiceShortcutExpanderTests.testLongestAbbreviationWinsRegardlessOfCreationOrder.
     #[test]
     fn longest_abbreviation_wins_regardless_of_creation_order() {
         let voice_shortcuts = [
@@ -331,7 +327,6 @@ mod tests {
         );
     }
 
-    // Ported from VoiceShortcutExpanderTests.testExpandsCaseInsensitively.
     #[test]
     fn expands_case_insensitively() {
         let voice_shortcuts = [shortcut("brb", "be right back")];

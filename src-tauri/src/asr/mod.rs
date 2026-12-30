@@ -266,13 +266,6 @@ impl SpeechModel {
         }
     }
 
-    /// Whether a one-word recording is decoded after the user's recent speech
-    /// (see [`recent_speech`]): Parakeet's word timings let the recording keep
-    /// only its own words.
-    fn hears_recent_speech(&self) -> bool {
-        self.is_parakeet()
-    }
-
     /// Whether the live transcript waits for a pause before decoding the words
     /// since the last finished window. Qwen3-ASR takes about a second per
     /// window, too slow to redo on every update; Rumble was measured the same
@@ -481,7 +474,7 @@ impl TalkMateAsr {
         is_cancelled: impl Fn() -> bool + Sync,
     ) -> Result<String> {
         let plan = cache.map_or_else(|| self.plan(), |cache| cache.plan().clone());
-        let mut recent = plan.model.hears_recent_speech();
+        let mut recent = plan.model.is_parakeet();
         let mut result = self.transcribe_recording(
             &plan,
             samples,
@@ -499,7 +492,7 @@ impl TalkMateAsr {
         if let Err(error) = &result {
             if crate::talkmate_server::left_paired(error) {
                 let plan = self.own_plan(error);
-                recent = plan.model.hears_recent_speech();
+                recent = plan.model.is_parakeet();
                 result = self.transcribe_recording(
                     &plan,
                     samples,
@@ -755,16 +748,7 @@ impl TalkMateAsr {
         is_stopped: impl Fn() -> bool,
         is_cancelled: impl Fn() -> bool + Sync,
     ) -> Result<()> {
-        let skip_silent = cache.model().segment_policy().skip_silent_windows;
-        for segment in segmenter.segments(heard, false) {
-            if cache.cached(&segment).is_some()
-                || (skip_silent && !may_hold_speech(segment.kept_samples()))
-            {
-                continue;
-            }
-            if is_stopped() {
-                return Ok(());
-            }
+        let decode = |segment: Segment| -> Result<()> {
             cancellation::check(&is_cancelled)?;
             let Some(audio) = read(segment.window.clone()) else {
                 anyhow::bail!("recording ended before its window was read");
@@ -778,6 +762,19 @@ impl TalkMateAsr {
                     &is_cancelled,
                 )
             })?;
+            Ok(())
+        };
+        let skip_silent = cache.model().segment_policy().skip_silent_windows;
+        for segment in segmenter.segments(heard, false) {
+            if cache.cached(&segment).is_some()
+                || (skip_silent && !may_hold_speech(segment.kept_samples()))
+            {
+                continue;
+            }
+            if is_stopped() {
+                return Ok(());
+            }
+            decode(segment)?;
         }
         // Lookaheads come after the windows: the release path decodes a
         // missing window, never a lookahead.
@@ -788,19 +785,7 @@ impl TalkMateAsr {
             if is_stopped() {
                 return Ok(());
             }
-            cancellation::check(&is_cancelled)?;
-            let Some(audio) = read(lookahead.window.clone()) else {
-                anyhow::bail!("recording ended before its window was read");
-            };
-            cache.get_or_decode(&lookahead, &is_cancelled, || {
-                self.transcribe_segment(
-                    cache.plan(),
-                    &lookahead,
-                    lookahead.prepare(audio),
-                    vocabulary,
-                    &is_cancelled,
-                )
-            })?;
+            decode(lookahead)?;
         }
         Ok(())
     }
@@ -1186,7 +1171,7 @@ mod speech_model_tests {
         assert_eq!(SpeechFamily::named("a_new_family", true), None);
         let terms = [RecognitionTerm::new("TalkMate")];
         let pro = speech_model("fluid_speech_pro");
-        assert!(pro.is_parakeet() && pro.hears_recent_speech());
+        assert!(pro.is_parakeet());
         let qwen = speech_model("qwen3_asr");
         assert_eq!(qwen.prompt_terms(&[], &terms), ["TalkMate"]);
         assert!(qwen.transcribes_live_at_pauses());

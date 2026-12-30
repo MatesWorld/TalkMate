@@ -25,6 +25,8 @@ pub mod licensing;
 mod live_api;
 mod live_transcription;
 mod login_entry;
+#[cfg(target_os = "macos")]
+mod macos_capture;
 mod managers;
 mod memory;
 mod model_move;
@@ -50,6 +52,8 @@ mod typed_shortcuts;
 mod usage;
 mod utils;
 mod window_presentation;
+#[cfg(windows)]
+mod windows_capture;
 mod write;
 
 pub use cli::CliArgs;
@@ -186,9 +190,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     // on macOS before the user is ready.
 
     app_handle.manage(commands::microphone_check::MicrophoneCheck::default());
-    let recording_manager = Arc::new(
-        AudioRecordingManager::new(app_handle).expect("Failed to initialize recording manager"),
-    );
+    let recording_manager = Arc::new(AudioRecordingManager::new(app_handle));
     #[cfg(target_os = "macos")]
     AudioRecordingManager::watch_microphone(&recording_manager);
     let history_manager =

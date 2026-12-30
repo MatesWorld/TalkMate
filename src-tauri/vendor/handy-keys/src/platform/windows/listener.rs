@@ -943,6 +943,12 @@ pub(crate) mod tests {
         )
     }
 
+    fn blocking_hotkeys(
+        ctx: &HookContext,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashSet<crate::Hotkey>> {
+        ctx.blocking_hotkeys.as_ref().unwrap().lock().unwrap()
+    }
+
     fn keyboard_event(vk: VIRTUAL_KEY) -> KBDLLHOOKSTRUCT {
         KBDLLHOOKSTRUCT {
             vkCode: vk.0 as u32,
@@ -1008,12 +1014,7 @@ pub(crate) mod tests {
         assert!(process_keyboard_event(&mut ctx, &alt, true).0);
         rx.try_recv().unwrap();
         let chord = "alt_left+w".parse().unwrap();
-        ctx.blocking_hotkeys
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .insert(chord);
+        blocking_hotkeys(&ctx).insert(chord);
         for _ in 0..2 {
             for down in [true, false] {
                 assert!(process_keyboard_event(&mut ctx, &w, down).0);
@@ -1028,12 +1029,7 @@ pub(crate) mod tests {
             rx.try_recv().unwrap().changed_modifier,
             Some(Modifiers::OPT_LEFT)
         );
-        ctx.blocking_hotkeys
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .remove(&chord);
+        blocking_hotkeys(&ctx).remove(&chord);
         assert!(!process_keyboard_event(&mut ctx, &w, true).0);
     }
 
@@ -1042,12 +1038,7 @@ pub(crate) mod tests {
         let (mut ctx, rx) = test_context(Some("alt_left".parse().unwrap()));
         assert!(process_keyboard_event(&mut ctx, &keyboard_event(VK_LMENU), true).0);
         let _ = rx.try_recv().unwrap();
-        ctx.blocking_hotkeys
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .insert("alt_left+enter".parse().unwrap());
+        blocking_hotkeys(&ctx).insert("alt_left+enter".parse().unwrap());
         assert!(process_keyboard_event(&mut ctx, &keyboard_event(VIRTUAL_KEY(0x0D)), true).0);
         let enter = rx.try_recv().unwrap();
         assert_eq!(enter.modifiers, Modifiers::OPT_LEFT);
@@ -1066,12 +1057,7 @@ pub(crate) mod tests {
         let (mut ctx, rx) = test_context(Some("enter".parse().unwrap()));
         let enter = keyboard_event(VIRTUAL_KEY(0x0D));
         assert!(process_keyboard_event(&mut ctx, &enter, true).0);
-        ctx.blocking_hotkeys
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .clear();
+        blocking_hotkeys(&ctx).clear();
         assert!(process_keyboard_event(&mut ctx, &enter, true).0);
         assert!(process_keyboard_event(&mut ctx, &enter, false).0);
         assert!(!process_keyboard_event(&mut ctx, &enter, true).0);
@@ -1224,12 +1210,7 @@ pub(crate) mod tests {
     fn blocked_release_stays_blocked_after_binding_is_removed() {
         let (mut ctx, _) = test_context(Some(crate::Hotkey::new(Modifiers::OPT, None).unwrap()));
         assert!(process_keyboard_event(&mut ctx, &keyboard_event(VK_LMENU), true).0);
-        ctx.blocking_hotkeys
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .clear();
+        blocking_hotkeys(&ctx).clear();
         assert!(process_keyboard_event(&mut ctx, &keyboard_event(VK_LMENU), false).0);
         assert!(!process_keyboard_event(&mut ctx, &keyboard_event(VK_LMENU), true).0);
         assert!(!process_keyboard_event(&mut ctx, &keyboard_event(VK_LMENU), false).0);

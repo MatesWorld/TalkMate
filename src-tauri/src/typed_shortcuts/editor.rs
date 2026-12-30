@@ -189,7 +189,7 @@ unsafe fn preceding(
     expected: &str,
 ) -> Option<(IUIAutomationTextRange, u32)> {
     let range = caret.Clone().ok()?;
-    let mut count = i32::try_from(expected.chars().count()).ok()?;
+    let count = i32::try_from(expected.chars().count()).ok()?;
     if count == 0 {
         return None;
     }
@@ -207,7 +207,7 @@ unsafe fn preceding(
         if actual == expected {
             return Some((range, moved as u32));
         }
-        if !actual.ends_with(&expected) || count == 0 {
+        if !actual.ends_with(&expected) {
             return None;
         }
         if range
@@ -218,7 +218,6 @@ unsafe fn preceding(
             return None;
         }
         moved -= 1;
-        count -= 1;
     }
     None
 }

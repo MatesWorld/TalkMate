@@ -4,26 +4,21 @@
 //! Without Screen Recording permission, no picture is taken, and macOS is
 //! never asked for it here.
 
-use std::ptr::NonNull;
-use std::sync::mpsc;
 use std::time::Duration;
 
-use block2::RcBlock;
-use objc2::rc::Retained;
 use objc2::AnyThread;
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGImage;
-use objc2_foundation::{NSArray, NSDictionary, NSError};
-use objc2_screen_capture_kit::{
-    SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
-};
+use objc2_foundation::{NSArray, NSDictionary};
+use objc2_screen_capture_kit::{SCContentFilter, SCStreamConfiguration, SCWindow};
 use objc2_vision::{
     VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
 };
 
 use super::super::super::window_text::Picture;
 use super::in_front;
+use crate::macos_capture::{capture_image, shareable_content};
 
 /// The longest side of the picture, in pixels: enough for text, and quick
 /// to read.
@@ -43,12 +38,6 @@ extern "C" {
     /// Whether TalkMate may record the screen. It never asks.
     fn CGPreflightScreenCaptureAccess() -> bool;
 }
-
-/// Hands a value from a completion handler to the thread that waits for it.
-struct Sent<T>(T);
-// SAFETY: the value is only moved to the waiting thread, never shared.
-unsafe impl Send for Sent<Retained<SCShareableContent>> {}
-unsafe impl Send for Sent<CFRetained<CGImage>> {}
 
 /// The lines of text `window` of app `pid` shows, top to bottom. None when
 /// the app is no longer in front, or when the picture or its text cannot be
@@ -85,26 +74,6 @@ pub(super) fn read(
     recognize(&image)
 }
 
-fn shareable_content(wait: Duration) -> Option<Retained<SCShareableContent>> {
-    let (sender, receiver) = mpsc::sync_channel(1);
-    let handler = RcBlock::new(
-        move |content: *mut SCShareableContent, _error: *mut NSError| {
-            let content = unsafe { Retained::retain(content) };
-            let _ = sender.try_send(content.map(Sent));
-        },
-    );
-    unsafe {
-        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
-            true, true, &handler,
-        );
-    }
-    receiver
-        .recv_timeout(wait)
-        .ok()
-        .flatten()
-        .map(|sent| sent.0)
-}
-
 /// A picture of `window` alone.
 fn take(window: &SCWindow, wait: Duration) -> Option<CFRetained<CGImage>> {
     let filter = unsafe {
@@ -123,23 +92,7 @@ fn take(window: &SCWindow, wait: Duration) -> Option<CFRetained<CGImage>> {
         configuration.setHeight((frame.size.height * fit).round().max(1.0) as usize);
         configuration.setShowsCursor(false);
     }
-    let (sender, receiver) = mpsc::sync_channel(1);
-    let handler = RcBlock::new(move |image: *mut CGImage, _error: *mut NSError| {
-        let image = NonNull::new(image).map(|image| unsafe { CFRetained::retain(image) });
-        let _ = sender.try_send(image.map(Sent));
-    });
-    unsafe {
-        SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
-            &filter,
-            &configuration,
-            Some(&handler),
-        );
-    }
-    receiver
-        .recv_timeout(wait)
-        .ok()
-        .flatten()
-        .map(|sent| sent.0)
+    capture_image(&filter, &configuration, wait)
 }
 
 /// The lines of text in `image`, top to bottom, left to right.

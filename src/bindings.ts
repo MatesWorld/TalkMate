@@ -2002,7 +2002,7 @@ export type HistoryEntry = { id: number; file_name: string; timestamp: number; s
  * Drawn while dictating, in number order.
  */
 screenshots?: Screenshot[] }
-export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number } | { action: "recordings_expired"; ids: number[] } | { action: "synced" }
+export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "recordings_expired"; ids: number[] } | { action: "synced" }
 export type KeyboardImplementation = "tauri" | "handy_keys"
 export type Kind = "shortcut" | "vocabulary" | "note" | "dictation" | "clipboard" |
 /**

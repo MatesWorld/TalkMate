@@ -586,8 +586,8 @@ public enum LiveTranscription {
                 if !languageHints.isEmpty { transcription["languages"] = languageHints }
                 inputAudio["transcription"] = transcription
             }
-            let prompt = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let sessionInstructions = prompt.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackRealtimeInstructions
+            let sessionInstructions = realtimeInstructions(instructions, languages: languages, fallback: true)
+                ?? fallbackRealtimeInstructions
             return jsonString([
                 "type": "session.update",
                 "session": [
@@ -644,19 +644,31 @@ public enum LiveTranscription {
     }
 
     /// Sent at Stop: commits the recording, and for GPT-Realtime-2.1 requests a text-only cleaned response.
-    public static func endEvents(_ provider: APIProvider, realtime: Bool = false, instructions: String? = nil) -> [String] {
+    public static func endEvents(_ provider: APIProvider, realtime: Bool = false, instructions: String? = nil,
+                                 languages: [String] = []) -> [String] {
         guard provider == .openai, realtime else { return [end(provider)] }
         var response: [String: Any] = [
             "output_modalities": ["text"],
             "reasoning": ["effort": "low"],
         ]
-        if let prompt = instructions?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {
+        if let prompt = realtimeInstructions(instructions, languages: languages, fallback: false) {
             response["instructions"] = prompt
         }
         return [
             #"{"type":"input_audio_buffer.commit"}"#,
             jsonString(["type": "response.create", "response": response]),
         ]
+    }
+
+    private static func realtimeInstructions(_ instructions: String?, languages: [String], fallback: Bool) -> String? {
+        let trimmed = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = (trimmed?.isEmpty == false) ? trimmed : (fallback ? fallbackRealtimeInstructions : nil)
+        guard let base else { return nil }
+        let languageHints = VocabularyMatcher.speechLanguages(languages)
+        guard !languageHints.isEmpty, !base.contains("Expected spoken language") else { return base }
+        let encoded = (try? JSONSerialization.data(withJSONObject: languageHints))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return "\(base) Expected spoken language(s) (ISO codes): \(encoded). Transcribe in the spoken language without translating."
     }
 
     private static func jsonString(_ body: [String: Any]) -> String {

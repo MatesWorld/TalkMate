@@ -25,6 +25,16 @@ public enum ContextualCleanup {
         cleanupWindow(before: context.before ?? "", after: context.after ?? "")
             .map { .init(preceding: $0.preceding, following: $0.following) }
     }
+
+    /// The text around the cursor for one-pass cloud audio dictation (such as GPT-Realtime-2.1).
+    /// Checks the original untrimmed cursor text for secrets first so a label like "Password:" on
+    /// an earlier line is never trimmed away before privacy filtering runs.
+    public static func realtimeWindow(_ context: DocumentContext) -> CleanupContext? {
+        if contextIsPrivate(before: context.before ?? "", after: context.after ?? "") {
+            return nil
+        }
+        return window(context)
+    }
 }
 
 extension ComputerStatus {

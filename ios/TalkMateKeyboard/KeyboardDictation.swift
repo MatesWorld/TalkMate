@@ -1147,9 +1147,10 @@ final class KeyboardDictation {
             api.openaiRealtime = live.realtime
         }
         let window = context.flatMap(ContextualCleanup.window)
+        let realtimeWindow = context.flatMap(ContextualCleanup.realtimeWindow)
         let keywords = terms.map(\.term)
         let realtimeInstructions = (api.usesRealtime || (computerAvailable && computerStatus?.openaiRealtime == true))
-            ? CleanupPrompt.audioInstructions(for: settings, context: window) : nil
+            ? CleanupPrompt.audioInstructions(for: settings, context: realtimeWindow) : nil
         let installed = SharedModels.speech == model
         let localLoaded = installed && speech.isLoadedSync(recording.speechDirectory)
         // Before a load, memory the cleanup model holds counts: the load unloads it first (`speechMayLoad`).
@@ -1240,7 +1241,7 @@ final class KeyboardDictation {
                                                                  realtime: api.usesRealtime, keywords: keywords,
                                                                  instructions: api.usesRealtime ? realtimeInstructions : nil)
                     }
-                    let text = api.usesRealtime ? CleanupPrompt.audioText(reply, context: window) : reply
+                    let text = api.usesRealtime ? CleanupPrompt.audioText(reply, context: realtimeWindow) : reply
                     heard = true
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
@@ -1263,7 +1264,7 @@ final class KeyboardDictation {
                 ) {
                     (heard, ownModelHeard) = (true, true)
                     let text = computerStatus?.openaiRealtime == true
-                        ? CleanupPrompt.audioText(output.text, context: window)
+                        ? CleanupPrompt.audioText(output.text, context: realtimeWindow)
                         : output.text
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {

@@ -192,17 +192,19 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     #expect(realtimeSetup.value(forKeyPath: "session.type") as? String == "realtime")
     #expect(realtimeSetup.value(forKeyPath: "session.output_modalities") as? [String] == ["text"])
     #expect(realtimeSetup.value(forKeyPath: "session.reasoning.effort") as? String == "low")
-    #expect(realtimeSetup.value(forKeyPath: "session.instructions") as? String == "Clean up dictation.")
+    #expect(realtimeSetup.value(forKeyPath: "session.instructions") as? String
+            == #"Clean up dictation. Expected spoken language(s) (ISO codes): ["en","es"]. Transcribe in the spoken language without translating."#)
     #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.model") as? String == "gpt-live-transcribe")
     #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.keywords") as? [String] == ["TalkMate"])
     #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.languages") as? [String] == ["en", "es"])
 
-    let endEvents = LiveTranscription.endEvents(.openai, realtime: true, instructions: "Final rules")
+    let endEvents = LiveTranscription.endEvents(.openai, realtime: true, instructions: "Final rules", languages: ["YUE", "en"])
     #expect(endEvents.count == 2)
     let responseCreate = try #require(JSONSerialization.jsonObject(with: Data(endEvents[1].utf8)) as? NSDictionary)
     #expect(responseCreate["type"] as? String == "response.create")
     #expect(responseCreate.value(forKeyPath: "response.output_modalities") as? [String] == ["text"])
-    #expect(responseCreate.value(forKeyPath: "response.instructions") as? String == "Final rules")
+    #expect(responseCreate.value(forKeyPath: "response.instructions") as? String
+            == #"Final rules Expected spoken language(s) (ISO codes): ["yue","en"]. Transcribe in the spoken language without translating."#)
 
     var transcript = LiveTranscript(realtime: true)
     #expect(try transcript.update(["type": "conversation.item.input_audio_transcription.delta", "delta": "um hi"], provider: .openai, ended: false) == false)

@@ -99,16 +99,17 @@ pub(super) fn read(
     if !picture.wanted() || !in_front(pid) || !same_focus() {
         return None;
     }
-    // Fail closed if Vision OCR fails: never return an unscanned PNG.
+    // Fail closed if Vision OCR fails or yields no readable text: never return
+    // an unscanned or unreadable PNG.
     let lines = recognize(&image)?;
+    if !lines.iter().any(|line| !line.trim().is_empty()) {
+        return None;
+    }
     let encoded = if picture.wants_image() {
         encode_cgimage(&image)
     } else {
         None
     };
-    if lines.is_empty() && encoded.is_none() {
-        return None;
-    }
     Some((lines, encoded))
 }
 
@@ -202,21 +203,19 @@ fn recognize(image: &CGImage) -> Option<Vec<String>> {
     handler
         .performRequests_error(&NSArray::from_slice(&[as_request]))
         .ok()?;
-    let mut lines: Vec<(i64, f64, String)> = request
-        .results()?
-        .iter()
-        .filter_map(|observation| {
-            let text = observation
-                .topCandidates(1)
-                .firstObject()?
-                .string()
-                .to_string();
-            // Vision measures from the bottom left, from 0 to 1.
-            let frame = unsafe { observation.boundingBox() };
-            let top = 1.0 - (frame.origin.y + frame.size.height);
-            Some(((top / ROW).round() as i64, frame.origin.x, text))
-        })
-        .collect();
+    let results = request.results()?;
+    let mut lines: Vec<(i64, f64, String)> = Vec::new();
+    for observation in results.iter() {
+        let text = observation
+            .topCandidates(1)
+            .firstObject()?
+            .string()
+            .to_string();
+        // Vision measures from the bottom left, from 0 to 1.
+        let frame = unsafe { observation.boundingBox() };
+        let top = 1.0 - (frame.origin.y + frame.size.height);
+        lines.push(((top / ROW).round() as i64, frame.origin.x, text));
+    }
     lines.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     Some(lines.into_iter().map(|(_, _, text)| text).collect())
 }

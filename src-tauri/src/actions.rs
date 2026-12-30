@@ -643,26 +643,39 @@ struct CleanupReport {
     local_retry: Option<CleanupAttempt>,
 }
 
+fn screen_image_permitted(
+    session: &DictationSession,
+    settings: &crate::settings::AppSettings,
+) -> bool {
+    !session.cloud.paired
+        && session.conversation.is_some()
+        && settings.screen_vocabulary
+        && settings.realtime_screen_image
+        && (!session.write || settings.write_screen_text == Some(true))
+}
+
 fn audio_speech_instructions(session: &DictationSession, has_image: bool) -> String {
     let context = session.model_cursor();
     let spellings = session.spellings();
     let conversation = session.conversation.as_deref().unwrap_or_default();
     if session.write {
-        talkmate_core::cleanup::chat::audio_request_instructions_with_image(
+        talkmate_core::cleanup::chat::audio_request_instructions_with_options(
             &spellings,
             context.as_ref(),
             conversation,
             has_image,
+            &session.cloud_languages,
         )
     } else {
         let styling = session.cleanup_styling();
-        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_image(
+        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_options(
             styling.style,
             styling.format,
             &spellings,
             context.as_ref(),
             conversation,
             has_image,
+            &session.cloud_languages,
         );
         practice::instructions(instructions, session.practice).into_owned()
     }
@@ -677,11 +690,10 @@ pub(crate) async fn cloud_transcript(
 ) -> anyhow::Result<String> {
     let realtime = provider == CloudSpeech::OpenaiApi && session.cloud.openai_realtime;
     let context = session.model_cursor();
+    let allow_image = realtime && screen_image_permitted(session, &get_settings(app));
     if session.cloud.live(provider) {
         let end = if realtime {
-            let image = (!session.cloud.paired && session.conversation.is_some())
-                .then(|| session.screen_image.clone())
-                .flatten();
+            let image = allow_image.then(|| session.screen_image.clone()).flatten();
             crate::live_api::LiveFinish {
                 instructions: Some(audio_speech_instructions(session, image.is_some())),
                 image,
@@ -743,9 +755,7 @@ pub(crate) async fn cloud_transcript(
         });
     }
     if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
-        let image = (realtime && !session.cloud.paired && session.conversation.is_some())
-            .then(|| session.screen_image.clone())
-            .flatten();
+        let image = allow_image.then(|| session.screen_image.clone()).flatten();
         let options = crate::talkmate_server::ApiSpeechOptions {
             keywords: session.spellings(),
             languages: session.cloud_languages.clone(),
@@ -3321,5 +3331,48 @@ mod tests {
             cleanup_timeout(Duration::from_secs(120)),
             Duration::from_millis(9_600)
         );
+    }
+
+    #[test]
+    fn screen_image_upload_rechecks_current_consent_at_submission() {
+        let mut session = test_session(super::TextMode::Clean);
+        session.conversation = Some("context".into());
+        session.screen_image = Some("data:image/png;base64,AAAA".into());
+        let mut settings = crate::settings::AppSettings {
+            screen_vocabulary: true,
+            realtime_screen_image: true,
+            write_screen_text: Some(true),
+            ..Default::default()
+        };
+        assert!(super::screen_image_permitted(&session, &settings));
+
+        // Turning off picture sharing blocks upload even if a picture was captured.
+        settings.realtime_screen_image = false;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        settings.realtime_screen_image = true;
+
+        // Turning off Context awareness also blocks upload.
+        settings.screen_vocabulary = false;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        settings.screen_vocabulary = true;
+
+        // Paired mode never uploads screen images.
+        session.cloud.paired = true;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        session.cloud.paired = false;
+
+        // Write for me requires write_screen_text consent too.
+        session.write = true;
+        assert!(super::screen_image_permitted(&session, &settings));
+        settings.write_screen_text = Some(false);
+        assert!(!super::screen_image_permitted(&session, &settings));
+    }
+
+    #[test]
+    fn audio_speech_instructions_include_selected_cloud_languages() {
+        let mut session = test_session(super::TextMode::Clean);
+        session.cloud_languages = vec!["yue".into(), "en".into()];
+        let instructions = super::audio_speech_instructions(&session, false);
+        assert!(instructions.contains("Expected spoken language(s) (ISO codes): [\"yue\",\"en\"]"));
     }
 }

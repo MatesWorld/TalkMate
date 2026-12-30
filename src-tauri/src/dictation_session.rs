@@ -344,6 +344,7 @@ struct RecentTerms {
 struct Recording {
     session: DictationSession,
     pending: Option<window_text::PendingRead>,
+    allow_screen_image: bool,
 }
 
 #[derive(Clone)]
@@ -475,6 +476,35 @@ impl DictationSessionStore {
         *self.recent.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
+    /// Revokes any pending or captured active-window image across all active
+    /// recordings (for example when the user disables picture sharing or
+    /// Context awareness while a recording is in progress).
+    pub fn forget_screen_images(&self) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            recording.session.screen_image = None;
+            recording.allow_screen_image = false;
+        }
+    }
+
+    /// Revokes any pending or captured active-window image on active
+    /// Write for me recordings when Write screen text is disabled.
+    pub fn forget_write_screen_images(&self) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            if recording.session.write {
+                recording.session.screen_image = None;
+                recording.allow_screen_image = false;
+            }
+        }
+    }
+
     pub fn reuse_terms(&self, session: &mut DictationSession) {
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
         let previous = recent.take();
@@ -529,7 +559,14 @@ impl DictationSessionStore {
         self.sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(binding_id.into(), Recording { session, pending });
+            .insert(
+                binding_id.into(),
+                Recording {
+                    session,
+                    pending,
+                    allow_screen_image: true,
+                },
+            );
     }
 
     /// The Paste and send shortcut ends the dictation recording under
@@ -564,11 +601,15 @@ impl DictationSessionStore {
         let Recording {
             mut session,
             pending,
+            allow_screen_image,
         } = self
             .sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(binding_id)?;
+        if !allow_screen_image {
+            session.screen_image = None;
+        }
         let Some(pending) = pending.filter(|_| session.conversation.is_some()) else {
             return Some(session);
         };
@@ -598,7 +639,7 @@ impl DictationSessionStore {
                         conversation,
                         &result.excerpt,
                     );
-                    if result.image.is_some() {
+                    if allow_screen_image && result.image.is_some() {
                         session.screen_image = result.image;
                     }
                 }
@@ -613,7 +654,7 @@ impl DictationSessionStore {
 
     /// Move the same recording to a new shortcut. Discard late window
     /// hints if the request no longer has permission to use window text.
-    pub fn rekey(&self, from: &str, to: &str, session: DictationSession) -> bool {
+    pub fn rekey(&self, from: &str, to: &str, mut session: DictationSession) -> bool {
         let mut sessions = self
             .sessions
             .lock()
@@ -626,6 +667,9 @@ impl DictationSessionStore {
         };
         if session.conversation.is_none() {
             recording.pending = None;
+        }
+        if !recording.allow_screen_image {
+            session.screen_image = None;
         }
         recording.session = session;
         sessions.insert(to.to_string(), recording);
@@ -1115,5 +1159,28 @@ mod tests {
         assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.2]);
         assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.1]);
         assert!(store.take_unsaved().is_none());
+    }
+
+    #[test]
+    fn revoking_picture_consent_clears_active_screen_images() {
+        let store = DictationSessionStore::default();
+        let mut dictation = raw_session();
+        dictation.conversation = Some("context".into());
+        dictation.screen_image = Some("data:image/png;base64,AAAA".into());
+        let mut write = dictation.clone();
+        write.write = true;
+
+        store.begin("dictate", dictation, None);
+        store.begin("write", write, None);
+
+        // Turning off Write screen text drops only the Write for me image.
+        store.forget_write_screen_images();
+        assert!(store.recording("write").unwrap().screen_image.is_none());
+        assert!(store.recording("dictate").unwrap().screen_image.is_some());
+
+        // Turning off picture sharing drops all active screen images.
+        store.forget_screen_images();
+        assert!(store.take("dictate").unwrap().screen_image.is_none());
+        assert!(store.take("write").unwrap().screen_image.is_none());
     }
 }

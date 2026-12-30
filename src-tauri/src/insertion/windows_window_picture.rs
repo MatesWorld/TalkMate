@@ -44,6 +44,12 @@ pub(super) fn read(
     if !picture.wanted() || !in_front(window) || !same_focus() {
         return None;
     }
+    // Fail closed if OCR fails or yields no readable lines: never return an
+    // unscanned or unreadable PNG.
+    let lines = recognize(engine, &pixels, width, height)?;
+    if !lines.iter().any(|line| !line.trim().is_empty()) {
+        return None;
+    }
     let image = if picture.wants_image() {
         let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
         for bgra in pixels.chunks_exact(4) {
@@ -55,18 +61,12 @@ pub(super) fn read(
     } else {
         None
     };
-    // Fail closed if OCR fails: never return an unscanned PNG.
-    let lines = recognize(engine, pixels, width, height)?;
-    if lines.is_empty() && image.is_none() {
-        return None;
-    }
     Some((lines, image))
 }
 
-fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Option<Vec<String>> {
+fn recognize(engine: OcrEngine, pixels: &[u8], width: i32, height: i32) -> Option<Vec<String>> {
     let writer = DataWriter::new().ok()?;
-    writer.WriteBytes(&pixels).ok()?;
-    drop(pixels);
+    writer.WriteBytes(pixels).ok()?;
     let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
         &writer.DetachBuffer().ok()?,
         BitmapPixelFormat::Bgra8,
@@ -76,13 +76,13 @@ fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Opt
     .ok()?;
     let result = engine.RecognizeAsync(&bitmap).ok()?.join().ok()?;
     let lines = result.Lines().ok()?;
-    Some(
-        lines
-            .into_iter()
-            .filter_map(|line| line.Text().ok())
-            .map(|line| line.to_string())
-            .collect(),
-    )
+    let count = lines.Size().ok()?;
+    let mut out = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let line = lines.GetAt(index).ok()?;
+        out.push(line.Text().ok()?.to_string());
+    }
+    Some(out)
 }
 
 /// The window's pixels, blue-green-red-alpha, top row first, no side longer
@@ -216,7 +216,7 @@ fn reads_synthetic_chat_in_memory() {
         result.unwrap()
     };
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
-    let lines = recognize(engine, pixels, w, h).unwrap();
+    let lines = recognize(engine, &pixels, w, h).unwrap();
     let terms = talkmate_core::vocabulary::screen::context_terms("", &lines.join("\n"), &[]);
     assert!(
         terms.iter().any(|term| term.text == "Priyanka"),

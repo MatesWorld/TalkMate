@@ -407,9 +407,22 @@ actor LiveSpeech {
 
     private func send(_ text: String) {
         let previous = sending
-        sending = Task { [task] in
-            await previous?.value
-            try? await task.send(.string(text))
+        sending = Task { [weak self, task] in
+            if let previous {
+                await withTaskCancellationHandler {
+                    await previous.value
+                } onCancel: {
+                    previous.cancel()
+                }
+            }
+            guard !Task.isCancelled else { return }
+            do {
+                try await task.send(.string(text))
+            } catch {
+                if !Task.isCancelled {
+                    await self?.finish(.failure(error))
+                }
+            }
         }
     }
 
@@ -425,7 +438,9 @@ actor LiveSpeech {
                 send(LiveTranscription.openAIAudio24k(padding))
             }
         }
-        for event in LiveTranscription.endEvents(provider, realtime: realtime, instructions: endInstructions ?? initialInstructions) {
+        for event in LiveTranscription.endEvents(provider, realtime: realtime,
+                                                 instructions: endInstructions ?? initialInstructions,
+                                                 languages: languages) {
             send(event)
         }
     }
@@ -449,6 +464,7 @@ actor LiveSpeech {
     /// Waits until the session is ready for audio, sends one chunk, and awaits the WebSocket write
     /// so disk-backed uploads stay bounded in memory.
     func appendBounded(_ samples: [Float]) async throws {
+        try Task.checkCancellation()
         if !ready {
             if let finished {
                 switch finished {
@@ -471,6 +487,7 @@ actor LiveSpeech {
                 }
             } onCancel: { Task { await self.cancel() } }
         }
+        try Task.checkCancellation()
         if let finished {
             switch finished {
             case .success: return
@@ -478,8 +495,15 @@ actor LiveSpeech {
             }
         }
         append(samples)
-        let pending = sending
-        await pending?.value
+        if let pending = sending {
+            await withTaskCancellationHandler {
+                await pending.value
+            } onCancel: {
+                pending.cancel()
+                Task { await self.cancel() }
+            }
+        }
+        try Task.checkCancellation()
         if case .failure(let error) = finished { throw error }
     }
 
@@ -510,6 +534,8 @@ actor LiveSpeech {
     private func finish(_ result: Result<String, Error>) {
         guard finished == nil else { return }
         finished = result
+        sending?.cancel()
+        sending = nil
         task.cancel(with: .normalClosure, reason: nil)
         let waiters = readyWaiters
         readyWaiters = []

@@ -357,17 +357,27 @@ impl Picture {
         }
         let mut text = String::new();
         let mut seen = HashSet::new();
-        let mut secret_in_picture = false;
+        let mut all_lines = String::new();
+        let mut has_readable_line = false;
         let mut text_full = false;
         for line in lines {
-            if talkmate_core::vocabulary::screen::holds_secret(line) {
-                secret_in_picture = true;
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                has_readable_line = true;
             }
-            if !text_full && kept(line) && seen.insert(line.trim()) {
+            if !all_lines.is_empty() {
+                all_lines.push('\n');
+            }
+            all_lines.push_str(line);
+            if !text_full && kept(line) && seen.insert(trimmed) {
                 text_full = !add(&mut text, line, TEXT_LIMIT);
             }
         }
-        let image = image.filter(|_| self.wants_image() && !secret_in_picture);
+        // Check secrets across the entire joined OCR text (uncapped by TEXT_LIMIT)
+        // so secrets split across lines (e.g. "Password:\nExampleValue") are caught.
+        let secret_in_picture = talkmate_core::vocabulary::screen::holds_secret(&all_lines);
+        // Never permit raw pixels if OCR produced zero readable text or found a secret.
+        let image = image.filter(|_| self.wants_image() && has_readable_line && !secret_in_picture);
         if !text.is_empty() || image.is_some() {
             // Selection and redaction also run while the user speaks.
             let result = Recognized {
@@ -464,6 +474,7 @@ pub(super) struct Shown(Arc<Mutex<Lines>>);
 struct Lines {
     changed: bool,
     secret_seen: bool,
+    last_line: String,
     target: Option<FocusedTextTargetIdentifier>,
     content: String,
     labels: String,
@@ -499,9 +510,22 @@ impl Shown {
             (&mut lines.content, TEXT_LIMIT)
         };
         let mut full = false;
+        if talkmate_core::vocabulary::screen::holds_secret(part) {
+            lines.secret_seen = true;
+        }
         for line in part.lines().map(str::trim) {
-            if talkmate_core::vocabulary::screen::holds_secret(line) {
-                lines.secret_seen = true;
+            if !line.is_empty() {
+                if talkmate_core::vocabulary::screen::holds_secret(line)
+                    || (!lines.last_line.is_empty()
+                        && talkmate_core::vocabulary::screen::holds_secret(&format!(
+                            "{}\n{line}",
+                            lines.last_line
+                        )))
+                {
+                    lines.secret_seen = true;
+                }
+                lines.last_line.clear();
+                lines.last_line.push_str(line);
             }
             if !full && kept(line) && lines.seen.insert(line.to_string()) {
                 lines.changed = true;
@@ -1010,6 +1034,68 @@ mod tests {
             delivered.image.is_none(),
             "secret after TEXT_LIMIT must still suppress raw window image"
         );
+
+        // Secrets split across OCR lines or accessibility elements must suppress the PNG.
+        let split_ocr = start_with(PictureMode::OcrAndImage, move |mut job| {
+            job.shown.bind(target());
+            job.shown.add("Priyanka");
+            let picture = job.text_read(false, true).unwrap();
+            picture.deliver(
+                ["Password:", "ExampleValue"],
+                Some("data:image/png;base64,SPLIT_OCR".into()),
+            );
+        })
+        .unwrap();
+        let (_, pending) = split_ocr.finish_for(&target(), "", true).unwrap();
+        while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        assert!(
+            pending.try_ocr().unwrap().image.is_none(),
+            "secret split across OCR lines must suppress raw window image"
+        );
+
+        let split_a11y = start_with(PictureMode::OcrAndImage, move |mut job| {
+            job.shown.bind(target());
+            job.shown.add("Password:");
+            job.shown.add("ExampleValue");
+            let picture = job.text_read(false, true).unwrap();
+            picture.deliver(
+                ["Okta standup"],
+                Some("data:image/png;base64,SPLIT_A11Y".into()),
+            );
+        })
+        .unwrap();
+        let (_, pending) = split_a11y.finish_for(&target(), "", true).unwrap();
+        while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        assert!(
+            pending.try_ocr().unwrap().image.is_none(),
+            "secret split across accessibility nodes must suppress raw window image"
+        );
+
+        // Zero readable OCR lines must never permit uploading raw pixels.
+        for empty_lines in [vec![], vec!["   "]] {
+            let unreadable = start_with(PictureMode::OcrAndImage, move |mut job| {
+                job.shown.bind(target());
+                job.shown.add("Priyanka");
+                let picture = job.text_read(false, true).unwrap();
+                picture.deliver(
+                    empty_lines.iter().copied(),
+                    Some("data:image/png;base64,EMPTY_OCR".into()),
+                );
+            })
+            .unwrap();
+            let (_, pending) = unreadable.finish_for(&target(), "", true).unwrap();
+            while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            assert!(
+                pending.try_ocr().and_then(|r| r.image).is_none(),
+                "zero readable OCR lines must suppress raw window image"
+            );
+        }
 
         // The start deadline can pass before even the field is known.
         // Only the matching field can supply late text or authorize OCR.

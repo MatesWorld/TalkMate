@@ -96,6 +96,7 @@ struct HookContext {
     /// A shortcut may unregister itself on press. Keep its repeats and
     /// release out of the foreground app until the physical key comes up.
     blocked_keys: std::collections::HashSet<Key>,
+    interrupted_keys: std::collections::HashSet<Key>,
     blocking_hotkeys: Option<BlockingHotkeys>,
     conditional: Option<ConditionalHotkey>,
     /// AltGr's phantom Left Ctrl is currently held. The hook drops the
@@ -236,7 +237,10 @@ fn adoptable_modifiers(
 /// unavoidable with this API — macOS avoids it because CGEvent flags are
 /// stamped per event.
 fn reconcile_modifiers(ctx: &mut HookContext, key: Option<Key>) {
-    let mut physical = physical_modifiers();
+    reconcile_with(ctx, key, physical_modifiers());
+}
+
+fn reconcile_with(ctx: &mut HookContext, key: Option<Key>, mut physical: Modifiers) {
     // A swallowed Alt press can be invisible to GetAsyncKeyState. Only
     // trust it for a matching registered chord. Ordinary input still heals
     // a lost Alt release after a secure desktop transition.
@@ -263,6 +267,7 @@ fn reconcile_modifiers(ctx: &mut HookContext, key: Option<Key>) {
         ctx.current_modifiers,
         stale_modifiers(ctx.current_modifiers, physical),
     ) {
+        ctx.interrupted_keys.extend(&ctx.blocked_keys);
         ctx.current_modifiers = event.modifiers;
         let _ = ctx.event_sender.send(event);
     }
@@ -284,6 +289,7 @@ fn reconcile_modifiers_in_context() {
         if let Some(ctx) = ctx_cell.borrow_mut().as_mut() {
             reconcile_modifiers(ctx, None);
             ctx.blocked_keys.clear();
+            ctx.interrupted_keys.clear();
             // A release can be lost across lock/sleep, ending a blocked hold.
             ctx.blocked_modifiers &= ctx.current_modifiers;
         }
@@ -437,6 +443,7 @@ pub(crate) fn spawn(
                 current_modifiers: Modifiers::empty(),
                 blocked_modifiers: Modifiers::empty(),
                 blocked_keys: Default::default(),
+                interrupted_keys: Default::default(),
                 blocking_hotkeys: thread_blocking,
                 conditional,
                 altgr_phantom_ctrl: false,
@@ -585,6 +592,15 @@ fn process_keyboard_event(
     kb_struct: &KBDLLHOOKSTRUCT,
     is_key_down: bool,
 ) -> (bool, bool) {
+    process_keyboard_with(ctx, kb_struct, is_key_down, physical_modifiers)
+}
+
+fn process_keyboard_with(
+    ctx: &mut HookContext,
+    kb_struct: &KBDLLHOOKSTRUCT,
+    is_key_down: bool,
+    physical: impl FnOnce() -> Modifiers,
+) -> (bool, bool) {
     let mut should_block = false;
     let mut needs_mask = false;
 
@@ -651,6 +667,7 @@ fn process_keyboard_event(
 
         // Only emit event if modifiers actually changed
         if ctx.current_modifiers != prev_modifiers {
+            ctx.interrupted_keys.extend(&ctx.blocked_keys);
             // A blocked modifier press (the Shift of a Win+Shift
             // modifier-only hotkey) is as invisible to the shell as
             // a blocked regular key, so it needs the same mask.
@@ -682,17 +699,31 @@ fn process_keyboard_event(
         let mapped = map_key(vk_code, scan_code, is_extended);
         if let Some(key) = mapped {
             if ctx.blocked_keys.contains(&key) {
-                if is_key_down {
+                // After a modifier change the manager can recover a lost
+                // key-up, but only a newly matching shortcut is a fresh press.
+                if is_key_down && !ctx.interrupted_keys.contains(&key) {
                     return (true, false);
                 }
-                ctx.blocked_keys.remove(&key);
+                if !is_key_down {
+                    ctx.interrupted_keys.remove(&key);
+                    ctx.blocked_keys.remove(&key);
+                }
                 should_block = true;
             }
         }
-        reconcile_modifiers(ctx, mapped);
+        reconcile_with(ctx, mapped, physical());
         if let Some(key) = mapped {
-            // Regular key event
-            if is_key_down
+            if is_key_down && should_block {
+                if !should_block_hotkey(
+                    &ctx.blocking_hotkeys,
+                    &ctx.blocked_keys,
+                    ctx.current_modifiers,
+                    Some(key),
+                ) {
+                    return (true, false);
+                }
+                ctx.interrupted_keys.remove(&key);
+            } else if is_key_down
                 && (should_block_hotkey(
                     &ctx.blocking_hotkeys,
                     &ctx.blocked_keys,
@@ -726,6 +757,36 @@ fn process_keyboard_event(
         }
     }
     (should_block, needs_mask)
+}
+
+fn process_mouse_button(ctx: &mut HookContext, key: Key, is_down: bool) -> (bool, bool) {
+    // The release belongs to the blocked press even if its modifier came up first.
+    let released = !is_down && ctx.blocked_keys.remove(&key);
+    if released {
+        ctx.interrupted_keys.remove(&key);
+    } else if matches!(key, Key::MouseLeft | Key::MouseRight) && ctx.current_modifiers.is_empty() {
+        return (false, false);
+    }
+    let blocked = released
+        || (is_down
+            && should_block_hotkey(
+                &ctx.blocking_hotkeys,
+                &ctx.blocked_keys,
+                ctx.current_modifiers,
+                Some(key),
+            ));
+    if blocked && is_down {
+        ctx.blocked_keys.insert(key);
+    }
+    let mask = needs_menu_mask(blocked, ctx.current_modifiers, ctx.menu_mask_sent);
+    ctx.menu_mask_sent |= mask;
+    let _ = ctx.event_sender.send(KeyEvent {
+        modifiers: ctx.current_modifiers,
+        key: Some(key),
+        is_key_down: is_down,
+        changed_modifier: None,
+    });
+    (blocked, mask)
 }
 
 /// Low-level mouse hook callback
@@ -797,41 +858,8 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
             };
 
             reconcile_modifiers(ctx, key);
-            // Check after reconciliation so stale modifiers don't gate clicks.
-            if matches!(key, Some(Key::MouseLeft | Key::MouseRight))
-                && ctx.current_modifiers.is_empty()
-            {
-                return;
-            }
             if let Some(key) = key {
-                should_block = if is_down {
-                    let block = should_block_hotkey(
-                        &ctx.blocking_hotkeys,
-                        &ctx.blocked_keys,
-                        ctx.current_modifiers,
-                        Some(key),
-                    );
-                    if block {
-                        ctx.blocked_keys.insert(key);
-                    }
-                    block
-                } else {
-                    ctx.blocked_keys.remove(&key)
-                };
-
-                // A blocked Win/Alt+click hides the click from the shell
-                // just like a blocked key, so the hold needs the same mask.
-                if needs_menu_mask(should_block, ctx.current_modifiers, ctx.menu_mask_sent) {
-                    ctx.menu_mask_sent = true;
-                    needs_mask = true;
-                }
-
-                let _ = ctx.event_sender.send(KeyEvent {
-                    modifiers: ctx.current_modifiers,
-                    key: Some(key),
-                    is_key_down: is_down,
-                    changed_modifier: None,
-                });
+                (should_block, needs_mask) = process_mouse_button(ctx, key, is_down);
             }
         }
     });
@@ -887,7 +915,7 @@ fn send_menu_mask() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::{Duration, Instant};
     use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
@@ -905,6 +933,7 @@ mod tests {
                 current_modifiers: Modifiers::empty(),
                 blocked_modifiers: Modifiers::empty(),
                 blocked_keys: Default::default(),
+                interrupted_keys: Default::default(),
                 blocking_hotkeys,
                 conditional: None,
                 altgr_phantom_ctrl: false,
@@ -918,6 +947,41 @@ mod tests {
         KBDLLHOOKSTRUCT {
             vkCode: vk.0 as u32,
             ..Default::default()
+        }
+    }
+
+    pub(crate) fn missed_release_events(hotkey: crate::Hotkey) -> Vec<KeyEvent> {
+        let (mut ctx, rx) = test_context(Some(hotkey));
+        let cmd = keyboard_event(VIRTUAL_KEY(0x5B));
+        let k = keyboard_event(VIRTUAL_KEY(0x4B));
+        let physical = || Modifiers::CMD_LEFT;
+        process_keyboard_with(&mut ctx, &cmd, true, physical);
+        assert!(process_keyboard_with(&mut ctx, &k, true, physical).0);
+        assert!(process_keyboard_with(&mut ctx, &k, true, physical).0);
+        process_keyboard_with(&mut ctx, &cmd, false, physical);
+        process_keyboard_with(&mut ctx, &cmd, true, physical);
+        assert!(process_keyboard_with(&mut ctx, &k, true, physical).0);
+        assert!(process_keyboard_with(&mut ctx, &k, false, physical).0);
+        rx.try_iter().collect()
+    }
+
+    #[test]
+    fn blocked_click_releases_after_its_modifier_without_swallowing_plain_clicks() {
+        for key in [Key::MouseLeft, Key::MouseRight] {
+            let (mut ctx, rx) =
+                test_context(Some(crate::Hotkey::new(Modifiers::CTRL, key).unwrap()));
+            ctx.current_modifiers = Modifiers::CTRL_LEFT;
+            assert!(process_mouse_button(&mut ctx, key, true).0);
+            ctx.current_modifiers = Modifiers::empty();
+            assert!(process_mouse_button(&mut ctx, key, false).0);
+            assert!(!ctx.blocked_keys.contains(&key));
+            for down in [true, false] {
+                assert!(!process_mouse_button(&mut ctx, key, down).0);
+            }
+            assert_eq!(
+                rx.try_iter().map(|e| e.is_key_down).collect::<Vec<_>>(),
+                [true, false]
+            );
         }
     }
 
@@ -1433,6 +1497,7 @@ mod tests {
             current_modifiers: Modifiers::CMD_LEFT,
             blocked_modifiers: Modifiers::empty(),
             blocked_keys: Default::default(),
+            interrupted_keys: Default::default(),
             blocking_hotkeys: None,
             conditional: None,
             altgr_phantom_ctrl: false,

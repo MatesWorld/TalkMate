@@ -143,7 +143,6 @@ fn insert(
     std::fs::create_dir_all(directory)?;
     let id = uuid::Uuid::new_v4().to_string();
     let path = file(directory, &id);
-    std::fs::write(&path, png)?;
     let number = match number {
         Some(number) => number,
         None => conn.query_row(
@@ -152,6 +151,7 @@ fn insert(
             |row| row.get(0),
         )?,
     };
+    std::fs::write(&path, png)?;
     let inserted = conn.execute(
         "INSERT INTO screenshots (id, owner, number, bytes, sha256, mime, sample, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, 'image/png', ?6, ?7)",
@@ -473,14 +473,15 @@ fn assemble(conn: &Connection, directory: &Path, id: &str) -> Result<()> {
         return Ok(());
     }
     let png: Vec<u8> = current.iter().flat_map(|p| p.7.iter().copied()).collect();
+    // Roll back this page and keep previously accepted parts for the retry.
+    ensure!(
+        png.len() as i64 == bytes && sha256(&png) == hash,
+        "A synced screenshot did not match its size or hash"
+    );
     conn.execute(
         "DELETE FROM screenshot_parts WHERE screenshot = ?1",
         params![id],
     )?;
-    if png.len() as i64 != bytes || sha256(&png) != hash {
-        log::warn!("A synced screenshot did not match its hash and was dropped");
-        return Ok(());
-    }
     std::fs::create_dir_all(directory)?;
     let path = file(directory, id);
     std::fs::write(&path, &png)?;
@@ -773,19 +774,39 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_screenshot_is_dropped_and_bad_parts_are_skipped() {
+    fn numbering_failure_leaves_no_file() {
+        let (db, dir) = setup();
+        db.execute("DROP TABLE screenshots", []).unwrap();
+        assert!(insert(&db, dir.path(), "note:n", None, None, &png(10, 1)).is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_damaged_screenshot_rolls_back_the_page_and_can_be_retried() {
         let (a, a_dir) = setup();
-        insert(&a, a_dir.path(), "note:n", None, None, &png(100_000, 1)).unwrap();
+        let original = png(100_000, 1);
+        let shot = insert(&a, a_dir.path(), "note:n", None, None, &original).unwrap();
         assert!(send(&a, a_dir.path(), Kind::Screenshot).is_empty());
-        let mut parts = send(&a, a_dir.path(), Kind::NoteScreenshot);
-        parts[1].data = STANDARD.encode(png(100_000 - SCREENSHOT_PART_BYTES, 9));
+        let kind = Kind::NoteScreenshot;
+        let parts = send(&a, a_dir.path(), kind);
+        let mut damaged = parts.clone();
+        damaged[1].data = STANDARD.encode(png(100_000 - SCREENSHOT_PART_BYTES, 9));
         let mut odd = parts[0].clone();
         odd.screenshot = "../evil".into();
-        parts.push(odd);
         let (mut b, b_dir) = setup();
-        let stored = apply(&mut b, b_dir.path(), Kind::NoteScreenshot, &parts, &[]).unwrap();
-        assert_eq!(stored.len(), 2);
-        assert!(of_owner(&b, b_dir.path(), "note:n").unwrap().is_empty());
+        let dir = b_dir.path();
+        assert!(apply(&mut b, dir, kind, &[odd], &[]).unwrap().is_empty());
+        assert!(apply(&mut b, dir, kind, &damaged, &[]).is_err());
+        assert!(versions(&b, kind).unwrap().is_empty());
+
+        let waiting = apply(&mut b, dir, kind, &parts[..1], &[]).unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert!(apply(&mut b, dir, kind, &damaged[1..], &[]).is_err());
+        assert_eq!(versions(&b, kind).unwrap(), waiting);
+        assert!(of_owner(&b, dir, "note:n").unwrap().is_empty());
+        apply(&mut b, dir, kind, &parts[1..], &[]).unwrap();
+        assert_eq!(std::fs::read(file(dir, &shot.id)).unwrap(), original);
+        assert_eq!(versions(&b, kind).unwrap(), versions(&a, kind).unwrap());
     }
 
     #[test]
@@ -827,12 +848,18 @@ mod tests {
         let shot = insert(&a, a_dir.path(), "d1", None, None, &png(10, 1)).unwrap();
         let kept = insert(&a, a_dir.path(), "d2", None, None, &png(10, 2)).unwrap();
         let (b, b_dir) = setup();
-        let mut part = send(&b, b_dir.path(), Kind::Screenshot);
-        assert!(part.is_empty());
         let big = insert(&b, b_dir.path(), "d1", None, None, &png(200_000, 3)).unwrap();
         b.execute("INSERT INTO transcription_history (id, sync_id, transcription_text) VALUES (1, 'd1', 'x')", []).unwrap();
-        part = send(&b, b_dir.path(), Kind::Screenshot);
+        let part = send(&b, b_dir.path(), Kind::Screenshot);
         apply(&mut a, a_dir.path(), Kind::Screenshot, &part[..1], &[]).unwrap();
+        let waiting: String = a
+            .query_row(
+                "SELECT screenshot FROM screenshot_parts WHERE owner = 'd1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(waiting, big.id);
         remove_owner(&a, a_dir.path(), "d1").unwrap();
         assert!(!Path::new(&shot.path).exists());
         assert!(Path::new(&kept.path).exists());
@@ -840,7 +867,6 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM screenshot_parts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(waiting, 0);
-        assert_ne!(big.id, shot.id);
         assert_eq!(
             insert(&a, a_dir.path(), "d2", None, None, &png(1, 1))
                 .unwrap()

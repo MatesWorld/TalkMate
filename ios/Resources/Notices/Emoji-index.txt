@@ -1,11 +1,11 @@
 TalkMate emoji suggestion index
 
-Inline emoji suggestions in the Keyboard Bar read Hex's English emoji index (emoji-index-en.txt), unchanged.
-https://github.com/anomalyco/hex/blob/49bd2e3dcaf9284f87bc151b0b66c0c43543c7d7/ios/HEXShared/FullKeyboard/Emoji/emoji-index-en.txt
-Licensed under the MIT License; see Hex-LICENSE.txt.
+TalkMate uses Hex's English emoji index (emoji-index-en.txt) unchanged. Emoji search combines names, keywords and aliases from Hex's English, Spanish, German and Norwegian Bokmål indexes in emoji-search.txt.
+https://github.com/anomalyco/hex/tree/49bd2e3dcaf9284f87bc151b0b66c0c43543c7d7/ios/HEXShared/FullKeyboard/Emoji
+Licensed under the MIT License. See Hex-LICENSE.txt.
 
 Unicode emoji and CLDR data
-The emoji catalog, names, and English keywords in emoji-index-en.txt are built from Unicode's emoji-test.txt and Unicode CLDR English annotations, licensed under the Unicode License v3.
+The emoji catalog, names and keywords come from Unicode's emoji-test.txt and Unicode CLDR annotations, licensed under the Unicode License v3.
 https://www.unicode.org/Public/emoji/
 https://github.com/unicode-org/cldr
 See Unicode-LICENSE.txt.

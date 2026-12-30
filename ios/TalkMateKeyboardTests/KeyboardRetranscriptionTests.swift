@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import TalkMateCore
 import TalkMateStorage
 import Testing
@@ -38,6 +39,178 @@ struct KeyboardRetranscriptionTests {
         try file.append([0.1, 0.3, -0.2])
         try file.finalize()
         try await test(recordings, store)
+    }
+
+    @Test func anUnreadableRecordingWaitsButAnEmptyOneGoes() async throws {
+        try await withRecording { recordings, store in
+            let unreadable = UUID(), empty = UUID()
+            try recordings.begin(unreadable)
+            let url = recordings.recording(unreadable)
+            let shortHeader = Data([1, 2, 3])
+            try shortHeader.write(to: url)
+            try recordings.begin(empty)
+            try KeyboardPCMFile(url: recordings.recording(empty)).finalize()
+            await KeyboardDictation.resume(recordings.waiting(), recordings: recordings, store: store, begin: { _ in true }) { _, _, _ in
+                Issue.record("No complete samples to transcribe")
+            }
+            #expect(try Data(contentsOf: url) == shortHeader)
+            #expect(recordings.isWaiting(unreadable))
+            #expect(!recordings.contains(empty))
+            #expect(!recordings.isWaiting(empty))
+
+            let restored = try KeyboardPCMFile(url: url)
+            try restored.append([0.25])
+            try restored.finalize()
+            await KeyboardDictation.resume(recordings.waiting(), recordings: recordings, store: store, begin: { _ in true }) { entry, file, _ in
+                let samples = try file.readAllSamples()
+                #expect(samples == [0.25])
+                recordings.textSaved(entry.id)
+            }
+            #expect(!recordings.isWaiting(unreadable))
+            #expect(recordings.contains(unreadable))
+        }
+    }
+
+    @Test func failedAndBusyRecordingsDoNotBlockNewerOnes() async throws {
+        try await withRecording { recordings, store in
+            let ids = [UUID(), UUID(), UUID(), UUID()]
+            for id in ids {
+                try recordings.begin(id)
+                let file = try KeyboardPCMFile(url: recordings.recording(id))
+                try file.append([0.25])
+                try file.finalize()
+            }
+            let waiting = recordings.waiting()
+            try #require(waiting.count == 4)
+            let busy = try #require(recordings.acquire(waiting[1].id))
+            defer { withExtendedLifetime(busy) {} }
+            var attempted: [UUID] = []
+            await KeyboardDictation.resume(waiting, recordings: recordings, store: store, begin: { id in
+                guard attempted.count < 2 else { return false }
+                attempted.append(id)
+                return true
+            }) { entry, _, _ in
+                #expect(recordings.acquire(entry.id) == nil)
+                if entry == waiting[0] { throw SpeechNotHeard() }
+                try await store.saveHistory(.init(id: entry.id, createdAt: entry.createdAt, rawText: "ok", finalText: "OK", outcome: .raw))
+                recordings.textSaved(entry.id)
+            }
+            #expect(attempted == [waiting[0].id, waiting[2].id])
+            #expect(try await store.historyEntry(waiting[2].id)?.finalText == "OK")
+            #expect(!recordings.isWaiting(waiting[2].id))
+            for index in [0, 1, 3] {
+                #expect(recordings.isWaiting(waiting[index].id))
+                #expect(recordings.contains(waiting[index].id))
+            }
+        }
+    }
+
+    @Test func failedWritesCheckTheAudioOnDisk() async throws {
+        try await withRecording { recordings, _ in
+            let id = UUID()
+            try recordings.begin(id)
+            let file = try KeyboardPCMFile(url: recordings.recording(id))
+            try file.finalize()
+            let empty = KeyboardDictation.writeAudio(file) { try $0.append([0.25]) }
+            #expect(empty == .empty)
+            // Simulate a short write before the first batch's sample count was committed.
+            let handle = try FileHandle(forWritingTo: file.url)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data([0, 32]))
+            try handle.close()
+            #expect(file.sampleCount == 0)
+            let partial = KeyboardDictation.writeAudio(file) { try $0.append([0.5]) }
+            #expect(partial == .saved)
+            #expect(recordings.isWaiting(id))
+            #expect(try KeyboardPCMFile(reading: file.url).readAllSamples() == [0.25])
+
+            let other = UUID()
+            try recordings.begin(other)
+            let audio = try KeyboardPCMFile(url: recordings.recording(other))
+            let failure = KeyboardDictation.writeAudio(audio) { file in
+                try file.append([0.5])
+                try file.finalize()
+                throw CocoaError(.fileWriteUnknown)
+            }
+            #expect(failure == .saved)
+            #expect(recordings.isWaiting(other))
+            #expect(try KeyboardPCMFile(reading: audio.url).readAllSamples() == [0.5])
+        }
+    }
+
+    @Test func appleSpeechOnlyReportsSilenceWhenAnalysisFinished() async throws {
+        let timeout = await AppleSpeechRecognizer.recognize(seconds: 0.01) {
+            try await Task.sleep(for: .seconds(5))
+            return "late"
+        }
+        let unavailable = await AppleSpeechRecognizer.recognize(seconds: 1) { nil }
+        let failed = await AppleSpeechRecognizer.recognize(seconds: 1) { throw CocoaError(.fileReadUnknown) }
+        let silent = await AppleSpeechRecognizer.recognize(seconds: 1) { "" }
+        let words = await AppleSpeechRecognizer.recognize(seconds: 1) { "words" }
+        #expect(timeout == nil)
+        #expect(unavailable == nil)
+        #expect(failed == nil)
+        #expect(silent == "")
+        #expect(words == "words")
+        for result in [timeout, unavailable, failed] {
+            #expect(throws: SpeechNotHeard.self) {
+                try KeyboardDictation.confirmSilence(appleText: result, heardByOtherEngine: false, modelAvailable: true)
+            }
+            try KeyboardDictation.confirmSilence(appleText: result, heardByOtherEngine: true, modelAvailable: true)
+        }
+        try KeyboardDictation.confirmSilence(appleText: silent, heardByOtherEngine: false, modelAvailable: true)
+    }
+
+    @Test func failedInsertRetriesWithFinalTextAndNeverClaimsAnUnsuccessfulSave() async throws {
+        try await withRecording { recordings, store in
+            try await store.deleteHistory(original.id)
+            try recordings.begin(original.id)
+            var connection: OpaquePointer?
+            let path = recordings.directory.appendingPathComponent("history.sqlite").path
+            let opened = sqlite3_open(path, &connection)
+            defer { sqlite3_close(connection) }
+            try #require(opened == SQLITE_OK)
+            let fail = "CREATE TRIGGER fail BEFORE INSERT ON history BEGIN SELECT RAISE(ABORT, 'unavailable'); END"
+            try #require(sqlite3_exec(connection, fail, nil, nil, nil) == SQLITE_OK)
+            let save = KeyboardDictation.TranscriptSave(store: store, recordings: recordings, isRetry: false)
+            await save.first(original, storageLow: true)
+            #expect(try await store.historyEntry(original.id) == nil)
+            guard case .text(let text, _, false, let saved) = await save.finish(updated) else {
+                Issue.record("The text should still be available for insertion")
+                return
+            }
+            #expect(text == updated.finalText)
+            #expect(KeyboardViewController.historyMessage(saved) == "Couldn't save to History")
+            #expect(recordings.isWaiting(original.id))
+            #expect(recordings.contains(original.id))
+            try #require(sqlite3_exec(connection, "DROP TRIGGER fail", nil, nil, nil) == SQLITE_OK)
+            guard case .text(_, _, false, true) = await save.finish(updated) else {
+                Issue.record("The final save did not recover")
+                return
+            }
+            #expect(try await store.historyEntry(original.id) == updated)
+            #expect(!recordings.isWaiting(original.id))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aDeleteAfterTheFirstSaveOrDuringRetryIsFinal(isRetry: Bool) async throws {
+        try await withRecording { recordings, store in
+            try recordings.begin(original.id)
+            let save = KeyboardDictation.TranscriptSave(store: store, recordings: recordings, isRetry: isRetry)
+            if !isRetry {
+                try await store.deleteHistory(original.id)
+                await save.first(original, storageLow: false)
+                #expect(try await store.historyEntry(original.id) == original)
+            }
+            try await store.deleteHistory(original.id)
+            guard case .text(_, _, _, false) = await save.finish(updated) else {
+                Issue.record("A deleted entry was reported as saved")
+                return
+            }
+            #expect(try await store.historyEntry(original.id) == nil)
+            #expect(!recordings.isWaiting(original.id))
+        }
     }
 
     @Test func updatesTheSameRowOnceWithoutInsertingOrResettingSearch() async throws {

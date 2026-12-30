@@ -66,18 +66,21 @@ enum AppleSpeechRecognizer {
     }
 
     /// Transcribes a finalized WAV file using an already-installed iOS 26 Speech asset.
-    /// Returns the trimmed transcript, or `nil` when empty, unavailable, or timed out.
+    /// An empty string means the analyzer finished without words. Nil means it failed.
     static func transcribe(
         wavURL: URL,
         hints: [String] = [],
         audioSeconds: Double = 0,
         timeout: TimeInterval? = nil
     ) async -> String? {
-        let limit = timeout ?? Self.timeout(forAudioSeconds: audioSeconds)
+        await recognize(seconds: timeout ?? Self.timeout(forAudioSeconds: audioSeconds)) {
+            try await transcribeFile(wavURL: wavURL, hints: hints)
+        }
+    }
+
+    static func recognize(seconds: TimeInterval, operation: @escaping @Sendable () async throws -> String?) async -> String? {
         do {
-            return try await runWithTimeout(seconds: limit) {
-                try await transcribeFile(wavURL: wavURL, hints: hints)
-            }
+            return try await runWithTimeout(seconds: seconds, operation: operation)
         } catch is CancellationError {
             return nil
         } catch {
@@ -101,6 +104,8 @@ enum AppleSpeechRecognizer {
             options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .whileInUse)
         )
         let file = try AVAudioFile(forReading: wavURL)
+        // A recording interrupted before its WAV header was patched can still have PCM samples.
+        guard file.length > 0 else { return nil }
         if !hints.isEmpty {
             let context = AnalysisContext()
             context.contextualStrings[.general] = hints
@@ -109,8 +114,7 @@ enum AppleSpeechRecognizer {
 
         return try await withTaskCancellationHandler {
             try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
-            let text = try await selected.finalText()
-            return text.isEmpty ? nil : text
+            return try await selected.finalText()
         } onCancel: {
             Task { await analyzer.cancelAndFinishNow() }
         }
@@ -202,9 +206,9 @@ enum AppleSpeechRecognizer {
                 let timer = Task.detached {
                     try? await Task.sleep(for: .seconds(seconds))
                     guard !Task.isCancelled else { return }
-                    work.cancel()
                     KeyboardDictationLog.write("apple-speech: timed out after \(Int(seconds)) s")
                     finish(.success(nil))
+                    work.cancel()
                 }
                 Task.detached {
                     do {

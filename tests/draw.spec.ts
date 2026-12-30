@@ -39,7 +39,7 @@ const strokes = (page: Page) =>
   );
 
 test(
-  "a stroke finishes once, and a Shift-click never draws",
+  "lifting the pen waits for capture and a duplicate event never saves twice",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 600 });
@@ -61,6 +61,9 @@ test(
     await emit("draw-pointer", [4, 0.5, 0.5, 1, 2]);
     await emit("draw-release");
     await emit("draw-release");
+    expect(await strokes(page)).toHaveLength(0);
+    await emit("draw-capture", [4, 1]);
+    await emit("draw-capture", [4, 1]);
     expect(await strokes(page)).toEqual([
       [
         "draw_stroke",
@@ -103,10 +106,99 @@ test("holding the shortcut draws without a click; a tap or a cancel leaves no sc
   await emit("draw-pointer", [10, 0.2, 0.1, null, 1]);
   await emit("draw-pointer", [10, 0.3, 0.2, 1, 2]);
   await emit("draw-release");
+  await emit("draw-capture", [10, 1]);
   const sent = await strokes(page);
   expect(sent).toHaveLength(1);
   expect(sent[0][1].generation).toBe(10);
 });
+
+test(
+  "separate strokes stay visible and save together without the pen or a connecting line",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await openDraw(page, "draw-screen-0");
+    const result = await page.evaluate(async () => {
+      const { emitNative: emit, calls } = window as any;
+      const canvas = document.querySelector("canvas")!;
+      const samples = (canvas: HTMLCanvasElement) =>
+        [
+          [200, 150],
+          [317, 133],
+          [400, 300],
+          [600, 450],
+        ].map(
+          ([x, y]) =>
+            canvas
+              .getContext("2d")!
+              .getImageData(
+                (x * canvas.width) / 800,
+                (y * canvas.height) / 600,
+                1,
+                1,
+              ).data[3],
+        );
+      const stroke = (x: number, y: number, id: number) => {
+        emit("draw-pen");
+        emit("draw-pointer", [4, x, y, null, id]);
+        emit("draw-pointer", [4, x + 0.25, y, id, id + 1]);
+      };
+      const images = () =>
+        calls.filter(([name]: string[]) => name === "draw_stroke");
+      const saved = async () => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + images().at(-1)[1].ink;
+        await image.decode();
+        const copy = document.createElement("canvas");
+        copy.width = image.width;
+        copy.height = image.height;
+        copy.getContext("2d")!.drawImage(image, 0, 0);
+        return samples(copy);
+      };
+      emit("draw-session", 4);
+      stroke(0.125, 0.25, 1);
+      emit("draw-release");
+      const waiting = samples(canvas);
+      const flashing = canvas.getAnimations().length;
+      // Typing and an accidental tap must discard only the new stroke.
+      stroke(0.375, 0.5, 1);
+      await new Promise(requestAnimationFrame);
+      emit("draw-cancel");
+      emit("draw-pen");
+      emit("draw-pointer", [4, 0.5, 0.5, null, 1]);
+      emit("draw-release");
+      stroke(0.625, 0.75, 1);
+      await new Promise(requestAnimationFrame);
+      const drawing = samples(canvas);
+      emit("draw-release");
+      emit("draw-capture", [3, 1]);
+      const early = images().length;
+      emit("draw-capture", [4, 1]);
+      const first = await saved();
+      stroke(0.375, 0.5, 2);
+      emit("draw-release");
+      emit("draw-capture", [4, 2]);
+      return {
+        waiting,
+        flashing,
+        drawing,
+        early,
+        first,
+        second: await saved(),
+        ids: images().map(([, args]: any) => args.id),
+      };
+    });
+    expect(result).toEqual({
+      waiting: [255, 0, 0, 0],
+      flashing: 0,
+      drawing: [255, 0, 0, 255],
+      early: 0,
+      first: [255, 0, 0, 255],
+      second: [0, 0, 255, 0],
+      ids: [1, 2],
+    });
+  },
+);
 
 test(
   "the tray previews, expands and removes the selected screenshot, and asks for Screen Recording",
@@ -175,10 +267,12 @@ test("native positions draw without webview hover and ignore older sessions", as
     emit("draw-pointer", [54, 0.1, 0.1, null, 1]);
     emit("draw-pointer", [55, 0.3, 0.2, 1, 2]);
     emit("draw-release", null);
+    emit("draw-capture", [55, 1]);
     emit("draw-pen", null);
     emit("draw-pointer", [55, 0.25, 0.5, null, 1]);
     emit("draw-pointer", [55, 0.5, 0.75, 1, 2]);
     emit("draw-release", null);
+    emit("draw-capture", [55, 1]);
   });
   expect(await strokes(page)).toEqual([
     [
@@ -190,6 +284,33 @@ test("native positions draw without webview hover and ignore older sessions", as
       },
     ],
   ]);
+});
+
+test("cancelling a dictation clears the pending picture and its deadline", async ({
+  page,
+}) => {
+  await openDraw(page, "draw-screen-0");
+  const alpha = await page.evaluate(() => {
+    const emit = (window as any).emitNative;
+    const canvas = document.querySelector("canvas")!;
+    const mark = () =>
+      canvas
+        .getContext("2d")!
+        .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3];
+    emit("draw-session", 10);
+    emit("draw-pen");
+    emit("draw-pointer", [10, 0.3, 0.5, null, 1]);
+    emit("draw-pointer", [10, 0.7, 0.5, 1, 2]);
+    emit("draw-release");
+    const before = mark();
+    emit("draw-session", null);
+    const cleared = mark();
+    emit("draw-session", 11);
+    emit("draw-capture", [10, 1]);
+    return [before, cleared, mark()];
+  });
+  expect(alpha).toEqual([255, 0, 0]);
+  expect(await strokes(page)).toHaveLength(0);
 });
 
 test(
@@ -229,7 +350,7 @@ test(
 );
 
 test(
-  "release flashes a frame around the mark and saves only the outline and letter",
+  "capture flashes a frame around the mark and saves only the outline and letter",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -242,6 +363,7 @@ test(
       emit("draw-pointer", [6, 0.4, 0.5, null, 2]);
       emit("draw-pointer", [6, 0.5, 0.5, 2, 3]);
       emit("draw-release");
+      emit("draw-capture", [6, 2]);
       const live = document.querySelector("canvas")!;
       // Top edge of the 240 by 150 flash centred on the stroke.
       const flash = Array.from(
@@ -328,6 +450,7 @@ test(
       };
       const live = samples(document.querySelector("canvas")!.getContext("2d")!);
       emit("draw-release");
+      emit("draw-capture", [6, 1]);
       const { ink } = (window as any).calls.find(
         ([cmd]: string[]) => cmd === "draw_stroke",
       )[1];
@@ -407,6 +530,7 @@ test("reduced motion skips the flash but still saves the Screenshot", async ({
     emit("draw-pointer", [6, 0.4, 0.5, null, 1]);
     emit("draw-pointer", [6, 0.5, 0.5, 1, 2]);
     emit("draw-release");
+    emit("draw-capture", [6, 1]);
     return document.querySelector("canvas")!.getAnimations().length;
   });
   expect(animations).toBe(0);
@@ -470,6 +594,7 @@ test.describe("Draw on a scaled display", () => {
         };
         const live = samples(document.querySelector("canvas")!);
         emit("draw-release");
+        emit("draw-capture", [9, 1]);
         const { ink } = (window as any).calls.find(
           ([cmd]: string[]) => cmd === "draw_stroke",
         )[1];

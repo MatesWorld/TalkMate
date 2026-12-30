@@ -12,6 +12,6 @@ type Shared = {
 
 export type MenuProps<Id extends string = string> = Shared &
   (
-    | { options: readonly MenuOption<Id>[]; value: Id; onChange: (id: Id) => void; title?: string }
+    | { options: readonly MenuOption<Id>[]; value: Id; onChange: (id: Id) => void }
     | { actions: MenuAction[] }
   );

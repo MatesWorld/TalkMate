@@ -7,8 +7,6 @@ import TalkMateScreenContract
 /// The checks are `TalkMateCore`'s; the screens get a code and write the sentence.
 @MainActor
 final class ShortcutsHandler {
-    private let feed: ChangeFeed<Wire.Shortcuts>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let (coordinator, deletes) = (app.coordinator, app.deletes)
         /// The shortcuts without those that wait to be deleted.
@@ -18,7 +16,6 @@ final class ShortcutsHandler {
         }
         feed.follow(coordinator.$settings)
         feed.follow(deletes.$hidden)
-        self.feed = feed
 
         handlers.answer(.shortcutsList) { feed.value() }
         handlers.answer(.shortcutsSave) { (save: Wire.ShortcutSave) in

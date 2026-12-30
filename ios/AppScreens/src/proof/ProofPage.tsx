@@ -6,11 +6,11 @@ import { Button, Host, Menu } from '@expo/ui/swift-ui';
 import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 
 import { bridge } from '../bridge';
-import { icons } from '../theme/icons';
-import { corner, inter, palette } from '../theme/tokens';
+import { corner, palette } from '../theme/tokens';
+import { fonts } from '../theme/values';
+import { Icon } from '../ui/Icon';
 
 /** Set when Scripts/prove-screens.sh exports an update, so each bundle says which one it is. */
 const label = process.env.EXPO_PUBLIC_PROOF_LABEL ?? 'embedded';
@@ -50,9 +50,7 @@ export function ProofPage() {
   return (
     <View style={styles.page}>
       <View style={styles.row}>
-        <Svg width={28} height={28} viewBox="0 0 20 20" accessibilityElementsHidden>
-          <Path d={icons.bolt} fill={palette.accent} />
-        </Svg>
+        <Icon name="bolt" size={28} fixed color={palette.accent} />
         <Text accessibilityRole="header" dynamicTypeRamp="title1" style={styles.heading}>
           Screens proof
         </Text>
@@ -80,9 +78,9 @@ export function ProofPage() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.canvas, paddingHorizontal: 20, paddingTop: 80, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  heading: { fontFamily: inter.semibold, fontSize: 28, color: palette.text },
-  body: { fontFamily: inter.regular, fontSize: 17, color: palette.text },
-  note: { fontFamily: inter.medium, fontSize: 13, color: palette.muted },
+  heading: { fontFamily: fonts.semibold, fontSize: 28, color: palette.text },
+  body: { fontFamily: fonts.regular, fontSize: 17, color: palette.text },
+  note: { fontFamily: fonts.medium, fontSize: 13, color: palette.muted },
   picture: { width: '100%', height: 160, borderRadius: corner.card },
   menu: { alignSelf: 'flex-start' },
 });

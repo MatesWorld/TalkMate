@@ -8,8 +8,6 @@ import TalkMateScreenContract
 /// QR links and keys stay in Swift. Only six digits can be pasted into the field.
 @MainActor
 final class DevicesHandler {
-    private let feed: ChangeFeed<Wire.Devices>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let network = app.coordinator.network
         let feed = ChangeFeed(.devicesChanged, app) {
@@ -29,7 +27,6 @@ final class DevicesHandler {
         feed.follow(network.$computers)
         feed.follow(network.$states)
         feed.follow(ComputerStore.changed)
-        self.feed = feed
 
         handlers.answer(.devicesGet) { feed.value() }
         handlers.run(.devicesSetKind) { (change: Wire.KindSwitch) in

@@ -89,7 +89,7 @@ export function CollectionHeader({
   return (
     <View style={styles.header}>
       <SearchField prompt={prompt} text={query} onText={onQuery} />
-      <Menu title="Sort" options={collectionOrders} value={order} onChange={onOrder} accessibilityLabel="Sort">
+      <Menu options={collectionOrders} value={order} onChange={onOrder} accessibilityLabel="Sort">
         <View style={[styles.tool, styles.toolTile]}>
           <Icon name="arrow-sort" size={18} color={palette.secondary} />
         </View>

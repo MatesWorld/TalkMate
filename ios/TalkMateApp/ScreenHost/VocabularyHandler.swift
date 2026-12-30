@@ -7,8 +7,6 @@ import TalkMateScreenContract
 /// `TalkMateCore`'s; the screens get a code and write the sentence.
 @MainActor
 final class VocabularyHandler {
-    private let feed: ChangeFeed<Wire.Vocabulary>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let (coordinator, deletes) = (app.coordinator, app.deletes)
         /// The words without those that wait to be deleted.
@@ -18,7 +16,6 @@ final class VocabularyHandler {
         }
         feed.follow(coordinator.$settings)
         feed.follow(deletes.$hidden)
-        self.feed = feed
 
         handlers.answer(.vocabularyList) { feed.value() }
         handlers.answer(.vocabularySave) { (save: Wire.VocabularySave) in

@@ -416,7 +416,7 @@ actor ComputerLink {
     nonisolated func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
                            on reached: ReachedComputer) async throws -> (String, CleanupOutcome)? {
         guard let choice = reached.status.cleanupChoice else { return nil }
-        let calls = BlockingCalls(deadline: Date().addingTimeInterval(Self.cleanupBudget))
+        let calls = BlockingRequests(deadline: Date().addingTimeInterval(Self.cleanupBudget))
         do {
             // The rules run each model turn as a plain call, so they get a thread of their own.
             return try await withTaskCancellationHandler {
@@ -433,7 +433,7 @@ actor ComputerLink {
     }
 
     private static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?, with choice: ComputerCleanup,
-                              on reached: ReachedComputer, calls: BlockingCalls) throws -> (String, CleanupOutcome) {
+                              on reached: ReachedComputer, calls: BlockingRequests) throws -> (String, CleanupOutcome) {
         switch choice {
         case .model(let model):
             var settings = settings
@@ -636,42 +636,13 @@ private final class PinnedKey: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 
-/// Requests made one at a time from a thread that waits for each, for the cleanup rules, which run
-/// a model turn as a plain call. All of them together end at `deadline`.
-private final class BlockingCalls: @unchecked Sendable {
-    private let deadline: Date
-    private let lock = NSLock()
-    private var task: URLSessionDataTask?
-    private var cancelled = false
-
-    init(deadline: Date) { self.deadline = deadline }
-
+private extension BlockingRequests {
     func send<Reply: Decodable>(_ reached: ReachedComputer, _ path: String, _ body: Data) throws -> Reply {
         let left = deadline.timeIntervalSinceNow
         guard left > 0, let request = reached.request(path, body: body, timeout: left) else { throw URLError(.timedOut) }
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var result: Result<(Data, URLResponse), any Error> = .failure(URLError(.unknown))
-        let task = reached.session.dataTask(with: request) { data, response, error in
-            if let data, let response { result = .success((data, response)) } else { result = .failure(error ?? URLError(.unknown)) }
-            done.signal()
-        }
-        lock.lock()
-        let stopped = cancelled
-        if !stopped { self.task = task }
-        lock.unlock()
-        guard !stopped else { throw CancellationError() }
-        task.resume()
-        done.wait()
-        let (data, response) = try result.get()
+        let (data, response, error) = try perform(request, in: reached.session)
+        guard let data, let response else { throw error ?? URLError(.unknown) }
         return try ComputerLink.read(data, response)
-    }
-
-    func cancel() {
-        lock.lock()
-        cancelled = true
-        let task = task
-        lock.unlock()
-        task?.cancel()
     }
 }
 

@@ -27,7 +27,7 @@ final class KeyboardHandler {
 
         handlers.answer(.keyboardGet) { feed.value() }
         handlers.run(.keyboardSet) { (change: Wire.KeyboardSet) in
-            guard let setting = Self.settings.first(where: { $0.id == change.id }) else { throw BridgeError.badParams }
+            guard let setting = KeyboardSetting.available.first(where: { $0.id == change.id }) else { throw BridgeError.badParams }
             KeyboardPreferences.store?.set(change.on, forKey: setting.key)
             feed.changed()
         }
@@ -59,7 +59,7 @@ final class KeyboardHandler {
             case .download: downloader.start()
             case .cancel: downloader.cancel()
             case .retry: downloader.retry()
-            case .remove: _ = downloader.remove()
+            case .remove: downloader.remove()
             }
             feed.changed()
         }
@@ -78,22 +78,19 @@ final class KeyboardHandler {
         }
     }
 
-    /// iPad keys have no slide to type or character preview, as on Apple's docked iPad keyboard.
-    private static var settings: [KeyboardSetting] {
-        KeyboardSetting.allCases.filter {
-            UIDevice.current.userInterfaceIdiom == .phone || ($0 != .slideToType && $0 != .characterPreview)
-        }
-    }
-
     private static func state() -> Wire.Keyboard {
         let autocorrect = KeyboardSetting.autocorrect.isOn
-        let groups = Wire.KeyboardGroupID.allCases.compactMap { group -> Wire.KeyboardGroup? in
-            // Both refinements depend on Autocorrect.
-            let shown = settings.filter { $0.group == group && (autocorrect || ($0 != .spatialAutocorrect && $0 != .lingoboard)) }
+        let groups = KeyboardSetting.SettingsGroup.allCases.compactMap { group -> Wire.KeyboardGroup? in
+            let shown = KeyboardSetting.shown(in: group, autocorrect: autocorrect)
             guard !shown.isEmpty else { return nil }
-            return Wire.KeyboardGroup(id: group, settings: shown.map { Wire.KeyboardSwitch(id: $0.id, title: $0.title, on: $0.isOn) })
+            let id: Wire.KeyboardGroupID = switch group {
+            case .typing: .typing
+            case .gestures: .gestures
+            case .feedback: .feedback
+            }
+            return Wire.KeyboardGroup(id: id, settings: shown.map { Wire.KeyboardSwitch(id: $0.id, title: $0.title, on: $0.isOn) })
         }
-        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.isSetUp, groups: groups,
+        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.keyboardSetUp, groups: groups,
                              hapticStrength: KeyHapticStrength.current.rawValue,
                              hapticStrengthOptions: KeyHapticStrength.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
                              adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled, status: AdaptiveTouchSettings.status),
@@ -117,17 +114,5 @@ final class KeyboardHandler {
         return Wire.WholeLine(on: KeyboardPreferences.store?.bool(forKey: KeyboardPreferences.wholeLineTypingEnabledKey) ?? false,
                               state: state, progress: progress, failure: failure, sizeText: size,
                               installedSizeText: bytes > 0 ? TypingLMInstaller.wholeMegabytes(bytes) : nil)
-    }
-}
-
-// The same grouping is private to `SettingsView.swift`. This takes over when the Swift screens go.
-private extension KeyboardSetting {
-    var group: Wire.KeyboardGroupID {
-        switch self {
-        case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions,
-             .smartPunctuation, .periodShortcut: .typing
-        case .slideToType, .characterPreview, .returnSelection: .gestures
-        case .sounds, .haptics: .feedback
-        }
     }
 }

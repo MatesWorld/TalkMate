@@ -2,23 +2,36 @@ import SwiftUI
 import TalkMateCore
 import UniformTypeIdentifiers
 
+/// Each new note gets its own editor, optionally with a starter title from the promo.
+enum NoteRoute: Hashable {
+    case note(String)
+    case new(UUID, title: String? = nil)
+
+    @MainActor func editor(_ coordinator: DictationCoordinator) -> some View {
+        let note: Note?
+        let title: String?
+        switch self {
+        case .note(let id):
+            note = coordinator.notes.first { $0.id == id }
+            title = nil
+        case .new(_, let starter):
+            note = nil
+            title = starter
+        }
+        return NoteEditorView(coordinator: coordinator, note: note, title: title).id(self)
+    }
+}
+
 /// The desktop's Notes: text the user keeps, as a searchable list. A note opens in the editor.
 struct NotesView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @State private var query = ""
     @State private var order = CollectionOrder.newest
-    @State private var path: [Open] = []
+    @State private var path: [NoteRoute] = []
     /// The notes with their titles and search text, read from their HTML once per change.
     @State private var rows: [Row] = []
     @EnvironmentObject private var deletes: UndoDelete
     @AppStorage("notes.promoHidden") private var promoHidden = false
-
-    /// What the editor is open on. A new note gets its id with its first text. One opened from
-    /// the promo starts with a title.
-    enum Open: Hashable {
-        case note(String)
-        case new(UUID, title: String? = nil)
-    }
 
     /// The promo's starters; tapping one opens a new note with that title.
     private static let starters = ["Meeting", "To-do list", "Journal"]
@@ -70,19 +83,9 @@ struct NotesView: View {
             // editor's back button.
             .navigationTitle("Notes")
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Open.self) { open in
-                NoteEditorView(coordinator: coordinator, note: note(open), title: title(open)).id(open)
-            }
+            .navigationDestination(for: NoteRoute.self) { $0.editor(coordinator) }
         }
         .onChange(of: coordinator.notes, initial: true) { _, notes in rows = notes.map(Row.init) }
-    }
-
-    private func note(_ open: Open) -> Note? {
-        if case .note(let id) = open { coordinator.notes.first { $0.id == id } } else { nil }
-    }
-
-    private func title(_ open: Open) -> String? {
-        if case .new(_, let title) = open { title } else { nil }
     }
 
     /// The notes without those that wait to be deleted.

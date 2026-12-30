@@ -61,8 +61,8 @@ function Item({
   const isSheet = route.presentation === 'sheet';
   const [tall, setTall] = useState(false);
   const nav = useMemo<Nav>(
-    () => ({ open, close: () => closeFrom(entry.key), setTall, isFront, isSheet }),
-    [open, closeFrom, entry.key, isFront, isSheet],
+    () => ({ open, close: () => closeFrom(entry.key), setTall, isFront }),
+    [open, closeFrom, entry.key, isFront],
   );
   const Component = route.component;
   return (

@@ -15,16 +15,19 @@ test('a paired computer shows its own settings only when the app supplies them',
   const connected = Computer.parse(examples.methods['computer.get'][0]!.result);
   expect(connected.computer).not.toBeNull();
   expect(computerStatus(connected)).toBe('Connected');
-  expect(showsShared(connected)).toBe(true);
+  expect(showsShared(connected.shared)).toBe(true);
+  expect(connected.shared?.speech).toBeDefined();
 
   // ComputerHandler clears shared settings on losing contact and also clears reachability when off.
   const offline = { ...connected, reachable: false, shared: null };
   expect(computerStatus(offline)).toBe('Not reachable now');
-  expect(showsShared(offline)).toBe(false);
+  expect(showsShared(offline.shared)).toBe(false);
   const off = { ...offline, inUse: false, reachable: null };
   expect(computerStatus(off)).toBe('Off');
-  expect(showsShared(off)).toBe(false);
-  expect(showsShared({ ...connected, shared: null })).toBe(false);
+  expect(showsShared(off.shared)).toBe(false);
+  const waiting = { ...connected, shared: null };
+  expect(computerStatus(waiting)).toBe('Connected');
+  expect(showsShared(waiting.shared)).toBe(false);
 });
 
 test('names the owner’s API model and no model', () => {

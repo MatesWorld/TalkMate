@@ -223,7 +223,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 /// Requests made one at a time from a thread that waits for each, for the cleanup rules, which run
 /// a model turn as a plain call. All of them together end at `deadline`.
 final class BlockingRequests: @unchecked Sendable {
-    private let deadline: Date
+    let deadline: Date
     private let lock = NSLock()
     private var task: URLSessionDataTask?
     private var cancelled = false
@@ -235,12 +235,19 @@ final class BlockingRequests: @unchecked Sendable {
         guard left > 0 else { throw APIFailure.timedOut }
         var request = request
         request.timeoutInterval = min(request.timeoutInterval, left)
+        let (data, response, error) = try perform(request, in: PersonalAPI.session)
+        if lock.withLock({ cancelled }) || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+        guard let data, let status = (response as? HTTPURLResponse)?.statusCode else {
+            throw (error as? URLError)?.code == .timedOut ? APIFailure.timedOut : APIFailure.failed
+        }
+        return (data, status)
+    }
+
+    func perform(_ request: URLRequest, in session: URLSession) throws -> (Data?, URLResponse?, (any Error)?) {
         let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var result: Result<(Data, Int), any Error> = .failure(APIFailure.failed)
-        let task = PersonalAPI.session.dataTask(with: request) { data, response, error in
-            if (error as? URLError)?.code == .cancelled { result = .failure(CancellationError()) }
-            else if let data, let status = (response as? HTTPURLResponse)?.statusCode { result = .success((data, status)) }
-            else { result = .failure((error as? URLError)?.code == .timedOut ? APIFailure.timedOut : APIFailure.failed) }
+        nonisolated(unsafe) var result: (Data?, URLResponse?, (any Error)?) = (nil, nil, nil)
+        let task = session.dataTask(with: request) { data, response, error in
+            result = (data, response, error)
             done.signal()
         }
         lock.lock()
@@ -250,8 +257,7 @@ final class BlockingRequests: @unchecked Sendable {
         guard !stopped else { throw CancellationError() }
         task.resume()
         done.wait()
-        if lock.withLock({ cancelled }) { throw CancellationError() }
-        return try result.get()
+        return result
     }
 
     func cancel() {

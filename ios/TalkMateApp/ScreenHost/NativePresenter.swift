@@ -3,12 +3,6 @@ import SwiftUI
 import TalkMateCore
 import UIKit
 
-/// What the Notes tab's editor is open on. A new note gets its id with its first text.
-enum NoteRoute: Hashable {
-    case note(String)
-    case new(UUID, title: String?)
-}
-
 /// Opens the Swift pages and dialogs that stay native, for the bridge handlers. Each opens from
 /// the top-most view controller, so it also comes up over a form sheet of the screens.
 @MainActor

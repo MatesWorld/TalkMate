@@ -106,6 +106,3 @@ export function drawing(name: IconName, filled: boolean, size: number): { box: n
   }
   throw new Error(`No drawing for the icon ${name}`);
 }
-
-/** For the proof page only; removed with it. Screens use `<Icon>` from `src/ui`. */
-export const icons = { bolt: (drawings.bolt!.shapes[0] as { d: string }).d };

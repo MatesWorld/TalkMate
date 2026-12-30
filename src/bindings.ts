@@ -273,9 +273,6 @@ async changePasteMethodSetting(method: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async getAvailableTypingTools() : Promise<string[]> {
-    return await TAURI_INVOKE("get_available_typing_tools");
-},
 async changeTypingToolSetting(tool: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_typing_tool_setting", { tool }) };
@@ -371,26 +368,6 @@ async changeUpdateSetupSeenVersionSetting(version: string) : Promise<Result<null
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
-},
-/**
- * Change the keyboard implementation with runtime switching.
- * This will unregister all shortcuts from the old implementation,
- * validate shortcuts for the new implementation (resetting invalid ones to defaults),
- * and register them with the new implementation.
- */
-async changeKeyboardImplementationSetting(implementation: string) : Promise<Result<ImplementationChangeResult, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("change_keyboard_implementation_setting", { implementation }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Get the current keyboard implementation
- */
-async getKeyboardImplementation() : Promise<string> {
-    return await TAURI_INVOKE("get_keyboard_implementation");
 },
 async changeShowTrayIconSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
@@ -1259,14 +1236,6 @@ async setSelectedMicrophone(deviceName: string) : Promise<Result<null, string>> 
     else return { status: "error", error: e  as any };
 }
 },
-async getSelectedMicrophone() : Promise<Result<string, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("get_selected_microphone") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async getAvailableOutputDevices() : Promise<Result<AudioDevice[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_available_output_devices") };
@@ -1283,25 +1252,9 @@ async setSelectedOutputDevice(deviceName: string) : Promise<Result<null, string>
     else return { status: "error", error: e  as any };
 }
 },
-async getSelectedOutputDevice() : Promise<Result<string, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("get_selected_output_device") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async setClamshellMicrophone(deviceName: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_clamshell_microphone", { deviceName }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async getClamshellMicrophone() : Promise<Result<string, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("get_clamshell_microphone") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1337,14 +1290,6 @@ async stopMicrophoneCheck(session: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async getMicrophoneChannels(deviceName: string) : Promise<Result<number, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("get_microphone_channels", { deviceName }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async setSelectedChannel(channel: number | null) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_selected_channel", { channel }) };
@@ -1355,19 +1300,6 @@ async setSelectedChannel(channel: number | null) : Promise<Result<null, string>>
 },
 async getLicensingStatus() : Promise<LicensingStatus> {
     return await TAURI_INVOKE("get_licensing_status");
-},
-/**
- * Validates a pasted key against the site and caches it on success. The error
- * string is a code for the frontend to localise: "invalid", "revoked", or
- * "network".
- */
-async activateLicence(key: string) : Promise<Result<LicensingStatus, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("activate_licence", { key }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
 },
 async getNetworkSync() : Promise<NetworkSyncStatus> {
     return await TAURI_INVOKE("get_network_sync");
@@ -1452,12 +1384,6 @@ async removeSyncDevice(id: string) : Promise<Result<null, NetworkSyncError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
-},
-/**
- * Syncs with the paired computers now.
- */
-async syncDevicesNow() : Promise<void> {
-    await TAURI_INVOKE("sync_devices_now");
 },
 /**
  * Re-run the last dictation whose text could not be inserted.
@@ -1580,17 +1506,6 @@ async copyScreenshot(id: string) : Promise<Result<null, string>> {
 async dragScreenshots(ids: string[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("drag_screenshots", { ids }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Returns true on a Mac laptop. Other platforms always return false.
- */
-async isLaptop() : Promise<Result<boolean, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("is_laptop") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2088,14 +2003,6 @@ export type HistoryEntry = { id: number; file_name: string; timestamp: number; s
  */
 screenshots?: Screenshot[] }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "recordings_expired"; ids: number[] } | { action: "synced" }
-/**
- * Result of changing keyboard implementation
- */
-export type ImplementationChangeResult = { success: boolean; 
-/**
- * List of binding IDs that were reset to defaults due to incompatibility
- */
-reset_bindings: string[] }
 export type KeyboardImplementation = "tauri" | "handy_keys"
 export type Kind = "shortcut" | "vocabulary" | "note" | "dictation" | "clipboard" |
 /**
@@ -2253,7 +2160,7 @@ export type NoteVersionKind = "created" | "edited" | "restored"
  * Snapshot of what the recording overlay should be showing right now, read by
  * the overlay webview on load and when its window becomes visible.
  */
-export type OverlayHydration = { visible: boolean; state: string; presentation: number; recovery: RecoveryCard | null; capture_ready: boolean; latched: boolean; parked: boolean;
+export type OverlayHydration = { visible: boolean; state: string; presentation: number; recovery: RecoveryCard | null; latched: boolean; parked: boolean;
 /**
  * The overlay rests as the TalkMate Bar.
  */

@@ -1287,9 +1287,7 @@ pub struct ImplementationChangeResult {
 /// This will unregister all shortcuts from the old implementation,
 /// validate shortcuts for the new implementation (resetting invalid ones to defaults),
 /// and register them with the new implementation.
-#[tauri::command]
-#[specta::specta]
-pub fn change_keyboard_implementation_setting(
+fn change_keyboard_implementation_setting(
     app: AppHandle,
     implementation: String,
 ) -> Result<ImplementationChangeResult, String> {
@@ -1350,17 +1348,6 @@ pub fn change_keyboard_implementation_setting(
         success: true,
         reset_bindings,
     })
-}
-
-/// Get the current keyboard implementation
-#[tauri::command]
-#[specta::specta]
-pub fn get_keyboard_implementation(app: AppHandle) -> String {
-    let settings = settings::get_settings(&app);
-    match settings.keyboard_implementation {
-        KeyboardImplementation::Tauri => "tauri".to_string(),
-        KeyboardImplementation::HandyKeys => "handy_keys".to_string(),
-    }
 }
 
 // ============================================================================
@@ -1818,7 +1805,7 @@ pub fn change_update_checks_setting(app: AppHandle, enabled: bool) -> Result<(),
     let mut settings = settings::get_settings(&app);
     settings.update_checks_enabled = enabled;
     settings::write_settings(&app, settings);
-    tray::update_tray_menu(&app);
+    tray::sync_tray(&app);
 
     emit_setting(&app, "update_checks_enabled", enabled);
 
@@ -1946,19 +1933,6 @@ pub fn change_paste_method_setting(app: AppHandle, method: String) -> Result<(),
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_available_typing_tools() -> Vec<String> {
-    #[cfg(target_os = "linux")]
-    {
-        crate::clipboard::get_available_typing_tools()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        vec!["auto".to_string()]
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
 pub fn change_typing_tool_setting(app: AppHandle, tool: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     let parsed = parse_setting("typing tool", &tool, TypingTool::Auto);
@@ -2036,7 +2010,7 @@ pub fn change_app_language_setting(app: AppHandle, language: String) -> Result<(
     settings.app_language = language.clone();
     settings::write_settings(&app, settings);
 
-    tray::update_tray_menu(&app);
+    tray::sync_tray(&app);
 
     Ok(())
 }

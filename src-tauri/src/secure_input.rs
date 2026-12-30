@@ -217,7 +217,7 @@ mod imp {
         let state = app.state::<SecureInputState>();
         if !state.recorder_blocked.swap(true, Ordering::SeqCst) {
             warn!("SecureInput: shortcut recording attempt blocked — surfacing warning");
-            crate::tray::refresh_tray_icon(app);
+            crate::tray::sync_tray(app);
             emit_status(app);
         }
     }
@@ -270,7 +270,7 @@ mod imp {
                     if state.sustained.swap(false, Ordering::SeqCst) {
                         reconcile_fallback(&app);
                     } else if was_enabled || was_blocked {
-                        crate::tray::refresh_tray_icon(&app);
+                        crate::tray::sync_tray(&app);
                         emit_status(&app);
                     }
                     continue;
@@ -492,7 +492,7 @@ mod imp {
         // The tray sync diffs against what is displayed, so this is free when
         // the warning state did not change. Lock is released first: the sync
         // reads app state and must not nest under the operation mutex.
-        crate::tray::refresh_tray_icon(app);
+        crate::tray::sync_tray(app);
         emit_status(app);
     }
 

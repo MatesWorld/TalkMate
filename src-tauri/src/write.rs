@@ -1109,7 +1109,7 @@ pub(crate) fn keep_editor_on_failed_start(app: &AppHandle, reason: Option<WriteN
 }
 
 /// Avoid showing the same unavailable-model notice twice.
-fn unavailable(app: &AppHandle, reason: WriteNotice) {
+pub(crate) fn unavailable(app: &AppHandle, reason: WriteNotice) {
     let showing = matches!(
         store(app).lock().card,
         Some(WriteCard::Notice { reason: shown, .. }) if shown == reason
@@ -1131,10 +1131,6 @@ fn blocked_revision(stage: &Stage, reason: WriteNotice) -> Option<WriteCard> {
         text: Some(draft.text.clone()),
         request: None,
     })
-}
-
-pub(crate) fn blocked_request(app: &AppHandle, reason: WriteNotice) {
-    unavailable(app, reason);
 }
 
 /// Gets the provider ready after checking the field, independently of the
@@ -1173,7 +1169,7 @@ fn listen(app: &AppHandle, speaking: bool) -> u64 {
             state.stage = Stage::Idle;
         }
         let left = state.start_handoff();
-        state.card = Some(WriteCard::Listening {
+        let card = WriteCard::Listening {
             selection: state
                 .listening
                 .as_ref()
@@ -1184,16 +1180,15 @@ fn listen(app: &AppHandle, speaking: bool) -> u64 {
                 .as_ref()
                 .filter(|edit| edit.dictating)
                 .map(EditRequest::insertion),
-        });
-        (state.card.clone(), left, state.run)
+        };
+        state.card = Some(card.clone());
+        (card, left, state.run)
     };
     crate::shortcut::set_write_keys(app, false);
     if let Some((opened, previous)) = left {
         hand_over(app, opened, previous);
     }
-    if let Some(card) = card {
-        show(app, &card);
-    }
+    show(app, &card);
     run
 }
 
@@ -1386,7 +1381,7 @@ pub(crate) fn listening_in(app: &AppHandle, session: &DictationSession) -> bool 
         .map(|edit| edit.field.clone());
     if let Some(field) = editing {
         if let Some(reason) = field.blocked {
-            blocked_request(app, reason);
+            unavailable(app, reason);
             return false;
         }
         prepare_writer(app, &field);
@@ -1395,7 +1390,7 @@ pub(crate) fn listening_in(app: &AppHandle, session: &DictationSession) -> bool 
     let edit = request_for(app, session);
     // A pending draft must not bypass the current field's privacy check.
     if let Some(reason) = edit.field.blocked {
-        blocked_request(app, reason);
+        unavailable(app, reason);
         return false;
     }
     keep_listening(app, edit);
@@ -2623,11 +2618,7 @@ pub fn write_editor_close(app: AppHandle, restore: bool, opened: u32) {
         let Some(editor) = state.take_editor(opened) else {
             return;
         };
-        state.run += 1;
-        state.stage = Stage::Idle;
-        state.card = None;
-        state.listening = None;
-        state.revising = None;
+        state.discard();
         editor
     };
     crate::shortcut::set_write_keys(&app, false);

@@ -613,15 +613,13 @@ impl NetworkSync {
         if !self.enabled() || self.port().is_none() {
             anyhow::bail!("turn on Network access first");
         }
-        let identity = self.identity()?;
+        self.identity()?;
         let now = Instant::now();
         let mut code = pairing::Code::new(now)?;
         code.model_link = model_link;
-        let mut hello = self.hello();
-        hello.fingerprint = Some(identity.fingerprint);
         let shown = SyncCode {
             code: code.digits.clone(),
-            link: wire::link(&code.secret, &hello, code.model_link.as_deref()),
+            link: wire::link(&code.secret, &self.hello(), code.model_link.as_deref()),
             expires_in: code.expires_in(now),
         };
         self.pairing_failed.store(false, Ordering::Release);
@@ -671,8 +669,7 @@ impl NetworkSync {
     /// The following /pair/link consumes that ticket just like a camera scan.
     pub fn redeem(&self, finish: wire::PairFinish) -> Result<serde_json::Value, Refused> {
         let identity = self.identity().map_err(Refused::failed)?;
-        let mut hello = self.hello();
-        hello.fingerprint = Some(identity.fingerprint);
+        let hello = self.hello();
         let base64 = base64::engine::general_purpose::STANDARD;
         let mut slot = lock(&self.code);
         let code = slot.as_mut().ok_or(pairing::Refusal::NoCode)?;
@@ -763,8 +760,6 @@ impl NetworkSync {
             .await
             .map_err(Refused::failed)?;
         log::info!("{} is paired for network sync", hello.name);
-        let mut me = self.hello();
-        me.fingerprint = Some(identity.fingerprint);
         Ok(wire::PairFinished {
             fresh,
             confirm: base64.encode(pairing::confirmation(
@@ -772,7 +767,7 @@ impl NetworkSync {
                 pairing::SERVER_CONFIRMS,
                 &identity.fingerprint,
             )),
-            device: me,
+            device: self.hello(),
         })
     }
 
@@ -829,13 +824,12 @@ impl NetworkSync {
         self.notify();
         changed();
         log::info!("{} is paired for network sync", hello.name);
-        let mut me = self.hello();
-        me.fingerprint = self.identity().ok().map(|identity| identity.fingerprint);
+        let _ = self.identity();
         let fresh =
             link.fresh || Self::needs_fresh_pairing(old.as_ref().map(|(device, _)| device), None);
         Ok(wire::PairLinked {
             key,
-            device: me,
+            device: self.hello(),
             fresh,
         })
     }
@@ -1002,11 +996,9 @@ impl NetworkSync {
                 "turn on Network access first".into(),
             ));
         }
-        let identity = self
-            .identity()
+        self.identity()
             .map_err(|error| client::Failure::Failed(error.to_string()))?;
-        let mut me = self.hello();
-        me.fingerprint = Some(identity.fingerprint);
+        let me = self.hello();
         let digits: String = digits.chars().filter(char::is_ascii_digit).collect();
         let mut last = client::Failure::Offline("no address to try".into());
         for host in hosts {
@@ -1025,11 +1017,7 @@ impl NetworkSync {
                         system: paired.hello.system.clone(),
                         kind: PeerKind::Computer,
                         fingerprint: Some(paired.fingerprint),
-                        port: if paired.hello.port != 0 {
-                            paired.hello.port
-                        } else {
-                            port
-                        },
+                        port: paired.hello.port,
                         hosts: Vec::new(),
                         removed_there: false,
                         last_synced: None,
@@ -1241,10 +1229,7 @@ pub fn start(app: &AppHandle) {
             }
         });
     }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        run(sync, app).await;
-    });
+    tauri::async_runtime::spawn(run(sync, local::AppData(app.clone())));
 }
 
 /// The loop, for any [`Data`]: the app's stores, or a test's.

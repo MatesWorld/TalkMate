@@ -1,12 +1,9 @@
 //! System tray icon and menu.
 //!
 //! The tray is driven by a single *desired state* snapshot ([`TrayDesired`])
-//! that callers update through [`set_tray_state`], [`refresh_tray_icon`] and
-//! [`update_tray_menu`]. Every such call just records intent and schedules a
-//! single applier on the main thread, which diffs the desired snapshot against
-//! what is currently displayed and touches the native tray only for the parts
-//! that actually changed. Requests that arrive while an apply is pending are
-//! coalesced into it, so bursts of state changes never queue up native work.
+//! that callers update through [`set_tray_state`] and [`sync_tray`].
+//! The main thread applies only the parts that changed. Requests that
+//! arrive while an update is pending are folded into that same update.
 //!
 //! Serializing updates prevents concurrent rebuilds from leaving a stale menu.
 //!
@@ -307,17 +304,6 @@ pub fn set_tray_state(app: &AppHandle, state: TrayIconState) {
     sync_tray_with(app, |inner| inner.icon_state = state);
 }
 
-/// Re-syncs the tray after something other than the recording state changed
-/// (theme, Secure Input warning). The recording state itself is preserved.
-pub fn refresh_tray_icon(app: &AppHandle) {
-    sync_tray(app);
-}
-
-/// Re-syncs the tray after something the menu depends on changed.
-pub fn update_tray_menu(app: &AppHandle) {
-    sync_tray(app);
-}
-
 /// Whether a dictation records or is being transcribed, as the tray shows it
 /// (with its Cancel row).
 pub fn is_busy(app: &AppHandle) -> bool {
@@ -329,7 +315,7 @@ pub fn is_busy(app: &AppHandle) -> bool {
 /// thread (or lets an already-pending apply pick it up). Never blocks on the
 /// main thread.
 ///
-/// The snapshot (settings, model list, loaded state) is computed on the
+/// The snapshot (settings, pause state, warnings) is computed on the
 /// *calling* thread on purpose: the main-thread applier must not take manager
 /// locks that a worker may hold across slow work.
 pub fn sync_tray(app: &AppHandle) {
@@ -562,11 +548,7 @@ fn load_tray_icon(resolved_icon_path: tauri::Result<PathBuf>) -> tauri::Result<I
     Image::from_path(&resolved_icon_path).map(Image::to_owned)
 }
 
-pub fn tray_tooltip() -> String {
-    version_label()
-}
-
-fn version_label() -> String {
+pub(crate) fn version_label() -> String {
     if tauri::is_dev() {
         return crate::development::name();
     }
@@ -591,13 +573,17 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
     // Locales that haven't translated a key yet get "" from build.rs; fall back
     // to English so a menu row is never blank.
     let en = get_tray_translations(Some("en".to_string()));
-    let label = |localized: &str, fallback: &str| {
+    fn label<'a>(localized: &'a str, fallback: &'a str) -> &'a str {
         if localized.is_empty() {
-            fallback.to_string()
+            fallback
         } else {
-            localized.to_string()
+            localized
         }
-    };
+    }
+    let item =
+        |id: &str, localized: &str, fallback: &str, enabled: bool, accelerator: Option<&str>| {
+            MenuItem::with_id(app, id, label(localized, fallback), enabled, accelerator)
+        };
 
     // Brand header: the app-icon logo + "TalkMate" wordmark. Native menus can't
     // render our mixed-font wordmark, but an IconMenuItem shows the logo in full
@@ -623,70 +609,49 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
 
     // Pause TalkMate frees the keyboard, microphone and models, e.g. for a
     // game; the same row then resumes. Clicks are wired in lib.rs.
-    let pause_i = MenuItem::with_id(
-        app,
-        "pause_toggle",
-        &if inputs.paused {
-            label(&strings.resume, &en.resume)
-        } else {
-            label(&strings.pause, &en.pause)
-        },
-        true,
-        None::<&str>,
-    )?;
-
-    // Starts a Write for me request, as its shortcut does.
-    let write_i = MenuItem::with_id(
-        app,
+    let pause_i = if inputs.paused {
+        item("pause_toggle", &strings.resume, &en.resume, true, None)?
+    } else {
+        item("pause_toggle", &strings.pause, &en.pause, true, None)?
+    };
+    let write_i = item(
         "write_for_me",
-        &label(&strings.write_for_me, &en.write_for_me),
+        &strings.write_for_me,
+        &en.write_for_me,
         !inputs.paused,
-        None::<&str>,
+        None,
     )?;
 
-    // Create common menu items. The nav rows mirror the app sidebar; their IDs
-    // are the SidebarSection keys so the click handler can navigate directly.
-    let home_i = MenuItem::with_id(
-        app,
-        "home",
-        &label(&strings.home, &en.home),
-        true,
-        None::<&str>,
-    )?;
-    let vocabulary_i = MenuItem::with_id(
-        app,
+    // Navigation IDs match the SidebarSection keys.
+    let home_i = item("home", &strings.home, &en.home, true, None)?;
+    let vocabulary_i = item(
         "vocabulary",
-        &label(&strings.personal_vocabulary, &en.personal_vocabulary),
+        &strings.personal_vocabulary,
+        &en.personal_vocabulary,
         true,
-        None::<&str>,
+        None,
     )?;
-    let shortcuts_i = MenuItem::with_id(
-        app,
+    let shortcuts_i = item(
         "shortcuts",
-        &label(&strings.voice_shortcuts, &en.voice_shortcuts),
+        &strings.voice_shortcuts,
+        &en.voice_shortcuts,
         true,
-        None::<&str>,
+        None,
     )?;
-    let settings_i = MenuItem::with_id(
-        app,
-        "settings",
-        &label(&strings.settings, &en.settings),
-        true,
-        None::<&str>,
-    )?;
-    let setup_assistant_i = MenuItem::with_id(
-        app,
+    let settings_i = item("settings", &strings.settings, &en.settings, true, None)?;
+    let setup_assistant_i = item(
         "setup_assistant",
-        &label(&strings.setup_assistant, &en.setup_assistant),
+        &strings.setup_assistant,
+        &en.setup_assistant,
         true,
-        None::<&str>,
+        None,
     )?;
-    let check_updates_i = MenuItem::with_id(
-        app,
+    let check_updates_i = item(
         "check_updates",
-        &label(&strings.check_updates, &en.check_updates),
+        &strings.check_updates,
+        &en.check_updates,
         !tauri::is_dev(),
-        None::<&str>,
+        None,
     )?;
     // Tauri's default macOS menu starts with the application submenu. Keep
     // its update action below About, using the same global event as the tray.
@@ -700,13 +665,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
             }
         }
     }
-    let quit_i = MenuItem::with_id(
-        app,
-        "quit",
-        &label(&strings.quit, &en.quit),
-        true,
-        quit_accelerator,
-    )?;
+    let quit_i = item("quit", &strings.quit, &en.quit, true, quit_accelerator)?;
     let separator = || PredefinedMenuItem::separator(app);
 
     // Built idle; TrayMenu::set_busy inserts the Cancel row below the header
@@ -738,21 +697,21 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
     // in lib.rs).
     let mut warnings: Vec<MenuItem<tauri::Wry>> = Vec::new();
     if inputs.permission_warning {
-        warnings.push(MenuItem::with_id(
-            app,
+        warnings.push(item(
             "permission_warning",
-            &label(&strings.permission_warning, &en.permission_warning),
+            &strings.permission_warning,
+            &en.permission_warning,
             true,
-            None::<&str>,
+            None,
         )?);
     }
     if inputs.warning {
-        warnings.push(MenuItem::with_id(
-            app,
+        warnings.push(item(
             "secure_input_warning",
-            &label(&strings.secure_input_warning, &en.secure_input_warning),
+            &strings.secure_input_warning,
+            &en.secure_input_warning,
             true,
-            None::<&str>,
+            None,
         )?);
     }
 
@@ -840,11 +799,7 @@ pub fn apply_dock_visibility(app: &AppHandle) {
 /// icon, menu and tooltip without requiring a restart.
 #[cfg(target_os = "macos")]
 pub fn recreate_tray_icon(app: &AppHandle) {
-    let no_tray = app
-        .try_state::<crate::cli::CliArgs>()
-        .map(|args| args.no_tray)
-        .unwrap_or(false);
-    if no_tray || !settings::get_settings(app).show_tray_icon {
+    if !tray_available(app) {
         return;
     }
     let Some(tray) = app.try_state::<TrayIcon>() else {

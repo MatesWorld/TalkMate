@@ -505,7 +505,7 @@ fn finish_empty_dictation(app: &AppHandle, generation: u64, practice: bool) {
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
-    fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
 // Transcribe Action
@@ -1863,7 +1863,7 @@ impl ShortcutAction for TranscribeAction {
                     .ok()
                     .flatten();
                 if let Some(reason) = snapshot.as_ref().and_then(crate::write::blocked_field) {
-                    crate::write::blocked_request(app, reason);
+                    crate::write::unavailable(app, reason);
                     return;
                 }
                 if snapshot.is_some() {
@@ -1911,7 +1911,6 @@ impl ShortcutAction for TranscribeAction {
         let window_text = (session.practice.is_none() && session.conversation.is_some())
             .then(|| crate::insertion::window_text::start(settings.screenshot_recognition))
             .flatten();
-        let mut recording_error: Option<String> = None;
         let recording_start_time = Instant::now();
         match rm.try_start_recording(&binding_id, vad_policy) {
             Ok(readiness) => {
@@ -2229,7 +2228,6 @@ impl ShortcutAction for TranscribeAction {
                     }
 
                     debug!("Microphone is receiving samples; recording is ready");
-                    utils::emit_recording_ready(&app_clone, generation);
                     // The start chime is a readiness cue, so it must follow the
                     // first real input callback rather than Stream::play() or a
                     // fixed delay. Adjust playback only after the chime.
@@ -2238,33 +2236,27 @@ impl ShortcutAction for TranscribeAction {
                     }
                     rm_clone.adjust_playback(generation);
                 });
-            }
-            Err(e) => {
-                debug!("Failed to start recording: {}", e);
-                recording_error = Some(e);
-            }
-        }
 
-        if recording_error.is_none() {
-            // A new dictation replaces any Copy Fallback Modal still on screen.
-            shortcut::unregister_copy_fallback_shortcut(app);
-            // Dynamically register the cancel shortcut in a separate task to avoid deadlock
-            shortcut::register_cancel_shortcut(app);
-        } else {
-            app.state::<Arc<DictationSessionStore>>()
-                .discard(binding_id.as_str());
-            if write {
-                crate::write::discard(app);
+                // A new dictation replaces any Copy Fallback Modal still on screen.
+                shortcut::unregister_copy_fallback_shortcut(app);
+                // Register in a separate task to avoid deadlock.
+                shortcut::register_cancel_shortcut(app);
             }
-            // Starting failed (for example due to blocked microphone
-            // permissions). Recording tray state and the overlay are only
-            // applied after a successful start, so there is nothing from THIS
-            // session to revert — but a failure overlay from a previous
-            // dictation may still be on screen, and its retry store was
-            // cleared at the top of start(), so dismiss it.
-            utils::hide_recording_overlay(app);
-            set_tray_state(app, TrayIconState::Idle);
-            if let Some(err) = recording_error {
+            Err(err) => {
+                debug!("Failed to start recording: {}", err);
+                app.state::<Arc<DictationSessionStore>>()
+                    .discard(binding_id.as_str());
+                if write {
+                    crate::write::discard(app);
+                }
+                // Starting failed (for example due to blocked microphone
+                // permissions). Recording tray state and the overlay are only
+                // applied after a successful start, so there is nothing from THIS
+                // session to revert — but a failure overlay from a previous
+                // dictation may still be on screen, and its retry store was
+                // cleared at the top of start(), so dismiss it.
+                utils::hide_recording_overlay(app);
+                set_tray_state(app, TrayIconState::Idle);
                 let error_type = if is_microphone_access_denied(&err) {
                     "microphone_permission_denied"
                 } else if is_no_input_device_error(&err) {
@@ -2548,8 +2540,6 @@ impl ShortcutAction for PasteAndSendAction {
             coordinator.notify_finish_and_send();
         }
     }
-
-    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
 // Cancel Action
@@ -2560,10 +2550,6 @@ impl ShortcutAction for CancelAction {
         // Queue teardown so this callback can release the shortcut backend's
         // locks while preserving the order of cancel and start input.
         utils::cancel_current_operation(app);
-    }
-
-    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
-        // Nothing to do on stop for cancel
     }
 }
 
@@ -2576,8 +2562,6 @@ impl ShortcutAction for WriteKeyAction {
     fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
         let _ = app.emit_to("recording_overlay", "write-key", self.0);
     }
-
-    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
 /// Copy chord pressed while the Copy Fallback Modal is showing. The modal
@@ -2588,8 +2572,6 @@ impl ShortcutAction for CopyFallbackAction {
     fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
         let _ = app.emit("copy-fallback-copy", ());
     }
-
-    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
 /// Save chord pressed while the Copy Fallback Modal is showing. Like the copy
@@ -2600,8 +2582,6 @@ impl ShortcutAction for SaveToNotesAction {
     fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
         let _ = app.emit("copy-fallback-save", ());
     }
-
-    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
 // Test Action
@@ -2636,36 +2616,24 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
         crate::settings::PASTE_AND_SEND_ID.into(),
         Arc::new(PasteAndSendAction),
     );
-    map.insert(
-        "transcribe".to_string(),
-        Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
-    );
-    map.insert(
-        "cancel".to_string(),
-        Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
-    );
+    map.insert("transcribe".to_string(), Arc::new(TranscribeAction));
+    map.insert("cancel".to_string(), Arc::new(CancelAction));
     map.insert(
         crate::settings::COPY_FALLBACK_COPY_ID.to_string(),
-        Arc::new(CopyFallbackAction) as Arc<dyn ShortcutAction>,
+        Arc::new(CopyFallbackAction),
     );
     map.insert(
         crate::settings::COPY_FALLBACK_SAVE_ID.to_string(),
-        Arc::new(SaveToNotesAction) as Arc<dyn ShortcutAction>,
+        Arc::new(SaveToNotesAction),
     );
     for (id, key) in [
         (shortcut::WRITE_ACCEPT_ID, "enter"),
         (shortcut::WRITE_NEXT_ID, "next"),
         (shortcut::WRITE_PREVIOUS_ID, "previous"),
     ] {
-        map.insert(
-            id.to_string(),
-            Arc::new(WriteKeyAction(key)) as Arc<dyn ShortcutAction>,
-        );
+        map.insert(id.to_string(), Arc::new(WriteKeyAction(key)));
     }
-    map.insert(
-        "test".to_string(),
-        Arc::new(TestAction) as Arc<dyn ShortcutAction>,
-    );
+    map.insert("test".to_string(), Arc::new(TestAction));
     map
 });
 
@@ -2813,12 +2781,33 @@ mod tests {
         status
     }
 
-    // Read each complete request. Chat prompts can span multiple socket reads.
+    // Chat prompts can span multiple socket reads.
+    async fn read_request(
+        socket: &mut tokio::net::TcpStream,
+        path: &str,
+    ) -> (serde_json::Value, String) {
+        use tokio::io::AsyncReadExt;
+        let mut request = Vec::new();
+        loop {
+            let mut chunk = [0u8; 4096];
+            let n = socket.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            request.extend_from_slice(&chunk[..n]);
+            let text = String::from_utf8_lossy(&request);
+            if let Some((headers, data)) = text.split_once("\r\n\r\n") {
+                if let Ok(value) = serde_json::from_str(data) {
+                    assert!(headers.starts_with(&format!("POST {path} ")));
+                    return (value, data.to_owned());
+                }
+            }
+        }
+    }
+
     async fn test_cleanup(
         status: crate::server_status::AiModelsStatus,
         replies: Vec<(&'static str, &'static str, &'static str)>,
     ) -> (super::ProcessedDictation, super::CleanupReport) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let choice = status.cleanup.clone();
@@ -2832,23 +2821,10 @@ mod tests {
         let server = tokio::spawn(async move {
             for (path, code, body) in replies {
                 let (mut socket, _) = listener.accept().await.unwrap();
-                let mut request = Vec::new();
-                loop {
-                    let mut chunk = [0u8; 4096];
-                    let n = socket.read(&mut chunk).await.unwrap();
-                    assert!(n > 0);
-                    request.extend_from_slice(&chunk[..n]);
-                    let text = String::from_utf8_lossy(&request);
-                    if let Some((headers, data)) = text.split_once("\r\n\r\n") {
-                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(data) {
-                            assert!(headers.starts_with(&format!("POST {path} ")));
-                            if path == "/v1/completions" {
-                                assert_eq!(value["model"], "s1_mini");
-                                assert_eq!(value["draft"], "Um, hello there");
-                            }
-                            break;
-                        }
-                    }
+                let (value, _) = read_request(&mut socket, path).await;
+                if path == "/v1/completions" {
+                    assert_eq!(value["model"], "s1_mini");
+                    assert_eq!(value["draft"], "Um, hello there");
                 }
                 socket.write_all(format!("HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
             }
@@ -2994,28 +2970,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_spoken_request_is_cleaned_as_a_dictation_is() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let link = crate::talkmate_server::tests::cleanup_link(&address, chat_status(true, true));
         let server = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = Vec::new();
-            loop {
-                let mut chunk = [0u8; 4096];
-                let n = socket.read(&mut chunk).await.unwrap();
-                assert!(n > 0);
-                request.extend_from_slice(&chunk[..n]);
-                let text = String::from_utf8_lossy(&request);
-                if let Some((headers, data)) = text.split_once("\r\n\r\n") {
-                    if serde_json::from_str::<serde_json::Value>(data).is_ok() {
-                        // The user's cleanup model cleans it, as it would a dictation.
-                        assert!(headers.starts_with("POST /v1/text "));
-                        assert!(data.contains("make it shorter"));
-                        break;
-                    }
-                }
-            }
+            // The user's cleanup model cleans it, as it would a dictation.
+            let (_, data) = read_request(&mut socket, "/v1/text").await;
+            assert!(data.contains("make it shorter"));
             let body = r#"{"text":"<cleaned>Make it shorter.</cleaned>"}"#;
             socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
         });

@@ -528,17 +528,6 @@ fn tool_available(name: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-pub fn get_available_typing_tools() -> Vec<String> {
-    use TypingTool::*;
-    [Auto, Wtype, Kwtype, Dotool, Ydotool, Xdotool]
-        .into_iter()
-        .map(tool_name)
-        .filter(|&name| name == "auto" || tool_available(name))
-        .map(str::to_owned)
-        .collect()
-}
-
-#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum YdotoolKeySyntax {
     Symbolic,

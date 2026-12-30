@@ -149,10 +149,7 @@ async fn read_list(mut response: reqwest::Response, limit: usize) -> anyhow::Res
     Ok(document)
 }
 
-fn priced(prices: Option<&PriceTable>, models: &[String]) -> HashMap<String, ModelPrice> {
-    let Some(prices) = prices else {
-        return HashMap::new();
-    };
+fn priced(prices: &PriceTable, models: &[String]) -> HashMap<String, ModelPrice> {
     models
         .iter()
         .filter_map(|model| Some((model.clone(), prices.price(model)?.clone())))
@@ -180,14 +177,13 @@ pub async fn get_cloud_prices(
         }
         let known = prices.known().prices.clone();
         return known
-            .map(|known| priced(Some(&known), &models))
+            .map(|known| priced(&known, &models))
             .ok_or_else(|| "The price list has not been downloaded".to_string());
     };
-    let known = Some(known);
+    let current = priced(&known, &models);
     if !fetch {
-        return Ok(priced(known.as_deref(), &models));
+        return Ok(current);
     }
-    let current = priced(known.as_deref(), &models);
     tauri::async_runtime::spawn(async move {
         match prices.download(&models).await {
             Ok(true) => {
@@ -262,7 +258,7 @@ mod tests {
         let next = CloudPrices::new(dir.path());
         let (known, fetch) = next.plan(&models, now);
         assert!(fetch);
-        assert_eq!(priced(known.as_deref(), &models).len(), 1);
+        assert_eq!(priced(&known.unwrap(), &models).len(), 1);
         assert!(next.take("{}", now, &models).is_err());
         assert!(!next.plan(&models, now).1);
         next.known().tried = Some(Instant::now() - APART);

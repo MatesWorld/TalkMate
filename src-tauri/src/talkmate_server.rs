@@ -777,9 +777,6 @@ impl ServerLink {
         Ok((http, url))
     }
 
-    /// Sends the request `build` makes to the server in use and reads its
-    /// reply. While the server does not answer, it waits: the app's own
-    /// server may be starting, or starting again after it died.
     /// Sends the request `build` makes to the server it was `planned` for,
     /// and reads its reply. While this computer's own server does not answer,
     /// it waits: the server may be starting, or starting again after it died.
@@ -977,7 +974,6 @@ impl ServerLink {
         }
     }
 
-    /// Whether `connection` is another computer's server, not the app's own.
     /// Whether `connection` is the paired computer's server, not the app's
     /// own.
     fn linked_to(&self, connection: &Connection) -> bool {
@@ -1218,16 +1214,7 @@ impl ServerLink {
         samples: &[f32],
         cloud: &crate::server_status::CloudSettings,
     ) -> Result<String> {
-        #[derive(Deserialize)]
-        struct Output {
-            text: String,
-            /// Gemini's token counts, which it prices a recording by.
-            usage: Option<TokenUsage>,
-        }
-        anyhow::ensure!(
-            samples.len() <= 20 * 60 * 16000,
-            "Cloud recordings can be up to 20 minutes long"
-        );
+        check_cloud_length(samples)?;
         let smart = cloud.smart;
         let body = serde_json::json!({"audio":pcm16_base64(samples),"smart":smart});
         let request = |connection: &Connection| {
@@ -1236,7 +1223,7 @@ impl ServerLink {
                 .timeout(Duration::from_secs(130))
                 .json(&body)
         };
-        let result: Output = if cloud.paired {
+        let result = if cloud.paired {
             let left =
                 || ServerError::new(ServerProblem::LeftPaired, "the paired computer was left");
             let planned = self.plan();
@@ -1256,17 +1243,7 @@ impl ServerLink {
                 .ok_or_else(|| anyhow::anyhow!("ServeMate is starting"))?;
             read(request(&own).send().await?).await?
         };
-        self.record_usage(CloudUsage::speech(
-            provider,
-            false,
-            smart,
-            samples.len(),
-            result.usage,
-        ));
-        if result.text.trim().is_empty() {
-            return Err(crate::asr::NoSpeech.into());
-        }
-        Ok(result.text)
+        self.finish_cloud_speech(provider, smart, samples.len(), result)
     }
 
     /// Subscription dictation always uses this computer's sign-in, even while paired.
@@ -1276,15 +1253,7 @@ impl ServerLink {
         samples: &[f32],
         instructions: String,
     ) -> Result<String> {
-        #[derive(Deserialize)]
-        struct Output {
-            text: String,
-            usage: Option<TokenUsage>,
-        }
-        anyhow::ensure!(
-            samples.len() <= 20 * 60 * crate::audio_toolkit::constants::ASR_SAMPLE_RATE as usize,
-            "Cloud recordings can be up to 20 minutes long"
-        );
+        check_cloud_length(samples)?;
         let request = self
             .request_of(
                 false,
@@ -1302,12 +1271,21 @@ impl ServerLink {
             .json(&serde_json::json!({"audio":pcm16_base64(samples), "instructions":instructions}))
             .send()
             .await?;
-        let result: Output = read(response).await?;
+        self.finish_cloud_speech(provider, false, samples.len(), read(response).await?)
+    }
+
+    fn finish_cloud_speech(
+        &self,
+        provider: CloudSpeech,
+        smart: bool,
+        samples: usize,
+        result: CloudSpeechReply,
+    ) -> Result<String> {
         self.record_usage(CloudUsage::speech(
             provider,
             false,
-            false,
-            samples.len(),
+            smart,
+            samples,
             result.usage,
         ));
         if result.text.trim().is_empty() {
@@ -1862,6 +1840,21 @@ pub struct SpeechOptions<'a> {
     pub vocabulary: &'a [String],
     /// Also return when each token was spoken.
     pub token_times: bool,
+}
+
+#[derive(Deserialize)]
+struct CloudSpeechReply {
+    text: String,
+    /// Gemini's token counts, which it prices a recording by.
+    usage: Option<TokenUsage>,
+}
+
+fn check_cloud_length(samples: &[f32]) -> Result<()> {
+    anyhow::ensure!(
+        samples.len() <= 20 * 60 * crate::audio_toolkit::constants::ASR_SAMPLE_RATE as usize,
+        "Cloud recordings can be up to 20 minutes long"
+    );
+    Ok(())
 }
 
 fn speech_request(
@@ -2490,6 +2483,22 @@ pub(crate) mod tests {
         ));
         let sent = heard.try_recv().unwrap_or_default();
         (result, String::from_utf8(sent).unwrap(), link)
+    }
+
+    #[test]
+    fn cloud_speech_counts_usage_even_when_nothing_was_heard() {
+        let link = link(None);
+        let (send, received) = std::sync::mpsc::channel();
+        link.on_usage(move |row| send.send(row).unwrap());
+        let reply = serde_json::from_str(r#"{"text":"  "}"#).unwrap();
+        let error = link
+            .finish_cloud_speech(CloudSpeech::GeminiApi, true, 16000, reply)
+            .unwrap_err();
+        assert!(error.is::<crate::asr::NoSpeech>());
+        let usage = serde_json::to_value(received.try_recv().unwrap()).unwrap();
+        assert_eq!(usage["activity"], "combined");
+        assert_eq!(usage["audio_ms"], 1000);
+        assert!(received.try_recv().is_err());
     }
 
     #[test]
@@ -3225,19 +3234,18 @@ pub(crate) mod tests {
         assert!(link.review_vocabulary(&target, &["a"; 5]).await.is_none());
     }
 
-    #[tokio::test]
-    async fn a_dropped_paid_request_is_not_replayed() {
+    async fn drop_first_request(
+        status: AiModelsStatus,
+    ) -> (
+        Arc<ServerLink>,
+        tokio::task::JoinHandle<tokio::net::TcpListener>,
+    ) {
         use tokio::io::AsyncReadExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let own = at(&format!("http://{}", listener.local_addr().unwrap()));
-        let link = link_to(Some(own.clone()));
-        link.state().status = Some((
-            own,
-            status(serde_json::json!({
-                "cleanup": {"provider":"claude_api","kind":"chat","ready":true,
-                            "model":"claude-haiku-5-5","writing_style":true}
-            })),
-        ));
+        let link = cleanup_link(
+            &format!("http://{}", listener.local_addr().unwrap()),
+            status,
+        );
         let server = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut bytes = [0; 4096];
@@ -3245,6 +3253,25 @@ pub(crate) mod tests {
             drop(socket);
             listener
         });
+        (link, server)
+    }
+
+    async fn assert_no_retry(server: tokio::task::JoinHandle<tokio::net::TcpListener>) {
+        let listener = server.await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_paid_request_is_not_replayed() {
+        let (link, server) = drop_first_request(status(serde_json::json!({
+            "cleanup": {"provider":"claude_api","kind":"chat","ready":true,
+                        "model":"claude-haiku-5-5","writing_style":true}
+        })))
+        .await;
         let target = link.cleanup_target().unwrap();
         let turn = ChatTurn {
             instructions: "Clean",
@@ -3257,12 +3284,7 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert!(reply.is_err());
-        let listener = server.await.unwrap();
-        assert!(
-            tokio::time::timeout(Duration::from_millis(50), listener.accept())
-                .await
-                .is_err()
-        );
+        assert_no_retry(server).await;
     }
 
     /// A status whose chosen cleanup is the chat provider `id`, which says
@@ -3456,17 +3478,7 @@ pub(crate) mod tests {
     }
 
     async fn check_dropped_write(provider: &str, form: bool) {
-        use tokio::io::AsyncReadExt;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let link = cleanup_link(&address, chat_offer(provider, Some(form)));
-        let server = tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut bytes = [0; 4096];
-            assert!(socket.read(&mut bytes).await.unwrap() > 0);
-            drop(socket);
-            listener
-        });
+        let (link, server) = drop_first_request(chat_offer(provider, Some(form))).await;
         let target = link.cleanup_target().unwrap();
         let reply = tokio::time::timeout(Duration::from_secs(2), async {
             let budget = Duration::from_secs(4);
@@ -3483,12 +3495,7 @@ pub(crate) mod tests {
         .await
         .expect("should fail without waiting for a retry");
         assert!(reply.is_err(), "{provider}");
-        let listener = server.await.unwrap();
-        assert!(
-            tokio::time::timeout(Duration::from_millis(50), listener.accept())
-                .await
-                .is_err()
-        );
+        assert_no_retry(server).await;
     }
 
     #[test]

@@ -4,9 +4,6 @@
 use std::future::Future;
 
 use serde_json::Value;
-use tauri::AppHandle;
-
-use super::local::AppData;
 use talkmate_core::sync::engine::{Applied, LocalData, Outgoing};
 use talkmate_core::sync::merge::Kind;
 
@@ -51,26 +48,6 @@ impl<D: Data> LocalData for Local<'_, D> {
         removed: &[String],
     ) -> anyhow::Result<Applied> {
         self.0.apply(kind, incoming, removed).await
-    }
-}
-
-/// The app's stores.
-impl Data for AppHandle {
-    async fn versions(&self, kind: Kind) -> anyhow::Result<Vec<(String, String)>> {
-        AppData(self).versions(kind).await
-    }
-
-    async fn payloads(&self, kind: Kind, ids: &[String]) -> anyhow::Result<Vec<Outgoing>> {
-        AppData(self).payloads(kind, ids).await
-    }
-
-    async fn apply(
-        &self,
-        kind: Kind,
-        incoming: Vec<(String, Value)>,
-        removed: &[String],
-    ) -> anyhow::Result<Applied> {
-        AppData(self).apply(kind, incoming, removed).await
     }
 }
 

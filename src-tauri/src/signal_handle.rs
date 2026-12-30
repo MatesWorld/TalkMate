@@ -33,13 +33,9 @@ pub fn setup_signal_handler(app_handle: AppHandle) {
         Signals::new([SIGUSR2]).expect("failed to register transcription signal handlers");
     debug!("Signal handler registered (SIGUSR2)");
     thread::spawn(move || {
-        for sig in signals.forever() {
-            let (binding_id, signal_name) = match sig {
-                SIGUSR2 => ("transcribe", "SIGUSR2"),
-                _ => continue,
-            };
-            debug!("Received {signal_name}");
-            send_transcription_input(&app_handle, binding_id, signal_name);
+        for _ in signals.forever() {
+            debug!("Received SIGUSR2");
+            send_transcription_input(&app_handle, "transcribe", "SIGUSR2");
         }
     });
 }

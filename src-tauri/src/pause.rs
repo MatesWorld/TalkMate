@@ -66,34 +66,23 @@ fn resumed_at() -> std::sync::MutexGuard<'static, Option<Instant>> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Why TalkMate did not pause.
-#[derive(Debug, PartialEq, Eq)]
-pub enum PauseRefused {
-    /// A dictation records or is being transcribed.
-    Busy,
-}
-
-impl std::fmt::Display for PauseRefused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("A dictation is running")
-    }
-}
+const BUSY: &str = "A dictation is running";
 
 /// Pauses TalkMate, unless a dictation runs. Takes the coordinator's thread,
 /// which starts every dictation, so none starts in between. Blocks: call it
 /// off the main thread.
-pub fn pause(app: &AppHandle) -> Result<(), PauseRefused> {
+pub fn pause(app: &AppHandle) -> Result<(), &'static str> {
     pause_for(app, false)
 }
 
-fn pause_for(app: &AppHandle, parked: bool) -> Result<(), PauseRefused> {
-    let _switching = SWITCHING.try_write().map_err(|_| PauseRefused::Busy)?;
+fn pause_for(app: &AppHandle, parked: bool) -> Result<(), &'static str> {
+    let _switching = SWITCHING.try_write().map_err(|_| BUSY)?;
     if is_paused() {
         return Ok(());
     }
     let coordinator = app.state::<crate::TranscriptionCoordinator>();
     if !coordinator.pause() {
-        return Err(PauseRefused::Busy);
+        return Err(BUSY);
     }
     PARKED.store(parked, Ordering::SeqCst);
     log::info!("TalkMate paused");
@@ -171,7 +160,7 @@ fn shortcuts_ready(app: &AppHandle) -> bool {
 fn announce(app: &AppHandle, paused: bool) {
     crate::typed_shortcuts::refresh();
     crate::overlay::refresh_capsule_layout(app);
-    crate::tray::update_tray_menu(app);
+    crate::tray::sync_tray(app);
     let _ = app.emit(CHANGED_EVENT, paused);
 }
 
@@ -187,7 +176,7 @@ pub fn get_paused() -> bool {
 pub async fn set_paused(app: AppHandle, paused: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         if paused {
-            pause(&app).map_err(|refused| refused.to_string())
+            pause(&app).map_err(str::to_owned)
         } else {
             resume(&app);
             Ok(())

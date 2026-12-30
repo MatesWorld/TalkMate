@@ -16,7 +16,7 @@ type Pending = { resolve(value: unknown): void; reject(error: Error): void; time
 
 /**
  * Typed calls to the app: `await bridge.call('app.hello')`. A call rejects with a
- * `BridgeError` when the app answers with an error code. Reading (`….get`, `….list`) rejects with
+ * `BridgeError` when the app answers with an error code. A read rejects with
  * `timeout` when no answer comes, so a page can offer Try again. A change has no time limit: it may
  * be waiting for the person, the network or a model.
  */
@@ -52,7 +52,8 @@ export function createBridge(transport: Transport, timeoutMs = 10_000) {
       const id = nextId++;
       const request: Request = { t: 'req', id, m: method, p: params[0] };
       return new Promise((resolve, reject) => {
-        const timer = /\.(get|list)$/.test(method)
+        const read = /\.(get|list)$/.test(method) || method === 'app.hello' || method === 'about.notice';
+        const timer = read
           ? setTimeout(() => {
               pending.delete(id);
               reject(new BridgeError('timeout'));
@@ -82,3 +83,8 @@ export function createBridge(transport: Transport, timeoutMs = 10_000) {
 }
 
 export type Bridge = ReturnType<typeof createBridge>;
+
+/** A prompt may cover Undo only once the app has taken back any waiting delete. */
+export function canCoverUndo(bridge: Bridge): Promise<boolean> {
+  return bridge.call('deletes.keepAll').then(() => true, () => false);
+}

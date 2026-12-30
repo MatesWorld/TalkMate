@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import Testing
 @testable import TalkMateScreenContract
@@ -68,6 +69,21 @@ struct ExamplesTests {
         try expect(BridgeReply.success(1, Wire.Failure(failure: nil)), #"{"t":"res","id":1,"ok":true,"r":{"failure":null}}"#)
     }
 
+    @Test func jsonBooleansAreNotNumbers() throws {
+        func json(_ text: String) throws -> Any {
+            try JSONSerialization.jsonObject(with: Data(text.utf8))
+        }
+        let flags = try json("[true, false]")
+        let one = try json("[1, false]")
+        let zero = try json("[true, 0]")
+        let integers = try json("[1, 0, 3]")
+        let decimals = try json("[1.0, 0.0, 3.0]")
+        #expect(Self.same(flags, flags))
+        #expect(!Self.same(flags, one))
+        #expect(!Self.same(zero, flags))
+        #expect(Self.same(integers, decimals))
+    }
+
     // MARK: Helpers
 
     private func check(_ example: Any?, as type: (any Wire.Value.Type)?, _ name: String, nullsCount: Bool) throws {
@@ -101,7 +117,9 @@ struct ExamplesTests {
             return left.count == right.count && zip(left, right).allSatisfy(same)
         case (is NSNull, is NSNull): return true
         case (let left as String, let right as String): return left == right
-        case (let left as NSNumber, let right as NSNumber): return left == right
+        case (let left as NSNumber, let right as NSNumber):
+            let boolean = CFBooleanGetTypeID()
+            return (CFGetTypeID(left) == boolean) == (CFGetTypeID(right) == boolean) && left == right
         default: return false
         }
     }

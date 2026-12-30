@@ -58,7 +58,7 @@ export function Devices() {
   };
 
   const remove = async (computer: Computer) => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: `Remove ${computer.name}?`,
       message: 'Everything stays on both devices. To sync again, pair them with a new code.',
       action: 'Remove',

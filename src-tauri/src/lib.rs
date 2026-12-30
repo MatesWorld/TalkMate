@@ -11,6 +11,7 @@ mod clipboard;
 mod clipboard_watch;
 mod cloud_prices;
 mod commands;
+mod development;
 pub mod dictation_pipeline;
 mod dictation_session;
 #[cfg(any(target_os = "macos", windows))]
@@ -141,6 +142,9 @@ fn show_window(app: &AppHandle, label: &str) {
         if let Err(e) = main_window.set_focus() {
             log::error!("Failed to focus webview window: {}", e);
         }
+        if tauri::is_dev() && main_window.is_visible().unwrap_or(false) {
+            log::info!("{} is visible ({label})", development::name());
+        }
         #[cfg(target_os = "macos")]
         {
             if let Err(e) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
@@ -249,17 +253,17 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     ));
     app_handle.manage(tray::TrayState::new());
 
-    background_checks::start(app_handle.clone());
-    tauri::async_runtime::spawn_blocking(move || {
-        // The former account key used this service name on all builds.
-        let vault = network_sync::config::SystemVault::new("com.talkmate.app");
-        network_sync::config::forget_legacy_sign_in(&app_data_dir, &vault);
-    });
+    if !tauri::is_dev() {
+        background_checks::start(app_handle.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            // The former account key used this service name on all builds.
+            let vault = network_sync::config::SystemVault::new("com.talkmate.app");
+            network_sync::config::forget_legacy_sign_in(&app_data_dir, &vault);
+        });
+        login_entry::remove(app_handle);
+    }
     // Does nothing until the user turns on Network access.
     network_sync::start(app_handle);
-    // ServeMate runs only while the app does: an entry an earlier version
-    // wrote to start it at login goes.
-    login_entry::remove(app_handle);
 
     // Follows the server from here on. Each change of its status has the
     // server load the models in use, and reaches the windows.
@@ -406,7 +410,9 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     autostart::apply_autostart(app_handle, settings.autostart_enabled);
 
     // After an update on Windows, delete the version folders it replaced.
-    staged_update::remove_outdated_versions();
+    if !tauri::is_dev() {
+        staged_update::remove_outdated_versions();
+    }
 
     // Create the recording overlay window (hidden until parked after launch on
     // macOS and Windows)
@@ -654,13 +660,16 @@ pub fn run(cli_args: CliArgs) {
             network_sync::NetworkSyncStatus,
         ]);
 
-    #[cfg(debug_assertions)] // <- Only export on non-release builds
-    specta_builder
-        .export(
-            Typescript::default().bigint(BigIntExportBehavior::Number),
-            "../src/bindings.ts",
-        )
-        .expect("Failed to export typescript bindings");
+    // Opening a worktree preview must not overwrite the developer's source.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TALKMATE_DEV_PORT").is_none() {
+        specta_builder
+            .export(
+                Typescript::default().bigint(BigIntExportBehavior::Number),
+                "../src/bindings.ts",
+            )
+            .expect("Failed to export typescript bindings");
+    }
 
     let invoke_handler = specta_builder.invoke_handler();
     #[cfg(any(target_os = "macos", windows))]
@@ -755,6 +764,9 @@ pub fn run(cli_args: CliArgs) {
         }));
     }
 
+    if !tauri::is_dev() {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = builder
         .register_asynchronous_uri_scheme_protocol(
@@ -762,12 +774,12 @@ pub fn run(cli_args: CliArgs) {
             managers::history::media::serve,
         )
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_macos_permissions::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .manage(settings::SettingsStore::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Remembers the main window's size, position and maximized state
         // between launches. Other windows keep their fixed frames, and
@@ -842,7 +854,7 @@ pub fn run(cli_args: CliArgs) {
             #[cfg_attr(target_os = "linux", allow(unused_mut))]
             let mut win_builder =
                 tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/".into()))
-                    .title("TalkMate")
+                    .title(development::name())
                     .inner_size(default_size.width, default_size.height)
                     .min_inner_size(900.0, 600.0)
                     .resizable(true)
@@ -895,6 +907,7 @@ pub fn run(cli_args: CliArgs) {
             app.manage(TranscriptionCoordinator::new(app_handle.clone()));
 
             initialize_core_logic(&app_handle);
+            development::start(&app_handle);
             #[cfg(any(target_os = "macos", windows))]
             draw::install(&app_handle);
 
@@ -972,6 +985,9 @@ pub fn run(cli_args: CliArgs) {
             // granted in System Settings; re-sync so the macOS Accessibility
             // nudge clears (the menu only rebuilds if the state actually changed).
             tauri::WindowEvent::Focused(true) => {
+                if matches!(window.label(), "main" | "setup") {
+                    development::select(window.app_handle());
+                }
                 tray::update_tray_menu(window.app_handle());
             }
             _ => {}
@@ -1004,6 +1020,9 @@ pub fn run(cli_args: CliArgs) {
             if let Some(server) = app.try_state::<Arc<bundled_server::BundledServer>>() {
                 server.release();
             }
+            if tauri::is_dev() {
+                return;
+            }
             staged_update::install_on_quit(app, || {
                 if let Some(history) = app.try_state::<Arc<HistoryManager>>() {
                     history.wait_for_saves(std::time::Duration::from_secs(5));
@@ -1035,7 +1054,9 @@ pub fn run(cli_args: CliArgs) {
 }
 
 fn desktop_context() -> tauri::Context<tauri::Wry> {
-    tauri::generate_context!()
+    let mut context = tauri::generate_context!();
+    development::configure(&mut context);
+    context
 }
 
 #[test]

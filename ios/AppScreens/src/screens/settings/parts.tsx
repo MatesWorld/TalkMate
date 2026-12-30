@@ -1,19 +1,25 @@
 // Pieces the Settings pages share (`SettingsView.swift`).
 import { useCallback } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
+import { useBridge } from '../../bridge';
 import { corner, palette, sans } from '../../theme';
 import { Icon, Txt } from '../../ui';
+import { tell } from '../words/hooks';
 
 /**
  * Runs a change the user asked for. The pages draw what the app says, so a change the app
  * refuses leaves its control where it was; this says that it did not happen.
  */
 export function useChange() {
-  return useCallback((change: Promise<unknown>) => {
-    change.catch(() => Alert.alert('That didn’t work', 'Try again.'));
-  }, []);
+  const bridge = useBridge();
+  return useCallback(
+    (change: Promise<unknown>) => {
+      change.catch(() => tell(bridge, 'That didn’t work', 'Try again.'));
+    },
+    [bridge],
+  );
 }
 
 /**

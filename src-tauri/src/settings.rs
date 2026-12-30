@@ -4,8 +4,9 @@ use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 use std::collections::HashMap;
-use tauri::AppHandle;
-use tauri_plugin_store::StoreExt;
+use std::sync::{Arc, OnceLock};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_store::{Store, StoreExt};
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "lowercase")]
@@ -723,6 +724,19 @@ fn default_typing_tool() -> TypingTool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
+// Keep the handle for the lifetime of this app. A background callback can
+// finish during shutdown, after Tauri has removed the store's resource ID.
+pub type SettingsStore = OnceLock<Arc<Store<tauri::Wry>>>;
+
+fn settings_store(app: &AppHandle) -> Arc<Store<tauri::Wry>> {
+    app.state::<SettingsStore>()
+        .get_or_init(|| {
+            app.store(SETTINGS_STORE_PATH)
+                .expect("Failed to initialize store")
+        })
+        .clone()
+}
+
 pub fn get_default_settings() -> AppSettings {
     // Hold to talk, as Hex does: Option on macOS (either side), and only the
     // left Alt on Windows, so AltGr still types its characters. These are only
@@ -818,7 +832,7 @@ pub fn get_default_settings() -> AppSettings {
         map.extend(extra);
     }
 
-    AppSettings {
+    let mut settings = AppSettings {
         settings_schema_version: default_settings_schema_version(),
         bindings,
         modal_bindings,
@@ -876,6 +890,31 @@ pub fn get_default_settings() -> AppSettings {
         stop_phrase_enabled: false,
         stop_phrase: default_stop_phrase(),
         write_screen_text: None,
+    };
+    if tauri::is_dev() && !cfg!(test) {
+        development_defaults(&mut settings);
+    }
+    settings
+}
+
+fn development_defaults(settings: &mut AppSettings) {
+    settings.autostart_enabled = false;
+    settings.update_checks_enabled = false;
+    settings.keep_running_on_close = false;
+    settings.show_talkmate_bar = false;
+    settings.typed_shortcuts = TypedShortcutsMode::Off;
+    settings.onboarding_completed = true;
+    for (id, binding) in &mut settings.bindings {
+        if is_dynamic_binding(id) || binding.is_write_switch() {
+            continue;
+        }
+        let key = if id == PUSH_TO_TALK_SLOTS[0] {
+            "ctrl+shift+f9"
+        } else {
+            ""
+        };
+        binding.current_binding = key.into();
+        binding.default_binding = key.into();
     }
 }
 
@@ -895,9 +934,7 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
 
     // Settings reads also persist one-time migrations. Migration helpers are
     // idempotent, so this converges after the first read of an older store.
@@ -1224,11 +1261,7 @@ fn migrate_transcribe_binding(
 }
 
 pub fn write_settings(app: &AppHandle, settings: AppSettings) {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
-
-    store.set("settings", serde_json::to_value(&settings).unwrap());
+    settings_store(app).set("settings", serde_json::to_value(&settings).unwrap());
     crate::typed_shortcuts::configure(&settings);
 }
 
@@ -1252,6 +1285,26 @@ mod tests {
 
     fn default_settings_json() -> serde_json::Value {
         serde_json::to_value(get_default_settings()).unwrap()
+    }
+
+    #[test]
+    fn a_preview_keeps_everyday_hotkeys_free() {
+        let mut settings = get_default_settings();
+        development_defaults(&mut settings);
+        assert!(!settings.autostart_enabled && !settings.update_checks_enabled);
+        assert!(!settings.show_talkmate_bar && !settings.keep_running_on_close);
+        let idle: Vec<_> = settings
+            .bindings
+            .values()
+            .filter(|key| key.is_set() && !key.is_write_switch() && !is_dynamic_binding(&key.id))
+            .collect();
+        assert_eq!(idle.len(), 1);
+        assert_eq!(idle[0].id, PUSH_TO_TALK_SLOTS[0]);
+        assert!(crate::shortcut::handy_keys::validate_shortcut(&idle[0].current_binding).is_ok());
+        assert!(!get_default_settings()
+            .bindings
+            .values()
+            .any(|key| key.current_binding == idle[0].current_binding));
     }
 
     #[test]

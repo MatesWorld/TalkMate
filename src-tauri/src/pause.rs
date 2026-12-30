@@ -30,6 +30,9 @@ pub const CHANGED_EVENT: &str = "talkmate-paused-changed";
 const RESUME_SETTLE: Duration = Duration::from_millis(500);
 
 static PAUSED: AtomicBool = AtomicBool::new(false);
+// An inactive preview releases the same resources as Pause, but should
+// keep showing the screen being compared in the other window.
+static PARKED: AtomicBool = AtomicBool::new(false);
 static RESUMED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// Retries can run outside the recording loop, before the tray shows any
 /// activity. Never unload the models underneath one.
@@ -80,6 +83,10 @@ impl std::fmt::Display for PauseRefused {
 /// which starts every dictation, so none starts in between. Blocks: call it
 /// off the main thread.
 pub fn pause(app: &AppHandle) -> Result<(), PauseRefused> {
+    pause_for(app, false)
+}
+
+fn pause_for(app: &AppHandle, parked: bool) -> Result<(), PauseRefused> {
     let _switching = SWITCHING.try_write().map_err(|_| PauseRefused::Busy)?;
     if is_paused() {
         return Ok(());
@@ -88,6 +95,7 @@ pub fn pause(app: &AppHandle) -> Result<(), PauseRefused> {
     if !coordinator.pause() {
         return Err(PauseRefused::Busy);
     }
+    PARKED.store(parked, Ordering::SeqCst);
     log::info!("TalkMate paused");
     if shortcuts_ready(app) {
         crate::shortcut::suspend_all_shortcuts(app);
@@ -98,8 +106,17 @@ pub fn pause(app: &AppHandle) -> Result<(), PauseRefused> {
     app.state::<Arc<crate::managers::audio::AudioRecordingManager>>()
         .release_microphone_stream();
     crate::model_readiness::release(app);
-    announce(app, true);
+    announce(app, !parked);
     Ok(())
+}
+
+pub(crate) fn select_preview(app: &AppHandle, selected: bool) {
+    if !selected && !is_paused() {
+        // The next poll will try again after an ongoing dictation.
+        let _ = pause_for(app, true);
+    } else if selected && PARKED.load(Ordering::SeqCst) {
+        resume(app);
+    }
 }
 
 /// Takes the pause back: the shortcuts work again, and the microphone and
@@ -113,6 +130,7 @@ pub fn resume(app: &AppHandle) {
     // are: registering one whose keys are held may report a press.
     *resumed_at() = Some(Instant::now());
     PAUSED.store(false, Ordering::SeqCst);
+    PARKED.store(false, Ordering::SeqCst);
     log::info!("TalkMate resumed");
     // Before the Setup Assistant finishes, it registers them itself.
     if shortcuts_ready(app) {
@@ -160,7 +178,7 @@ fn announce(app: &AppHandle, paused: bool) {
 #[tauri::command]
 #[specta::specta]
 pub fn get_paused() -> bool {
-    is_paused()
+    is_paused() && !PARKED.load(Ordering::SeqCst)
 }
 
 /// Pauses or resumes TalkMate. A pause is refused while a dictation runs.

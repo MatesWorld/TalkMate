@@ -35,7 +35,7 @@ function VocabularyList() {
       <TermRow
         term={term}
         onEdit={() => nav.open('editor', { original: term })}
-        onDelete={() => remove(term.id, `Deleted “${term.term}”`)}
+        onDelete={() => remove(term.id, term.term)}
       />
     ),
     [nav, remove],

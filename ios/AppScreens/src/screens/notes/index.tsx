@@ -38,7 +38,7 @@ function NotesList() {
     (note: NoteRow) => {
       const name = noteName(note);
       return (
-        <CollectionRow name={name} onEdit={() => open(note.id)} onDelete={() => remove(note.id, `Deleted “${name}”`)}>
+        <CollectionRow name={name} onEdit={() => open(note.id)} onDelete={() => remove(note.id, name)}>
           <View style={styles.label}>
             <Txt font={sans('subheadline', 'medium')} lines={1}>
               {name}

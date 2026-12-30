@@ -61,7 +61,6 @@ export function usePermission(kind: PermissionKind, os: OSKey) {
   const request = async () => {
     try {
       if (kind === "accessibility") await requestAccessibilityPermission();
-      else if (kind === "input") setGranted(true);
       else if (os === "macos") await requestMicrophonePermission();
       else await commands.openMicrophonePrivacySettings();
     } catch (error) {

@@ -16,7 +16,7 @@ import { commands } from "@/bindings";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { unwrapCommand } from "@/lib/commandResult";
 import { logInternalError } from "@/lib/internalLog";
-import { BARS } from "../icons/TalkMateLogo";
+import { BrandMark } from "../icons/TalkMateLogo";
 import { Butterfly } from "./Butterfly";
 import { Copy, MeadowIcon, Scenes, type Scene } from "./Meadow";
 import { MicrophoneStep } from "./MicrophoneStep";
@@ -33,7 +33,7 @@ interface OnboardingWizardProps {
   /** Setup is done. `practiced`: it ended with Practice (finished or
       skipped), so the app greets the user over Home. */
   onComplete: (practiced: boolean) => Promise<void> | void;
-  /** Where to start: 0 is Welcome, `RECOVERY_ENTRY` the first permission
+  /** Where to start: 0 is Welcome, 1 is the first permission
       step (permissions revoked after first run), `DOWNLOAD_ENTRY` the
       Downloading screen (models missing). */
   initialStep?: number;
@@ -43,8 +43,6 @@ interface OnboardingWizardProps {
 
 type StepKind = "mic" | "accessibility" | "input" | "download" | "practice";
 
-/** Entry points the backend opens setup at (App.tsx, window_presentation.rs). */
-const RECOVERY_ENTRY = 1;
 /** Must match `SETUP_DOWNLOAD_STEP` in window_presentation.rs. */
 const DOWNLOAD_ENTRY = 4;
 
@@ -98,7 +96,6 @@ export default function OnboardingWizard({
       : Math.min(Math.max(0, initialStep), steps.length),
   );
   const refreshAudioDevices = useSettingsStore((s) => s.refreshAudioDevices);
-  const refreshOutputDevices = useSettingsStore((s) => s.refreshOutputDevices);
   // Opened at the Downloading screen, setup only gets a returning user's
   // missing models, such as the default that replaced a removed model, and
   // then opens the app.
@@ -131,7 +128,7 @@ export default function OnboardingWizard({
       }
       if (os === "windows" && firstRun)
         await commands.changeAutostartSetting(true).catch(console.warn);
-      await Promise.all([refreshAudioDevices(), refreshOutputDevices()]);
+      await refreshAudioDevices();
       const openApp = async () => {
         if (finishing.current) return;
         finishing.current = true;
@@ -147,14 +144,7 @@ export default function OnboardingWizard({
       finishing.current = false;
       await openApp();
     },
-    [
-      onComplete,
-      refreshAudioDevices,
-      refreshOutputDevices,
-      steps,
-      os,
-      retryModels,
-    ],
+    [onComplete, refreshAudioDevices, steps, os, retryModels],
   );
 
   const kind = step === 0 ? null : steps[step - 1];
@@ -357,18 +347,7 @@ function StageBar({
     <header className="setup-nav" data-tauri-drag-region>
       {/* eslint-disable i18next/no-literal-string -- brand wordmark, not translatable */}
       <div className="setup-brand" dir="ltr" role="img" aria-label="TalkMate">
-        <svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
-          {BARS.map((bar) => (
-            <rect
-              key={bar.x}
-              x={bar.x}
-              y={(64 - bar.h) / 2}
-              width="7"
-              height={bar.h}
-              rx="3.5"
-            />
-          ))}
-        </svg>
+        <BrandMark size={24} fill="currentColor" />
         Talk<em>Mate</em>
       </div>
       {/* eslint-enable i18next/no-literal-string */}

@@ -1,21 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@ui-sdk/react/toast";
 import { commands } from "@/bindings";
-import type {
-  FoundComputer,
-  Kind,
-  NetworkSyncError,
-  Result,
-  SyncCode,
-  SyncDevice,
-} from "@/bindings";
+import type { FoundComputer, Kind, SyncDevice } from "@/bindings";
 import { useAiModelsStore } from "../../../stores/aiModelsStore";
 import {
   followNetworkSync,
   useNetworkSyncStore,
 } from "../../../stores/networkSyncStore";
-import { BrandMark } from "../../icons/TalkMateLogo";
+import { useRun } from "../ai-models/parts";
 import { CheckmarkIcon, ChevronRightIcon, PlusIcon } from "../../icons/sf";
 import { formatShortRelativeTime } from "../../notes/noteDates";
 import { Button } from "../../shadcn/button";
@@ -34,12 +27,7 @@ import {
   CodeBoxes,
   Foot,
   OtherDevices,
-  QrCode,
-  Steps,
-  Tabs,
-  clock,
-  linkClass,
-  pillClass,
+  PairingCodeStep,
 } from "../ai-models/OtherDevices";
 import { LaptopIcon, PhoneIcon, ScanIcon } from "../ai-models/icons";
 
@@ -53,32 +41,6 @@ const KINDS: { kind: Kind; labelKey: string }[] = [
   { kind: "clipboard", labelKey: "talkmateBar.clipboard" },
 ];
 
-type Outcome = Result<unknown, NetworkSyncError> | NetworkSyncError | null;
-
-/** Runs a change and says so when it fails. Resolves to whether it worked. */
-function useRun() {
-  const { t } = useTranslation();
-  return useCallback(
-    async (change: Promise<Outcome>) => {
-      const outcome = await change;
-      const error =
-        outcome && "status" in outcome
-          ? outcome.status === "error"
-            ? outcome.error
-            : null
-          : outcome;
-      if (!error) return true;
-      toast.error(
-        t(`settings.devices.problems.${error.problem}`, {
-          defaultValue: t("settings.devices.problems.failed"),
-        }),
-      );
-      return false;
-    },
-    [t],
-  );
-}
-
 /**
  * Settings › Devices. Network access lets this computer sync with the user's
  * other devices directly, with no account and no cloud: over Wi‑Fi,
@@ -88,7 +50,7 @@ function useRun() {
  */
 export const DevicesSettings: React.FC = () => {
   const { t } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   const status = useNetworkSyncStore((state) => state.status);
   const models = useAiModelsStore((state) => state.status);
   const [adding, setAdding] = useState(false);
@@ -156,7 +118,7 @@ export const DevicesSettings: React.FC = () => {
 /** One paired device: what it is, how it stands, and Remove. */
 const PairedDeviceRow: React.FC<{ device: SyncDevice }> = ({ device }) => {
   const { t, i18n } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   const [removing, setRemoving] = useState(false);
   const synced =
     device.last_synced !== null
@@ -314,155 +276,49 @@ const ShowCodeStep: React.FC<{ onBack: () => void; onAdded: () => void }> = ({
   onAdded,
 }) => {
   const { t } = useTranslation();
-  const run = useRun();
-  const [device, setDevice] = useState<"phone" | "computer">("phone");
-  const [code, setCode] = useState<SyncCode | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const run = useRun("devices");
   const devices = useNetworkSyncStore((state) => state.status?.devices.length);
   // A computer that isn't found by itself is reached at a typed address.
   const addresses = useNetworkSyncStore((state) => state.status?.addresses);
-  const devicesAtStart = useRef(devices);
   // The digits have one try. The QR code still pairs a phone until it runs
   // out.
   const digitsUsed = useNetworkSyncStore(
     (state) => state.status?.pairing === true && !state.status.pairing_digits,
   );
 
-  const makeCode = async () => {
-    const result = await queued(() => commands.createSyncCode());
-    if (!(await run(Promise.resolve(result))) || result.status !== "ok") return;
-    setCode(result.data);
-    setSecondsLeft(result.data.expires_in);
-  };
-  useEffect(() => {
-    void makeCode();
-    return () => {
-      void queued(() => commands.cancelSyncCode());
-    };
-    // Once, when the screen opens.
-  }, []);
-
-  useEffect(() => {
-    if (!code) return;
-    const expires = Date.now() + code.expires_in * 1000;
-    const timer = setInterval(
-      () =>
-        setSecondsLeft(Math.max(0, Math.ceil((expires - Date.now()) / 1000))),
-      500,
-    );
-    return () => clearInterval(timer);
-  }, [code]);
-
-  useEffect(() => {
-    if (
-      devices !== undefined &&
-      devicesAtStart.current !== undefined &&
-      devices > devicesAtStart.current
-    )
-      onAdded();
-  }, [devices, onAdded]);
-
-  const expired =
-    code !== null &&
-    (secondsLeft === 0 || (device === "computer" && digitsUsed));
-  const timer = (
-    <span className="text-caption text-text-muted tabular-nums">
-      {clock(secondsLeft)}
-    </span>
-  );
-
   return (
-    <>
-      <div className="flex min-h-[322px] flex-col items-center gap-3 px-6 pt-0.5 pb-1.5">
-        <Tabs
-          picked={device}
-          onPick={setDevice}
-          tabs={[
-            {
-              id: "phone",
-              label: t("settings.aiModels.devices.phone"),
-              icon: <PhoneIcon size={14} />,
-            },
-            {
-              id: "computer",
-              label: t("settings.aiModels.devices.computer"),
-              icon: <LaptopIcon size={14} />,
-            },
-          ]}
-        />
-        {expired ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3">
-            <p className="text-body-sm font-medium text-text-primary">
-              {t("settings.aiModels.devices.connect.expired")}
-            </p>
-            <SecondaryButton size="compact" onClick={() => void makeCode()}>
-              {t("settings.aiModels.devices.connect.newCode")}
-            </SecondaryButton>
-          </div>
-        ) : code === null ? null : device === "phone" ? (
-          <>
-            <QrCode value={code.link} size={170}>
-              {/* eslint-disable-next-line no-restricted-syntax -- On the QR code's dark mark. */}
-              <BrandMark size={22} fill="#ffffff" />
-            </QrCode>
-            <span className={pillClass}>
-              <ScanIcon size={14} />
-              {t("settings.aiModels.devices.connect.scan")} {timer}
-            </span>
-            <Steps
-              steps={[
-                t("settings.devices.show.phoneStep1"),
-                t("settings.devices.show.phoneStep2"),
-                t("settings.aiModels.devices.connect.phoneStep3"),
-              ]}
-            />
-          </>
-        ) : (
-          <>
-            <div
-              dir="ltr"
-              aria-label={code.code.split("").join(" ")}
-              className="pt-[22px] pb-1.5 text-heading-1 font-semibold tabular-nums tracking-[0.08em] text-text-primary select-text"
-            >
-              {`${code.code.slice(0, 3)} ${code.code.slice(3)}`}
-            </div>
-            <span className={pillClass}>
-              {t("settings.aiModels.devices.connect.expiresIn")} {timer}
-            </span>
-            <div className="mt-2">
-              <Steps
-                steps={[
-                  t("settings.aiModels.devices.connect.computerStep1"),
-                  t("settings.devices.show.computerStep2"),
-                  t("settings.devices.show.computerStep3"),
-                ]}
-              />
-            </div>
-            {addresses && addresses.length > 0 && (
-              <p className="text-center text-caption text-text-muted select-text">
-                {t("settings.devices.show.reachableAt", {
-                  addresses: addresses.join(", "),
-                })}
-              </p>
-            )}
-          </>
-        )}
-        {!expired &&
-          code !== null &&
-          document.documentElement.dataset.platform === "windows" && (
-            <p className="text-center text-caption text-text-muted">
-              {t("settings.aiModels.devices.connect.firewall")}
-            </p>
-          )}
-      </div>
-      <Foot onBack={onBack}>
-        {!expired && code !== null && (
-          <button type="button" onClick={onBack} className={linkClass}>
-            {t("settings.aiModels.devices.connect.cancelCode")}
-          </button>
-        )}
-      </Foot>
-    </>
+    <PairingCodeStep
+      onBack={onBack}
+      onAdded={onAdded}
+      devices={devices}
+      digitsUsed={digitsUsed}
+      createCode={async () => {
+        const result = await queued(() => commands.createSyncCode());
+        return (await run(Promise.resolve(result))) && result.status === "ok"
+          ? result.data
+          : null;
+      }}
+      cancelCode={() => queued(() => commands.cancelSyncCode())}
+      compact
+      phoneSteps={[
+        t("settings.devices.show.phoneStep1"),
+        t("settings.devices.show.phoneStep2"),
+        t("settings.aiModels.devices.connect.phoneStep3"),
+      ]}
+      computerSteps={[
+        t("settings.aiModels.devices.connect.computerStep1"),
+        t("settings.devices.show.computerStep2"),
+        t("settings.devices.show.computerStep3"),
+      ]}
+    >
+      {addresses && addresses.length > 0 && (
+        <p className="text-center text-caption text-text-muted select-text">
+          {t("settings.devices.show.reachableAt", {
+            addresses: addresses.join(", "),
+          })}
+        </p>
+      )}
+    </PairingCodeStep>
   );
 };
 
@@ -476,7 +332,7 @@ const EnterCodeStep: React.FC<{ onBack: () => void; onDone: () => void }> = ({
   onDone,
 }) => {
   const { t } = useTranslation();
-  const run = useRun();
+  const run = useRun("devices");
   // Null while looking.
   const [found, setFound] = useState<FoundComputer[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);

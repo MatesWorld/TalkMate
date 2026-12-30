@@ -257,7 +257,7 @@ final class DictationCoordinator: ObservableObject {
                 network.onApplied = { [weak self] in
                     await self?.loadSynced()
                 }
-                network.start(store: store)
+                network.start(store: store, shared: sharedAccess)
             }
         } catch { status = "Could not open local storage" }
     }

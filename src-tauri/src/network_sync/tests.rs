@@ -59,17 +59,17 @@ async fn failed_pairing_changes_keep_the_old_record_and_key_across_restart() {
     let slot = config::device_key("peer");
     let blocked = Config::file(dir.path()).with_extension("json.tmp");
     std::fs::create_dir(&blocked).unwrap();
-    assert!(sync.add(paired_device(), "first").await.is_err());
+    assert!(sync.add(paired_device(), "first", false).await.is_err());
     assert!(sync.config().devices.is_empty());
     assert!(sync.key("peer").unwrap().is_none());
     assert!(vault.load(&slot).unwrap().is_none());
     std::fs::remove_dir(&blocked).unwrap();
-    sync.add(paired_device(), "old").await.unwrap();
+    sync.add(paired_device(), "old", false).await.unwrap();
 
     std::fs::create_dir(&blocked).unwrap();
     let mut replacement = paired_device();
     replacement.name = "Replacement".into();
-    assert!(sync.add(replacement, "new").await.is_err());
+    assert!(sync.add(replacement, "new", false).await.is_err());
     assert_eq!(vault.load(&slot).unwrap().as_deref(), Some("old"));
     assert!(sync.remove("peer").await.is_err());
     std::fs::remove_dir(&blocked).unwrap();
@@ -93,7 +93,7 @@ async fn a_missing_or_unreadable_key_overrides_the_last_success() {
     let open = || NetworkSync::open(dir.path(), vault.clone(), "Laptop".into(), &[]);
     let sync = open();
     sync.change(|config| config.enabled = true).unwrap();
-    sync.add(paired_device(), "old").await.unwrap();
+    sync.add(paired_device(), "old", false).await.unwrap();
     let restarted = open();
     let data = Memory::default();
     vault.fail_read.store(true, Ordering::Relaxed);
@@ -247,19 +247,41 @@ async fn offline_list_recovery_survives_an_edit_and_another_restart() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_clipboard_list_stays_put_until_both_share_it() {
-    let (desk, laptop) = (Node::new("Desk").await, Node::new("Laptop").await);
+async fn choices_mirror_in_both_directions_per_pair_even_after_offline_edits() {
+    let (desk, laptop, other) = (
+        Node::new("Desk").await,
+        Node::new("Laptop").await,
+        Node::new("Other").await,
+    );
     laptop.pair_with(&desk).await.unwrap();
+    other.pair_with(&desk).await.unwrap();
+    desk.sync
+        .set_choice(&laptop.id(), "clipboard", false)
+        .unwrap();
+    laptop.sync.set_choice(&desk.id(), "note", false).unwrap();
     desk.data.set(Kind::Clipboard, "c1", "copied");
+    desk.data.set(Kind::Note, "n1", "private");
     laptop.sync_with(&desk).await.unwrap();
+    for (a, b) in [(&desk, &laptop), (&laptop, &desk)] {
+        let choices = a.sync.config().choices_for(&b.id());
+        assert!(!choices.enabled("clipboard") && !choices.enabled("note"));
+        assert!(choices.enabled("vocabulary"));
+    }
     assert!(laptop.data.all(Kind::Clipboard).is_empty());
-
-    desk.sync.set_kind(Kind::Clipboard, true).unwrap();
-    laptop.sync_with(&desk).await.unwrap();
-    assert!(laptop.data.all(Kind::Clipboard).is_empty());
-    laptop.sync.set_kind(Kind::Clipboard, true).unwrap();
+    assert!(laptop.data.all(Kind::Note).is_empty());
+    other.sync_with(&desk).await.unwrap();
+    assert_eq!(other.data.all(Kind::Clipboard), ["c1=copied"]);
+    laptop
+        .sync
+        .set_choice(&desk.id(), "clipboard", true)
+        .unwrap();
     laptop.sync_with(&desk).await.unwrap();
     assert_eq!(laptop.data.all(Kind::Clipboard), ["c1=copied"]);
+    assert!(desk
+        .sync
+        .config()
+        .choices_for(&laptop.id())
+        .enabled("clipboard"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -479,15 +501,22 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
             .post(format!("{}/peer/v1/pair/link", desk.base()))
             .json(&wire::PairLink {
                 secret,
+                fresh: false,
+                model_device: Some("mobile-model-1".into()),
                 device: phone.clone(),
             })
             .send()
     };
     assert_eq!(pair("wrong-secret".into()).await.unwrap().status(), 403);
     let linked: wire::PairLinked = pair(field("code")).await.unwrap().json().await.unwrap();
+    assert!(linked.fresh);
     assert_eq!(linked.device.id, desk.id());
     let listed = desk.sync.config().devices;
     assert_eq!((listed.len(), listed[0].kind), (1, PeerKind::Phone));
+    let shown = desk.sync.status().devices.remove(0);
+    assert_eq!(shown.model_device.as_deref(), Some("mobile-model-1"));
+    assert!(!shown.transcription);
+    assert_eq!(shown.kinds, config::default_kinds());
     // The secret worked once.
     assert_eq!(pair(field("code")).await.unwrap().status(), 403);
 
@@ -501,7 +530,38 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
         phone.clone(),
         linked.key.clone(),
     );
-    let kinds = config::default_kinds();
+    let mut keyboard = client::PeerLink::new(
+        client.clone(),
+        desk.base(),
+        phone.clone(),
+        linked.key.clone(),
+    );
+    keyboard.as_keyboard();
+    desk.data.set(Kind::Dictation, "d1", "only in the app");
+    let typed = talkmate_core::sync::peer::sync::<Failure, _, _, _>(
+        &&ledger,
+        &keyboard,
+        &Local(&items),
+        &desk.id(),
+        &config::default_kinds(),
+        now_ms,
+    )
+    .await
+    .unwrap();
+    assert!(typed.done && typed.applied);
+    assert!(items.all(Kind::Dictation).is_empty());
+    assert_eq!(items.all(Kind::Vocabulary), ["v1=Kubernetes"]);
+    assert!(desk.sync.status().devices[0].last_synced.is_none());
+    let mut choices = config::Choices::from_kinds(&config::default_kinds());
+    desk.sync
+        .set_choice(&phone.id, "transcription", true)
+        .unwrap();
+    choices.set("note", false).unwrap();
+    let agreed = line.settings(&choices).await.unwrap().unwrap();
+    assert!(agreed.enabled("transcription"));
+    assert!(!agreed.enabled("note"));
+    assert!(!desk.sync.status().devices[0].kinds.contains(&Kind::Note));
+    let kinds = agreed.synced();
     let synced = talkmate_core::sync::peer::sync::<Failure, _, _, _>(
         &&ledger,
         &line,
@@ -513,6 +573,10 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
     .await
     .unwrap();
     assert!(synced.done && synced.applied);
+    assert!(desk.sync.config().devices[0].last_synced.is_none());
+    assert_eq!(items.all(Kind::Dictation), ["d1=only in the app"]);
+    line.received().await;
+    assert!(desk.sync.config().devices[0].last_synced.is_some());
     assert_eq!(items.all(Kind::Vocabulary), ["v1=Kubernetes"]);
     assert_eq!(desk.data.all(Kind::Shortcut), ["s1=from the phone"]);
 
@@ -526,4 +590,165 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
         .await
         .unwrap();
     assert_eq!(borrowed.status(), 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_can_redeem_digits_once_and_receive_the_same_pairing_options() {
+    use spake2::{Ed25519Group, Identity as Side, Password, Spake2};
+    let desk = Node::new("Desk").await;
+    let code = desk.sync.offer(Some("talkmate://pair?v=2".into())).unwrap();
+    assert_eq!(desk.sync.active_digits().unwrap(), code.code);
+    let fp = desk.sync.identity().unwrap().fingerprint;
+    let (side, message) = Spake2::<Ed25519Group>::start_a(
+        &Password::new(code.code.as_bytes()),
+        &Side::new(pairing::CLIENT_SIDE),
+        &Side::new(pairing::SERVER_SIDE),
+    );
+    let base64 = base64::engine::general_purpose::STANDARD;
+    let start = desk
+        .sync
+        .pair_start(wire::PairStart {
+            spake: base64.encode(message),
+        })
+        .unwrap();
+    assert!(desk.sync.active_digits().is_err());
+    let key = side.finish(&base64.decode(start.spake).unwrap()).unwrap();
+    let mut phone = desk.sync.hello();
+    phone.id = "phone-1234".into();
+    phone.kind = PeerKind::Phone;
+    phone.fingerprint = None;
+    let finish = wire::PairFinish {
+        fresh: false,
+        session: start.session,
+        confirm: base64.encode(pairing::confirmation(&key, pairing::CLIENT_CONFIRMS, &fp)),
+        device: phone,
+    };
+    let url = format!("{}/peer/v1/pair/redeem", desk.base());
+    let client = desk.pinned();
+    let ticket: serde_json::Value = client
+        .post(&url)
+        .json(&finish)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(pairing::confirmation_matches(
+        &key,
+        pairing::SERVER_CONFIRMS,
+        &fp,
+        &base64.decode(ticket["confirm"].as_str().unwrap()).unwrap()
+    ));
+    let link = ticket["link"].as_str().unwrap();
+    assert_ne!(link, code.link);
+    assert!(link.contains("&models=talkmate%3A%2F%2Fpair"));
+    assert!(!client
+        .post(url)
+        .json(&finish)
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .is_success());
+}
+
+#[tokio::test]
+async fn migrating_existing_devices_preserves_opt_outs_and_removal_clears_pair_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(MemoryVault::default());
+    let file = config::Config::file(dir.path());
+    let mut saved = Config::default();
+    saved.device = "desktop-local".into();
+    saved.devices.push(paired_device());
+    saved.kinds.retain(|k| *k != Kind::Clipboard);
+    saved.save(&file).unwrap();
+    let open = || NetworkSync::open(dir.path(), vault.clone(), "Desk".into(), &[]);
+    let desk = open();
+    let fresh = Choices::from_kinds(&config::default_kinds());
+    assert!(!desk
+        .merge_choices("peer", &fresh)
+        .unwrap()
+        .enabled("clipboard"));
+    desk.set_choice("peer", "clipboard", true).unwrap();
+    desk.set_choice("peer", "shortcut", false).unwrap();
+    assert!(open().config().choices_for("peer").enabled("clipboard"));
+    let mut conflicting = fresh;
+    conflicting.set("clipboard", false).unwrap();
+    let result = desk.merge_choices("peer", &conflicting).unwrap();
+    assert!(!result.enabled("clipboard"));
+    assert!(!result.enabled("shortcut"));
+    desk.remove("peer").await.unwrap();
+    assert!(!open().config().choices.contains_key("peer"));
+    assert!(desk.merge_choices("peer", &result).is_err());
+}
+
+#[tokio::test]
+async fn repairing_after_removal_on_either_side_starts_with_fresh_choices() {
+    let desk = Node::new("Desk").await;
+    for removed_here in [false, true] {
+        desk.sync
+            .replace_pairing(
+                "peer",
+                Some((paired_device(), "old", Some("old-model".into()))),
+                false,
+            )
+            .await
+            .unwrap();
+        desk.sync.set_choice("peer", "transcription", true).unwrap();
+        desk.sync.set_choice("peer", "note", false).unwrap();
+        if !removed_here {
+            desk.sync.forgotten(&paired_device()).unwrap();
+        }
+        desk.sync
+            .replace_pairing("peer", Some((paired_device(), "new", None)), removed_here)
+            .await
+            .unwrap();
+        let status = desk.sync.status().devices.remove(0);
+        assert!(!status.transcription);
+        assert_eq!(status.kinds, config::default_kinds());
+        assert!(status.model_device.is_none());
+    }
+}
+
+#[tokio::test]
+async fn an_offline_removal_resets_both_computers_whichever_one_enters_the_code() {
+    let (a, b) = (Node::new("A").await, Node::new("B").await);
+    a.pair_with(&b).await.unwrap();
+    for initiator_removed in [true, false] {
+        a.sync.set_choice(&b.id(), "clipboard", false).unwrap();
+        a.sync_with(&b).await.unwrap();
+        assert!(!b.sync.config().choices_for(&a.id()).enabled("clipboard"));
+        // Removing locally without sending the notification simulates an offline peer.
+        a.sync.remove(&b.id()).await.unwrap();
+        if initiator_removed {
+            a.pair_with(&b).await.unwrap();
+        } else {
+            b.pair_with(&a).await.unwrap();
+        }
+        b.sync_with(&a).await.unwrap();
+        assert!(a.sync.config().choices_for(&b.id()).enabled("clipboard"));
+        assert!(b.sync.config().choices_for(&a.id()).enabled("clipboard"));
+    }
+}
+
+#[tokio::test]
+async fn exhausted_qr_attempts_report_failure_instead_of_success() {
+    let desk = Node::new("Desk").await;
+    desk.sync.create_code().unwrap();
+    for _ in 0..3 {
+        assert!(desk
+            .sync
+            .pair_link(wire::PairLink {
+                fresh: true,
+                secret: "wrong".into(),
+                model_device: None,
+                device: desk.sync.hello(),
+            })
+            .await
+            .is_err());
+    }
+    assert!(!desk.sync.status().pairing);
+    assert!(desk.sync.status().pairing_failed);
+    assert!(desk.sync.status().devices.is_empty());
 }

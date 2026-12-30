@@ -38,8 +38,13 @@ public enum Wire {
         public init(on: Bool) { self.on = on }
     }
 
+    public struct PairDevice: Value {
+        public var digits: String?
+    }
+
     public struct KindSwitch: Value {
-        public var kind: SyncKind
+        public var id: String
+        public var kind: String
         public var on: Bool
     }
 
@@ -681,25 +686,28 @@ public enum Wire {
 
     // MARK: devices
 
-    public enum SyncedState: String, Value { case waiting, syncing, upToDate, failed, offline, offThere, removed }
+    public enum SyncedState: String, Value { case waiting, syncing, upToDate, failed, offline, offThere, removed, notSyncing }
 
     public struct SyncedComputer: Value {
         public var id: String
         public var name: String
         public var state: SyncedState
         @Null public var lastSynced: Date?
-        public init(id: String, name: String, state: SyncedState, lastSynced: Date?) {
+        public var kinds: [SyncKind]
+        @Null public var transcription: Bool?
+        public init(id: String, name: String, state: SyncedState, lastSynced: Date?, kinds: [SyncKind], transcription: Bool?) {
             (self.id, self.name, self.state, self.lastSynced) = (id, name, state, lastSynced)
+            self.kinds = kinds
+            self.transcription = transcription
         }
     }
 
     public struct Devices: Value {
         public var computers: [SyncedComputer]
-        public var kinds: [SyncKind]
-        public init(computers: [SyncedComputer], kinds: [SyncKind]) { (self.computers, self.kinds) = (computers, kinds) }
+        public init(computers: [SyncedComputer]) { self.computers = computers }
     }
 
-    public enum DevicePairingOutcome: String, Value { case paired, cancelled, cameraDenied, notACode, unreachable, wrongCode, failed }
+    public enum DevicePairingOutcome: String, Value { case paired, modelsOnly, syncOnly, multiple, cancelled, cameraDenied, notACode, unreachable, wrongCode, failed }
 
     public struct DevicePairing: Value {
         public var outcome: DevicePairingOutcome
@@ -752,22 +760,6 @@ public enum Wire {
         public init(computer: ComputerName?, inUse: Bool, reachable: Bool?, shared: SharedComputer?, busy: Bool, problem: String?) {
             (self.computer, self.inUse, self.reachable, self.shared, self.busy, self.problem) = (computer, inUse, reachable, shared, busy, problem)
         }
-    }
-
-    public enum PairingSource: String, Value { case scan, paste }
-
-    public struct ComputerPairRequest: Value {
-        public var from: PairingSource
-    }
-
-    public enum ComputerPairingOutcome: String, Value {
-        case paired, cancelled, cameraDenied, notACode, outdated, noAnswer, wrongCode, failed
-    }
-
-    public struct ComputerPairing: Value {
-        public var outcome: ComputerPairingOutcome
-        @Null public var name: String?
-        public init(_ outcome: ComputerPairingOutcome, name: String? = nil) { (self.outcome, self.name) = (outcome, name) }
     }
 
     // MARK: usage

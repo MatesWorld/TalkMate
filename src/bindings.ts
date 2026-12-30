@@ -1384,11 +1384,11 @@ async setNetworkAccess(on: boolean) : Promise<Result<null, NetworkSyncError>> {
 }
 },
 /**
- * Shares one kind with the paired devices, or stops.
+ * Changes one setting for a paired device.
  */
-async setNetworkSyncKind(kind: Kind, on: boolean) : Promise<Result<null, NetworkSyncError>> {
+async setNetworkSyncKind(id: string, kind: string, on: boolean) : Promise<Result<null, NetworkSyncError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_network_sync_kind", { kind, on }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_network_sync_kind", { id, kind, on }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1397,9 +1397,20 @@ async setNetworkSyncKind(kind: Kind, on: boolean) : Promise<Result<null, Network
 /**
  * Shows a new Pairing Code: six digits for a computer, a QR code for a phone.
  */
-async createSyncCode() : Promise<Result<SyncCode, NetworkSyncError>> {
+async createSyncCode(models: string | null) : Promise<Result<SyncCode, NetworkSyncError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_sync_code") };
+    return { status: "ok", data: await TAURI_INVOKE("create_sync_code", { models }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Copy only the current digits, keeping them out of shared Clipboard history.
+ */
+async copySyncCode() : Promise<Result<null, NetworkSyncError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("copy_sync_code") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2230,7 +2241,7 @@ kinds: Kind[]; devices: SyncDevice[];
 /**
  * Whether a Pairing Code is shown, and whether its digits still work.
  */
-pairing: boolean; pairing_digits: boolean }
+pairing: boolean; pairing_digits: boolean; pairing_failed: boolean }
 /**
  * A note as every platform lists it, and as sync sends it: the current
  * text only.
@@ -2447,7 +2458,7 @@ link: string; expires_in: number }
 /**
  * A paired device, as Settings › Devices lists it.
  */
-export type SyncDevice = { id: string; name: string; system: string; kind: PeerKind; state: DeviceState; 
+export type SyncDevice = { id: string; name: string; system: string; kind: PeerKind; state: DeviceState; kinds: Kind[]; transcription: boolean; model_device: string | null;
 /**
  * When the two last synced, in milliseconds since 1970.
  */

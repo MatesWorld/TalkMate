@@ -179,9 +179,11 @@ export const SettingsModal: React.FC<{
           </div>
         </nav>
         <section className="flex min-w-0 flex-1 flex-col bg-surface">
-          <h3 className="shrink-0 px-10 pt-7 pb-5 text-heading-2 text-text-primary">
-            {t(CATEGORIES[category].labelKey)}
-          </h3>
+          {category !== "devices" && (
+            <h3 className="shrink-0 px-10 pt-7 pb-5 text-heading-2 text-text-primary">
+              {t(CATEGORIES[category].labelKey)}
+            </h3>
+          )}
           <div
             ref={contentRef}
             className="min-h-0 flex-1 space-y-5 overflow-y-auto px-10 pb-6"

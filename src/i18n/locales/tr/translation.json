@@ -860,48 +860,14 @@
       "devices": {
         "add": "Cihaz ekle",
         "disconnect": "Bağlantıyı kes",
-        "activeNow": "Şu anda etkin",
-        "activeAgo": "{{time}} etkindi",
-        "phone": "Telefon",
-        "computer": "Bilgisayar",
-        "addDevice": {
-          "question": "Diğer cihazda TalkMate var mı?",
-          "yes": "Evet, bağla",
-          "yesHint": "Tek kullanımlık kod göster",
-          "no": "Hayır, uygulamayı indir",
-          "noHint": "iPhone veya bilgisayar",
-          "gotCode": "Başka bir bilgisayardan kod mu aldınız?"
-        },
-        "getApp": {
-          "title": "Uygulamayı indir",
-          "opensAppStore": "App Store’u açar",
-          "pointCamera": "Telefonun kamerasını koda tutun.",
-          "openPage": "Bu sayfayı diğer bilgisayarda açın.",
-          "install": "TalkMate’i yükleyin, sonra devam edin."
-        },
         "connect": {
-          "title": "Cihaz bağla",
-          "scan": "TalkMate uygulamasında tarayın",
-          "expiresIn": "Kalan süre:",
-          "expired": "Bu kodun süresi doldu",
-          "newCode": "Yeni kod",
-          "cancelCode": "Kodu iptal et",
-          "phoneStep1": "Telefonunuzda TalkMate’i açın.",
-          "phoneStep2": "Scan QR code düğmesine dokunun.",
-          "phoneStep3": "Kamerayı bu ekrana tutun.",
-          "computerStep1": "Diğer bilgisayarda TalkMate’i açın.",
-          "computerStep2": "Ayarlar → Cihazlar bölümünde, Model paylaşımı altındaki Cihaz ekle’ye tıklayın.",
-          "computerStep3": "Kod gir’e tıklayın ve bu kodu yazın.",
-          "firewall": "Bağlanamıyor musunuz? Windows Güvenlik Duvarı’nda TalkMate’e izin verin."
+          "newCode": "Yeni kod"
         },
         "enterCode": {
-          "title": "Kod gir",
-          "onYourWifi": "Wi‑Fi ağınızda",
           "looking": "Bilgisayarlar aranıyor…",
           "noneFound": "Bilgisayar bulunamadı",
           "code": "Kod",
-          "digit": "{{number}}. rakam",
-          "connect": "Bağlan"
+          "digit": "{{number}}. rakam"
         }
       },
       "dictationLanguages": "Dikte dilleri",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "Neler eşitlensin"
       },
-      "models": "Model paylaşımı",
+      "paired": "Eşleştirilmiş cihazlar",
+      "finish": "Eşleştirmeyi tamamla",
+      "notSyncing": "Eşitlenmiyor",
+      "removeDevice": "Cihazı kaldır",
+      "transcribe": "{{device}} için metne dönüştür",
+      "copy": "Kodu kopyala",
+      "scan": "TalkMate → Ayarlar → Cihazlar’ı açın",
       "add": {
         "show": "Kod göster",
         "showHint": "iPhone’unuz veya başka bir bilgisayar için",

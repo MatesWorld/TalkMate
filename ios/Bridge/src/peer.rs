@@ -17,6 +17,81 @@ use crate::{
     SyncOutgoingItem,
 };
 
+/// The same six-digit exchange used by the desktop client. The caller pins
+/// the discovered certificate throughout and never sends the digits.
+#[derive(uniffi::Object)]
+pub struct PhonePairing {
+    start: String,
+    side: Mutex<Option<spake2::Spake2<spake2::Ed25519Group>>>,
+    server: Mutex<Option<hmac::Hmac<sha2::Sha256>>>,
+}
+
+#[uniffi::export]
+impl PhonePairing {
+    #[uniffi::constructor]
+    pub fn new(digits: String) -> Arc<Self> {
+        use base64::Engine;
+        use spake2::{Identity, Password, Spake2};
+        let (side, message) = Spake2::start_a(
+            &Password::new(digits.as_bytes()),
+            &Identity::new(b"talkmate sync client"),
+            &Identity::new(b"talkmate sync server"),
+        );
+        Arc::new(Self {
+            start: base64::engine::general_purpose::STANDARD.encode(message),
+            side: Mutex::new(Some(side)),
+            server: Mutex::new(None),
+        })
+    }
+
+    pub fn message(&self) -> String {
+        self.start.clone()
+    }
+
+    pub fn confirmation(&self, reply: String, fingerprint: String) -> Option<String> {
+        use base64::Engine;
+        use hmac::Mac;
+        let base64 = base64::engine::general_purpose::STANDARD;
+        if fingerprint.len() != 64 || !fingerprint.is_ascii() {
+            return None;
+        }
+        let fp: Vec<u8> = (0..64)
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&fingerprint[i..i + 2], 16).ok())
+            .collect::<Option<_>>()?;
+        let side = self.side.lock().ok()?.take()?;
+        let key = side.finish(&base64.decode(reply).ok()?).ok()?;
+        let proof = |label: &[u8]| {
+            let mut mac =
+                hmac::Hmac::<sha2::Sha256>::new_from_slice(&key).expect("HMAC accepts any key");
+            mac.update(label);
+            mac.update(&fp);
+            mac
+        };
+        *self.server.lock().ok()? = Some(proof(b"talkmate sync server confirms"));
+        Some(
+            base64.encode(
+                proof(b"talkmate sync client confirms")
+                    .finalize()
+                    .into_bytes(),
+            ),
+        )
+    }
+
+    pub fn verified(&self, confirm: String) -> bool {
+        use base64::Engine;
+        use hmac::Mac;
+        let Ok(sent) = base64::engine::general_purpose::STANDARD.decode(confirm) else {
+            return false;
+        };
+        self.server
+            .lock()
+            .ok()
+            .and_then(|mut server| server.take())
+            .is_some_and(|mac| mac.verify_slice(&sent).is_ok())
+    }
+}
+
 /// What one sync with a paired computer works against, written in Swift.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
@@ -592,5 +667,49 @@ mod tests {
             .as_ref()
             .unwrap()
             .contains("fresh"));
+    }
+}
+
+#[cfg(test)]
+mod pairing_tests {
+    use super::PhonePairing;
+    use base64::Engine;
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    use spake2::{Ed25519Group, Identity, Password, Spake2};
+
+    #[test]
+    fn digits_and_certificate_must_both_match_the_desktop() {
+        for (digits, fp, works) in [
+            ("012345", 2, true),
+            ("012346", 2, false),
+            ("012345", 3, false),
+        ] {
+            let base64 = base64::engine::general_purpose::STANDARD;
+            let phone = PhonePairing::new(digits.into());
+            let (side, msg) = Spake2::<Ed25519Group>::start_b(
+                &Password::new(b"012345"),
+                &Identity::new(b"talkmate sync client"),
+                &Identity::new(b"talkmate sync server"),
+            );
+            let key = side
+                .finish(&base64.decode(phone.message()).unwrap())
+                .unwrap();
+            let proof = |side: &[u8]| {
+                let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+                mac.update(side);
+                mac.update(&[2; 32]);
+                base64.encode(mac.finalize().into_bytes())
+            };
+            let ours = phone
+                .confirmation(base64.encode(msg), format!("{fp:02x}").repeat(32))
+                .unwrap();
+            assert_eq!(ours == proof(b"talkmate sync client confirms"), works);
+            assert_eq!(
+                phone.verified(proof(b"talkmate sync server confirms")),
+                works
+            );
+            assert!(!phone.verified(proof(b"talkmate sync server confirms")));
+        }
     }
 }

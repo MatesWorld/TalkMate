@@ -860,48 +860,14 @@
       "devices": {
         "add": "デバイスを追加",
         "disconnect": "接続を解除",
-        "activeNow": "現在使用中",
-        "activeAgo": "{{time}}に使用",
-        "phone": "スマートフォン",
-        "computer": "コンピュータ",
-        "addDevice": {
-          "question": "もう一方のデバイスに TalkMate はありますか？",
-          "yes": "はい、接続します",
-          "yesHint": "ワンタイムコードを表示",
-          "no": "いいえ、アプリを入手します",
-          "noHint": "iPhone またはコンピュータ",
-          "gotCode": "別のコンピュータのコードをお持ちですか？"
-        },
-        "getApp": {
-          "title": "アプリを入手",
-          "opensAppStore": "App Store が開きます",
-          "pointCamera": "スマートフォンのカメラをコードに向けてください。",
-          "openPage": "もう一方のコンピュータでこのページを開いてください。",
-          "install": "TalkMate をインストールしてから続けてください。"
-        },
         "connect": {
-          "title": "デバイスを接続",
-          "scan": "TalkMate アプリでスキャン",
-          "expiresIn": "有効期限まで",
-          "expired": "このコードは期限切れです",
-          "newCode": "新しいコード",
-          "cancelCode": "コードをキャンセル",
-          "phoneStep1": "スマートフォンで TalkMate を開きます。",
-          "phoneStep2": "「Scan QR code」をタップします。",
-          "phoneStep3": "カメラをこの画面に向けます。",
-          "computerStep1": "もう一方のコンピュータで TalkMate を開きます。",
-          "computerStep2": "「設定 → デバイス」で、「モデルの共有」の「デバイスを追加」をクリックします。",
-          "computerStep3": "「コードを入力」をクリックし、このコードを入力します。",
-          "firewall": "接続できない場合は、Windows ファイアウォールで TalkMate を許可してください。"
+          "newCode": "新しいコード"
         },
         "enterCode": {
-          "title": "コードを入力",
-          "onYourWifi": "同じ Wi‑Fi 上",
           "looking": "コンピュータを探しています…",
           "noneFound": "コンピュータが見つかりません",
           "code": "コード",
-          "digit": "{{number}}桁目",
-          "connect": "接続"
+          "digit": "{{number}}桁目"
         }
       },
       "dictationLanguages": "音声入力の言語",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "同期する項目"
       },
-      "models": "モデルの共有",
+      "paired": "ペアリング済みのデバイス",
+      "finish": "ペアリングを完了",
+      "notSyncing": "同期していません",
+      "removeDevice": "デバイスを削除",
+      "transcribe": "この{{device}}の音声を文字起こし",
+      "copy": "コードをコピー",
+      "scan": "TalkMate → 設定 → デバイスを開きます",
       "add": {
         "show": "コードを表示",
         "showHint": "iPhone または別のコンピュータ用",

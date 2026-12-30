@@ -860,48 +860,14 @@
       "devices": {
         "add": "기기 추가",
         "disconnect": "연결 해제",
-        "activeNow": "지금 활동 중",
-        "activeAgo": "{{time}} 활동",
-        "phone": "휴대폰",
-        "computer": "컴퓨터",
-        "addDevice": {
-          "question": "다른 기기에 TalkMate가 설치되어 있나요?",
-          "yes": "네, 연결합니다",
-          "yesHint": "일회용 코드 표시",
-          "no": "아니요, 앱을 받을게요",
-          "noHint": "iPhone 또는 컴퓨터",
-          "gotCode": "다른 컴퓨터에서 코드를 받았나요?"
-        },
-        "getApp": {
-          "title": "앱 받기",
-          "opensAppStore": "App Store가 열립니다",
-          "pointCamera": "휴대폰 카메라로 코드를 비추세요.",
-          "openPage": "다른 컴퓨터에서 이 페이지를 여세요.",
-          "install": "TalkMate를 설치한 다음 계속하세요."
-        },
         "connect": {
-          "title": "기기 연결",
-          "scan": "TalkMate 앱에서 스캔하세요",
-          "expiresIn": "남은 시간",
-          "expired": "이 코드는 만료되었습니다",
-          "newCode": "새 코드",
-          "cancelCode": "코드 취소",
-          "phoneStep1": "휴대폰에서 TalkMate를 여세요.",
-          "phoneStep2": "Scan QR code를 탭하세요.",
-          "phoneStep3": "카메라로 이 화면을 비추세요.",
-          "computerStep1": "다른 컴퓨터에서 TalkMate를 여세요.",
-          "computerStep2": "설정 → 기기의 모델 공유에서 ‘기기 추가’를 클릭하세요.",
-          "computerStep3": "‘코드 입력’을 클릭하고 이 코드를 입력하세요.",
-          "firewall": "연결되지 않나요? Windows 방화벽에서 TalkMate를 허용하세요."
+          "newCode": "새 코드"
         },
         "enterCode": {
-          "title": "코드 입력",
-          "onYourWifi": "내 Wi‑Fi에 있는 컴퓨터",
           "looking": "컴퓨터를 찾는 중…",
           "noneFound": "컴퓨터를 찾을 수 없습니다",
           "code": "코드",
-          "digit": "{{number}}번째 숫자",
-          "connect": "연결"
+          "digit": "{{number}}번째 숫자"
         }
       },
       "dictationLanguages": "받아쓰기 언어",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "동기화할 항목"
       },
-      "models": "모델 공유",
+      "paired": "페어링된 기기",
+      "finish": "페어링 완료",
+      "notSyncing": "동기화 안 됨",
+      "removeDevice": "기기 제거",
+      "transcribe": "이 {{device}}의 음성 받아쓰기",
+      "copy": "코드 복사",
+      "scan": "TalkMate → 설정 → 기기를 여세요",
       "add": {
         "show": "코드 표시",
         "showHint": "iPhone이나 다른 컴퓨터용",

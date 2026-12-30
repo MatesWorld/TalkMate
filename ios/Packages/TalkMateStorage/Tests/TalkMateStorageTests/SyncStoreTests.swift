@@ -143,7 +143,7 @@ private func temporaryStore() throws -> TransportStore {
     #expect(!expired.contains(deleted.syncID))
     try await store.savePeerLedger("after", forgotten: expired)
     #expect(try await store.expiredForPeers().isEmpty)
-    try await store.clearPeerLedger()
+    try await store.forgetPeer("last", last: true)
     #expect(try await store.peerLedger().isEmpty)
 }
 
@@ -211,4 +211,37 @@ private extension TransportStore {
     await #expect(throws: (any Error).self) { try await store.versions(.vocabulary) }
     await #expect(throws: (any Error).self) { try await store.updateSettings { $0.style = .semiCasual } }
     #expect(try await store.get([String: [[String: [String]]]].self, key: "settings", now: Date()) == unreadable)
+}
+
+@Test func lateKeyboardRepliesCannotReplaceAnAppSync() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = try TransportStore(url: file)
+    let keyboard = try TransportStore(url: file)
+    try await keyboard.beginPeerSync()
+    try await app.beginPeerSync()
+    try await app.savePeerLedger("app", forgotten: [])
+    let word = VocabularyTerm("TalkMate")
+    try await app.updateSettings { $0.vocabulary = [word] }
+    await #expect(throws: CancellationError.self) {
+        try await keyboard.savePeerLedger("old", forgotten: [])
+    }
+    await #expect(throws: CancellationError.self) {
+        _ = try await keyboard.apply(.vocabulary, incoming: [], removed: [word.id])
+    }
+    #expect(try await app.peerLedger() == "app")
+    #expect(try await keyboard.settings(now: Date())?.vocabulary == [word])
+}
+
+@Test func removingAPeerSupersedesPendingKeyboardWrites() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = try TransportStore(url: file)
+    let keyboard = try TransportStore(url: file)
+    try await app.beginPeerSync()
+    try await keyboard.beginPeerSync()
+    try await keyboard.savePeerLedger("before", forgotten: [])
+    try await app.forgetPeer("desk", last: true)
+    await #expect(throws: CancellationError.self) {
+        try await keyboard.savePeerLedger("late", forgotten: [])
+    }
+    #expect(try await app.peerLedger().isEmpty)
 }

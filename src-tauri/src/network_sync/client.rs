@@ -68,6 +68,7 @@ impl Failure {
 
 /// What a pairing gave this computer.
 pub struct Paired {
+    pub fresh: bool,
     pub hello: Hello,
     /// The key its connections showed, which both sides confirmed.
     pub fingerprint: Fingerprint,
@@ -110,7 +111,13 @@ async fn read<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, Fai
 /// Pairs with the computer at `host` with its six `digits`, as `me`. A
 /// connection that does not answer is [`Failure::Offline`]; a refusal is
 /// the same at every address.
-pub async fn pair(host: &str, port: u16, digits: &str, me: &Hello) -> Result<Paired, Failure> {
+pub async fn pair(
+    host: &str,
+    port: u16,
+    digits: &str,
+    me: &Hello,
+    known: &[PairedDevice],
+) -> Result<Paired, Failure> {
     use spake2::{Ed25519Group, Identity, Password, Spake2};
 
     let base64 = base64::engine::general_purpose::STANDARD;
@@ -142,11 +149,16 @@ pub async fn pair(host: &str, port: u16, digits: &str, me: &Hello) -> Result<Pai
     let key = side
         .finish(&reply)
         .map_err(|error| Failure::Failed(error.to_string()))?;
+    // The peer's identity is pinned before it sends its name or device ID.
+    let fresh = !known
+        .iter()
+        .any(|peer| !peer.removed_there && peer.fingerprint == Some(seen));
     let finished: wire::PairFinished = post(
         client
             .post(format!("{base}/peer/v1/pair/finish"))
             .timeout(PAIRING_TIMEOUT),
         &wire::PairFinish {
+            fresh,
             session: started.session,
             confirm: base64.encode(pairing::confirmation(&key, pairing::CLIENT_CONFIRMS, &seen)),
             device: me.clone(),
@@ -169,6 +181,7 @@ pub async fn pair(host: &str, port: u16, digits: &str, me: &Hello) -> Result<Pai
         ));
     }
     Ok(Paired {
+        fresh: fresh || finished.fresh,
         hello: finished.device,
         fingerprint: seen,
         key: pairing::device_key(&key, &seen),
@@ -249,6 +262,7 @@ pub struct PeerLink {
     key: String,
     /// What the other computer last said of itself.
     theirs: Mutex<Option<Hello>>,
+    receipt: &'static str,
 }
 
 impl PeerLink {
@@ -259,7 +273,44 @@ impl PeerLink {
             me,
             key,
             theirs: Mutex::new(None),
+            receipt: "1",
         }
+    }
+
+    #[cfg(test)]
+    pub fn as_keyboard(&mut self) {
+        self.receipt = "keyboard";
+    }
+
+    pub async fn settings(
+        &self,
+        choices: &super::config::Choices,
+    ) -> Result<Option<super::config::Choices>, Failure> {
+        let response = self
+            .client
+            .post(format!("{}/peer/v1/settings", self.base))
+            .bearer_auth(&self.key)
+            .header(DEVICE_HEADER, &self.me.id)
+            .timeout(SYNC_TIMEOUT)
+            .json(choices)
+            .send()
+            .await
+            .map_err(|e| Failure::Offline(e.to_string()))?;
+        if response.status().as_u16() == 404 {
+            return Ok(None);
+        }
+        read(response).await.map(Some)
+    }
+
+    pub async fn received(&self) {
+        let _ = self
+            .client
+            .post(format!("{}/peer/v1/received", self.base))
+            .header(DEVICE_HEADER, &self.me.id)
+            .bearer_auth(&self.key)
+            .timeout(FORGET_TIMEOUT)
+            .send()
+            .await;
     }
 
     pub fn theirs(&self) -> Option<Hello> {
@@ -282,6 +333,7 @@ impl Link for PeerLink {
         let reply: wire::SyncReply = post(
             self.client
                 .post(format!("{}/peer/v1/sync", self.base))
+                .header("x-talkmate-receipt", self.receipt)
                 .bearer_auth(&self.key)
                 .header(DEVICE_HEADER, &self.me.id)
                 .timeout(SYNC_TIMEOUT),

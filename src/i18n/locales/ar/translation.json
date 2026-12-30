@@ -900,48 +900,14 @@
       "devices": {
         "add": "إضافة جهاز",
         "disconnect": "قطع الاتصال",
-        "activeNow": "نشط الآن",
-        "activeAgo": "نشط {{time}}",
-        "phone": "هاتف",
-        "computer": "حاسوب",
-        "addDevice": {
-          "question": "هل TalkMate مثبّت على الجهاز الآخر؟",
-          "yes": "نعم، اربطه",
-          "yesHint": "عرض رمز يُستخدم مرة واحدة",
-          "no": "لا، احصل على التطبيق",
-          "noHint": "iPhone أو حاسوب",
-          "gotCode": "لديك رمز من حاسوب آخر؟"
-        },
-        "getApp": {
-          "title": "الحصول على التطبيق",
-          "opensAppStore": "يفتح App Store",
-          "pointCamera": "وجّه كاميرا الهاتف نحو الرمز.",
-          "openPage": "افتح هذه الصفحة على الحاسوب الآخر.",
-          "install": "ثبّت TalkMate ثم تابع."
-        },
         "connect": {
-          "title": "ربط جهاز",
-          "scan": "امسح الرمز في تطبيق TalkMate",
-          "expiresIn": "تنتهي صلاحيته خلال",
-          "expired": "انتهت صلاحية هذا الرمز",
-          "newCode": "رمز جديد",
-          "cancelCode": "إلغاء الرمز",
-          "phoneStep1": "افتح TalkMate على هاتفك.",
-          "phoneStep2": "اضغط على Scan QR code.",
-          "phoneStep3": "وجّه الكاميرا نحو هذه الشاشة.",
-          "computerStep1": "افتح TalkMate على الحاسوب الآخر.",
-          "computerStep2": "في الإعدادات ← الأجهزة، انقر على «إضافة جهاز» تحت «مشاركة النماذج».",
-          "computerStep3": "انقر على «إدخال الرمز» واكتب هذا الرمز.",
-          "firewall": "تعذّر الاتصال؟ اسمح لـ TalkMate في جدار حماية Windows."
+          "newCode": "رمز جديد"
         },
         "enterCode": {
-          "title": "إدخال الرمز",
-          "onYourWifi": "على شبكة Wi‑Fi لديك",
           "looking": "جارٍ البحث عن حواسيب…",
           "noneFound": "لم يُعثر على أي حاسوب",
           "code": "الرمز",
-          "digit": "الرقم {{number}}",
-          "connect": "اتصال"
+          "digit": "الرقم {{number}}"
         }
       },
       "dictationLanguages": "لغات الإملاء",
@@ -974,7 +940,13 @@
       "kinds": {
         "title": "ما تتم مزامنته"
       },
-      "models": "مشاركة النماذج",
+      "paired": "الأجهزة المقترنة",
+      "finish": "إكمال الاقتران",
+      "notSyncing": "لا تتم المزامنة",
+      "removeDevice": "إزالة الجهاز",
+      "transcribe": "نسخ الكلام لجهاز {{device}}",
+      "copy": "نسخ الرمز",
+      "scan": "افتح TalkMate ← الإعدادات ← الأجهزة",
       "add": {
         "show": "عرض رمز",
         "showHint": "لهاتف iPhone أو لحاسوب آخر",

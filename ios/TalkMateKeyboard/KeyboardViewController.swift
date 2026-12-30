@@ -8,6 +8,7 @@ import notify
 final class KeyboardViewController: UIInputViewController {
     private var store: TransportStore?
     private var storeOpening: Task<Void, Never>?
+    private var typingSync: Task<Void, Never>?
     /// TalkMate's shared storage did not open, so Talk cannot dictate; a tap opens it again.
     private var storeFailed = false
     /// Why the last dictation could not go on, kept in the bar until the next Talk attempt, so a
@@ -240,6 +241,7 @@ final class KeyboardViewController: UIInputViewController {
         if isViewLoaded { Self.alive.withLock { $0 -= 1 } }
         #endif
         poll?.cancel()
+        typingSync?.cancel()
         frameCheck?.cancel()
         optionsScreenModel.cancelRetranscription()
         screen?.removeFromSuperview()
@@ -546,6 +548,7 @@ final class KeyboardViewController: UIInputViewController {
         touchLearningTask?.cancel()
         touchLearningTask = nil
         storeOpening?.cancel()
+        typingSync?.cancel()
         // The recording ends with the keyboard: what was heard goes to History.
         localInsertion = false
         if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away") }
@@ -3544,6 +3547,7 @@ final class KeyboardViewController: UIInputViewController {
     /// from the last appearance, if any, serves until the new one is open.
     private func openStore() {
         storeOpening?.cancel()
+        typingSync?.cancel()
         guard fullAccess else {
             store = nil
             storeFailed = false
@@ -3566,6 +3570,19 @@ final class KeyboardViewController: UIInputViewController {
             self.updateDictation()
             // A page opened before the store was ready showed as unavailable.
             if let page = self.optionsScreenModel.page, !self.optionsScreenModel.available { self.openOptionsScreen(page) }
+            // Dictation waits for storeOpening. Never put network work on that path.
+            if let opened {
+                self.typingSync = Task(priority: .utility) { [weak self] in
+                    await NetworkSync.keyboardAppeared(store: opened) { [weak self] in
+                        guard !Task.isCancelled, let saved = try? await opened.settings(now: Date()),
+                              let self, self.isVisible, self.fullAccess, self.store === opened, !Task.isCancelled else { return }
+                        self.dictionary.setVocabulary(saved)
+                        self.typedShortcuts = TypedShortcuts(saved.shortcuts)
+                        if self.optionsScreenOpen { self.optionsScreenModel.shortcuts = saved.shortcuts }
+                        self.refreshSuggestions()
+                    }
+                }
+            }
             if let store = self.store, self.settings.contains(.shortcuts) || self.settings.contains(.autocorrect) {
                 do {
                     let settings = try await store.settings(now: Date())

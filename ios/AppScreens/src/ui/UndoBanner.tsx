@@ -32,13 +32,14 @@ export function UndoBanner() {
 export function UndoBannerView({ offer, onUndo }: { offer: Offer | null; onUndo: (key: Offer['key']) => void }) {
   const reduceMotion = useReduceMotion();
   // The banner stays drawn while it leaves.
-  const [shown, setShown] = useState(offer);
+  const [leaving, setLeaving] = useState(offer);
+  const shown = offer ?? leaving;
   const place = useRef(new Animated.Value(offer ? 1 : 0)).current;
   const banner = useRef<React.ComponentRef<typeof View>>(null);
   const key = offer ? `${offer.key.kind}/${offer.key.id}` : null;
 
   useEffect(() => {
-    if (offer) setShown(offer);
+    if (offer) setLeaving(offer);
     const animation = Animated.timing(place, {
       toValue: offer ? 1 : 0,
       duration: 250,
@@ -46,7 +47,7 @@ export function UndoBannerView({ offer, onUndo }: { offer: Offer | null; onUndo:
       useNativeDriver: true,
     });
     animation.start(({ finished }) => {
-      if (finished && !offer) setShown(null);
+      if (finished && !offer) setLeaving(null);
     });
     return () => animation.stop();
     // A new delete replaces the offer: the banner is for the latest one.

@@ -680,24 +680,7 @@ fn apply_current_context_consent<'a>(
     std::borrow::Cow::Borrowed(session)
 }
 
-fn screen_consent_check(
-    app: &AppHandle,
-    session: &DictationSession,
-) -> crate::live_api::ConsentCheck {
-    let app = app.clone();
-    let promoted_to_write = Arc::clone(&session.promoted_to_write);
-    let screen_revoked = Arc::clone(&session.screen_revoked);
-    crate::live_api::ConsentCheck::new(move || {
-        if screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
-            return false;
-        }
-        let current = get_settings(&app);
-        let is_write = promoted_to_write.load(std::sync::atomic::Ordering::Acquire);
-        current.screen_vocabulary && (!is_write || current.write_screen_text == Some(true))
-    })
-}
-
-fn image_consent_check(
+fn live_consent_check(
     app: &AppHandle,
     session: &DictationSession,
 ) -> crate::live_api::ConsentCheck {
@@ -706,14 +689,20 @@ fn image_consent_check(
     let promoted_to_write = Arc::clone(&session.promoted_to_write);
     let screen_revoked = Arc::clone(&session.screen_revoked);
     crate::live_api::ConsentCheck::new(move || {
-        if paired || screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
-            return false;
+        if screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
+            return crate::live_api::LiveConsent::None;
         }
         let current = get_settings(&app);
         let is_write = promoted_to_write.load(std::sync::atomic::Ordering::Acquire);
-        current.screen_vocabulary
-            && current.realtime_screen_image
-            && (!is_write || current.write_screen_text == Some(true))
+        let allow_text =
+            current.screen_vocabulary && (!is_write || current.write_screen_text == Some(true));
+        if !allow_text {
+            crate::live_api::LiveConsent::None
+        } else if !paired && current.realtime_screen_image {
+            crate::live_api::LiveConsent::TextAndImage
+        } else {
+            crate::live_api::LiveConsent::TextOnly
+        }
     })
 }
 
@@ -783,8 +772,7 @@ pub(crate) async fn cloud_transcript(
     let context = session.model_cursor();
     let allow_image = realtime && screen_image_permitted(session, &current_settings);
     if session.cloud.live(provider) {
-        let screen_check = screen_consent_check(app, session);
-        let image_check = image_consent_check(app, session);
+        let consent = live_consent_check(app, session);
         let end = if realtime {
             let image = allow_image.then(|| session.screen_image.clone()).flatten();
             let instructions_without_screen = audio_speech_instructions_without_screen(session);
@@ -799,12 +787,11 @@ pub(crate) async fn cloud_transcript(
                 instructions_without_image: Some(instructions_without_image),
                 instructions_without_screen: Some(instructions_without_screen),
                 image,
-                screen_allowed: Some(screen_check.clone()),
-                image_allowed: Some(image_check),
+                consent: Some(consent.clone()),
             }
         } else {
             crate::live_api::LiveFinish {
-                screen_allowed: Some(screen_check.clone()),
+                consent: Some(consent.clone()),
                 ..Default::default()
             }
         };
@@ -820,7 +807,7 @@ pub(crate) async fn cloud_transcript(
                         crate::live_api::LiveConfig {
                             keywords: session.protected_terms(),
                             screen_keywords: session.screen_hints().cloned().collect(),
-                            screen_allowed: Some(screen_check.clone()),
+                            consent: Some(consent.clone()),
                             languages: session.cloud_languages.clone(),
                             instructions: end.instructions_without_image.clone(),
                             instructions_without_screen: end.instructions_without_screen.clone(),
@@ -846,7 +833,7 @@ pub(crate) async fn cloud_transcript(
                 crate::live_api::LiveConfig {
                     keywords: session.protected_terms(),
                     screen_keywords: session.screen_hints().cloned().collect(),
-                    screen_allowed: Some(screen_check),
+                    consent: Some(consent),
                     languages: session.cloud_languages.clone(),
                     instructions: end.instructions_without_image.clone(),
                     instructions_without_screen: end.instructions_without_screen.clone(),
@@ -2294,7 +2281,7 @@ impl ShortcutAction for TranscribeAction {
                         crate::live_api::LiveConfig {
                             keywords: session.protected_terms(),
                             screen_keywords: session.screen_hints().cloned().collect(),
-                            screen_allowed: Some(screen_consent_check(app, &session)),
+                            consent: Some(live_consent_check(app, &session)),
                             languages: session.cloud_languages.clone(),
                             preview,
                             ..Default::default()

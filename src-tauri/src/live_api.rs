@@ -35,17 +35,26 @@ struct Finish {
     result: oneshot::Receiver<Result<String>>,
 }
 
+/// Single-snapshot privacy decision evaluated once per frame right before
+/// transmission so screen text and screen image permissions can never disagree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LiveConsent {
+    None,
+    TextOnly,
+    TextAndImage,
+}
+
 /// Live privacy check re-evaluated right before transmitting start or finish
 /// frames so toggling consent mid-connection never leaks screen text or images.
 #[derive(Clone)]
-pub(crate) struct ConsentCheck(Arc<dyn Fn() -> bool + Send + Sync>);
+pub(crate) struct ConsentCheck(Arc<dyn Fn() -> LiveConsent + Send + Sync>);
 
 impl ConsentCheck {
-    pub(crate) fn new(check: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+    pub(crate) fn new(check: impl Fn() -> LiveConsent + Send + Sync + 'static) -> Self {
         Self(Arc::new(check))
     }
 
-    pub(crate) fn allowed(&self) -> bool {
+    pub(crate) fn check(&self) -> LiveConsent {
         (self.0)()
     }
 }
@@ -61,14 +70,14 @@ impl std::fmt::Debug for ConsentCheck {
 pub(crate) struct LiveConfig {
     /// Saved vocabulary and Voice Shortcut spellings (never screen text).
     pub keywords: Vec<String>,
-    /// Screen-derived spelling hints, sent only if `screen_allowed` still
-    /// holds right before the start frame is transmitted.
+    /// Screen-derived spelling hints, sent only if `consent` still allows
+    /// screen text right before the start frame is transmitted.
     pub screen_keywords: Vec<String>,
-    pub screen_allowed: Option<ConsentCheck>,
+    pub consent: Option<ConsentCheck>,
     pub languages: Vec<String>,
     pub instructions: Option<String>,
     /// Fallback instructions without any screen/cursor/image context, used if
-    /// `screen_allowed` becomes false before the start frame is transmitted.
+    /// `consent` drops to `LiveConsent::None` before the start frame sends.
     pub instructions_without_screen: Option<String>,
     pub preview: bool,
 }
@@ -78,15 +87,14 @@ pub(crate) struct LiveConfig {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LiveFinish {
     pub instructions: Option<String>,
-    /// Instructions without the attached-image note, used if image consent is
-    /// revoked while text Context awareness remains enabled.
+    /// Instructions without the attached-image note, used if consent drops to
+    /// `LiveConsent::TextOnly` before the end frame sends.
     pub instructions_without_image: Option<String>,
-    /// Instructions without any screen/cursor/image context, used if Context
-    /// awareness or Write screen text is revoked before the end frame sends.
+    /// Instructions without any screen/cursor/image context, used if consent
+    /// drops to `LiveConsent::None` before the end frame sends.
     pub instructions_without_screen: Option<String>,
     pub image: Option<String>,
-    pub screen_allowed: Option<ConsentCheck>,
-    pub image_allowed: Option<ConsentCheck>,
+    pub consent: Option<ConsentCheck>,
 }
 
 pub fn limit(route: CloudSpeech) -> Duration {
@@ -215,10 +223,11 @@ async fn stream(
     if cancelled() {
         anyhow::bail!("Recording cancelled");
     }
-    let allow_screen = config
-        .screen_allowed
+    let start_consent = config
+        .consent
         .as_ref()
-        .is_none_or(ConsentCheck::allowed);
+        .map_or(LiveConsent::TextAndImage, ConsentCheck::check);
+    let allow_screen = start_consent != LiveConsent::None;
     let mut all_keywords = config.keywords;
     if allow_screen {
         all_keywords.extend(config.screen_keywords);
@@ -273,28 +282,26 @@ async fn stream(
                     anyhow::bail!("Recording cancelled");
                 }
                 sent = sent.max(samples.len());
-                let allow_screen = config
-                    .screen_allowed
+                // Evaluate consent ONCE right before building the end frame so
+                // instructions and image always reflect the exact same decision.
+                let end_consent = end
+                    .consent
                     .as_ref()
-                    .is_none_or(ConsentCheck::allowed)
-                    && end
-                        .screen_allowed
-                        .as_ref()
-                        .is_none_or(ConsentCheck::allowed);
-                let allow_image = allow_screen
-                    && end
-                        .image_allowed
-                        .as_ref()
-                        .is_none_or(ConsentCheck::allowed);
-                let final_image = allow_image.then_some(end.image).flatten();
-                let final_instructions = if final_image.is_some() {
-                    end.instructions
-                } else if allow_screen {
-                    end.instructions_without_image.or(end.instructions)
-                } else {
-                    end.instructions_without_screen
-                        .or(end.instructions_without_image)
-                        .or(end.instructions)
+                    .or(config.consent.as_ref())
+                    .map_or(LiveConsent::TextAndImage, ConsentCheck::check);
+                let (final_instructions, final_image) = match end_consent {
+                    LiveConsent::TextAndImage if end.image.is_some() => {
+                        (end.instructions, end.image)
+                    }
+                    LiveConsent::TextAndImage | LiveConsent::TextOnly => {
+                        (end.instructions_without_image.or(end.instructions), None)
+                    }
+                    LiveConsent::None => (
+                        end.instructions_without_screen
+                            .or(end.instructions_without_image)
+                            .or(end.instructions),
+                        None,
+                    ),
                 };
                 if options.openai_realtime
                     || final_instructions.is_some()
@@ -581,24 +588,32 @@ mod tests {
 
     #[tokio::test]
     async fn revoked_screen_consent_strips_keywords_instructions_and_image_on_both_frames() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::{AtomicU8, Ordering};
 
+        let decode = |v: u8| match v {
+            2 => LiveConsent::TextAndImage,
+            1 => LiveConsent::TextOnly,
+            _ => LiveConsent::None,
+        };
+
+        // Case 1: consent revoked BEFORE start frame connects.
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let link = Arc::new(link_to(Some(Connection {
             address: format!("http://{}", listener.local_addr().unwrap()),
             key: None,
             pin: None,
         })));
-        let allowed = Arc::new(AtomicBool::new(true));
-        let allowed_start = Arc::clone(&allowed);
-        let allowed_end = Arc::clone(&allowed);
+        let state = Arc::new(AtomicU8::new(0));
+        let check = ConsentCheck::new({
+            let state = Arc::clone(&state);
+            move || decode(state.load(Ordering::SeqCst))
+        });
         let fake = tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
             let start: serde_json::Value =
                 serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
                     .unwrap();
-            // Only saved vocabulary and no-screen instructions must be sent.
             assert_eq!(start["keywords"], serde_json::json!(["TalkMate"]));
             assert_eq!(start["instructions"], "Safe instructions without screen");
             let _ = socket.next().await; // audio frame
@@ -613,8 +628,6 @@ mod tests {
                 .await
                 .unwrap();
         });
-        // Revoke consent before the socket finishes connecting and transmits frames.
-        allowed.store(false, Ordering::SeqCst);
         let stream = LiveApi::start(
             link,
             CloudSpeech::OpenaiApi,
@@ -625,9 +638,7 @@ mod tests {
             LiveConfig {
                 keywords: vec!["TalkMate".into()],
                 screen_keywords: vec!["SecretProjectName".into()],
-                screen_allowed: Some(ConsentCheck::new(move || {
-                    allowed_start.load(Ordering::SeqCst)
-                })),
+                consent: Some(check.clone()),
                 instructions: Some("Prompt with <conversation>Secret</conversation>".into()),
                 instructions_without_screen: Some("Safe instructions without screen".into()),
                 ..Default::default()
@@ -648,10 +659,7 @@ mod tests {
                     ),
                     instructions_without_screen: Some("Safe instructions without screen".into()),
                     image: Some("data:image/png;base64,SECRET".into()),
-                    screen_allowed: Some(ConsentCheck::new(move || {
-                        allowed_end.load(Ordering::SeqCst)
-                    })),
-                    image_allowed: Some(ConsentCheck::new(|| true)),
+                    consent: Some(check),
                 },
             )
             .await
@@ -659,5 +667,89 @@ mod tests {
             .unwrap();
         assert_eq!(result, "TalkMate");
         fake.await.unwrap();
+
+        // Case 2: consent starts as TextAndImage for start_frame, then flips
+        // mid-recording BEFORE end_frame is sent (both TextOnly and None).
+        for (new_state, expected_instructions) in [
+            (1u8, "Prompt with <conversation>Secret</conversation>"),
+            (0u8, "Safe instructions without screen"),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let link = Arc::new(link_to(Some(Connection {
+                address: format!("http://{}", listener.local_addr().unwrap()),
+                key: None,
+                pin: None,
+            })));
+            let state = Arc::new(AtomicU8::new(2));
+            let check = ConsentCheck::new({
+                let state = Arc::clone(&state);
+                move || decode(state.load(Ordering::SeqCst))
+            });
+            let (started_tx, started_rx) = oneshot::channel::<()>();
+            let fake = tokio::spawn(async move {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+                let start: serde_json::Value =
+                    serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                        .unwrap();
+                assert_eq!(
+                    start["keywords"],
+                    serde_json::json!(["TalkMate", "SecretProjectName"])
+                );
+                let _ = started_tx.send(());
+                let _ = socket.next().await; // audio frame
+                let end: serde_json::Value =
+                    serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap())
+                        .unwrap();
+                assert_eq!(end["type"], "end");
+                assert_eq!(end["instructions"], expected_instructions);
+                assert!(end["image"].is_null());
+                socket
+                    .send(Message::text(r#"{"text":"TalkMate","done":true}"#))
+                    .await
+                    .unwrap();
+            });
+            let stream = LiveApi::start(
+                link,
+                CloudSpeech::OpenaiApi,
+                CloudSettings {
+                    openai_realtime: true,
+                    ..Default::default()
+                },
+                LiveConfig {
+                    keywords: vec!["TalkMate".into()],
+                    screen_keywords: vec!["SecretProjectName".into()],
+                    consent: Some(check.clone()),
+                    ..Default::default()
+                },
+                Arc::default(),
+                LiveUpdates::default(),
+                || false,
+            );
+            started_rx.await.unwrap();
+            state.store(new_state, Ordering::SeqCst);
+            let result = stream
+                .finish(
+                    &Arc::new(vec![0.25]),
+                    LiveFinish {
+                        instructions: Some(
+                            "Prompt with image and <conversation>Secret</conversation>".into(),
+                        ),
+                        instructions_without_image: Some(
+                            "Prompt with <conversation>Secret</conversation>".into(),
+                        ),
+                        instructions_without_screen: Some(
+                            "Safe instructions without screen".into(),
+                        ),
+                        image: Some("data:image/png;base64,SECRET".into()),
+                        consent: Some(check),
+                    },
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(result, "TalkMate");
+            fake.await.unwrap();
+        }
     }
 }

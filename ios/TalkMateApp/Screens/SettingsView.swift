@@ -120,7 +120,7 @@ struct SettingsView: View {
 }
 
 /// What the overview and its pages both say about the models in use, given what the API keys do (`api`).
-private extension DictationCoordinator {
+extension DictationCoordinator {
     /// Whether the speech or cleanup model is still to download, once storage knows.
     var needsModels: Bool { prepared && !ready }
 
@@ -131,7 +131,9 @@ private extension DictationCoordinator {
     }
 
     /// Nil until this device's own model is downloaded, when no provider cleans.
-    func cleanupTitle(_ api: PersonalAPIChoice) -> String? { api.title(for: .cleanup) ?? cleanupInUse.flatMap { chosen in imports.first { $0.model == .cleanup(chosen) }?.name ?? chosen.title } }
+    func cleanupTitle(_ api: PersonalAPIChoice) -> String? {
+        api.title(for: .cleanup) ?? cleanupInUse.flatMap { chosen in imports.first { $0.model == .cleanup(chosen) }?.name ?? chosen.title }
+    }
 
     func cleanupFollowsStyle(_ api: PersonalAPIChoice) -> Bool {
         SettingsSummary.followsStyle(api: api, model: cleanupInUse ?? settings.cleanupModel)
@@ -816,19 +818,19 @@ private struct ModelPickerSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                     }
                     section("On this \(UIDevice.current.model)") {
-                        ForEach(cards, id: \.model) { card in
+                        ForEach(picker.cards, id: \.model) { card in
                             // A model that waits to be deleted shows as not downloaded.
-                            ModelCardView(card: card, selected: card.model == selected,
-                                          backs: card.model == own ? api.provider(of: kind) : nil,
-                                          installed: coordinator.installed.contains(card.model) && !deletes.hidden.contains(key(card.model)),
-                                          runsHere: runsInKeyboard(card.model),
+                            ModelCardView(card: card, selected: card.model == picker.selected,
+                                          backs: card.model == picker.own ? api.provider(of: kind) : nil,
+                                          installed: picker.installed(card.model),
+                                          runsHere: coordinator.runsInKeyboard(card.model),
                                           download: coordinator.modelDownload?.model == card.model ? coordinator.modelDownload : nil,
-                                          busy: busy,
+                                          busy: picker.busy,
                                           size: coordinator.modelSize(card.model),
                                           select: { Task { await select(card.model) } },
-                                          start: { download(card.model) },
+                                          start: { picker.download(card.model) },
                                           cancel: { coordinator.cancelModelDownload() },
-                                          delete: { delete(card) })
+                                          delete: { picker.delete(card.model, text: "Deleted “\(card.name)”") })
                         }
                     }
                     Button { addingModel = true } label: {
@@ -837,7 +839,7 @@ private struct ModelPickerSheet: View {
                             Text("Add model")
                         }
                     }
-                    .frame(minHeight: 44).disabled(busy)
+                    .frame(minHeight: 44).disabled(picker.busy)
                     .sheet(isPresented: $addingModel) { AddModelView(coordinator: coordinator, kind: kind) }
                     if kind == .cleanup, ChatGPT.offered {
                         section("With your ChatGPT plan") {
@@ -887,17 +889,34 @@ private struct ModelPickerSheet: View {
         api = PersonalAPI.choice
     }
 
+    private var picker: ModelPickerState {
+        ModelPickerState(coordinator: coordinator, deletes: deletes, kind: kind, api: api)
+    }
+
+    private func select(_ model: LocalModel) async {
+        do { try await picker.select(model, refresh: refresh) }
+        catch { saveFailed = true }
+    }
+}
+
+@MainActor
+struct ModelPickerState {
+    let coordinator: DictationCoordinator
+    let deletes: UndoDelete
+    let kind: ModelKind
+    let api: PersonalAPIChoice
+
     /// A download is running, so no model switches and no delete starts until it's done.
-    private var busy: Bool {
+    var busy: Bool {
         coordinator.importing || (coordinator.modelDownload != nil && coordinator.modelDownload?.failure == nil) || coordinator.progress != nil
     }
 
     /// The card in use among this device's own models: none while a provider is chosen, or before
     /// the saved one is downloaded.
-    private var selected: LocalModel? { api.provider(of: kind) == nil && coordinator.installed.contains(own) ? own : nil }
+    var selected: LocalModel? { api.provider(of: kind) == nil && coordinator.installed.contains(own) ? own : nil }
 
     /// This device's own saved model, which does the work when no provider does.
-    private var own: LocalModel {
+    var own: LocalModel {
         switch kind {
         case .speech: .speech(coordinator.availableSettings.speechModel)
         case .cleanup: .cleanup(coordinator.cleanupInUse ?? coordinator.settings.cleanupModel)
@@ -905,16 +924,15 @@ private struct ModelPickerSheet: View {
     }
 
     /// Uses this device's own `model`, in place of any provider chosen for this job.
-    private func select(_ model: LocalModel) async {
-        guard coordinator.installed.contains(model), model != selected, runsInKeyboard(model) else { return }
+    func select(_ model: LocalModel, refresh: () -> Void = {}) async throws {
+        guard coordinator.installed.contains(model), model != selected, coordinator.runsInKeyboard(model) else { return }
         // Going back to the saved model switches no model, so a download does not hold it up.
         if model != own {
             guard !busy else { return }
             // A model that waits to be deleted is still here: choosing it takes the delete back. One
             // whose files go right now cannot be chosen.
             if deletes.hidden.contains(key(model)), !deletes.keep(key(model)) { return }
-            do { try await coordinator.saveModel(model) }
-            catch { saveFailed = true; return }
+            try await coordinator.saveModel(model)
         }
         // A ChatGPT plan that waits for a new sign-in is given up too, so signing in later does
         // not take this choice back.
@@ -924,30 +942,32 @@ private struct ModelPickerSheet: View {
         }
     }
 
-    private func key(_ model: LocalModel) -> UndoDelete.Key {
+    func installed(_ model: LocalModel) -> Bool {
+        coordinator.installed.contains(model) && !deletes.hidden.contains(key(model))
+    }
+
+    func id(_ model: LocalModel) -> String {
         switch model {
-        case .speech(let speech): .init(.model, speech.rawValue)
-        case .cleanup(let cleanup): .init(.model, cleanup.rawValue)
+        case .speech(let speech): speech.rawValue
+        case .cleanup(let cleanup): cleanup.rawValue
         }
     }
 
-    private func delete(_ card: ModelCard) {
-        deletes.delete(key(card.model), text: "Deleted “\(card.name)”") {
-            await coordinator.deleteModel(card.model)
+    private func key(_ model: LocalModel) -> UndoDelete.Key { .init(.model, id(model)) }
+
+    func delete(_ model: LocalModel, text: String) {
+        deletes.delete(key(model), text: text) { [coordinator] in
+            await coordinator.deleteModel(model)
             return nil
         }
     }
 
     /// Downloads `model`. One that waits to be deleted is still here, so its delete is taken back
     /// instead. Another model's delete keeps waiting, with its Undo.
-    private func download(_ model: LocalModel) {
+    func download(_ model: LocalModel) {
         if deletes.keep(key(model)) { return }
         coordinator.downloadModel(model)
     }
-
-    /// Whether the keyboard, where dictation runs, can run `model`. Only the keyboard can measure
-    /// the memory it has, so this is what it last found.
-    private func runsInKeyboard(_ model: LocalModel) -> Bool { coordinator.runsInKeyboard(model) }
 
     /// Accuracy and speed are FluidVoice's ratings. Fluid Speech's memory is measured on an iPhone 15 Pro with
     /// the model loaded: about 665 MB. Cohere has no such ratings, so its cards show its
@@ -963,7 +983,7 @@ private struct ModelPickerSheet: View {
         }
     }
 
-    private var cards: [ModelCard] {
+    var cards: [ModelCard] {
         switch kind {
         case .speech: return [
             ModelCard(model: .speech(.cohereNano), name: SpeechModel.cohereNano.title, recommended: true,
@@ -974,7 +994,7 @@ private struct ModelPickerSheet: View {
                       stats: [("Accuracy", "98%"), ("Speed", "99%"), ("Memory use", "0.7 GB")]),
         ] + importedCards
         case .cleanup:
-            let recommended = runsInKeyboard(.cleanup(.miniDictate)) ? CleanupModel.defaultModel() : .lite
+            let recommended = coordinator.runsInKeyboard(.cleanup(.miniDictate)) ? CleanupModel.defaultModel() : .lite
             var options = [CleanupModel.miniDictate, .lite, .precise].map { model in
                 let supported = model == .lite ? "No" : "Yes"
                 return ModelCard(model: .cleanup(model), name: model.title, recommended: model == recommended,
@@ -986,7 +1006,7 @@ private struct ModelPickerSheet: View {
     }
 }
 
-private struct ModelCard {
+struct ModelCard {
     let model: LocalModel
     let name: String
     let recommended: Bool
@@ -1107,10 +1127,6 @@ struct ActionRow: View {
 /// The keyboard's page: whether it is set up, with the steps when it isn't, then its switches in
 /// Apple's order, grouped, and Labs.
 struct KeyboardSettingsView: View {
-    /// iPad keys have no slide to type or character preview, as on Apple's docked iPad keyboard.
-    private static let settings = KeyboardSetting.allCases.filter {
-        UIDevice.current.userInterfaceIdiom == .phone || ($0 != .slideToType && $0 != .characterPreview)
-    }
     @AppStorage(KeyboardSetting.autocorrect.key, store: KeyboardPreferences.store) private var autocorrect = true
     @AppStorage(KeyboardSetting.haptics.key, store: KeyboardPreferences.store) private var haptics = false
     @AppStorage(KeyHapticStrength.key, store: KeyboardPreferences.store) private var hapticStrength = KeyHapticStrength.light
@@ -1133,7 +1149,7 @@ struct KeyboardSettingsView: View {
                 }
                 ForEach(KeyboardSetting.SettingsGroup.allCases, id: \.self) { group in
                     // Both refinements depend on Autocorrect.
-                    let shown = Self.settings.filter { $0.group == group && (autocorrect || ($0 != .spatialAutocorrect && $0 != .lingoboard)) }
+                    let shown = KeyboardSetting.shown(in: group, autocorrect: autocorrect)
                     if !shown.isEmpty {
                         SettingsCard(group.title) {
                             ForEach(shown) { SettingToggle(setting: $0) }
@@ -1175,13 +1191,22 @@ struct KeyboardSettingsView: View {
     }
 }
 
-private extension KeyboardPreferences {
+extension KeyboardPreferences {
     /// Ready with Full Access, and still in the system's list: removing the keyboard in iOS Settings
     /// leaves the ready flag set.
     static var keyboardSetUp: Bool { keyboardReady && keyboardAdded }
 }
 
-private extension KeyboardSetting {
+extension KeyboardSetting {
+    /// iPad keys have no slide to type or character preview, as on Apple's docked iPad keyboard.
+    @MainActor static let available = KeyboardSetting.allCases.filter {
+        UIDevice.current.userInterfaceIdiom == .phone || ($0 != .slideToType && $0 != .characterPreview)
+    }
+
+    @MainActor static func shown(in group: SettingsGroup, autocorrect: Bool) -> [KeyboardSetting] {
+        available.filter { $0.group == group && (autocorrect || ($0 != .spatialAutocorrect && $0 != .lingoboard)) }
+    }
+
     enum SettingsGroup: CaseIterable {
         case typing, gestures, feedback
 

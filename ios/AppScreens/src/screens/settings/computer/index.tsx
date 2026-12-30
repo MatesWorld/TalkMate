@@ -85,7 +85,7 @@ export function Computer() {
               />
             </SettingsCard>
             <Footnote text={useNote(inUse, device)} />
-            {showsShared(computer.data) && shared ? (
+            {showsShared(shared) ? (
               <>
                 <SettingsCard title={`On ${name}`}>
                   <Choice

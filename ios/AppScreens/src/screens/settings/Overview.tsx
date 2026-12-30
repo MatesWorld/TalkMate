@@ -66,7 +66,6 @@ export function Overview() {
           value="Cloud transcription and cleanup"
           onPress={() => nav.open('usage')}
         />
-        {/* The version is not among the surface's first values: its line keeps its place until it arrives. */}
         <NavRow
           icon="info"
           title="About"

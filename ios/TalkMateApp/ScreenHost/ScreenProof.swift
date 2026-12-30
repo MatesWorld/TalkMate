@@ -13,14 +13,6 @@ enum ScreenProof {
         isRequested || ProcessInfo.processInfo.arguments.contains("-launchTiming") || ScreenHost.openScreen != nil
     }
 
-    struct Report: Decodable {
-        let label: String
-        let updateId: String?
-        let embedded: Bool
-        let updatesOn: Bool
-        let runtime: String?
-    }
-
     private static let file = FileManager.default.temporaryDirectory.appendingPathComponent("screens-proof.log")
     /// When iOS started this process, before any library was loaded.
     private static let processStart: Date = {

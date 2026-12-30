@@ -401,18 +401,8 @@ private struct NotesSurface: View {
                 // The list draws its own title. The name stays for the editor's back button.
                 .navigationTitle("Notes")
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: NoteRoute.self) { open in
-                    NoteEditorView(coordinator: coordinator, note: note(open), title: title(open)).id(open)
-                }
+                .navigationDestination(for: NoteRoute.self) { $0.editor(coordinator) }
         }
-    }
-
-    private func note(_ open: NoteRoute) -> Note? {
-        if case .note(let id) = open { coordinator.notes.first { $0.id == id } } else { nil }
-    }
-
-    private func title(_ open: NoteRoute) -> String? {
-        if case .new(_, let title) = open { title } else { nil }
     }
 }
 

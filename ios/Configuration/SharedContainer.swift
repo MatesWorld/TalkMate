@@ -159,8 +159,6 @@ enum KeyboardPreferences {
 
     /// App Group 7-day crash-guard marker written while the keyboard loads the whole-line typing model.
     static let wholeLineTypingLoadingKey = "labs.wholeLineTyping.loading"
-    /// Persisted when the user explicitly removes the whole-line typing model.
-    static let wholeLineTypingRemovedKey = "labs.wholeLineTyping.removed"
 }
 
 /// Settings › Keyboard › Labs › Adaptive touch. In the App Group so the app and the
@@ -527,50 +525,6 @@ enum SignedListStore {
         useSaved()
     }
 }
-
-#if DEBUG
-import ObjectiveC
-
-/// Development-only investigation of iOS app return. No private selectors enter release builds.
-@MainActor
-enum PrototypeAppNavigation {
-    @available(iOSApplicationExtension, unavailable)
-    static func open(_ bundleID: String) -> Bool {
-        guard UIApplication.shared.applicationState == .active, validBundleID(bundleID),
-              bundleID != Bundle.main.bundleIdentifier,
-              let workspaceClass = NSClassFromString("LSApplicationWorkspace"),
-              let factory = class_getClassMethod(workspaceClass, NSSelectorFromString("defaultWorkspace")),
-              method_getNumberOfArguments(factory) == 2, returnsObject(factory) else { return false }
-        typealias Factory = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
-        let makeWorkspace = unsafeBitCast(method_getImplementation(factory), to: Factory.self)
-        guard let workspace = makeWorkspace(workspaceClass, NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject else { return false }
-        let selector = NSSelectorFromString("openApplicationWithBundleID:")
-        guard let method = class_getInstanceMethod(type(of: workspace), selector),
-              method_getNumberOfArguments(method) == 3 else { return false }
-        let returnType = method_copyReturnType(method)
-        defer { free(returnType) }
-        guard let argumentType = method_copyArgumentType(method, 2) else { return false }
-        defer { free(argumentType) }
-        guard ["B", "c"].contains(String(cString: returnType)),
-              String(cString: argumentType).hasPrefix("@") else { return false }
-        typealias Open = @convention(c) (NSObject, Selector, NSString) -> Bool
-        let open = unsafeBitCast(method_getImplementation(method), to: Open.self)
-        return open(workspace, selector, bundleID as NSString)
-    }
-
-    private static func validBundleID(_ value: String) -> Bool {
-        value.count < 256 && value.contains(".") && value.unicodeScalars.allSatisfy {
-            CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-_" )).contains($0)
-        }
-    }
-
-    private static func returnsObject(_ method: Method) -> Bool {
-        let type = method_copyReturnType(method)
-        defer { free(type) }
-        return String(cString: type).hasPrefix("@")
-    }
-}
-#endif
 
 extension UserDefaults {
     /// The keyboard's report of the models it can run, for TalkMate to watch as it changes.

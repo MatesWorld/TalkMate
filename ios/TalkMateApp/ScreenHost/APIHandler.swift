@@ -8,15 +8,12 @@ import TalkMateScreenContract
 /// sheet, and the screens learn only whether it is connected, to which address, and its models.
 @MainActor
 final class APIHandler {
-    private let feed: ChangeFeed<Wire.API>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let feed = ChangeFeed(.apiChanged, app) { Self.state() }
         feed.follow(APIKeys.changed)
         feed.follow(ComputerStore.changed)
         // A request's failure is saved there, by the keyboard too.
         feed.follow(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: KeyboardPreferences.store))
-        self.feed = feed
 
         handlers.answer(.apiGet) { () -> Wire.API in
             // The account's models, read again once they are a day old. It sends none of the user's words.

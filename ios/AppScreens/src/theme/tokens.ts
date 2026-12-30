@@ -3,7 +3,7 @@
 import type { ColorValue, ViewStyle } from 'react-native';
 
 import { dynamic } from './dynamic';
-import { colors, corner, fonts, readableWidth, shadows } from './values';
+import { colors, corner, readableWidth, shadows } from './values';
 import type { ColorName } from './values';
 
 export { corner, readableWidth };
@@ -79,6 +79,3 @@ export function card(radius: number = corner.card, fill: ColorValue = palette.ra
     borderColor: palette.border,
   };
 }
-
-/** For the proof page only; removed with it. Screens use `sans()` from `type.ts`. */
-export const inter = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };

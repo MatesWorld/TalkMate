@@ -9,8 +9,6 @@ import TalkMateScreenContract
 /// without the screens seeing it.
 @MainActor
 final class DevicesHandler {
-    private let feed: ChangeFeed<Wire.Devices>
-
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let network = app.coordinator.network
         let feed = ChangeFeed(.devicesChanged, app) {
@@ -23,7 +21,6 @@ final class DevicesHandler {
         feed.follow(network.$computers)
         feed.follow(network.$states)
         feed.follow(network.$kinds)
-        self.feed = feed
 
         handlers.answer(.devicesGet) { feed.value() }
         handlers.run(.devicesSetKind) { (change: Wire.KindSwitch) in

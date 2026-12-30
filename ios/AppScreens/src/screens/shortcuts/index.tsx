@@ -24,7 +24,6 @@ function ShortcutsList() {
   const [order, setOrder] = useState<CollectionOrder>('newest');
   const remove = useDelete('shortcut', "Couldn't delete the shortcut. Try again.");
 
-  // The app leaves out the shortcuts that wait to be deleted.
   const shortcuts = saved.data?.shortcuts;
   const shown = useMemo(() => shownShortcuts(shortcuts ?? [], query, order), [shortcuts, query, order]);
   const row = useCallback(
@@ -101,7 +100,6 @@ function ShortcutsList() {
 }
 
 const routes: Routes<ShortcutsRoutes> = {
-  // The page draws its own title, with the button beside it.
   list: page(ShortcutsList, { header: false }),
   editor: sheet<ShortcutsRoutes['editor']>(ShortcutEditor, { title: editorTitle }),
 };

@@ -15,9 +15,6 @@ import { Column, Footnote, useChange } from '../parts';
 import type { SettingsRoutes } from '../routes';
 import { costAndPrivacy, keyLine, planAction, planLine, planSignOutNote, planUsagePage } from './words';
 
-// One provider in a model picker, and Gemini's Smart or Verbatim.
-export { GeminiModePicker, ProviderCard } from '../ProviderCard';
-
 type Provider = API['providers'][number];
 
 export function APIKeys() {

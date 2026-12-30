@@ -88,16 +88,18 @@ export function Backdrop({ name }: { name: BackdropName }) {
 export function ProgressBar({
   value,
   color = palette.accent,
+  trackColor = palette.barIdle,
   label,
 }: {
   value: number;
   color?: ColorValue;
+  trackColor?: ColorValue;
   label?: string;
 }) {
   const share = Math.max(0, Math.min(1, value));
   return (
     <View
-      style={styles.track}
+      style={[styles.track, { backgroundColor: trackColor }]}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
@@ -120,6 +122,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   photo: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  track: { height: 4, borderRadius: 2, backgroundColor: palette.barIdle, overflow: 'hidden', alignSelf: 'stretch' },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', alignSelf: 'stretch' },
   progress: { height: 4, borderRadius: 2 },
 });

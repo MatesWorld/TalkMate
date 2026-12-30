@@ -16,9 +16,8 @@ export const useNote = (inUse: boolean, device: string) =>
     ? `If your computer is unavailable, TalkMate uses this ${device}’s settings, including any API providers you chose.`
     : `Your computer stays paired. TalkMate uses this ${device}’s settings, including any API providers you chose.`;
 
-/** The computer's own settings show only while it is in use and answers. */
-export const showsShared = (computer: Pick<Computer, 'inUse' | 'reachable' | 'shared'>) =>
-  computer.inUse && computer.reachable === true && computer.shared !== null;
+/** ComputerHandler supplies settings only while the computer is enabled and reachable. */
+export const showsShared = (shared: Computer['shared']) => shared !== null;
 
 /**
  * A picker's choices by the names shown: the owner's API model and no model are named here,

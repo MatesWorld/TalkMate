@@ -1,7 +1,6 @@
 // Pieces the Settings pages share (`SettingsView.swift`).
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { StyleProp, ViewStyle } from 'react-native';
 
 import { useBridge } from '../../bridge';
 import { corner, palette, sans } from '../../theme';
@@ -66,17 +65,9 @@ export function Footnote({ text }: { text: string }) {
  * A card that is one of several choices: its line is heavier while it is the chosen one. The
  * line is drawn over the card, so choosing one moves nothing inside it.
  */
-export function ChoiceCard({
-  selected,
-  style,
-  children,
-}: {
-  selected: boolean;
-  style?: StyleProp<ViewStyle>;
-  children: React.ReactNode;
-}) {
+export function ChoiceCard({ selected, children }: { selected: boolean; children: React.ReactNode }) {
   return (
-    <View style={[styles.choice, style]}>
+    <View style={styles.choice}>
       {children}
       <View pointerEvents="none" style={[styles.choiceLine, selected ? styles.chosen : styles.unchosen]} />
     </View>

@@ -63,6 +63,16 @@ assert.equal(
   "Working microphone",
 );
 
+const selected: string[] = [];
+commands.setSelectedMicrophone = async (name) => {
+  selected.push(name);
+  return { status: "ok", data: null };
+};
+for (const name of ["Default", null, "USB"]) {
+  await useSettingsStore.getState().updateSetting("selected_microphone", name);
+}
+assert.deepEqual(selected, ["default", "default", "USB"]);
+
 assert.throws(
   () => unwrapCommand({ status: "error", error: "download failed" }),
   { name: "Error", message: "download failed" },
@@ -91,7 +101,7 @@ const first = new Promise<Result<AppSettings, string>>((resolve) => {
   finishRead = resolve;
 });
 commands.getAppSettings = async () => {
-  assert.equal(handlers.size, 2);
+  assert.deepEqual([...handlers.keys()], ["settings-changed"]);
   if (++reads === 1) return first;
   return { status: "ok", data: { ...settings, selected_microphone: "New" } };
 };
@@ -110,10 +120,7 @@ handlers.get("settings-changed")!({
 });
 finishRead({ status: "ok", data: settings });
 await Promise.all([app, home, initialize()]);
-assert.deepEqual(subscriptions.sort(), [
-  "model-state-changed",
-  "settings-changed",
-]);
+assert.deepEqual(subscriptions, ["settings-changed"]);
 assert.equal(reads, 2);
 assert.equal(scans, 1);
 assert.equal(useSettingsStore.getState().settings?.selected_microphone, "New");

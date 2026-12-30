@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 // An in-memory Vocabulary behind the Tauri IPC bridge.
@@ -36,15 +37,7 @@ async function mount(page: Page) {
     route.fulfill({
       contentType: "text/html",
       body: `<html data-theme="light"><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { PersonalVocabularySettings } = await import('/src/components/settings/personal-vocabulary/PersonalVocabularySettings.tsx');
       ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(PersonalVocabularySettings));
     </script></body></html>`,

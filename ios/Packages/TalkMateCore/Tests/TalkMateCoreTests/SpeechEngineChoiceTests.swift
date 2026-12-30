@@ -1,54 +1,37 @@
 import Testing
 @testable import TalkMateCore
 
-@Test func connectedComputerTakesPriorityOverLocalModelAndAppleSpeech() {
-    let allReady = SpeechRoutingInput(
-        computerAvailable: true,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: true,
-        audioSeconds: 5,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
+private func routingInput(computer: Bool = false, loaded: Bool = true, loading: Bool = false,
+                          memory: Bool = true, seconds: Double = 5, model: SpeechModel = .cohereNano,
+                          apple: Bool = true, page: Bool = false) -> SpeechRoutingInput {
+    SpeechRoutingInput(
+        computerAvailable: computer,
+        localModelLoaded: loaded,
+        localModelLoading: loading,
+        localModelAllowedByMemory: memory,
+        audioSeconds: seconds,
+        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: model),
+        appleSpeechAvailable: apple,
+        pageAvailable: page
     )
+}
+
+@Test func connectedComputerTakesPriorityOverLocalModelAndAppleSpeech() {
+    let allReady = routingInput(computer: true)
     #expect(SpeechEngineChoice.orderedRoutes(for: allReady) == [.connectedComputer, .localModel, .appleSpeech])
 
-    let loadingLocal = SpeechRoutingInput(
-        computerAvailable: true,
-        localModelLoaded: false,
-        localModelLoading: true,
-        localModelAllowedByMemory: true,
-        audioSeconds: 5,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
-    )
+    let loadingLocal = routingInput(computer: true, loaded: false, loading: true)
     #expect(SpeechEngineChoice.orderedRoutes(for: loadingLocal) == [.connectedComputer, .appleSpeech, .localModelFallback])
     #expect(SpeechEngineChoice.orderedRoutes(for: loadingLocal, retranscribing: true) == [.connectedComputer, .localModelFallback, .appleSpeech])
 }
 
 @Test func loadedLocalModelWithinBudgetTakesPriorityWithAppleSpeechFallback() {
-    let input = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: true,
-        audioSeconds: 12,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
-    )
+    let input = routingInput(seconds: 12)
     #expect(SpeechEngineChoice.orderedRoutes(for: input) == [.localModel, .appleSpeech])
 }
 
 @Test func loadingLocalModelRoutesDirectlyToAppleSpeechAndSkipsTranscribeAhead() {
-    let input = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: false,
-        localModelLoading: true,
-        localModelAllowedByMemory: true,
-        audioSeconds: 6,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
-    )
+    let input = routingInput(loaded: false, loading: true, seconds: 6)
     #expect(SpeechEngineChoice.orderedRoutes(for: input) == [.appleSpeech, .localModelFallback])
     #expect(!SpeechEngineChoice.shouldStartTranscribeAhead(computerAvailable: false, localModelLoaded: false))
     #expect(SpeechEngineChoice.shouldStartTranscribeAhead(computerAvailable: true, localModelLoaded: false))
@@ -60,49 +43,17 @@ import Testing
     #expect(SpeechEngineChoice.maxLocalAudioSeconds(for: .cohere) == 35.0)
     #expect(SpeechEngineChoice.maxLocalAudioSeconds(for: .balanced) == 90.0)
 
-    let cohereOverCap = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: true,
-        audioSeconds: 40,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
-    )
+    let cohereOverCap = routingInput(seconds: 40)
     #expect(SpeechEngineChoice.orderedRoutes(for: cohereOverCap) == [.appleSpeech, .localModelFallback])
     #expect(SpeechEngineChoice.orderedRoutes(for: cohereOverCap, retranscribing: true) == [.appleSpeech, .localModelFallback])
 
-    let cohereAtCap = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: true,
-        audioSeconds: 35,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-        appleSpeechAvailable: true
-    )
+    let cohereAtCap = routingInput(seconds: 35)
     #expect(SpeechEngineChoice.orderedRoutes(for: cohereAtCap) == [.localModel, .appleSpeech])
 
-    let fluidOverCap = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: true,
-        audioSeconds: 100,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .balanced),
-        appleSpeechAvailable: true
-    )
+    let fluidOverCap = routingInput(seconds: 100, model: .balanced)
     #expect(SpeechEngineChoice.orderedRoutes(for: fluidOverCap) == [.appleSpeech, .localModelFallback])
 
-    let lowMemory = SpeechRoutingInput(
-        computerAvailable: false,
-        localModelLoaded: true,
-        localModelLoading: false,
-        localModelAllowedByMemory: false,
-        audioSeconds: 4,
-        maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .balanced),
-        appleSpeechAvailable: true
-    )
+    let lowMemory = routingInput(memory: false, seconds: 4, model: .balanced)
     #expect(SpeechEngineChoice.orderedRoutes(for: lowMemory) == [.appleSpeech])
     #expect(SpeechEngineChoice.orderedRoutes(for: lowMemory, retranscribing: true) == [.appleSpeech])
 }
@@ -116,16 +67,8 @@ import Testing
 
 @Test func gpuPageComesAfterTheComputerAndBeforeEveryNativeRoute() {
     func routes(computer: Bool = false, loaded: Bool = false, page: Bool, apple: Bool = true, seconds: Double = 5) -> [SpeechEngineRoute] {
-        SpeechEngineChoice.orderedRoutes(for: SpeechRoutingInput(
-            computerAvailable: computer,
-            localModelLoaded: loaded,
-            localModelLoading: false,
-            localModelAllowedByMemory: true,
-            audioSeconds: seconds,
-            maxLocalAudioSeconds: SpeechEngineChoice.maxLocalAudioSeconds(for: .cohereNano),
-            appleSpeechAvailable: apple,
-            pageAvailable: page
-        ))
+        SpeechEngineChoice.orderedRoutes(for: routingInput(computer: computer, loaded: loaded, seconds: seconds,
+                                                         apple: apple, page: page))
     }
     #expect(routes(page: true) == [.gpuPage, .appleSpeech, .localModelFallback])
     #expect(routes(computer: true, page: true) == [.connectedComputer, .gpuPage, .appleSpeech, .localModelFallback])

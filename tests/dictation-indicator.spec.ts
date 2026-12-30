@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 /** Mounts the Indicator row with the orb selected. */
@@ -20,15 +21,7 @@ async function mountIndicator(page: Page) {
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', dictation_indicator: 'orb' } });
       const { SettingsGroup } = await import('/src/components/ui/SettingsGroup.tsx');

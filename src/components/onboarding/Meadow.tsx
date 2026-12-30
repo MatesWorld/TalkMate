@@ -125,7 +125,6 @@ export function Copy({
   "data-state"?: string;
   "data-round"?: string;
   "data-focused"?: boolean;
-  "data-solution"?: boolean;
   "data-flying"?: boolean;
 }) {
   return (

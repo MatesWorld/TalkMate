@@ -101,21 +101,7 @@ jobs:
       - name: Configure Windows native build paths and generator
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target'
-          New-Item -ItemType Directory -Force -Path $target | Out-Null
-          subst T: $target
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to map T: to the Cargo target directory' }
-          Add-Content -Path $env:GITHUB_ENV -Value 'CARGO_TARGET_DIR=T:\'
-          Add-Content -Path $env:GITHUB_ENV -Value 'CMAKE_GENERATOR=Ninja'
-          ninja --version
-
-          # Bindgen needs libclang even when MSVC compiles the native libraries.
-          $llvmBin = Join-Path $env:ProgramFiles 'LLVM\bin'
-          if (-not (Test-Path -LiteralPath (Join-Path $llvmBin 'libclang.dll') -PathType Leaf)) {
-            throw "libclang.dll not found in $llvmBin"
-          }
-          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=$llvmBin"
+        run: ./scripts/windows-ci.ps1
 
       - name: Rust cache
         if: ${{ !inputs.no-cache && !inputs.release }}
@@ -124,7 +110,7 @@ jobs:
           workspaces: |
             src-tauri -> target
             server -> ../servemate-target
-          key: ${{ inputs.platform }}-${{ inputs.target }}-${{ hashFiles('.cargo/**', 'server/.cargo/**', 'scripts/vulkan-sdk.ps1') }}
+          key: ${{ inputs.platform }}-${{ inputs.target }}-${{ hashFiles('.cargo/**', 'server/.cargo/**', 'scripts/vulkan-sdk.ps1', 'scripts/windows-ci.ps1') }}
 
       # Rust Cache drops local packages, including transcribe.cpp. Keep just
       # its installed libraries, headers and link manifest for unsigned builds.
@@ -134,7 +120,7 @@ jobs:
         shell: bash
         run: |
           inputs=$(git ls-tree HEAD -- src-tauri/vendor/transcribe-cpp-sys src-tauri/Cargo.toml \
-            src-tauri/Cargo.lock server .cargo scripts/vulkan-sdk.ps1 .github/workflows/build.yml | git hash-object --stdin)
+            src-tauri/Cargo.lock server .cargo scripts/vulkan-sdk.ps1 scripts/windows-ci.ps1 .github/workflows/build.yml | git hash-object --stdin)
           compiler=$(rustc -Vv | git hash-object --stdin)
           echo "key=transcribe-$TARGET-${ImageVersion:-$GITHUB_RUN_ID}-$compiler-$inputs" >> "$GITHUB_OUTPUT"
 
@@ -183,22 +169,8 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsRoot = & $vswhere -latest -products * -property installationPath
           if (-not $vsRoot) { throw "vswhere found no Visual Studio installation" }
-          $versionFile = Join-Path $vsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
-          $redistVersion = (Get-Content $versionFile).Trim()
-          $archDir = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
-          if (-not (Test-Path $archDir)) { throw "VC++ redist arch dir not found: $archDir" }
-          # Glob the VC generation folder; the runtime DLL names stay ABI-stable.
-          $crt = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.CRT" |
-            Sort-Object Name | Select-Object -Last 1
-          if (-not $crt -or -not (Test-Path (Join-Path $crt.FullName "msvcp140.dll"))) {
-            throw "VC++ CRT redist dir not found or incomplete under: $archDir"
-          }
-          $omp = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.OpenMP" |
-            Sort-Object Name | Select-Object -Last 1
-          if (-not $omp -or -not (Test-Path (Join-Path $omp.FullName "vcomp140.dll"))) {
-            throw "VC++ OpenMP redist dir not found or incomplete under: $archDir"
-          }
-          $dirs = "$($crt.FullName);$($omp.FullName)"
+          . ./scripts/windows-dev-environment.ps1
+          $dirs = (Get-VCRuntimeDirectories -VsRoot $vsRoot) -join ";"
           Write-Host "TALKMATE_VC_REDIST_DIRS=$dirs"
           Add-Content -Path $env:GITHUB_ENV -Value "TALKMATE_VC_REDIST_DIRS=$dirs"
 

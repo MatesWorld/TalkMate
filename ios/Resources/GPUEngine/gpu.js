@@ -245,7 +245,7 @@ export class UniformArena {
   reset() {
     this.cursor = 0;
   }
-  // Allocates one 64-byte slot, writes u32 values (or f32 via floatIndices), returns byte offset.
+  // Allocates one slot, writes u32 values and returns the byte offset.
   pushU32(vals) {
     const slot = this.cursor++;
     if (slot >= this.maxSlots) throw new Error("UniformArena overflow");
@@ -254,12 +254,10 @@ export class UniformArena {
     return slot * this.slotBytes;
   }
   pushMixed(u32Vals, f32Pairs = []) {
-    const slot = this.cursor++;
-    if (slot >= this.maxSlots) throw new Error("UniformArena overflow");
-    const base = slot * this.slotU32;
-    for (let i = 0; i < u32Vals.length; i++) this.u32[base + i] = u32Vals[i];
+    const offset = this.pushU32(u32Vals);
+    const base = offset / Uint32Array.BYTES_PER_ELEMENT;
     for (let i = 0; i < f32Pairs.length; i++) this.f32[base + f32Pairs[i][0]] = f32Pairs[i][1];
-    return slot * this.slotBytes;
+    return offset;
   }
   flush() {
     if (this.cursor > 0) {
@@ -270,6 +268,36 @@ export class UniformArena {
     this.buffer.destroy();
   }
 }
+
+export const rmsNormBody = (weight) => /* wgsl */ `
+@compute @workgroup_size(64, 1, 1)
+fn main(
+  @builtin(workgroup_id) wgid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let m = wgid.x;
+  let tid = lid.x;
+  if (m >= p.M) { return; }
+  let xb = p.x_off + m * p.D;
+  var ssq: f32 = 0.0;
+  for (var i: u32 = tid; i < p.D; i += 64u) {
+    let v = X[xb + i];
+    ssq += v * v;
+  }
+  smem[tid] = ssq;
+  workgroupBarrier();
+  if (tid < 32u) { smem[tid] += smem[tid + 32u]; } workgroupBarrier();
+  if (tid < 16u) { smem[tid] += smem[tid + 16u]; } workgroupBarrier();
+  if (tid < 8u)  { smem[tid] += smem[tid + 8u]; }  workgroupBarrier();
+  if (tid < 4u)  { smem[tid] += smem[tid + 4u]; }  workgroupBarrier();
+  if (tid < 2u)  { smem[tid] += smem[tid + 2u]; }  workgroupBarrier();
+  let inv = inverseSqrt((smem[0] + smem[1]) / f32(p.D) + p.eps);
+  let yb = p.y_off + m * p.D;
+  for (var i: u32 = tid; i < p.D; i += 64u) {
+    Y[yb + i] = X[xb + i] * inv * ${weight};
+  }
+}
+`.trim();
 
 // Helper to create compute pipeline with explicit bind group layout
 export function makeComputePipeline(device, code, entryPoint, bindGroupLayout) {

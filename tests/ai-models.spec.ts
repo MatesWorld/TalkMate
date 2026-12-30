@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 import {
   aiModelsStatus,
@@ -5,6 +6,16 @@ import {
   type AiModelsFixture,
 } from "./aiModels";
 
+function readyProvider(status: AiModelsFixture, id: string) {
+  Object.assign(
+    status.text.find((provider) => provider.id === id)!,
+    {
+      ready: true,
+      problem: null,
+      action: null,
+    },
+  );
+}
 /** Mounts Settings → AI Models on `status`, with the bridge stood in for. */
 async function mountAiModels(
   page: Page,
@@ -43,6 +54,8 @@ async function mountAiModels(
             ]);
             return args.handler;
           }
+          if (command === "get_network_sync")
+            return { enabled: false, listening: false, devices: [] };
           return models.handle(command, args)?.value ?? null;
         },
       },
@@ -58,15 +71,7 @@ async function mountAiModels(
     route.fulfill({
       contentType: "text/html",
       body: `<html><body style="margin:0"><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', cloud_speech: ${JSON.stringify(cloudSpeech)} } });
       const { followAiModels } = await import('/src/stores/aiModelsStore.ts');
@@ -82,7 +87,7 @@ async function mountAiModels(
   await page.goto("/ai-models-test");
   await (
     options.devices
-      ? page.getByRole("heading", { name: "Model sharing" })
+      ? page.getByRole("switch", { name: "Network access", disabled: false })
       : page.getByRole("combobox", { name: "Speech", exact: true })
   ).waitFor({ timeout: 15000 });
 }
@@ -355,14 +360,7 @@ test("switching from Codex speech to an uninstalled local speech model handles c
     installed: ["fluid_speech_pro", "s1_mini"],
     cleanup: "s1_mini",
   });
-  Object.assign(
-    status.text.find((one) => one.id === "codex")!,
-    {
-      ready: true,
-      problem: null,
-      action: null,
-    },
-  );
+  readyProvider(status, "codex");
   await mountAiModels(page, status, { cloudSpeech: "codex" });
   await page.evaluate(() => ((window as any).aiModels.holdDownloads = true));
 
@@ -445,14 +443,7 @@ test("Codex sign-out turns off Codex speech and paired computers avoid all crede
   page,
 }) => {
   const status = aiModelsStatus();
-  Object.assign(
-    status.text.find((one) => one.id === "codex")!,
-    {
-      ready: true,
-      problem: null,
-      action: null,
-    },
-  );
+  readyProvider(status, "codex");
   await mountAiModels(page, status, { cloudSpeech: "codex" });
 
   const cleanupList = await openModels(page, "Speech");
@@ -550,14 +541,7 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
   page,
 }) => {
   const status = aiModelsStatus();
-  Object.assign(
-    status.text.find((one) => one.id === "chatgpt")!,
-    {
-      ready: true,
-      problem: null,
-      action: null,
-    },
-  );
+  readyProvider(status, "chatgpt");
   await mountAiModels(page, status);
 
   const list = await openModels(page, "Cleanup");
@@ -645,14 +629,7 @@ test("Cleanup shows the selected model in its own row without a duplicate title"
   page,
 }) => {
   const status = aiModelsStatus();
-  Object.assign(
-    status.text.find((plan) => plan.id === "chatgpt")!,
-    {
-      ready: true,
-      problem: null,
-      action: null,
-    },
-  );
+  readyProvider(status, "chatgpt");
   status.cleanup = {
     provider: "chatgpt",
     kind: "chat",
@@ -680,14 +657,7 @@ test("installed CLI providers show action-only Refresh and Update now UI without
   page,
 }) => {
   const status = aiModelsStatus();
-  Object.assign(
-    status.text.find((one) => one.id === "chatgpt")!,
-    {
-      ready: true,
-      problem: null,
-      action: null,
-    },
-  );
+  readyProvider(status, "chatgpt");
   Object.assign(
     status.text.find((one) => one.id === "codex")!,
     {
@@ -1132,7 +1102,6 @@ test("local Claude Code sign-out asks for confirmation warning about shared cred
   };
   await mountAiModels(page, status);
 
-  // Clicking Sign out closes the dropdown and shows the accessible confirmation.
   let list = await openModels(page, "Cleanup");
   await list.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("listbox")).toHaveCount(0);
@@ -1147,7 +1116,6 @@ test("local Claude Code sign-out asks for confirmation warning about shared cred
     ),
   ).toBeVisible();
 
-  // Cancel closes without calling sign_out_claude_code.
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
@@ -1155,7 +1123,6 @@ test("local Claude Code sign-out asks for confirmation warning about shared cred
     page.getByRole("combobox", { name: "Cleanup", exact: true }),
   ).toHaveText("Claude");
 
-  // Escape also cancels without signing out.
   list = await openModels(page, "Cleanup");
   await list.getByRole("button", { name: "Sign out" }).click();
   await expect(confirm).toBeVisible();
@@ -1163,7 +1130,6 @@ test("local Claude Code sign-out asks for confirmation warning about shared cred
   await expect(confirm).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
 
-  // Confirming Sign out invokes sign_out_claude_code and updates status.
   list = await openModels(page, "Cleanup");
   await list.getByRole("button", { name: "Sign out" }).click();
   await expect(confirm).toBeVisible();
@@ -1647,7 +1613,6 @@ test("a speech model's languages show beside its details, including Codex speech
   await page.keyboard.press("Escape");
   await expect(hoverList).toHaveCount(0);
 
-  // Also verify opening the Tested languages flyout via click.
   const clickList = await openModels(page, "Speech");
   await clickList.getByRole("option", { name: "ChatGPT", exact: true }).click();
   await clickList.getByRole("button", { name: /Languages/ }).click();
@@ -1985,30 +1950,14 @@ test("Advanced settings opens the models' own page", async ({ page }) => {
 });
 
 test(
-  "Other devices shows one live pairing code, then lists the device it added",
+  "Network access off hides pairing but lets you remove an existing model connection",
   { tag: "@webkit" },
   async ({ page }) => {
     await mountAiModels(page, aiModelsStatus(), { devices: true });
-    // Opening the dialog and switching tabs must not consume countdown time.
-    await page.clock.install({ time: new Date("2026-01-01T11:59:00Z") });
-    await page.clock.pauseAt(new Date("2026-01-01T12:00:00Z"));
-    const sharing = page.getByRole("region", { name: "Model sharing" });
-    await expect(sharing.getByText("No devices yet")).toBeVisible();
-    await sharing.getByRole("button", { name: "Add device" }).click();
-    await page.getByRole("button", { name: /Yes, connect it/ }).click();
-    const connect = page.getByRole("dialog", { name: "Connect a device" });
-    // A phone scans the code; a computer types the same code.
-    await expect(connect.getByText("Scan in the TalkMate app")).toBeVisible();
-    await expect(
-      connect.locator('svg[role="img"]:has(path[fill="#111111"])'),
-    ).toBeVisible();
-    await connect.getByRole("tab", { name: "Computer" }).click();
-    await expect(connect.getByText("482 913")).toBeVisible();
-    await page.clock.runFor(6000);
-    await expect(connect.getByText("1:54")).toBeVisible();
-    await page.clock.resume();
-
-    // The device trades the code: the window closes and the list shows it.
+    const sharing = page.getByRole("region", { name: "Paired devices" });
+    await expect(sharing).toHaveCount(0);
+    await expect(page.getByText("Model sharing")).toHaveCount(0);
+    await expect(page.getByText("Add device")).toHaveCount(0);
     await page.evaluate(() => {
       const models = (window as any).aiModels;
       models.status.devices = [
@@ -2023,15 +1972,13 @@ test(
       ];
       models.push();
     });
-    await expect(connect).toHaveCount(0);
-    await expect(sharing.getByText("Active 7h ago")).toBeVisible();
-    // The code does not outlive its window.
-    await expect.poll(() => calls(page)).toContain("cancel_pairing_code");
-    await expect(sharing.getByText("No devices yet")).toHaveCount(0);
+    await expect(sharing.getByText("Not syncing")).toBeVisible();
+    await expect(sharing.getByText("Finish pairing")).toHaveCount(0);
+    await expect(sharing.getByText("Add device")).toHaveCount(0);
     await sharing
       .getByRole("button", { name: "Remove Anshy's iPhone" })
       .click();
-    await expect(sharing.getByText("No devices yet")).toBeVisible();
+    await expect(sharing).toHaveCount(0);
     expect(await calls(page)).toContain("disconnect_device:d1");
   },
 );
@@ -2059,21 +2006,9 @@ test(
 test("a connected computer uses the other computer's API as it is, and can only leave it", async ({
   page,
 }) => {
-  const status = {
-    ...aiModelsStatus({ installed: ["fluid_speech_pro", "s1_mini"] }),
-    linked: true,
-    computer: "Anshy's PC",
-    cloud: {
-      speech: "openai_api",
-      openai_batch: false,
-      gemini_batch: false,
-      smart: true,
-      delay: "",
-    },
-  };
-  const chat = status.text.find((p) => p.id === "chatgpt")!;
-  for (const id of ["openai_api", "gemini_api"])
-    status.text.push({ ...chat, id, ready: true, problem: null, action: null });
+  const status = pairedWithApis("openai_api");
+  status.computer = "Anshy's PC";
+  status.cloud.smart = true;
   await mountAiModels(page, status);
   const speech = page.getByRole("combobox", { name: "Speech", exact: true });
   await expect(speech).toHaveText("ChatGPT");

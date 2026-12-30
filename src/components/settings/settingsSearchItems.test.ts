@@ -86,7 +86,11 @@ assert.deepEqual(search("taskbar", { platform: "macos" }), []);
 assert.deepEqual(search("taskbar", { platform: "windows" }), [
   translate("settings.general.showTaskbarIcon"),
 ]);
-assert.deepEqual(search("share models", { modelsElsewhere: true }), []);
+assert.deepEqual(search("share models", { modelsElsewhere: true }), [
+  "Network access",
+]);
+assert.deepEqual(search("add device"), ["Network access"]);
+assert.deepEqual(search("pairing"), ["Network access"]);
 assert.deepEqual(search("auto-detect"), ["Dictation languages"]);
 assert.deepEqual(
   search("dictation languages", { canPickLanguages: false }),

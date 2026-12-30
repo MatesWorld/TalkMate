@@ -101,9 +101,10 @@ Set-StrictMode -Version Latest
     Write-Host "PASS: missing prerequisites are reported together without installing anything."
 }
 
-& {
+function Test-RustAndWebView {
+    param([string]$RustHost, [string]$WebViewVersion)
     function Test-Path { return $false }
-    function Get-ItemPropertyValue { return "0.0.0.0" }
+    function Get-ItemPropertyValue { return $WebViewVersion }
     function Find-DevCommand {
         param($Name, $Directory)
         if ($Name -eq "rustc.exe") { return "Invoke-TestRustc" }
@@ -113,37 +114,23 @@ Set-StrictMode -Version Latest
         param([string]$Argument)
         if ($Argument -ne "-vV") { throw "Version argument was split: $Argument" }
         $global:LASTEXITCODE = 0
-        return "host: x86_64-pc-windows-gnu"
+        return "host: $RustHost"
     }
     $failure = $null
     try { Initialize-WindowsDevEnvironment -RepoRoot "C:\TalkMate-test" | Out-Null }
     catch { $failure = $_.Exception.Message }
-    if (-not $failure -or -not $failure.Contains("Rust x64 MSVC") -or -not $failure.Contains("WebView2")) {
-        throw "Wrong Rust toolchain or empty WebView2 registration was accepted: $failure"
-    }
-    if ($failure.Contains("Version argument was split")) { throw $failure }
-    Write-Host "PASS: wrong Rust toolchain and uninstalled WebView2 are rejected."
+    if ($failure -and $failure.Contains("Version argument was split")) { throw $failure }
+    return $failure
 }
 
-& {
-    function Test-Path { return $false }
-    function Get-ItemPropertyValue { return "130.0.0.0" }
-    function Find-DevCommand {
-        param($Name, $Directory)
-        if ($Name -eq "rustc.exe") { return "Invoke-TestRustc" }
-        return $null
-    }
-    function Invoke-TestRustc {
-        param([string]$Argument)
-        if ($Argument -ne "-vV") { throw "Version argument was split: $Argument" }
-        $global:LASTEXITCODE = 0
-        return "host: x86_64-pc-windows-msvc"
-    }
-    $failure = $null
-    try { Initialize-WindowsDevEnvironment -RepoRoot "C:\TalkMate-test" | Out-Null }
-    catch { $failure = $_.Exception.Message }
-    if (-not $failure -or $failure.Contains("Rust x64 MSVC") -or $failure.Contains("WebView2")) {
-        throw "Valid Rust or WebView2 was incorrectly reported missing: $failure"
-    }
-    Write-Host "PASS: valid Rust and WebView2 are not reported as missing."
+$failure = Test-RustAndWebView "x86_64-pc-windows-gnu" "0.0.0.0"
+if (-not $failure -or -not $failure.Contains("Rust x64 MSVC") -or -not $failure.Contains("WebView2")) {
+    throw "Wrong Rust toolchain or empty WebView2 registration was accepted: $failure"
 }
+Write-Host "PASS: wrong Rust toolchain and uninstalled WebView2 are rejected."
+
+$failure = Test-RustAndWebView "x86_64-pc-windows-msvc" "130.0.0.0"
+if (-not $failure -or $failure.Contains("Rust x64 MSVC") -or $failure.Contains("WebView2")) {
+    throw "Valid Rust or WebView2 was incorrectly reported missing: $failure"
+}
+Write-Host "PASS: valid Rust and WebView2 are not reported as missing."

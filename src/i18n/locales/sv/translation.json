@@ -860,48 +860,14 @@
       "devices": {
         "add": "Lägg till enhet",
         "disconnect": "Koppla från",
-        "activeNow": "Aktiv nu",
-        "activeAgo": "Aktiv {{time}}",
-        "phone": "Telefon",
-        "computer": "Dator",
-        "addDevice": {
-          "question": "Finns TalkMate på den andra enheten?",
-          "yes": "Ja, anslut den",
-          "yesHint": "Visa en engångskod",
-          "no": "Nej, hämta appen",
-          "noHint": "iPhone eller dator",
-          "gotCode": "Har du en kod från en annan dator?"
-        },
-        "getApp": {
-          "title": "Hämta appen",
-          "opensAppStore": "Öppnar App Store",
-          "pointCamera": "Rikta telefonens kamera mot koden.",
-          "openPage": "Öppna den här sidan på den andra datorn.",
-          "install": "Installera TalkMate och fortsätt sedan."
-        },
         "connect": {
-          "title": "Anslut en enhet",
-          "scan": "Skanna i TalkMate-appen",
-          "expiresIn": "Går ut om",
-          "expired": "Koden har gått ut",
-          "newCode": "Ny kod",
-          "cancelCode": "Avbryt koden",
-          "phoneStep1": "Öppna TalkMate på telefonen.",
-          "phoneStep2": "Tryck på Scan QR code.",
-          "phoneStep3": "Rikta kameran mot den här skärmen.",
-          "computerStep1": "Öppna TalkMate på den andra datorn.",
-          "computerStep2": "Gå till Inställningar → Enheter och klicka på Lägg till enhet under Modelldelning.",
-          "computerStep3": "Klicka på Ange kod och skriv in den här koden.",
-          "firewall": "Går det inte att ansluta? Tillåt TalkMate i Windows-brandväggen."
+          "newCode": "Ny kod"
         },
         "enterCode": {
-          "title": "Ange kod",
-          "onYourWifi": "På ditt Wi‑Fi",
           "looking": "Söker efter datorer…",
           "noneFound": "Ingen dator hittades",
           "code": "Kod",
-          "digit": "Siffra {{number}}",
-          "connect": "Anslut"
+          "digit": "Siffra {{number}}"
         }
       },
       "dictationLanguages": "Dikteringsspråk",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "Vad som synkroniseras"
       },
-      "models": "Modelldelning",
+      "paired": "Parkopplade enheter",
+      "finish": "Slutför parkoppling",
+      "notSyncing": "Synkroniseras inte",
+      "removeDevice": "Ta bort enhet",
+      "transcribe": "Transkribera för {{device}}",
+      "copy": "Kopiera kod",
+      "scan": "Öppna TalkMate → Inställningar → Enheter",
       "add": {
         "show": "Visa en kod",
         "showHint": "För din iPhone eller en annan dator",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "Ingen mikrofon hittades",
     "noInputDevice": "Ingen ljudenhet hittades. Anslut en mikrofon eller ett headset och försök igen.",
     "recordingFailed": "Misslyckades med att starta inspelning: {{error}}",
-    "modelLoadFailed": "Misslyckades med att ladda modell: {{model}}",
-    "modelLoadFailedUnknown": "okänd modell",
-    "pasteFailedTitle": "Det gick inte att klistra in texten",
-    "pasteFailed": "Texten kunde inte klistras in i det aktiva programmet.",
-    "transcriptionFailedTitle": "Transkriptionen misslyckades"
+    "pasteFailedTitle": "Det gick inte att klistra in texten"
   },
   "theme": {
     "title": "Apptema",

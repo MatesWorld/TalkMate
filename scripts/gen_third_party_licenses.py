@@ -41,7 +41,6 @@ RAW = "https://raw.githubusercontent.com"
 # Git-sourced crates that don't declare `license` in their Cargo.toml.
 # Verified manually against their repositories.
 LICENSE_OVERRIDES = {
-    "rdev": "MIT (fork of Narsil/rdev)",
     "tauri-nspanel": "MIT OR Apache-2.0",
 }
 
@@ -75,7 +74,7 @@ UPSTREAM_TEXTS = {
     **dict.fromkeys(
         [
             f"@tauri-apps/plugin-{name}"
-            for name in ("clipboard-manager", "opener", "os", "process", "updater")
+            for name in ("clipboard-manager", "opener", "os", "updater")
         ],
         [
             f"{RAW}/tauri-apps/plugins-workspace/e9f90cf8ff69a04b7fff4cb86829174a0e62a075/{name}"

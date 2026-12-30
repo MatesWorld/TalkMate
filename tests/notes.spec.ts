@@ -1,21 +1,18 @@
+import { initWithEvents } from "./nativeEvents";
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 // An in-memory notes backend behind the Tauri IPC bridge, with event emit.
 // A command named in `native.held` waits in `native.waiting` until a test
 // answers it or fails it, as a slow or failing disk would.
 async function mockNative(page: Page, overlay: boolean) {
-  await page.addInitScript((overlay) => {
-    let nextId = 1;
-    const callbacks = new Map<number, (event: unknown) => void>();
-    const listeners = new Map<number, { event: string; handler: number }>();
+  await initWithEvents(page, overlay, (events, overlay) => {
     let presentation = 0;
     const emit = (event: string, payload: unknown) => {
       if (event === "show-overlay")
         payload = { ...(payload as object), presentation: ++presentation };
       if (event === "hide-overlay") payload = ++presentation;
-      for (const [id, listener] of listeners)
-        if (listener.event === event)
-          callbacks.get(listener.handler)?.({ id, event, payload });
+      events.emit(event, payload);
     };
     const stamp = () => new Date().toISOString();
     const native = {
@@ -39,11 +36,7 @@ async function mockNative(page: Page, overlay: boolean) {
     };
     // Like the real bridge, every answer is a copy.
     const answer = (command: string, args: any) => {
-      if (command === "plugin:event|listen") {
-        const id = nextId++;
-        listeners.set(id, args);
-        return id;
-      }
+      if (command === "plugin:event|listen") return events.listen(args);
       if (command === "get_app_settings")
         return { app_language: "en", theme: "light" };
       if (command === "get_overlay_state")
@@ -93,11 +86,7 @@ async function mockNative(page: Page, overlay: boolean) {
         metadata: {
           currentWindow: { label: overlay ? "recording_overlay" : "main" },
         },
-        transformCallback(callback: (event: unknown) => void) {
-          const id = nextId++;
-          callbacks.set(id, callback);
-          return id;
-        },
+        transformCallback: events.transformCallback,
         async invoke(command: string, args: any) {
           native.calls.push({ command, args });
           if (
@@ -118,7 +107,7 @@ async function mockNative(page: Page, overlay: boolean) {
         },
       },
     });
-  }, overlay);
+  });
 }
 
 const callsTo = (page: Page, command: string) =>
@@ -291,15 +280,7 @@ async function mountNotes(
     route.fulfill({
       contentType: "text/html",
       body: `<html data-theme="light"><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { NotesScreen } = await import('/src/components/notes/NotesScreen.tsx');
       const { AppToaster } = await import('/src/components/AppToaster.tsx');
       const root = ReactDOM.createRoot(document.getElementById('root'));

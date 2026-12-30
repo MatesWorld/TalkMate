@@ -51,50 +51,41 @@ impl Matcher {
     }
 
     pub fn find<'a>(&'a self, before: &'a str, after: &str) -> Option<Match<'a>> {
-        suffix_match(before, after, self.limit, |key| self.rules.get(key))
+        if self.limit == 0 || before.is_empty() || after.starts_with(word_character) {
+            return None;
+        }
+        // Don't match in the middle of a grapheme split by the caret.
+        if let (Some(last), Some(next)) = (before.chars().next_back(), after.chars().next())
+            && !next.is_ascii()
+            && format!("{last}{next}").graphemes(true).count() == 1
+        {
+            return None;
+        }
+        let mut units = 0;
+        let mut best = None;
+        let mut parts = before.grapheme_indices(true).rev().peekable();
+        while let Some((i, unit)) = parts.next() {
+            units += unit.encode_utf16().count();
+            if units > self.limit {
+                break;
+            }
+            if parts
+                .peek()
+                .is_some_and(|(_, prev)| prev.chars().any(word_character))
+            {
+                continue;
+            }
+            let typed = &before[i..];
+            if let Some(shortcut) = self.rules.get(&typed.to_lowercase()) {
+                best = Some(Match { typed, shortcut });
+            }
+        }
+        best
     }
 }
 
 fn word_character(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
-}
-
-fn suffix_match<'a>(
-    before: &'a str,
-    after: &str,
-    limit: usize,
-    lookup: impl Fn(&str) -> Option<&'a VoiceShortcut>,
-) -> Option<Match<'a>> {
-    if limit == 0 || before.is_empty() || after.starts_with(word_character) {
-        return None;
-    }
-    // Don't match in the middle of a grapheme split by the caret.
-    if let (Some(last), Some(next)) = (before.chars().next_back(), after.chars().next())
-        && !next.is_ascii()
-        && format!("{last}{next}").graphemes(true).count() == 1
-    {
-        return None;
-    }
-    let mut units = 0;
-    let mut best = None;
-    let mut parts = before.grapheme_indices(true).rev().peekable();
-    while let Some((i, unit)) = parts.next() {
-        units += unit.encode_utf16().count();
-        if units > limit {
-            break;
-        }
-        if parts
-            .peek()
-            .is_some_and(|(_, prev)| prev.chars().any(word_character))
-        {
-            continue;
-        }
-        let typed = &before[i..];
-        if let Some(shortcut) = lookup(&typed.to_lowercase()) {
-            best = Some(Match { typed, shortcut });
-        }
-    }
-    best
 }
 
 #[cfg(test)]

@@ -1,17 +1,11 @@
+import { initWithEvents } from "./nativeEvents";
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 const fixture = (
   body: string,
 ) => `<html><body><div id="root"></div><script type="module">
-  import * as RefreshRuntime from '/@react-refresh';
-  RefreshRuntime.injectIntoGlobalHook(window);
-  window.$RefreshReg$ = () => {};
-  window.$RefreshSig$ = () => type => type;
-  window.__vite_plugin_react_preamble_installed__ = true;
-  const { default: React } = await import('/node_modules/.vite/deps/react.js');
-  const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-  await import('/src/App.css');
-  await import('/src/i18n/index.ts');
+  ${reactBoot}
   ${body}
 </script></body></html>`;
 
@@ -304,111 +298,6 @@ test("history plays one recording, reports retry failures, and stops playback on
       ),
     )
     .toBe(true);
-});
-
-test("expiration cannot be undone by a pending history page or search response", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const callbacks = new Map<number, (event: unknown) => void>();
-    Object.assign(window, {
-      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-      __TAURI_OS_PLUGIN_INTERNALS__: { platform: "linux" },
-      __TAURI_INTERNALS__: {
-        transformCallback: (callback: (event: unknown) => void) => {
-          const id = callbacks.size + 1;
-          callbacks.set(id, callback);
-          return id;
-        },
-        invoke: async (command: string, args: any) => {
-          if (
-            command === "plugin:event|listen" &&
-            args.event === "history-update-payload"
-          ) {
-            // Home and its stats column both listen: reach every listener.
-            const handlers: number[] = ((window as any).historyHandlers ??= []);
-            handlers.push(args.handler);
-            (window as any).emitHistory = (payload: unknown) =>
-              handlers.forEach((handler) =>
-                callbacks.get(handler)?.({ payload }),
-              );
-            return 1;
-          }
-          if (command === "get_app_settings") return { app_language: "en" };
-          if (command === "get_history_entries")
-            return new Promise((resolve) => {
-              (window as any).resolvePage = resolve;
-            });
-          if (command === "search_history_entries")
-            return new Promise((resolve) => {
-              (window as any).resolveSearch = resolve;
-            });
-          if (command === "get_dictation_stats") return null;
-          return true;
-        },
-      },
-    });
-  });
-  await page.route("**/expiration-test", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: fixture(`
-    const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
-    useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en' } });
-    const { HomeScreen } = await import('/src/components/home/HomeScreen.tsx');
-    window.historyRow = id => ({ id, file_name: 'recording.wav', timestamp: 1788000000,
-      saved: false, title: '', transcription_text: 'Kept transcript ' + id, post_processed_text: null,
-      post_process_prompt: null, post_process_requested: false });
-    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(HomeScreen));
-  `),
-    }),
-  );
-  await page.goto("/expiration-test");
-  await expect
-    .poll(() => page.evaluate(() => typeof (window as any).resolvePage))
-    .toBe("function");
-  await expect
-    .poll(() => page.evaluate(() => typeof (window as any).emitHistory))
-    .toBe("function");
-  await page.evaluate(() => {
-    const fixture = window as any;
-    fixture.emitHistory({ action: "recordings_expired", ids: [1] });
-    fixture.resolvePage({
-      entries: [fixture.historyRow(1), fixture.historyRow(2)],
-      has_more: false,
-    });
-  });
-  await expect(
-    page.getByText("Kept transcript 1", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "More options" }).first().click();
-  await expect(page.getByRole("menuitem", { name: "Play audio" })).toHaveCount(
-    0,
-  );
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "More options" }).nth(1).click();
-  await expect(page.getByRole("menuitem", { name: "Play audio" })).toHaveCount(
-    1,
-  );
-  await page.getByPlaceholder("Search transcripts").fill("Kept");
-  await expect
-    .poll(() => page.evaluate(() => typeof (window as any).resolveSearch))
-    .toBe("function");
-  await page.evaluate(() => {
-    const fixture = window as any;
-    fixture.emitHistory({ action: "recordings_expired", ids: [2] });
-    fixture.resolveSearch([fixture.historyRow(1), fixture.historyRow(2)]);
-  });
-  await expect(
-    page.getByText("Kept transcript 2", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "More options" }).nth(1).click();
-  await expect(page.getByRole("menuitem", { name: "Play audio" })).toHaveCount(
-    0,
-  );
-  await expect(
-    page.getByRole("menuitem", { name: "Re-transcribe" }),
-  ).toHaveCount(0);
 });
 
 test("Home without history shows no search, heading or zero streak", async ({
@@ -756,6 +645,7 @@ test.describe("history sync refresh", () => {
       Object.assign(window, {
         pages: [],
         searches: [],
+        historyReady: () => handlers.length > 0,
         // Home and its stats column both listen: reach every listener.
         emitHistory: (payload: unknown) =>
           handlers.forEach((handler) => callbacks.get(handler)?.({ payload })),
@@ -799,6 +689,55 @@ test.describe("history sync refresh", () => {
     );
     await page.goto("/sync-test");
     await expect.poll(() => requests(page, "pages")).toHaveLength(1);
+  });
+
+  test("expiration cannot be undone by a pending history page or search response", async ({
+    page,
+  }) => {
+    const entries = [1, 2].map((id) => ({
+      ...row(id, `Kept transcript ${id}`),
+      file_name: "recording.wav",
+    }));
+    await expect
+      .poll(() => page.evaluate(() => (window as any).historyReady()))
+      .toBe(true);
+    const expire = (id: number) =>
+      page.evaluate(
+        (id) =>
+          (window as any).emitHistory({
+            action: "recordings_expired",
+            ids: [id],
+          }),
+        id,
+      );
+    await expire(1);
+    await reply(page, "pages", 0, { entries, has_more: false });
+    await expect(
+      page.getByText("Kept transcript 1", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "More options" }).first().click();
+    await expect(
+      page.getByRole("menuitem", { name: "Play audio" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "More options" }).nth(1).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Play audio" }),
+    ).toHaveCount(1);
+    await page.getByPlaceholder("Search transcripts").fill("Kept");
+    await expect.poll(() => requests(page, "searches")).toEqual(["Kept"]);
+    await expire(2);
+    await reply(page, "searches", 0, entries);
+    await expect(
+      page.getByText("Kept transcript 2", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "More options" }).nth(1).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Play audio" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("menuitem", { name: "Re-transcribe" }),
+    ).toHaveCount(0);
   });
 
   test(
@@ -1031,10 +970,7 @@ for (const recordingSaved of [true, false]) {
     { tag: "@webkit" },
     async ({ page }) => {
       await page.setViewportSize({ width: 480, height: 100 });
-      await page.addInitScript(() => {
-        let nextId = 1;
-        const callbacks = new Map<number, (event: unknown) => void>();
-        const listeners = new Map<number, { event: string; handler: number }>();
+      await initWithEvents(page, undefined, (events) => {
         const recovery = {
           retries: 0,
           calls: [] as string[],
@@ -1042,29 +978,16 @@ for (const recordingSaved of [true, false]) {
         };
         Object.assign(window, {
           recovery,
-          emitNative: (event: string, payload: unknown) => {
-            for (const [id, listener] of listeners) {
-              if (listener.event === event)
-                callbacks.get(listener.handler)?.({ id, event, payload });
-            }
-          },
+          emitNative: events.emit,
           __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
           __TAURI_INTERNALS__: {
             metadata: { currentWindow: { label: "recording_overlay" } },
-            transformCallback: (callback: (event: unknown) => void) => {
-              const id = nextId++;
-              callbacks.set(id, callback);
-              return id;
-            },
+            transformCallback: events.transformCallback,
             invoke: async (command: string, args: any) => {
               recovery.calls.push(command);
-              if (command === "plugin:event|listen") {
-                const id = nextId++;
-                listeners.set(id, args);
-                return id;
-              }
+              if (command === "plugin:event|listen") return events.listen(args);
               if (command === "plugin:event|unlisten")
-                listeners.delete(args.eventId);
+                events.unlisten(args.eventId);
               if (command === "get_app_settings")
                 return {
                   app_language: "en",

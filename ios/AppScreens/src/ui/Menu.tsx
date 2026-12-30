@@ -33,9 +33,9 @@ export function Menu<Id extends string>(props: MenuProps<Id>) {
       >
         {'options' in props ? (
           <Picker
-            label={props.title ?? accessibilityLabel}
+            label={accessibilityLabel}
             selection={props.value}
-            onSelectionChange={(id: Id) => props.onChange(id)}
+            onSelectionChange={props.onChange}
           >
             {props.options.map((option) => (
               <Text key={option.id} modifiers={[tag(option.id)]}>

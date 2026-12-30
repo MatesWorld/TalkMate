@@ -860,48 +860,14 @@
       "devices": {
         "add": "Tilføj enhed",
         "disconnect": "Afbryd",
-        "activeNow": "Aktiv nu",
-        "activeAgo": "Aktiv {{time}}",
-        "phone": "Telefon",
-        "computer": "Computer",
-        "addDevice": {
-          "question": "Er TalkMate på den anden enhed?",
-          "yes": "Ja, forbind den",
-          "yesHint": "Vis en engangskode",
-          "no": "Nej, hent appen",
-          "noHint": "iPhone eller computer",
-          "gotCode": "Har du en kode fra en anden computer?"
-        },
-        "getApp": {
-          "title": "Hent appen",
-          "opensAppStore": "Åbner App Store",
-          "pointCamera": "Ret telefonens kamera mod koden.",
-          "openPage": "Åbn denne side på den anden computer.",
-          "install": "Installer TalkMate, og fortsæt så."
-        },
         "connect": {
-          "title": "Forbind en enhed",
-          "scan": "Scan i TalkMate-appen",
-          "expiresIn": "Udløber om",
-          "expired": "Koden er udløbet",
-          "newCode": "Ny kode",
-          "cancelCode": "Annuller kode",
-          "phoneStep1": "Åbn TalkMate på din telefon.",
-          "phoneStep2": "Tryk på Scan QR code.",
-          "phoneStep3": "Ret kameraet mod denne skærm.",
-          "computerStep1": "Åbn TalkMate på den anden computer.",
-          "computerStep2": "Klik på Tilføj enhed under Modeldeling i Indstillinger → Enheder.",
-          "computerStep3": "Klik på Indtast kode, og skriv denne kode.",
-          "firewall": "Kan du ikke forbinde? Tillad TalkMate i Windows Firewall."
+          "newCode": "Ny kode"
         },
         "enterCode": {
-          "title": "Indtast kode",
-          "onYourWifi": "På dit Wi-Fi",
           "looking": "Søger efter computere…",
           "noneFound": "Ingen computer fundet",
           "code": "Kode",
-          "digit": "Ciffer {{number}}",
-          "connect": "Forbind"
+          "digit": "Ciffer {{number}}"
         }
       },
       "dictationLanguages": "Dikteringssprog",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "Hvad der synkroniseres"
       },
-      "models": "Modeldeling",
+      "paired": "Parrede enheder",
+      "finish": "Afslut parring",
+      "notSyncing": "Synkroniserer ikke",
+      "removeDevice": "Fjern enhed",
+      "transcribe": "Transskriber for {{device}}",
+      "copy": "Kopiér kode",
+      "scan": "Åbn TalkMate → Indstillinger → Enheder",
       "add": {
         "show": "Vis en kode",
         "showHint": "Til din iPhone eller en anden computer",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "Ingen mikrofon fundet",
     "noInputDevice": "Ingen lydinputenhed blev registreret. Tilslut en mikrofon eller et headset, og prøv igen.",
     "recordingFailed": "Kunne ikke starte optagelse: {{error}}",
-    "modelLoadFailed": "Kunne ikke indlæse model: {{model}}",
-    "modelLoadFailedUnknown": "ukendt model",
-    "pasteFailedTitle": "Kunne ikke indsætte tekst",
-    "pasteFailed": "Teksten kunne ikke indsættes i det aktive program.",
-    "transcriptionFailedTitle": "Transskription mislykkedes"
+    "pasteFailedTitle": "Kunne ikke indsætte tekst"
   },
   "theme": {
     "title": "Applikationstema",

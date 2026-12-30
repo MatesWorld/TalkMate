@@ -880,48 +880,14 @@
       "devices": {
         "add": "Přidat zařízení",
         "disconnect": "Odpojit",
-        "activeNow": "Právě aktivní",
-        "activeAgo": "Aktivní {{time}}",
-        "phone": "Telefon",
-        "computer": "Počítač",
-        "addDevice": {
-          "question": "Je na druhém zařízení TalkMate?",
-          "yes": "Ano, připojit",
-          "yesHint": "Zobrazí jednorázový kód",
-          "no": "Ne, získat aplikaci",
-          "noHint": "iPhone nebo počítač",
-          "gotCode": "Máte kód z jiného počítače?"
-        },
-        "getApp": {
-          "title": "Získat aplikaci",
-          "opensAppStore": "Otevře App Store",
-          "pointCamera": "Namiřte fotoaparát telefonu na kód.",
-          "openPage": "Otevřete tuto stránku na druhém počítači.",
-          "install": "Nainstalujte TalkMate a pak pokračujte."
-        },
         "connect": {
-          "title": "Připojit zařízení",
-          "scan": "Naskenujte v aplikaci TalkMate",
-          "expiresIn": "Vyprší za",
-          "expired": "Platnost kódu vypršela",
-          "newCode": "Nový kód",
-          "cancelCode": "Zrušit kód",
-          "phoneStep1": "Otevřete TalkMate v telefonu.",
-          "phoneStep2": "Klepněte na Scan QR code.",
-          "phoneStep3": "Namiřte fotoaparát na tuto obrazovku.",
-          "computerStep1": "Otevřete TalkMate na druhém počítači.",
-          "computerStep2": "V Nastavení → Zařízení klikněte na Přidat zařízení u položky Sdílení modelů.",
-          "computerStep3": "Klikněte na Zadat kód a napište tento kód.",
-          "firewall": "Nejde se připojit? Povolte TalkMate v bráně Windows Firewall."
+          "newCode": "Nový kód"
         },
         "enterCode": {
-          "title": "Zadat kód",
-          "onYourWifi": "Ve vaší Wi‑Fi",
           "looking": "Hledám počítače…",
           "noneFound": "Žádný počítač nenalezen",
           "code": "Kód",
-          "digit": "Číslice {{number}}",
-          "connect": "Připojit"
+          "digit": "Číslice {{number}}"
         }
       },
       "dictationLanguages": "Jazyky diktování",
@@ -954,7 +920,13 @@
       "kinds": {
         "title": "Co synchronizovat"
       },
-      "models": "Sdílení modelů",
+      "paired": "Spárovaná zařízení",
+      "finish": "Dokončit párování",
+      "notSyncing": "Nesynchronizuje se",
+      "removeDevice": "Odebrat zařízení",
+      "transcribe": "Přepisovat pro {{device}}",
+      "copy": "Kopírovat kód",
+      "scan": "Otevřete TalkMate → Nastavení → Zařízení",
       "add": {
         "show": "Zobrazit kód",
         "showHint": "Pro iPhone nebo jiný počítač",
@@ -1054,11 +1026,7 @@
     "noInputDeviceTitle": "Mikrofon nebyl nalezen",
     "noInputDevice": "Nebylo detekováno žádné zvukové vstupní zařízení. Připojte mikrofon nebo sluchátka a zkuste to znovu.",
     "recordingFailed": "Nepodařilo se spustit nahrávání: {{error}}",
-    "modelLoadFailed": "Nepodařilo se načíst model: {{model}}",
-    "modelLoadFailedUnknown": "neznámý model",
-    "pasteFailedTitle": "Vložení textu se nezdařilo",
-    "pasteFailed": "Text nebylo možné vložit do aktivní aplikace.",
-    "transcriptionFailedTitle": "Přepis selhal"
+    "pasteFailedTitle": "Vložení textu se nezdařilo"
   },
   "theme": {
     "title": "Motiv aplikace",

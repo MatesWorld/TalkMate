@@ -170,13 +170,11 @@ pub struct AudioRecordingManager {
     /// Accessed while holding `is_open`. Recheck the preference before reusing
     /// a paused fallback stream so a reconnected microphone takes over.
     using_fallback: Arc<Mutex<bool>>,
-    is_recording: Arc<Mutex<bool>>,
     playback: Arc<Mutex<Playback>>,
     #[cfg(target_os = "macos")]
     exiting: Arc<AtomicBool>,
     #[cfg(target_os = "macos")]
     microphone_watch: Arc<std::sync::OnceLock<std::thread::Thread>>,
-    close_generation: Arc<AtomicU64>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
     /// maintained by `set_state()`. The hot-path `is_recording()` reads THIS
@@ -200,28 +198,24 @@ pub struct AudioRecordingManager {
 impl AudioRecordingManager {
     /* ---------- construction ------------------------------------------------ */
 
-    pub fn new(app: &tauri::AppHandle) -> Result<Self, anyhow::Error> {
-        let manager = Self {
+    pub fn new(app: &tauri::AppHandle) -> Self {
+        Self {
             state: Arc::new(Mutex::new(RecordingState::Idle)),
             app_handle: app.clone(),
 
             recorder: Arc::new(Mutex::new(None)),
             is_open: Arc::new(Mutex::new(false)),
             using_fallback: Arc::new(Mutex::new(false)),
-            is_recording: Arc::new(Mutex::new(false)),
             playback: Arc::default(),
             #[cfg(target_os = "macos")]
             exiting: Arc::default(),
             #[cfg(target_os = "macos")]
             microphone_watch: Arc::default(),
-            close_generation: Arc::new(AtomicU64::new(0)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
-        };
-
-        Ok(manager)
+        }
     }
 
     /* ---------- helper methods --------------------------------------------- */
@@ -440,7 +434,6 @@ impl AudioRecordingManager {
                 warn!("Could not close the prepared microphone stream: {error}");
             }
         }
-        *self.is_recording.lock().unwrap() = false;
         *open = false;
         info!("Prepared microphone stream closed");
     }
@@ -499,7 +492,6 @@ impl AudioRecordingManager {
             if let Some(rec) = self.recorder.lock().unwrap().as_mut() {
                 let _ = rec.close();
             }
-            *self.is_recording.lock().unwrap() = false;
             *open_flag = false;
             if needs_reopen {
                 self.invalidate_device_cache();
@@ -601,8 +593,6 @@ impl AudioRecordingManager {
         let mut state = self.state.lock().unwrap();
 
         if let RecordingState::Idle = *state {
-            // Invalidate any stale lifecycle work before capture begins.
-            self.close_generation.fetch_add(1, Ordering::SeqCst);
             // Prepare capture and restore a reconnected preference while idle.
             if let Err(e) = self.prepare_microphone_stream(true) {
                 let msg = format!("{e}");
@@ -617,7 +607,6 @@ impl AudioRecordingManager {
                             .waits_for_bluetooth_sound()
                             .then(|| (Instant::now(), BLUETOOTH_SETTLE_CAP));
                         let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
-                        *self.is_recording.lock().unwrap() = true;
                         self.set_state(
                             &mut state,
                             RecordingState::Recording {
@@ -679,7 +668,6 @@ impl AudioRecordingManager {
         update(&mut next);
         let device_changed = self.desired_microphone(&previous) != self.desired_microphone(&next);
         if device_changed || previous.selected_channel != next.selected_channel {
-            self.close_generation.fetch_add(1, Ordering::SeqCst);
             self.invalidate_device_cache();
             let resolution = self.resolve_microphone_device(&next);
             if device_changed && resolution.using_fallback {
@@ -840,7 +828,6 @@ impl AudioRecordingManager {
                     crate::audio_toolkit::audio::CapturedRecording::default()
                 };
 
-                *self.is_recording.lock().unwrap() = false;
                 self.set_state(&mut state, RecordingState::Idle);
                 drop(state);
 
@@ -880,7 +867,6 @@ impl AudioRecordingManager {
                     let _ = rec.stop(); // Discard the result
                 }
 
-                *self.is_recording.lock().unwrap() = false;
                 self.set_state(&mut state, RecordingState::Idle);
 
                 // `rec.stop()` pauses prepared on-demand streams after draining.

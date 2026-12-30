@@ -1,3 +1,4 @@
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 // In-memory Shortcuts behind the Tauri IPC bridge.
@@ -9,7 +10,6 @@ async function mount(page: Page) {
       emit(event: string, payload: unknown) {
         callbacks[handlers.get(event)!]({ payload });
       },
-      calls: [] as { command: string; args: any }[],
       shortcuts: [] as any[],
     };
     Object.assign(window, {
@@ -19,7 +19,6 @@ async function mount(page: Page) {
         transformCallback: (callback: (event: unknown) => void) =>
           callbacks.push(callback) - 1,
         invoke: async (command: string, args: any) => {
-          native.calls.push({ command, args });
           if (command === "plugin:event|listen") {
             handlers.set(args.event, args.handler);
             return args.handler;
@@ -50,15 +49,7 @@ async function mount(page: Page) {
     route.fulfill({
       contentType: "text/html",
       body: `<html data-theme="dark"><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { VoiceShortcutsSettings } = await import('/src/components/settings/voice-shortcuts/VoiceShortcutsSettings.tsx');
       ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(VoiceShortcutsSettings));
     </script></body></html>`,

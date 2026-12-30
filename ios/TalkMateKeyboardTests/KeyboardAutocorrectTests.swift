@@ -69,18 +69,22 @@ struct KeyboardAutocorrectTests {
         #expect(SmartPunctuation.plain(keyboard.field.text) == "we're going ")
     }
 
-    @Test func repeatedWordsAreProtectedOnlyAfterThreeEligibleSessions() throws {
-        let dictionary = TypingDictionary(journalURL: nil)
-        let word = "bilkulji"
+    private func letterLayout() -> LetterLayout {
         let keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated().flatMap { row, letters in
             letters.enumerated().map { index, letter in
                 let rect = CGRect(x: index * 40, y: row * 50, width: 40, height: 50)
                 return LetterKey(letter: letter, cap: rect, hitArea: rect, row: row)
             }
         }
-        let layout = LetterLayout(keys: keys, space: nil, context: "test")
+        return LetterLayout(keys: keys, space: nil, context: "test")
+    }
+
+    @Test func repeatedWordsAreProtectedOnlyAfterThreeEligibleSessions() throws {
+        let dictionary = TypingDictionary(journalURL: nil)
+        let word = "bilkulji"
+        let layout = letterLayout()
         let taps = try word.map { letter in
-            let key = try #require(keys.first { $0.letter == letter })
+            let key = try #require(layout.keys.first { $0.letter == letter })
             let point = CGPoint(x: key.cap.midX, y: key.cap.midY)
             return try #require(KeyTap(letter: String(letter), point: point, down: point, slid: false))
         }
@@ -261,13 +265,7 @@ struct KeyboardAutocorrectTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         let dictionary = TypingDictionary(journalURL: { url })
-        let keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated().flatMap { row, letters in
-            letters.enumerated().map { index, letter in
-                let rect = CGRect(x: index * 40, y: row * 50, width: 40, height: 50)
-                return LetterKey(letter: letter, cap: rect, hitArea: rect, row: row)
-            }
-        }
-        let layout = LetterLayout(keys: keys, space: nil, context: "test")
+        let layout = letterLayout()
         // On D's key, just under E's.
         let high = CGPoint(x: 100, y: 52)
         #expect(dictionary.letter(at: high, under: "d", layout: layout, readsWord: true, before: "say th") == "e")

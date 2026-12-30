@@ -48,9 +48,6 @@ final class BridgeRouter {
         ]
     }
 
-    /// The methods this router answers now, for the test that compares them with the contract.
-    var methods: Set<BridgeMethod> { Set(handlers.table.keys) }
-
     /// Takes one JSON text from JavaScript. Anything that is not a request is ignored.
     func receive(_ json: String) {
         guard let request = BridgeRequest(json) else { return }

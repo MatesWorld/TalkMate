@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::FocusedTextContext;
 
 pub struct TextInsertionFormatter;
@@ -52,7 +50,7 @@ fn should_add_leading_space(before: &str, insertion: &str) -> bool {
     let Some(first) = insertion.chars().next() else {
         return false;
     };
-    if previous.is_whitespace() || first.is_whitespace() || is_leading_punctuation(first) {
+    if previous.is_whitespace() || first.is_whitespace() || is_closing(first) {
         return false;
     }
     let earlier = &before[..before.len() - previous.len_utf8()];
@@ -119,7 +117,10 @@ fn remove_conflicting_terminal_punctuation(insertion: &str, before: &str, after:
             next == Some('.')
                 || (!ends_in_known_abbreviation(insertion)
                     && (next.is_some_and(is_sentence_ending)
-                        || (is_clearly_mid_sentence(before) && has_same_line_continuation(after))))
+                        || (is_clearly_mid_sentence(before)
+                            && next.is_some_and(|c| {
+                                c.is_alphanumeric() || is_continuation_punctuation(c)
+                            }))))
         }
         '?' | '!' => next.is_some_and(is_sentence_ending),
         ',' | ';' | ':' => next == Some(last),
@@ -182,19 +183,6 @@ fn first_same_line_non_space(text: &str) -> Option<char> {
     None
 }
 
-fn has_same_line_continuation(text: &str) -> bool {
-    for character in text.chars() {
-        if character == '\n' || character == '\r' {
-            return false;
-        }
-        if character.is_whitespace() {
-            continue;
-        }
-        return character.is_alphanumeric() || is_continuation_punctuation(character);
-    }
-    false
-}
-
 /// Whether the insertion's final period belongs to its last word: a listed
 /// abbreviation ("etc.") or a dotted one ("p.m.", "e.g.", "U.S."). A domain
 /// ("example.com.", "t.co.") ends in a longer part, so its period still ends
@@ -203,15 +191,11 @@ pub fn ends_in_known_abbreviation(insertion: &str) -> bool {
     let without_period = insertion.strip_suffix('.').unwrap_or(insertion);
     // Whole word, so an ordinal ("1st") or unit ("100ms") is not read as
     // "st" or "ms".
-    let final_word: String = without_period
-        .chars()
-        .rev()
-        .take_while(|character| character.is_alphanumeric())
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    if abbreviations().contains(final_word.to_lowercase().as_str()) {
+    let final_word = without_period
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    if is_known_abbreviation(&final_word.to_lowercase()) {
         return true;
     }
     let token = without_period
@@ -259,13 +243,6 @@ fn is_closing(character: char) -> bool {
     )
 }
 
-fn is_leading_punctuation(character: char) -> bool {
-    matches!(
-        character,
-        ')' | ']' | '}' | '.' | ',' | '!' | '?' | ':' | ';'
-    )
-}
-
 fn is_continuation_punctuation(character: char) -> bool {
     matches!(character, '.' | ',' | '!' | '?' | ':' | ';')
 }
@@ -274,19 +251,15 @@ fn is_sentence_ending(character: char) -> bool {
     matches!(character, '.' | '!' | '?')
 }
 
-fn abbreviations() -> HashSet<&'static str> {
-    [
-        "dr", "jr", "mr", "mrs", "ms", "prof", "sr", "st", "vs", "etc", "eg", "ie", "ave", "blvd",
-        "rd", "dept", "fig", "approx",
-    ]
-    .into_iter()
-    .collect()
-}
+const ABBREVIATIONS: &[&str] = &[
+    "dr", "jr", "mr", "mrs", "ms", "prof", "sr", "st", "vs", "etc", "eg", "ie", "ave", "blvd",
+    "rd", "dept", "fig", "approx",
+];
 
 /// Shared abbreviation check for sentence-boundary detection (cleanup
 /// context windows) and period handling.
 pub fn is_known_abbreviation(word: &str) -> bool {
-    abbreviations().contains(word)
+    ABBREVIATIONS.contains(&word)
 }
 
 #[cfg(test)]

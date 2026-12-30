@@ -109,8 +109,6 @@ pub enum HistoryUpdatePayload {
     Updated { entry: HistoryEntry },
     #[serde(rename = "deleted")]
     Deleted { id: i64 },
-    #[serde(rename = "toggled")]
-    Toggled { id: i64 },
     #[serde(rename = "recordings_expired")]
     RecordingsExpired { ids: Vec<i64> },
     // Sync added, changed or removed dictations: reload the list.
@@ -322,7 +320,6 @@ impl HistoryManager {
             draining: AtomicBool::new(false),
         };
 
-        // Initialize database and run migrations synchronously
         manager.init_database()?;
         if let Err(error) = manager.forget_unowned_screenshots() {
             warn!("Could not clear unsaved screenshots: {error:#}");
@@ -336,24 +333,19 @@ impl HistoryManager {
 
         let mut conn = Connection::open(&self.db_path)?;
 
-        // Handle migration from tauri-plugin-sql to rusqlite_migration
-        // tauri-plugin-sql used _sqlx_migrations table, rusqlite_migration uses user_version pragma
         Self::migrate_from_tauri_plugin_sql(&conn)?;
 
-        // Validate migrations in debug builds
         #[cfg(debug_assertions)]
         Migrations::new(MIGRATIONS.to_vec())
             .validate()
             .expect("Invalid migrations");
 
-        // Get current version before migration
         let version_before: i32 =
             conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         debug!("Database version before migration: {}", version_before);
 
         migrate_to_latest(&mut conn)?;
 
-        // Get version after migration
         let version_after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
 
         if version_after > version_before {
@@ -368,12 +360,7 @@ impl HistoryManager {
         Ok(())
     }
 
-    /// Migrate from tauri-plugin-sql's migration tracking to rusqlite_migration's.
-    /// tauri-plugin-sql used a _sqlx_migrations table, while rusqlite_migration uses
-    /// SQLite's user_version pragma. This function checks if the old system was in use
-    /// and sets the user_version accordingly so migrations don't re-run.
     fn migrate_from_tauri_plugin_sql(conn: &Connection) -> Result<()> {
-        // Check if the old _sqlx_migrations table exists
         let has_sqlx_migrations: bool = conn.query_row(
             "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'",
             [],
@@ -384,16 +371,13 @@ impl HistoryManager {
             return Ok(());
         }
 
-        // Check current user_version
         let current_version: i32 =
             conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
 
         if current_version > 0 {
-            // Already migrated to rusqlite_migration system
             return Ok(());
         }
 
-        // Get the highest version from the old migrations table
         let old_version: i32 = conn.query_row(
             "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
             [],
@@ -401,16 +385,7 @@ impl HistoryManager {
         )?;
 
         if old_version > 0 {
-            info!(
-                "Migrating from tauri-plugin-sql (version {}) to rusqlite_migration",
-                old_version
-            );
-
-            // Set user_version to match the old migration state
             conn.pragma_update(None, "user_version", old_version)?;
-
-            // Optionally drop the old migrations table (keeping it doesn't hurt)
-            // conn.execute("DROP TABLE IF EXISTS _sqlx_migrations", [])?;
 
             info!(
                 "Migration tracking converted: user_version set to {}",
@@ -469,7 +444,13 @@ impl HistoryManager {
                     Some(cleanup_report),
                     is_new,
                 ),
-                None => history.save_entry(text, requested, processed, Some(cleanup_report)),
+                None => history.insert_entry(
+                    text,
+                    requested,
+                    processed,
+                    Some(cleanup_report),
+                    String::new(),
+                ),
             };
             if let Err(error) = result {
                 error!("Failed to save history entry: {error:#}");
@@ -717,22 +698,6 @@ impl HistoryManager {
             params![id],
             Self::map_history_entry,
         )?)
-    }
-
-    pub fn save_entry(
-        &self,
-        transcription_text: String,
-        post_process_requested: bool,
-        post_processed_text: Option<String>,
-        cleanup_report: Option<String>,
-    ) -> Result<HistoryEntry> {
-        self.insert_entry(
-            transcription_text,
-            post_process_requested,
-            post_processed_text,
-            cleanup_report,
-            String::new(),
-        )
     }
 
     fn insert_entry(
@@ -1043,16 +1008,18 @@ fn format_timestamp_title(timestamp: i64) -> String {
     }
 }
 
+fn plain_recording_name(name: &Path) -> bool {
+    let mut parts = name.components();
+    matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none()
+}
+
 /// Deletes a recording by its stored name. No name or no file is fine.
 fn remove_recording(directory: &Path, file_name: &str) -> Result<()> {
     if file_name.is_empty() {
         return Ok(());
     }
     let name = Path::new(file_name);
-    anyhow::ensure!(
-        name.components().count() == 1 && !name.is_absolute(),
-        "Invalid recording filename"
-    );
+    anyhow::ensure!(plain_recording_name(name), "Invalid recording filename");
     match std::fs::remove_file(directory.join(name)) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
@@ -1190,22 +1157,9 @@ fn expire_recordings(conn: &mut Connection, directory: &Path, cutoff: i64) -> Re
     };
     let mut expired = Vec::new();
     for (id, filename) in recordings {
-        let name = Path::new(&filename);
-        if !matches!(
-            name.components().next(),
-            Some(std::path::Component::Normal(_))
-        ) || name.components().count() != 1
-        {
-            error!("Recording cleanup skipped invalid filename: history_id={id}");
+        if let Err(error) = remove_recording(directory, &filename) {
+            error!("Recording cleanup failed: history_id={id}, reason={error}");
             continue;
-        }
-        match std::fs::remove_file(directory.join(name)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                error!("Recording cleanup failed: history_id={id}, reason={error}");
-                continue;
-            }
         }
         transaction.execute(
             "UPDATE transcription_history SET file_name = '' WHERE id = ?1",
@@ -1236,12 +1190,7 @@ fn transcribed_recordings(
     Ok(names
         .iter()
         .map(Path::new)
-        .filter(|name| {
-            matches!(
-                name.components().next(),
-                Some(std::path::Component::Normal(_))
-            ) && name.components().count() == 1
-        })
+        .filter(|name| plain_recording_name(name))
         .map(|name| directory.join(name))
         .collect())
 }
@@ -1826,6 +1775,21 @@ mod tests {
         assert!(expire_recordings(&mut conn, directory.path(), cutoff)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn recording_names_must_be_single_normal_components() {
+        for name in [
+            "",
+            ".",
+            "..",
+            "../outside.wav",
+            "nested/audio.wav",
+            "/audio.wav",
+        ] {
+            assert!(!plain_recording_name(Path::new(name)), "{name}");
+        }
+        assert!(plain_recording_name(Path::new("talkmate-100.wav")));
     }
 
     #[test]

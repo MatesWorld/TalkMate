@@ -6,10 +6,7 @@
 # will have schema files for capabilities auto-completion
 /gen/schemas
 
-# Staged by build.rs: transcribe-cpp shared runtime libraries (Windows DLLs /
-# Linux .so), bundled next to the executable — to the install root via
-# tauri.windows.conf.json on Windows, into /usr/lib/TalkMate (deb/rpm) via
-# tauri.conf.json on Linux.
+# Legacy transcribe-cpp staging folder.
 /transcribe-libs/
 
 # ServeMate's binary, built and staged by build.rs for Tauri to bundle.

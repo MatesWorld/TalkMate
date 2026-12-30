@@ -1,5 +1,3 @@
-[build]
-
 [env]
 # Metal is only enabled on macOS. Compile its shaders during the native build
 # instead of making the first launch compile embedded shader source.

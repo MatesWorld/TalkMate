@@ -22,6 +22,21 @@ import Testing
         #expect(!readiness(installed: [.speech(.balanced), .cleanup(.lite)]).ready)
     }
 
+    @Test func anInstalledImportIsLeftOutOfTheOtherModelsDownload() throws {
+        var settings = DictationSettings()
+        let hash = String(repeating: "a", count: 64)
+        settings.cleanupModel = try #require(CleanupModel(rawValue: "custom-text-" + hash))
+        let imported = LocalModel.cleanup(settings.cleanupModel)
+        let mixed = ModelReadiness(settings: settings, api: .init(), installed: [imported])
+        #expect(mixed.required == [speech, imported])
+        #expect(mixed.missing == [speech])
+        #expect(!mixed.ready)
+        settings.cleanupModel = .miniDictate
+        settings.speechModel = try #require(SpeechModel(rawValue: "custom-speech-" + hash))
+        let other = ModelReadiness(settings: settings, api: .init(), installed: [.speech(settings.speechModel)])
+        #expect(other.missing == [cleanup])
+    }
+
     @Test func providersWithAKeyNeedNoDownload() {
         let covered = readiness(choice: .init(speech: .openai, cleanup: .claude), keys: [.openai, .claude])
         #expect(covered.required.isEmpty && covered.ready)

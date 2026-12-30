@@ -34,7 +34,7 @@ final class ModelsHandler {
             return request.kind == .speech ? all.speech : all.cleanup
         }
         handlers.run(.modelsSelect) { [unowned self] (request: Wire.Model) in
-            self.select(try self.model(request.kind, request.id), Self.kind(request.kind))
+            try await self.select(try self.model(request.kind, request.id), Self.kind(request.kind))
             feed.changed()
         }
         handlers.run(.modelsDownload) { [unowned self] (request: Wire.Model) in
@@ -108,7 +108,7 @@ final class ModelsHandler {
     }
 
     /// Uses this device's own `model`, in place of any provider chosen for this job.
-    private func select(_ model: LocalModel, _ kind: ModelKind) {
+    private func select(_ model: LocalModel, _ kind: ModelKind) async throws {
         let (coordinator, deletes, api) = (app.coordinator, app.deletes, PersonalAPI.choice)
         guard coordinator.installed.contains(model), model != selected(kind, api), coordinator.runsInKeyboard(model) else { return }
         // Going back to the saved model switches no model, so a download does not hold it up.
@@ -117,10 +117,7 @@ final class ModelsHandler {
             // A model that waits to be deleted is still here: choosing it takes the delete back. One
             // whose files go right now cannot be chosen.
             if deletes.hidden.contains(Self.key(model)), !deletes.keep(Self.key(model)) { return }
-            switch model {
-            case .speech(let speech): coordinator.settings.speechModel = speech
-            case .cleanup(let cleanup): coordinator.settings.cleanupModel = cleanup
-            }
+            try await coordinator.saveModel(model)
         }
         // A ChatGPT plan that waits for a new sign-in is given up too, so signing in later does
         // not take this choice back.

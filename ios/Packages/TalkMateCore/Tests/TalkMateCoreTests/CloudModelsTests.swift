@@ -44,9 +44,16 @@ import Testing
         #expect(SignedList(json: json, signature: "") == nil)
         #expect(SignedList(json: json, signature: "dW50cnVzdGVk") == nil)
         #expect(SignedList(saved: Data("{}".utf8)) == nil)
-        // Nothing larger than a list can be is read at all.
-        #expect(SignedList(json: Data(count: SignedList.largestList + 1), signature: "") == nil)
-        #expect(SignedList(saved: Data(count: SignedList.largestSaved + 1)) == nil)
+    }
+
+    @Test func sizeLimitsApplyBeforeReadingOrVerifyingAList() {
+        let list = Data(count: 1 << 20)
+        let signature = String(repeating: "é", count: 8192)
+        #expect(SignedList.fitsDownload(json: list, signature: signature))
+        #expect(!SignedList.fitsDownload(json: list + Data([0]), signature: signature))
+        #expect(!SignedList.fitsDownload(json: list, signature: signature + "a"))
+        #expect(SignedList.fitsSavedFile(Data(count: SignedList.largestSaved)))
+        #expect(!SignedList.fitsSavedFile(Data(count: SignedList.largestSaved + 1)))
     }
 
     @Test func looksForANewerListEverySixHours() {

@@ -79,7 +79,7 @@ final class DictationCoordinator: ObservableObject {
         var failure: String?
     }
     private var modelDownloadTask: Task<Void, Never>?
-    /// Changes whenever a dictation is added to History, so Home reloads.
+    /// Changes when History or recording availability changes, so Home reloads.
     @Published private(set) var historyRevision = 0
     /// Every note, the most recently changed first.
     @Published private(set) var notes: [Note] = []
@@ -87,36 +87,53 @@ final class DictationCoordinator: ObservableObject {
     private var noteWrites: Task<Void, Never>?
     /// The notes whose last change storage refused.
     private var unstoredNotes: Set<String> = []
-    @Published var settings = DictationSettings() {
-        didSet {
-            // Saved for the next launch and for the keyboard. Only changed fields are written, so a
-            // style picked in the keyboard is not overwritten.
-            // What sync stored is already saved.
-            guard settings != oldValue, !loadingSynced else { return }
-            let new = settings, old = oldValue
-            Task { [store, network] in
-                try? await store?.updateSettings { saved in
-                    if new.cleanup != old.cleanup { saved.cleanup = new.cleanup }
-                    if new.style != old.style { saved.style = new.style }
-                    if new.format != old.format { saved.format = new.format }
-                    // Only the edited items are written, so what sync stored since this copy was read stays.
-                    saved.vocabulary = SyncMerge.applying(from: old.vocabulary, to: new.vocabulary, on: saved.vocabulary, id: \.id)
-                    saved.shortcuts = SyncMerge.applying(from: old.shortcuts, to: new.shortcuts, on: saved.shortcuts, id: \.id)
-                    if new.fullStop != old.fullStop { saved.fullStop = new.fullStop }
-                    if new.spokenFormatting != old.spokenFormatting { saved.spokenFormatting = new.spokenFormatting }
-                    if new.speechModel != old.speechModel { saved.speechModel = new.speechModel }
-                    if new.cleanupModel != old.cleanupModel { saved.cleanupModel = new.cleanupModel }
-                }
-                if new.vocabulary != old.vocabulary || new.shortcuts != old.shortcuts { network.localChange() }
-            }
-            if new.cleanup != old.cleanup || new.speechModel != old.speechModel || new.cleanupModel != old.cleanupModel {
-                modelChoiceChanged()
+    @Published private(set) var settings = DictationSettings()
+    @Published var settingsSaveFailed = false
+    let network = NetworkSync()
+
+    /// Apply just this edit to the latest stored copy, including changes from the keyboard and sync.
+    /// Neither the screens nor sync see it until the transaction commits.
+    func saveSettings(_ edit: @Sendable (inout DictationSettings) throws -> Void) async throws {
+        guard let store else { throw StorageError.unavailable }
+        let saved: DictationSettings
+        do { saved = try await store.updateSettings(edit) }
+        catch let conflict as StaleEdit {
+            await loadSavedShortcuts(notifySync: false)
+            throw conflict
+        }
+        catch is DecodingError { throw StorageError.invalidData }
+        let old = settings
+        guard saved != old else { return }
+        settings = saved
+        if saved.vocabulary != old.vocabulary || saved.shortcuts != old.shortcuts { network.localChange() }
+        if saved.cleanup != old.cleanup || saved.speechModel != old.speechModel || saved.cleanupModel != old.cleanupModel {
+            modelChoiceChanged()
+        }
+    }
+
+    func saveModel(_ model: LocalModel) async throws {
+        try await saveSettings { saved in
+            switch model {
+            case .speech(let speech): saved.speechModel = speech
+            case .cleanup(let cleanup): saved.cleanupModel = cleanup
             }
         }
     }
-    let network = NetworkSync()
-    /// True while `settings` takes what sync or the keyboard stored, which must not be saved again.
-    private var loadingSynced = false
+
+    func deleteWord(_ term: VocabularyTerm) async -> String? {
+        do { try await saveSettings { try $0.delete(term) } }
+        catch is StaleEdit { return "This word changed before it could be deleted." }
+        catch { return "Could not delete this word. Try again." }
+        return nil
+    }
+
+    func deleteShortcut(_ shortcut: VoiceShortcut) async -> String? {
+        do { try await saveSettings { try $0.delete(shortcut) } }
+        catch is StaleEdit { return "This shortcut changed before it could be deleted." }
+        catch { return "Could not delete this shortcut. Try again." }
+        return nil
+    }
+
     /// Replaces the chosen format for the keyboard's next dictations without saving it, for
     /// setup's email try.
     var formatOverride: WritingFormat? {
@@ -220,15 +237,15 @@ final class DictationCoordinator: ObservableObject {
             // Shortcuts and vocabulary saved before sync existed get their ids here, once, so every
             // later read names them the same way. A model TalkMate no longer offers, saved in
             // settings, also rewrites to the default here, so an interrupted download resumes cleanly.
-            try? await store?.updateSettings { _ in }
-            if let saved = try? await store?.settings(now: Date()) { settings = saved }
+            if let saved = try? await store?.updateSettings({ _ in }) { settings = saved }
+            else if let saved = try? await store?.settings(now: Date()) { settings = saved }
             await loadNotes()
             await refreshInstalled()
             try await store?.prune(now: Date())
             await pruneRecordings()
             status = ready ? "Ready" : Self.modelsMissing
             // A download left running in the background carries on from where it got to.
-            if !ready, await installer.hasTransfers(for: readiness.required) { downloadModels() }
+            if !ready, await installer.hasTransfers(for: readiness.missing) { downloadModels() }
             followKeyboard()
             keyboardReport = KeyboardPreferences.store?.observe(\.keyboardModels) { [weak self] _, _ in
                 Task { @MainActor in self?.readKeyboardReport() }
@@ -248,7 +265,7 @@ final class DictationCoordinator: ObservableObject {
     /// Downloads the required models that are missing.
     func downloadModels() {
         guard download == nil, modelDownloadTask == nil, !ready, let installer else { return }
-        let models = readiness.required
+        let models = readiness.missing
         progress = 0
         downloadStarted = Date()
         downloadBaseline = nil
@@ -334,7 +351,7 @@ final class DictationCoordinator: ObservableObject {
         ready = readiness.ready
         if ready { needsModelUpdate = false }
         Self.wasReady = ready || needsModelUpdate
-        downloadSize = ByteCountFormatter.string(fromByteCount: installer.downloadBytes(for: readiness.required), countStyle: .file)
+        downloadSize = ByteCountFormatter.string(fromByteCount: installer.downloadBytes(for: readiness.missing), countStyle: .file)
         // A download says how it goes itself, and why one stopped stays until everything is in.
         if download == nil {
             if ready { status = "Ready" } else if status == "Ready" { status = Self.modelsMissing }
@@ -381,8 +398,12 @@ final class DictationCoordinator: ObservableObject {
     private func followKeyboard() {
         guard ready, let cleanupInUse, cleanupInUse != .lite,
               !runsInKeyboard(.cleanup(cleanupInUse)), runsInKeyboard(.cleanup(.lite)) else { return }
-        if installed.contains(.cleanup(.lite)) { settings.cleanupModel = .lite }
-        else if readiness.required.contains(.cleanup(cleanupInUse)) { downloadModel(.cleanup(.lite)) }
+        if installed.contains(.cleanup(.lite)) {
+            Task {
+                do { try await saveModel(.cleanup(.lite)) }
+                catch { settingsSaveFailed = true }
+            }
+        } else if readiness.required.contains(.cleanup(cleanupInUse)) { downloadModel(.cleanup(.lite)) }
     }
 
     /// How big `model`'s download is, in whole megabytes, such as "634 MB".
@@ -462,6 +483,7 @@ final class DictationCoordinator: ObservableObject {
     /// Removes the recordings past Keep recordings, and those whose dictation left History, such
     /// as one deleted on another device. Without a list of History, only by age.
     func pruneRecordings() async {
+        defer { historyRevision += 1 }
         guard let recordings else { return }
         let history = try? await store?.historyIDs()
         let retention = RecordingRetention.current
@@ -668,9 +690,10 @@ final class DictationCoordinator: ObservableObject {
     /// Deletes a note, after the changes before it are stored. False when storage refused, and
     /// the note stays.
     func deleteNote(_ id: String) async -> Bool {
-        let delete = Task { [store, noteWrites] in
+        guard let store else { return false }
+        let delete = Task { [noteWrites] in
             await noteWrites?.value
-            do { try await store?.deleteNote(id) } catch { return false }
+            do { try await store.deleteNote(id) } catch { return false }
             return true
         }
         noteWrites = Task { _ = await delete.value }
@@ -688,10 +711,10 @@ final class DictationCoordinator: ObservableObject {
             // Storage that never opened refuses too.
             if (try? await store?.saveNote(note)) != nil {
                 unstoredNotes.remove(note.id)
+                network.localChange()
             } else {
                 unstoredNotes.insert(note.id)
             }
-            network.localChange()
         }
     }
 
@@ -714,28 +737,23 @@ final class DictationCoordinator: ObservableObject {
     /// when it returns, use the saved list.
     /// Picks up what the keyboard saved: Shortcuts, and words Learn how I type added to
     /// Vocabulary, so the next dictation uses them and sync sends them.
-    private func loadSavedShortcuts() async {
+    private func loadSavedShortcuts(notifySync: Bool = true) async {
         guard let saved = try? await store?.settings(now: Date()),
               saved.shortcuts != settings.shortcuts || saved.vocabulary != settings.vocabulary else { return }
-        loadingSynced = true
         settings.shortcuts = saved.shortcuts
         settings.vocabulary = saved.vocabulary
-        loadingSynced = false
-        network.localChange()
+        if notifySync { network.localChange() }
     }
 
     /// Shows what sync stored: the saved Shortcuts and Vocabulary, notes, and History.
     private func loadSynced() async {
         await loadNotes()
         if let saved = try? await store?.settings(now: Date()) {
-            loadingSynced = true
             settings.vocabulary = saved.vocabulary
             settings.shortcuts = saved.shortcuts
-            loadingSynced = false
         }
         // A dictation deleted on another device takes its recording here with it.
         await pruneRecordings()
-        historyRevision += 1
     }
 
     /// Requests installation of Apple's on-device Speech asset for the user's locale when not yet

@@ -10,8 +10,9 @@ public struct ModelReadiness: Equatable, Sendable {
     /// The chosen speech model unless a provider transcribes, and the chosen cleanup model while AI
     /// Text Cleanup is on, unless a provider cleans.
     public let required: [LocalModel]
-    /// Whether every required model is installed.
-    public let ready: Bool
+    /// Only these models need a download. Installed imports have no bundled manifest entry.
+    public let missing: [LocalModel]
+    public var ready: Bool { missing.isEmpty }
 
     /// `api` names only providers whose key is saved, and the ChatGPT plan only while signed in
     /// (`PersonalAPIChoice.usable`).
@@ -20,7 +21,7 @@ public struct ModelReadiness: Equatable, Sendable {
         if api.speech == nil { required.append(.speech(settings.speechModel)) }
         if settings.cleanup, !api.usesSmart, api.cloudCleanup == nil { required.append(.cleanup(settings.cleanupModel)) }
         self.required = required
-        ready = installed.isSuperset(of: required)
+        missing = required.filter { !installed.contains($0) }
     }
 
     /// Whether a launch finds that an update of TalkMate changed which model is needed, such as by

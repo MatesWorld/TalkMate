@@ -14,9 +14,7 @@ final class ShortcutsHandler {
         /// The shortcuts without those that wait to be deleted.
         let shortcuts = { coordinator.settings.shortcuts.filter { !deletes.hidden.contains(.init(.shortcut, $0.id)) } }
         let feed = ChangeFeed(.shortcutsChanged, app) {
-            Wire.Shortcuts(shortcuts: shortcuts().map {
-                Wire.VoiceShortcut(id: $0.id, phrase: $0.phrase, typedVersion: $0.typedVersion, replacement: $0.replacement, aliases: $0.aliases)
-            })
+            Wire.Shortcuts(shortcuts: shortcuts().map(Self.wire))
         }
         feed.follow(coordinator.$settings)
         feed.follow(deletes.$hidden)
@@ -29,6 +27,7 @@ final class ShortcutsHandler {
                 guard let shortcut = shortcuts().first(where: { $0.id == id }) else { throw BridgeError.notFound }
                 return shortcut
             }
+            if let shown = save.original, original.map(Self.wire) != shown { throw BridgeError.notFound }
             let others = shortcuts().filter { $0.id != original?.id }
             let checked: (phrase: String, aliases: [String])
             do {
@@ -44,15 +43,18 @@ final class ShortcutsHandler {
             if original?.phrase != checked.phrase || original?.aliases != checked.aliases || original?.typedVersion != save.typedVersion {
                 await deletes.finish(.shortcut)
             }
-            if let original, let index = coordinator.settings.shortcuts.firstIndex(where: { $0.id == original.id }) {
-                coordinator.settings.shortcuts[index] = original.edited(phrase: checked.phrase, replacement: save.replacement,
-                                                                         aliases: checked.aliases, typedVersion: save.typedVersion)
-            } else {
-                coordinator.settings.shortcuts.append(VoiceShortcut(phrase: checked.phrase, replacement: save.replacement,
-                                                                    aliases: checked.aliases, typedVersion: save.typedVersion))
-            }
+            let shortcut = original?.edited(phrase: checked.phrase, replacement: save.replacement,
+                                            aliases: checked.aliases, typedVersion: save.typedVersion)
+                ?? VoiceShortcut(phrase: checked.phrase, replacement: save.replacement,
+                                 aliases: checked.aliases, typedVersion: save.typedVersion)
+            do { try await coordinator.saveSettings { try $0.save(shortcut, replacing: original) } }
+            catch is StaleEdit { throw BridgeError.notFound }
             return Wire.ShortcutSaved(error: nil)
         }
+    }
+
+    private nonisolated static func wire(_ item: VoiceShortcut) -> Wire.VoiceShortcut {
+        Wire.VoiceShortcut(id: item.id, phrase: item.phrase, typedVersion: item.typedVersion, replacement: item.replacement, aliases: item.aliases)
     }
 
     private static func problem(_ error: any Error) -> Wire.ShortcutProblem {

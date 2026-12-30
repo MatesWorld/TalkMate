@@ -37,9 +37,8 @@ enum APIKeys {
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { return false }
         } else if status != errSecSuccess { return false }
-        PersonalAPI.savedChoice = PersonalAPI.savedChoice.keySaved(provider, hadKey: status == errSecSuccess, for: kind)
         PersonalAPI.lastFailure = nil
-        NotificationCenter.default.post(name: changed, object: nil)
+        PersonalAPI.savedChoice = PersonalAPI.savedChoice.keySaved(provider, hadKey: status == errSecSuccess, for: kind)
         return true
     }
 
@@ -202,14 +201,15 @@ enum PersonalAPI {
     static func noting<T>(_ request: () async throws -> T) async throws -> T {
         do {
             let value = try await request()
+            try Task.checkCancellation()
             if lastFailure != nil { lastFailure = nil }
             return value
         } catch {
-            if !(error is CancellationError) {
-                let timedOut = (error as? URLError)?.code == URLError.Code.timedOut
-                let failure = error as? APIFailure ?? (timedOut ? APIFailure.timedOut : APIFailure.failed)
-                lastFailure = failure.message
-            }
+            try Task.checkCancellation()
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            let timedOut = (error as? URLError)?.code == .timedOut
+            let failure = error as? APIFailure ?? (timedOut ? APIFailure.timedOut : APIFailure.failed)
+            lastFailure = failure.message
             throw error
         }
     }
@@ -238,7 +238,8 @@ final class BlockingRequests: @unchecked Sendable {
         let done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: Result<(Data, Int), any Error> = .failure(APIFailure.failed)
         let task = PersonalAPI.session.dataTask(with: request) { data, response, error in
-            if let data, let status = (response as? HTTPURLResponse)?.statusCode { result = .success((data, status)) }
+            if (error as? URLError)?.code == .cancelled { result = .failure(CancellationError()) }
+            else if let data, let status = (response as? HTTPURLResponse)?.statusCode { result = .success((data, status)) }
             else { result = .failure((error as? URLError)?.code == .timedOut ? APIFailure.timedOut : APIFailure.failed) }
             done.signal()
         }
@@ -249,6 +250,7 @@ final class BlockingRequests: @unchecked Sendable {
         guard !stopped else { throw CancellationError() }
         task.resume()
         done.wait()
+        if lock.withLock({ cancelled }) { throw CancellationError() }
         return try result.get()
     }
 

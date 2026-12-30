@@ -107,11 +107,13 @@ public actor TransportStore {
     /// Applies `change` to the saved settings in one transaction. Callers change only the fields
     /// they edited, so the app and the keyboard never overwrite each other's edits. Settings that
     /// cannot be read are left as they are, never replaced with new ones.
-    public func updateSettings(_ change: @Sendable (inout DictationSettings) -> Void) throws {
+    @discardableResult
+    public func updateSettings(_ change: @Sendable (inout DictationSettings) throws -> Void) throws -> DictationSettings {
         try transaction {
             var settings = try get(DictationSettings.self, key: "settings", now: Date()) ?? DictationSettings()
-            change(&settings)
+            try change(&settings)
             try put(settings, key: "settings", expires: .distantFuture)
+            return settings
         }
     }
 

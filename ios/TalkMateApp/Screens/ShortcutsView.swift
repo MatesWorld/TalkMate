@@ -125,24 +125,21 @@ struct ShortcutsView: View {
 
     private func delete(_ shortcut: VoiceShortcut) {
         deletes.delete(.init(.shortcut, shortcut.id), text: "Deleted “\(shortcut.phrase)”") {
-            coordinator.settings.shortcuts.removeAll { $0.id == shortcut.id }
-            return nil
+            await coordinator.deleteShortcut(shortcut)
         }
     }
 
     /// Replaces the edited shortcut in place, or adds a new one at the end (newest). A shortcut that
     /// waits to be deleted goes first, so its words are free. Not when only the inserted text
     /// changes: no word is taken then.
-    private func save(_ editing: Editing, phrase: String, aliases: [String]) {
-        Task {
-            let original = editing.original
-            if original?.phrase != phrase || original?.aliases != aliases || original?.typedVersion != editing.typedVersion { await deletes.finish(.shortcut) }
-            if let original, let index = coordinator.settings.shortcuts.firstIndex(where: { $0.id == original.id }) {
-                coordinator.settings.shortcuts[index] = original.edited(phrase: phrase, replacement: editing.replacement, aliases: aliases, typedVersion: editing.typedVersion)
-            } else {
-                coordinator.settings.shortcuts.append(VoiceShortcut(phrase: phrase, replacement: editing.replacement, aliases: aliases, typedVersion: editing.typedVersion))
-            }
+    private func save(_ editing: Editing, phrase: String, aliases: [String]) async throws {
+        let original = editing.original
+        if original?.phrase != phrase || original?.aliases != aliases || original?.typedVersion != editing.typedVersion {
+            await deletes.finish(.shortcut)
         }
+        let shortcut = original?.edited(phrase: phrase, replacement: editing.replacement, aliases: aliases, typedVersion: editing.typedVersion)
+            ?? VoiceShortcut(phrase: phrase, replacement: editing.replacement, aliases: aliases, typedVersion: editing.typedVersion)
+        try await coordinator.saveSettings { try $0.save(shortcut, replacing: original) }
     }
 }
 
@@ -158,9 +155,9 @@ private struct ShortcutEditor: View {
     @State private var detent: PresentationDetent
     @FocusState private var focus: Field?
     let existing: [VoiceShortcut]
-    let save: (ShortcutsView.Editing, String, [String]) -> Void
+    let save: (ShortcutsView.Editing, String, [String]) async throws -> Void
 
-    init(editing: ShortcutsView.Editing, existing: [VoiceShortcut], save: @escaping (ShortcutsView.Editing, String, [String]) -> Void) {
+    init(editing: ShortcutsView.Editing, existing: [VoiceShortcut], save: @escaping (ShortcutsView.Editing, String, [String]) async throws -> Void) {
         _editing = State(initialValue: editing)
         _correcting = State(initialValue: !editing.misspellings.isEmpty)
         _boxes = State(initialValue: MisspellingBox.boxes(for: editing.misspellings))
@@ -238,7 +235,7 @@ private struct ShortcutEditor: View {
     }
 
     /// Saves what is typed, or says the first problem with it, so nothing is silently dropped.
-    private func submit() -> Bool {
+    private func submit() async -> Bool {
         let others = existing.filter { $0.id != editing.original?.id }
         do {
             let checked = try ShortcutMisspellings.validate(editing.phrase, misspellings: correcting ? boxes.map(\.text) : nil, others: others)
@@ -246,10 +243,13 @@ private struct ShortcutEditor: View {
                 error = conflict
                 return false
             }
-            save(editing, checked.phrase, checked.aliases)
+            try await save(editing, checked.phrase, checked.aliases)
             return true
+        } catch is StaleEdit {
+            self.error = "This shortcut changed. Reopen it to see the latest version."
+            return false
         } catch {
-            self.error = Self.message(for: error)
+            self.error = error is TextValidationError ? Self.message(for: error) : "Could not save this shortcut. Try again."
             return false
         }
     }

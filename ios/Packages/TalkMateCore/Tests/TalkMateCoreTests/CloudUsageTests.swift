@@ -8,7 +8,7 @@ private let prices = CloudPrices(document: Data(#"""
   "gpt-live-transcribe": {"input_cost_per_second": 0.0003, "litellm_provider": "openai"},
   "gpt-6.3-astra": {"input_cost_per_token": 8e-06, "cache_read_input_token_cost": 4e-07, "output_cost_per_token": 4e-05, "litellm_provider": "openai"},
   "azure/gpt-6.3-astra": {"input_cost_per_token": 9e-06, "output_cost_per_token": 9e-05, "litellm_provider": "azure"},
-  "gemini/gemini-transcribe-live-1": {"input_cost_per_audio_token": 2e-06, "input_cost_per_token": 1e-06, "output_cost_per_token": 4e-06, "litellm_provider": "gemini"}
+  "gemini/gemini-transcribe-live-1": {"input_cost_per_audio_token": 2e-06, "input_cost_per_token": 1e-06, "cache_read_input_token_cost": 2e-07, "output_cost_per_token": 4e-06, "litellm_provider": "gemini"}
 }
 """#.utf8))
 
@@ -83,23 +83,26 @@ private let prices = CloudPrices(document: Data(#"""
     let recording = try JSONSerialization.jsonObject(with: Data(#"""
     {"steps":[{"type":"model_output","content":[{"text":"Hi"}]}],
      "usage":{"total_input_tokens":1520,"input_tokens_by_modality":[{"modality":"audio","tokens":1500},{"modality":"text","tokens":20}],
-              "total_output_tokens":90,"total_thought_tokens":10}}
+              "total_cached_tokens":12,"total_output_tokens":90,"total_thought_tokens":10}}
     """#.utf8)) as? [String: Any]
-    let counted = SpeechTokens(audio: 1500, text: CloudTokens(input: 20, output: 100))
+    let counted = SpeechTokens(audio: 1500, text: CloudTokens(input: 20, cached: 12, output: 100))
     #expect(SpeechTokens.recording(try #require(recording)) == counted)
     #expect(try APIReply.transcriptReply(.gemini, status: 200, body: Data(#"{"steps":[{"type":"model_output","content":[{"text":"Hi"}]}]}"#.utf8)).usage == nil)
 
     var live = LiveTranscript(mode: .verbatim)
     let details: [[String: Any]] = [["modality": "AUDIO", "tokenCount": 1500], ["modality": "TEXT", "tokenCount": 20]]
-    let counts: [String: Any] = ["promptTokenCount": 1520, "responseTokenCount": 100, "promptTokensDetails": details]
+    let counts: [String: Any] = ["promptTokenCount": 1520, "responseTokenCount": 100, "cachedContentTokenCount": 12, "promptTokensDetails": details]
     let event: [String: Any] = ["usageMetadata": counts]
     #expect(try live.update(event, provider: .gemini, ended: false) == nil)
     #expect(live.usage == counted)
+    #expect(SpeechTokens.live(counts.merging(["cachedContentTokenCount": 99]) { _, new in new })?.text.cached == 20)
+    #expect(SpeechTokens.recording(["usage": ["total_input_tokens": 1520, "total_cached_tokens": 99,
+                                              "input_tokens_by_modality": [["modality": "audio", "tokens": 1500]]]])?.text.cached == 20)
     // A count without the audio's share prices nothing.
     #expect(SpeechTokens.live(["promptTokenCount": 1520, "responseTokenCount": 100]) == nil)
 
     let heard = try #require(CloudUsage.speech(.gemini, live: true, seconds: 60, mode: .verbatim, counted: counted))
-    let expected: Double = 1500 * 2e-06 + 20 * 1e-06 + 100 * 4e-06
+    let expected: Double = 1500 * 2e-06 + 8 * 1e-06 + 12 * 2e-07 + 100 * 4e-06
     let cost = try #require(prices?.cost(of: heard))
     #expect(abs(cost - expected) < 1e-12)
     #expect(try JSONDecoder().decode(CloudUsage.self, from: JSONEncoder().encode(heard)) == heard)

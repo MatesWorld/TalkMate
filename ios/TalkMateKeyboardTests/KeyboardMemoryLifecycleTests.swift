@@ -482,6 +482,21 @@ func clearingPredictionsLeavesAModelLoadUnderWayAlone(byEmptyField: Bool) async 
     found.signal()
 }
 
+@Test func partialDownloadsOnlyWriteAtAValidResumePosition() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(throws: CocoaError.self) { try TypingLMInstaller.openPartial(url, at: 0) }
+    try Data("abc".utf8).write(to: url)
+    #expect(throws: CocoaError.self) { try TypingLMInstaller.openPartial(url, at: 4) }
+    #expect(try Data(contentsOf: url) == Data("abc".utf8))
+    for offset: Int64 in [3, 0] {
+        let file = try TypingLMInstaller.openPartial(url, at: offset)
+        try file.write(contentsOf: Data("def".utf8))
+        try file.close()
+        #expect(try Data(contentsOf: url) == Data((offset == 0 ? "def" : "abcdef").utf8))
+    }
+}
+
 @Test func aTypingModelDownloadThatGoesOnFromAPartialFilePassesItsCheck() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }

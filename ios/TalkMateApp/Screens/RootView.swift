@@ -214,6 +214,9 @@ struct RootView: View {
             guard !Task.isCancelled, Date().timeIntervalSince(began) <= UpdatePrompt.freshAnswerWithin else { return }
             offerUpdate()
         }
+        .alert("Could not save settings. Try again.", isPresented: $coordinator.settingsSaveFailed) {
+            Button("OK", role: .cancel) {}
+        }
         .alert(deletes.failure ?? "", isPresented: Binding(get: { deletes.failure != nil }, set: { if !$0 { deletes.failure = nil } })) {
             Button("OK", role: .cancel) {}
         }

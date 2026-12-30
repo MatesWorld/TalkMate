@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { VocabularyTerm } from '../../../contract/bridge';
-import { useBridge } from '../../bridge';
+import { BridgeError, useBridge } from '../../bridge';
 import { useNav } from '../../nav';
 import { EditorBox, EditorInput, EditorSheet } from '../../ui';
 import { boxesFor, MisspellingFields, useFocusFields } from '../words';
@@ -39,13 +39,18 @@ export function VocabularyEditor({ original, term: suggested }: Editing) {
     try {
       const saved = await bridge.call('vocabulary.save', {
         originalId: original?.id ?? null,
+        original,
         term,
         misspellings: correcting ? boxes.map((box) => box.text) : null,
       });
       if (saved.error) setError(problemText(saved.error));
       return !saved.error;
-    } catch {
-      setError("Couldn't save the word. Try again.");
+    } catch (error) {
+      setError(
+        error instanceof BridgeError && error.code === 'not_found'
+          ? 'This word changed. Reopen it to see the latest version.'
+          : "Couldn't save the word. Try again.",
+      );
       return false;
     }
   };

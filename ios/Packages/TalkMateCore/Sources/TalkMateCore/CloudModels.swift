@@ -50,9 +50,15 @@ public struct SignedList: Sendable {
     private let json: Data
     private let signature: String
 
+    static func fitsDownload(json: Data, signature: String) -> Bool {
+        json.count <= largestList && signature.utf8.count <= largestSignature
+    }
+
+    static func fitsSavedFile(_ data: Data) -> Bool { data.count <= largestSaved }
+
     /// The list in `json`, when `signature` (the `.sig` file beside it) is the key's.
     public init?(json: Data, signature: String) {
-        guard json.count <= Self.largestList, signature.utf8.count <= Self.largestSignature,
+        guard Self.fitsDownload(json: json, signature: signature),
               let list = readSignedModelList(json: json, signature: signature) else { return nil }
         version = list.version
         modelsUpdated = list.modelsUpdated
@@ -83,7 +89,7 @@ public struct SignedList: Sendable {
 
     /// A saved list, checked again as if it were new.
     public init?(saved: Data) {
-        guard saved.count <= Self.largestSaved, let saved = try? JSONDecoder().decode(Saved.self, from: saved) else { return nil }
+        guard Self.fitsSavedFile(saved), let saved = try? JSONDecoder().decode(Saved.self, from: saved) else { return nil }
         self.init(json: saved.json, signature: saved.signature)
     }
 

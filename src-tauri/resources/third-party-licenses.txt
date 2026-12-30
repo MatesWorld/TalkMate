@@ -776,9 +776,9 @@ xkeysym 0.2.1 — MIT OR Apache-2.0 OR Zlib (texts #368, #369, #370) — https:/
 yasna 0.5.2 — MIT OR Apache-2.0 (texts #34, #371) — https://github.com/qnighy/yasna.rs
 yoke 0.8.1 — Unicode-3.0 (texts #170) — https://github.com/unicode-org/icu4x
 yoke-derive 0.8.1 — Unicode-3.0 (texts #170) — https://github.com/unicode-org/icu4x
-zbus 5.19.1 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
+zbus 5.19.2 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
 zbus-secret-service-keyring-store 1.0.1 — MIT OR Apache-2.0 (texts #31, #32) — https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git
-zbus_macros 5.19.1 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
+zbus_macros 5.19.2 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
 zbus_names 4.3.5 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
 zcheapstr 1.4.0 — MIT (texts #373) — https://github.com/z-galaxy/zcheapstr/
 zerocopy 0.8.39 — BSD-2-Clause OR Apache-2.0 OR MIT (texts #374, #375, #376) — https://github.com/google/zerocopy
@@ -793,9 +793,9 @@ zip 9.0.5 — MIT (texts #296) — https://github.com/zip-rs/zip2
 zmij 1.0.21 — MIT (texts #14) — https://github.com/dtolnay/zmij
 zune-core 0.4.12 — MIT OR Apache-2.0 OR Zlib (texts #378, #379) — https://github.com/etemesi254/zune-image
 zune-jpeg 0.4.21 — MIT OR Apache-2.0 OR Zlib (texts #378, #379) — https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
-zvariant 5.15.1 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
+zvariant 5.15.2 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
 zvariant_derive 5.15.1 — MIT (texts #372) — https://github.com/z-galaxy/zbus/
-zvariant_utils 4.2.0 — MIT (texts #14) — https://github.com/z-galaxy/zbus/
+zvariant_utils 4.2.1 — MIT (texts #14) — https://github.com/z-galaxy/zbus/
 
 ======== NPM PACKAGES ========
 

@@ -860,48 +860,14 @@
       "devices": {
         "add": "新增裝置",
         "disconnect": "中斷連線",
-        "activeNow": "目前使用中",
-        "activeAgo": "{{time}}使用",
-        "phone": "手機",
-        "computer": "電腦",
-        "addDevice": {
-          "question": "另一台裝置上有 TalkMate 嗎？",
-          "yes": "有，連接它",
-          "yesHint": "顯示一次性代碼",
-          "no": "沒有，取得 App",
-          "noHint": "iPhone 或電腦",
-          "gotCode": "有另一台電腦顯示的代碼？"
-        },
-        "getApp": {
-          "title": "取得 App",
-          "opensAppStore": "會開啟 App Store",
-          "pointCamera": "將手機相機對準 QR 碼。",
-          "openPage": "在另一台電腦上開啟此頁面。",
-          "install": "安裝 TalkMate，然後繼續。"
-        },
         "connect": {
-          "title": "連接裝置",
-          "scan": "在 TalkMate App 中掃描",
-          "expiresIn": "剩餘有效時間",
-          "expired": "此代碼已過期",
-          "newCode": "新代碼",
-          "cancelCode": "取消代碼",
-          "phoneStep1": "在手機上開啟 TalkMate。",
-          "phoneStep2": "點一下「Scan QR code」。",
-          "phoneStep3": "將相機對準此螢幕。",
-          "computerStep1": "在另一台電腦上開啟 TalkMate。",
-          "computerStep2": "在「設定 → 裝置」中，按一下「模型分享」下方的「新增裝置」。",
-          "computerStep3": "按一下「輸入代碼」，然後輸入此代碼。",
-          "firewall": "無法連線？請在 Windows 防火牆中允許 TalkMate。"
+          "newCode": "新代碼"
         },
         "enterCode": {
-          "title": "輸入代碼",
-          "onYourWifi": "在你的 Wi‑Fi 上",
           "looking": "正在尋找電腦…",
           "noneFound": "找不到電腦",
           "code": "代碼",
-          "digit": "第 {{number}} 位數",
-          "connect": "連線"
+          "digit": "第 {{number}} 位數"
         }
       },
       "dictationLanguages": "聽寫語言",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "同步內容"
       },
-      "models": "模型分享",
+      "paired": "已配對的裝置",
+      "finish": "完成配對",
+      "notSyncing": "未同步",
+      "removeDevice": "移除裝置",
+      "transcribe": "為這部 {{device}} 轉錄語音",
+      "copy": "複製代碼",
+      "scan": "開啟 TalkMate → 設定 → 裝置",
       "add": {
         "show": "顯示代碼",
         "showHint": "用於你的 iPhone 或另一台電腦",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "找不到麥克風",
     "noInputDevice": "未偵測到音訊輸入裝置。請連接麥克風或耳機後重試。",
     "recordingFailed": "錄音啟動失敗: {{error}}",
-    "modelLoadFailed": "載入模型失敗: {{model}}",
-    "modelLoadFailedUnknown": "未知模型",
-    "pasteFailedTitle": "貼上文字失敗",
-    "pasteFailed": "無法將文字貼上至目前作用中的應用程式。",
-    "transcriptionFailedTitle": "轉錄失敗"
+    "pasteFailedTitle": "貼上文字失敗"
   },
   "theme": {
     "title": "應用程式主題",

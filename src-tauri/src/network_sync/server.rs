@@ -138,6 +138,7 @@ async fn handle<D: Data>(
     let device = header(DEVICE_HEADER);
     let key = header(AUTHORIZATION.as_str())
         .and_then(|value| value.strip_prefix("Bearer ").map(str::to_string));
+    let receipt = header("x-talkmate-receipt");
     let body = request.into_body();
     match (method, path.as_str()) {
         (Method::GET, "/peer/v1/hello") => {
@@ -145,8 +146,18 @@ async fn handle<D: Data>(
             // device id. Keep all addresses and names behind authentication.
             reply(Ok(serde_json::json!({ "id": sync.config().device })))
         }
+        (Method::GET, "/peer/v1/pair/available") => {
+            let available = super::lock(&sync.code)
+                .as_ref()
+                .is_some_and(|code| code.digits_live(std::time::Instant::now()));
+            reply(Ok(serde_json::json!({ "available": available })))
+        }
         (Method::POST, "/peer/v1/pair/start") => match read(body, MAX_PAIRING).await {
             Ok(start) => reply(sync.pair_start(start)),
+            Err(refusal) => refused(refusal),
+        },
+        (Method::POST, "/peer/v1/pair/redeem") => match read(body, MAX_PAIRING).await {
+            Ok(finish) => reply(sync.redeem(finish)),
             Err(refusal) => refused(refusal),
         },
         (Method::POST, "/peer/v1/pair/finish") => match read(body, MAX_PAIRING).await {
@@ -157,6 +168,23 @@ async fn handle<D: Data>(
             Ok(link) => reply(sync.pair_link(link).await),
             Err(refusal) => refused(refusal),
         },
+        (Method::POST, "/peer/v1/settings") => {
+            if let Err(refusal) = sync.authenticate(device.as_deref(), key.as_deref()) {
+                return refused(refusal);
+            }
+            let choices = match read::<super::config::Choices>(body, MAX_PAIRING).await {
+                Ok(value) => value,
+                Err(error) => return refused(error),
+            };
+            let _guard = sync.ledger.lock().await;
+            match sync.authenticate(device.as_deref(), key.as_deref()) {
+                Ok(peer) => reply(
+                    sync.merge_choices(&peer.id, &choices)
+                        .map_err(Refused::failed),
+                ),
+                Err(error) => refused(error),
+            }
+        }
         (Method::POST, "/peer/v1/sync") => {
             if let Err(refusal) = sync.authenticate(device.as_deref(), key.as_deref()) {
                 return refused(refusal);
@@ -169,10 +197,18 @@ async fn handle<D: Data>(
                         key.as_deref().unwrap_or_default(),
                         body,
                         remote,
+                        receipt.as_deref(),
                     )
                     .await,
                 ),
                 Err(refusal) => refused(refusal),
+            }
+        }
+        (Method::POST, "/peer/v1/received") => {
+            let _guard = sync.ledger.lock().await;
+            match sync.authenticate(device.as_deref(), key.as_deref()) {
+                Ok(device) => reply(sync.received(&device.id).map(|()| serde_json::json!({}))),
+                Err(error) => refused(error),
             }
         }
         (Method::POST, "/peer/v1/forget") => {

@@ -1,3 +1,4 @@
+import { CopyLabel, COPY_LABEL_KEYS, type CopyState } from "./CopyLabel";
 import { emit, listen } from "@tauri-apps/api/event";
 import { type as osType } from "@tauri-apps/plugin-os";
 import React, { useEffect, useRef, useState } from "react";
@@ -31,10 +32,7 @@ import {
   LiveTranscriptCard,
   type LiveTranscript,
 } from "./Capsule";
-import {
-  FallbackCheckmarkIcon,
-  FallbackXmarkIcon,
-} from "@/components/icons/sf";
+import { FallbackXmarkIcon } from "@/components/icons/sf";
 
 type OverlayState =
   | "recording"
@@ -95,11 +93,6 @@ const modalChords = () => {
   return null;
 };
 
-const COPY_LABEL_KEYS = {
-  idle: "talkmateUi.common.copy",
-  copied: "talkmateUi.fallback.copied",
-  failed: "talkmateUi.fallback.copyFailed",
-} as const;
 const RING_R = 11; // countdown ring radius inside the 26px close button
 
 /**
@@ -271,8 +264,7 @@ const RecordingOverlay: React.FC = () => {
   // Copy Fallback Modal: whether Copy has flipped to "Copied" (or "Couldn't
   // copy"), and the auto-dismiss countdown state (elapsed/total ms, paused
   // while hovered).
-  const [copyState, setCopyState] =
-    useState<keyof typeof COPY_LABEL_KEYS>("idle");
+  const [copyState, setCopyState] = useState<CopyState>("idle");
   const [isCloseHovered, setIsCloseHovered] = useState(false);
   const ringRef = useRef<SVGCircleElement>(null);
   // Unpaused elapsed time, and the elapsed value at which to dismiss. The ring
@@ -1101,17 +1093,7 @@ const RecordingOverlay: React.FC = () => {
               }}
               onClick={() => void copyFallbackText()}
             >
-              <span className="fb-copy-label" aria-hidden="true">
-                {(["idle", "copied", "failed"] as const).map((candidate) => (
-                  <span
-                    key={candidate}
-                    className={`fb-copy-state${candidate === "copied" ? " fb-copied" : ""}${candidate === copyState ? "" : " hidden"}`}
-                  >
-                    {t(COPY_LABEL_KEYS[candidate])}
-                    {candidate === "copied" && <FallbackCheckmarkIcon />}
-                  </span>
-                ))}
-              </span>
+              <CopyLabel state={copyState} />
             </button>
           </div>
         </div>

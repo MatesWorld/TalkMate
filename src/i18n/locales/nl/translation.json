@@ -860,48 +860,14 @@
       "devices": {
         "add": "Apparaat toevoegen",
         "disconnect": "Ontkoppelen",
-        "activeNow": "Nu actief",
-        "activeAgo": "Actief {{time}}",
-        "phone": "Telefoon",
-        "computer": "Computer",
-        "addDevice": {
-          "question": "Staat TalkMate op het andere apparaat?",
-          "yes": "Ja, verbinden",
-          "yesHint": "Toon een eenmalige code",
-          "no": "Nee, app ophalen",
-          "noHint": "iPhone of computer",
-          "gotCode": "Heb je een code van een andere computer?"
-        },
-        "getApp": {
-          "title": "App ophalen",
-          "opensAppStore": "Opent de App Store",
-          "pointCamera": "Richt de camera van je telefoon op de code.",
-          "openPage": "Open deze pagina op de andere computer.",
-          "install": "Installeer TalkMate en ga dan verder."
-        },
         "connect": {
-          "title": "Apparaat verbinden",
-          "scan": "Scan in de TalkMate-app",
-          "expiresIn": "Verloopt over",
-          "expired": "Deze code is verlopen",
-          "newCode": "Nieuwe code",
-          "cancelCode": "Code annuleren",
-          "phoneStep1": "Open TalkMate op je telefoon.",
-          "phoneStep2": "Tik op ‘Scan QR code’.",
-          "phoneStep3": "Richt de camera op dit scherm.",
-          "computerStep1": "Open TalkMate op de andere computer.",
-          "computerStep2": "Klik in Instellingen → Apparaten op Apparaat toevoegen onder Modellen delen.",
-          "computerStep3": "Klik op Code invoeren en typ deze code.",
-          "firewall": "Lukt verbinden niet? Sta TalkMate toe in Windows Firewall."
+          "newCode": "Nieuwe code"
         },
         "enterCode": {
-          "title": "Code invoeren",
-          "onYourWifi": "Op je wifi",
           "looking": "Computers zoeken…",
           "noneFound": "Geen computer gevonden",
           "code": "Code",
-          "digit": "Cijfer {{number}}",
-          "connect": "Verbinden"
+          "digit": "Cijfer {{number}}"
         }
       },
       "dictationLanguages": "Dicteertalen",
@@ -934,7 +900,13 @@
       "kinds": {
         "title": "Wat je synchroniseert"
       },
-      "models": "Modellen delen",
+      "paired": "Gekoppelde apparaten",
+      "finish": "Koppeling voltooien",
+      "notSyncing": "Synchroniseert niet",
+      "removeDevice": "Apparaat verwijderen",
+      "transcribe": "Transcriberen voor {{device}}",
+      "copy": "Code kopiëren",
+      "scan": "Open TalkMate → Instellingen → Apparaten",
       "add": {
         "show": "Code tonen",
         "showHint": "Voor je iPhone of een andere computer",
@@ -1034,11 +1006,7 @@
     "noInputDeviceTitle": "Geen microfoon gevonden",
     "noInputDevice": "Er is geen audio-invoerapparaat gedetecteerd. Sluit een microfoon of headset aan en probeer het opnieuw.",
     "recordingFailed": "Opname starten mislukt: {{error}}",
-    "modelLoadFailed": "Model laden mislukt: {{model}}",
-    "modelLoadFailedUnknown": "onbekend model",
-    "pasteFailedTitle": "Tekst plakken mislukt",
-    "pasteFailed": "Tekst kon niet worden geplakt in de actieve applicatie.",
-    "transcriptionFailedTitle": "Transcriptie mislukt"
+    "pasteFailedTitle": "Tekst plakken mislukt"
   },
   "theme": {
     "title": "App-thema",

@@ -80,7 +80,7 @@ public enum APIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
-public struct APIModel: Equatable, Sendable, Identifiable {
+public struct APIModel: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String
     public init(_ id: String, _ name: String) { (self.id, self.name) = (id, name) }

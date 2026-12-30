@@ -8,7 +8,7 @@ import Foundation
 /// user's own speech, keeping only the word's own span, cut wrong single words from about 18% to 7%
 /// on the desktop's benchmark. Longer phrases got worse, so only recordings up to 3 s use it.
 ///
-/// iOS keeps no recordings, so the app saves `samples` itself and restores them at launch.
+/// The app saves recent speech samples separately and restores them at launch.
 public struct RecentSpeech: Sendable {
     private static let sampleRate = SpeechWindow.sampleRate
     /// How much speech is kept: 6 s beat 1.5, 3 and 10 s.

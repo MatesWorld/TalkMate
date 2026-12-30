@@ -185,7 +185,6 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     var onDeleteEnded: (() -> Void)?
     var onDeleteSwipeBegan: ((_ startX: CGFloat, _ step: CGFloat) -> Void)?
     var onDeleteSwipeMoved: ((_ x: CGFloat) -> Void)?
-    var onDeleteSwipeEnded: (() -> Void)?
     var onSwipeBegan: (() -> Void)?
     /// A swipe's path in the keys' own points, when the finger lifted.
     var onSwipe: (([CGPoint]) -> Void)?
@@ -920,7 +919,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             case .enter, .emoji, .capsLock, .dismiss:
                 if track.key.frame.insetBy(dx: -12, dy: -12).contains(point) { commit(track) }
             case .delete:
-                if track.deleteSwiping { onDeleteSwipeEnded?() } else { onDeleteEnded?() }
+                onDeleteEnded?()
             case .shift:
                 onAction?(.shiftReleased)
             default: break
@@ -958,9 +957,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         guard !track.consumed else { return }
         if track.trackpad { endTrackpad(cancelled: true) }
         if track.emojiHold { endEmojiHold(at: nil) }
-        if track.origin == .delete {
-            if track.deleteSwiping { onDeleteSwipeEnded?() } else { onDeleteEnded?() }
-        }
+        if track.origin == .delete { onDeleteEnded?() }
         if track.key.kind == .shift { onAction?(.shiftReleased) }
         restorePage(after: track)
         trail.path = nil

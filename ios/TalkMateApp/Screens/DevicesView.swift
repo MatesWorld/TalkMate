@@ -1,129 +1,110 @@
 import AVFoundation
 import SwiftUI
 import TalkMateCore
-import VisionKit
 
-/// Settings › Devices: the computers this iPhone syncs with directly, with no account and no cloud,
-/// and what it shares with them. A computer is paired by scanning the QR code its Settings › Devices
-/// shows. Only a scan made here can start pairing.
+/// Settings › Devices and the confirmation for a QR code opened by Camera.
 struct DevicesView: View {
     @ObservedObject var network: NetworkSync
+    @State var offer: OfferedComputer? = nil
     @Environment(\.scenePhase) private var scenePhase
     @State private var scanning = false
     @State private var busy = false
     @State private var problem: String?
-    @State private var removing: SyncedComputer?
 
     private static let kinds: [(kind: SyncKind, title: String)] = [
         (.shortcut, "Shortcuts"), (.vocabulary, "Vocabulary"), (.note, "Notes"), (.dictation, "Recent dictations"),
         (.clipboard, "Clipboard")
     ]
 
+    @State private var adding = false
+    @State private var digits = ""
+    @State private var models = ComputerStore.savedComputers
+    private var legacy: [ConnectedComputer] {
+        models.filter { model in !network.computers.contains { $0.modelDevice == model.device } }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if network.computers.isEmpty { firstComputer } else { computers }
-                SettingsCard("What to sync") {
-                    ForEach(Self.kinds, id: \.kind) { entry in
-                        Toggle(entry.title, isOn: Binding(get: { network.kinds.contains(entry.kind) },
-                                                          set: { network.setKind(entry.kind, on: $0) }))
+                if !network.computers.isEmpty {
+                    SettingsCard {
+                        ForEach(network.computers) { computer in
+                            NavigationLink {
+                                details(computer.id).navigationTitle(computer.name).navigationBarTitleDisplayMode(.inline)
+                            } label: {
+                                NavRow(icon: .laptop, title: computer.name, value: status(computer))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                ForEach(legacy, id: \.device) { model in
+                    SettingsCard {
+                        NavigationLink { ComputerView(network: network, legacy: model) } label: {
+                            NavRow(icon: .laptop, title: model.name, value: "Not syncing")
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if case .link(let link) = offer {
+                    footnote("Only connect to your own computer. This shares your shortcuts, vocabulary, notes, recent dictations and clipboard.")
+                    Button { pair(link) } label: { Text("Connect to \(link.name)").frame(maxWidth: .infinity) }
+                        .buttonStyle(PrimaryButtonStyle())
+                } else if adding || (network.computers.isEmpty && legacy.isEmpty) || offer != nil {
+                    if case .outdated = offer {
+                        footnote("Use a new code from Settings › Devices on your computer.")
+                    } else {
+                        footnote("On your computer, open Settings › Devices. Turn on Network access and select Add device.")
+                    }
+                    if CodeScanner.canScan {
+                        Button { scan() } label: { Text("Scan QR code").frame(maxWidth: .infinity) }
+                            .buttonStyle(PrimaryButtonStyle())
+                    }
+                    SettingsCard {
+                        HStack {
+                            TextField("Enter code", text: $digits).keyboardType(.numberPad)
+                                .onChange(of: digits) { _, value in digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6)) }
+                            Button(digits.count == 6 ? "Connect" : "Paste code") {
+                                if digits.count == 6 { pair(nil) }
+                                else {
+                                    digits = NetworkSync.pastedDigits()
+                                    problem = digits.isEmpty ? "Copy the six digits on your computer first." : nil
+                                }
+                            }.buttonStyle(SmallSecondaryButtonStyle())
+                        }
+                    }
+                }
+                if busy { ProgressView() }
+                if let problem { footnote(problem) }
+                if (!network.computers.isEmpty || !legacy.isEmpty) && offer == nil {
+                    SettingsCard {
+                        Button { adding.toggle(); problem = nil; digits = "" } label: {
+                            ActionRow(title: adding ? "Cancel" : "Add device")
+                        }.buttonStyle(.plain)
                     }
                 }
             }
             .disabled(busy)
-            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
-            .readableWidth()
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24).readableWidth()
         }
         .canvasBackground()
         .navigationTitle("Devices")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) { if scenePhase == .active { network.syncNow() } }
+        .onReceive(NotificationCenter.default.publisher(for: ComputerStore.changed).receive(on: RunLoop.main)) { _ in
+            models = ComputerStore.savedComputers
+        }
         .sheet(isPresented: $scanning) {
-            CodeScanner(accepts: { SyncPairingLink($0) != nil }) { text in
+            CodeScanner(accepts: CodeScanner.acceptsDevice) { text in
                 scanning = false
-                read(text)
-            }
-            .ignoresSafeArea()
-        }
-        .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                guard let computer = removing else { return }
-                removing = nil
-                Task { await network.remove(computer.id) }
-            }
-        } message: {
-            Text("Everything stays on both devices. To sync again, pair them with a new code.")
+                if let link = SyncPairingLink(text) { pair(link) }
+                else { fail("Use a new code from Settings › Devices on your computer.") }
+            }.ignoresSafeArea()
         }
     }
 
-    /// With no computer paired: how to show a code there, then the button that scans it.
-    @ViewBuilder private var firstComputer: some View {
-        footnote("On your computer, open TalkMate Settings › Devices, turn on Network access, click Add device, then Show a code.")
-        VStack(alignment: .leading, spacing: 8) {
-            if DataScannerViewController.isSupported {
-                Button { scan() } label: { Text("Scan QR code").frame(maxWidth: .infinity) }
-                    .buttonStyle(PrimaryButtonStyle())
-            } else {
-                footnote("This device does not support QR scanning.")
-            }
-            pairing
-        }
+    private func details(_ id: String) -> some View {
+        DeviceSettings(network: network, id: id, kinds: Self.kinds)
     }
 
-    private var computers: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Large text puts the button under the heading, where both stay whole.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    heading.fixedSize()
-                    Spacer(minLength: 0)
-                    addComputer
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    heading
-                    addComputer
-                }
-            }
-            pairing
-            SettingsCard {
-                ForEach(network.computers) { computer in
-                    ComputerRow(name: computer.name, status: status(computer)) { removing = computer }
-                }
-            }
-        }
-    }
-
-    private var heading: some View {
-        Eyebrow(text: "Synced computers").padding(.leading, 4).accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder private var addComputer: some View {
-        if DataScannerViewController.isSupported {
-            Button { scan() } label: {
-                HStack(spacing: 6) {
-                    Icon(.add, size: 16)
-                    Text("Add computer")
-                }
-            }
-            .buttonStyle(SmallSecondaryButtonStyle())
-        }
-    }
-
-    /// How a pairing goes, under the button that started it.
-    @ViewBuilder private var pairing: some View {
-        if busy { ProgressView().frame(maxWidth: .infinity) }
-        if let problem {
-            HStack(alignment: .top, spacing: 6) {
-                Icon(.warning, size: 16).padding(.top, 1)
-                Text(problem).font(.sans(.footnote))
-            }
-            .foregroundStyle(Palette.error)
-            .padding(.horizontal, 4)
-        }
-    }
-
-    /// How the computer stands, and when the two last synced.
     private func status(_ computer: SyncedComputer) -> String {
         let synced = computer.lastSynced.map { "Synced \($0.formatted(.relative(presentation: .named)))" }
         switch network.states[computer.id] ?? .waiting {
@@ -154,48 +135,80 @@ struct DevicesView: View {
         AccessibilityNotification.Announcement(message).post()
     }
 
-    private func read(_ text: String) {
-        if let link = SyncPairingLink(text) { pair(link) }
-        else { fail("This is not a code from TalkMate Settings › Devices on your computer.") }
-    }
-
-    private func pair(_ link: SyncPairingLink) {
+    private func pair(_ link: SyncPairingLink?) {
         problem = nil
         busy = true
         Task {
-            defer { busy = false }
-            switch await network.pair(link) {
-            case .success: break
-            case .failure(.unreachable):
-                fail("\(link.name) didn’t answer. Check that this \(UIDevice.current.model) can reach it, such as on the same Wi‑Fi or VPN.")
-            case .failure(.code): fail("This code no longer works. Show a new code on your computer and scan it.")
-            case .failure(.failed): fail("Pairing didn’t finish. Show a new code on your computer and try again.")
+            defer { busy = false; digits = "" }
+            let result: Result<SyncedComputer, NetworkSync.PairFailure>
+            if let link { result = await network.pair(link) }
+            else { result = await network.pair(digits: digits) }
+            if offer != nil { offer = nil; adding = true }
+            switch result {
+            case .success: adding = false
+            case .failure(.unreachable): fail("Check that both devices are on the same network.")
+            case .failure(.code): fail("Check the code on your computer and try again.")
+            case .failure(.multiple): fail("Close the pairing code on other computers and try again.")
+            case .failure(.modelsOnly): fail("Sync didn’t connect. Try a new code from Devices.")
+            case .failure(.syncOnly): adding = false; fail("Sync is connected. Pair again to set up transcription.")
+            case .failure(.failed): fail("Pairing didn’t finish. Try a new code.")
             }
         }
     }
 }
 
-/// A paired computer: its name and status, then Remove. Accessibility text sizes stack the two.
-private struct ComputerRow: View {
-    let name: String
-    let status: String
-    let remove: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+private struct DeviceSettings: View {
+    @ObservedObject var network: NetworkSync
+    let id: String
+    let kinds: [(kind: SyncKind, title: String)]
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var removing = false
+
+    private func enabled(_ field: String) -> Binding<Bool> {
+        Binding(get: { network.computers.first { $0.id == id }?.choices?[field]?.on == true },
+                set: { network.setKind(field, for: id, on: $0) })
+    }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.sans(.body, .medium)).lineLimit(1)
-                Text(status).font(.sans(.footnote)).foregroundStyle(Palette.muted)
+        ScrollView {
+            if let computer = network.computers.first(where: { $0.id == id }) {
+                VStack(alignment: .leading, spacing: 16) {
+                    if network.usesModels(of: computer) {
+                        SettingsCard {
+                            Toggle("Use for transcription", isOn: enabled("transcription"))
+                                .disabled(network.states[id] == .removed)
+                            if enabled("transcription").wrappedValue && network.states[id] != .removed {
+                                NavigationLink { ComputerView(network: network) } label: {
+                                    NavRow(icon: .laptop, title: "Computer settings", value: computer.name)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        ForEach(kinds, id: \.kind) { entry in
+                            Toggle(entry.title, isOn: enabled(entry.kind.rawValue))
+                                .disabled(network.states[id] == .removed)
+                        }
+                    }
+                    SettingsCard {
+                        Button { removing = true } label: { ActionRow(title: "Remove device", color: Palette.error) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 8).readableWidth()
+                .confirmationDialog("Remove \(computer.name)?", isPresented: $removing, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) { dismiss(); Task { await network.remove(id) } }
+                } message: { Text("Saved items stay on both devices.") }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button("Remove", action: remove)
-                .buttonStyle(SmallSecondaryButtonStyle())
-                .accessibilityLabel("Remove \(name)")
+        }.canvasBackground()
+        .task(id: phase) {
+            guard phase == .active else { return }
+            network.syncNow()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                await network.refreshChoices(for: id)
+            }
         }
-        .padding(.vertical, 3)
     }
 }

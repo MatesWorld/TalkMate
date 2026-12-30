@@ -163,11 +163,7 @@ export function APIKeys() {
             </View>
           ))}
         </SettingsCard>
-        {computer ? (
-          <Footnote
-            text={`While Use computer is on and ${computer} answers, it chooses the models. Your keys are used only when it does not.`}
-          />
-        ) : null}
+        {computer ? <Footnote text={`TalkMate uses your keys only when ${computer} is unavailable.`} /> : null}
         {lastFailure ? <Footnote text={`Last request: ${lastFailure}`} /> : null}
         <SettingsCard>
           <LinkRow title="Cost and privacy" icon="chevron-right" onPress={() => nav.open('cost')} />

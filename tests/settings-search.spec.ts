@@ -728,8 +728,8 @@ test("the six categories keep sharing under Devices and About in the footer", as
   await expect(
     page.getByRole("heading", { name: "Devices", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".setting-row-flash h4")).toHaveText(
-    "Model sharing",
+  await expect(page.locator(".setting-row-flash h3")).toHaveText(
+    "Network access",
   );
   await nav
     .getByRole("button", { name: "About TalkMate", exact: true })

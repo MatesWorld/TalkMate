@@ -2,6 +2,28 @@ import Foundation
 import TalkMateCore
 
 extension TransportStore: PeerSyncLocal {
+    /// A suspended process must not hold a lock across a network request.
+    /// The next app or keyboard connection takes over. A late reply from the
+    /// previous connection cannot commit items or advance the shared ledger.
+    public func beginPeerSync() throws {
+        let session = UUID()
+        try put(session, key: "peerSession", expires: .distantFuture)
+        peerSession = session
+    }
+
+    public func checkPeerSync() throws {
+        if let peerSession, try get(UUID.self, key: "peerSession", now: Date()) != peerSession {
+            throw CancellationError()
+        }
+    }
+
+    private func peerTransaction<T>(_ work: () throws -> T) throws -> T {
+        try transaction {
+            try checkPeerSync()
+            return try work()
+        }
+    }
+
     public func peerLedger() throws -> String {
         try get(String.self, key: "peerLedger", now: Date()) ?? ""
     }
@@ -11,16 +33,23 @@ extension TransportStore: PeerSyncLocal {
     }
 
     public func savePeerLedger(_ ledger: String, forgotten: [String]) throws {
-        try transaction {
+        try peerTransaction {
             try put(ledger, key: "peerLedger", expires: .distantFuture)
             for id in forgotten { try connection.execute("DELETE FROM peer_expired WHERE id=?", [.text(id)]) }
         }
     }
 
-    public func clearPeerLedger() throws {
+    /// Invalidate in-flight exchanges and reset progress in one write lock.
+    /// No keyboard can take ownership between reading and saving the ledger.
+    public func forgetPeer(_ id: String, last: Bool) throws {
         try transaction {
-            try connection.execute("DELETE FROM records WHERE key='peerLedger'")
-            try connection.execute("DELETE FROM peer_expired")
+            try beginPeerSync()
+            if last {
+                try connection.execute("DELETE FROM records WHERE key='peerLedger'")
+                try connection.execute("DELETE FROM peer_expired")
+            } else if let updated = PeerSyncEngine.forget(id, in: try peerLedger()) {
+                try put(updated, key: "peerLedger", expires: .distantFuture)
+            }
         }
     }
 
@@ -102,7 +131,7 @@ extension TransportStore: PeerSyncLocal {
     }
 
     private func applyClipboard(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
-        try transaction {
+        try peerTransaction {
             var entries = try clipboard().filter { !removed.contains($0.syncID) }
             let merged = SyncMerge.deduplicate(incoming: incoming.compactMap { ClipboardEntry($0) },
                                                local: entries, id: \.syncID, name: \.text)
@@ -126,15 +155,14 @@ extension TransportStore: PeerSyncLocal {
     /// device. The list stays in the order the entries were added, as on the desktop.
     private func apply<T: SyncedEntry>(_ incoming: [SyncIncoming], _ removed: [String],
                                        to list: WritableKeyPath<DictationSettings, [T]>) throws -> SyncApplied {
-        try transaction {
+        try peerTransaction {
             var settings = try savedSettings()
             var entries = settings[keyPath: list].filter { !removed.contains($0.id) }
             let merged = SyncMerge.deduplicate(incoming: incoming.compactMap { T(syncID: $0.id, payload: $0.payload) },
                                                local: entries, id: \.id, name: \.syncName)
             entries.removeAll { entry in merged.losers.contains(entry.id) || merged.keep.contains { $0.id == entry.id } }
             entries += merged.keep
-            settings[keyPath: list] = entries.enumerated()
-                .sorted { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }.map(\.element)
+            settings[keyPath: list] = entries.sorted { $0.createdAt < $1.createdAt }
             try put(settings, key: "settings", expires: .distantFuture)
             return SyncApplied(stored: merged.keep.map { SyncVersion(id: $0.id, version: SyncMerge.version(of: $0.syncPayload)) },
                                losers: merged.losers)
@@ -143,7 +171,7 @@ extension TransportStore: PeerSyncLocal {
 
     /// Stores other devices' notes as they are and deletes the `removed` ones.
     private func applyNotes(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
-        try transaction {
+        try peerTransaction {
             for id in removed { try deleteNote(id) }
             let notes = incoming.compactMap { Note(syncID: $0.id, payload: $0.payload) }
             for note in notes { try saveNote(note) }
@@ -154,7 +182,7 @@ extension TransportStore: PeerSyncLocal {
     /// Stores other devices' dictations and deletes the `removed` ones. A new dictation older than
     /// History keeps is skipped here.
     private func applyDictations(_ incoming: [SyncIncoming], _ removed: [String]) throws -> SyncApplied {
-        try transaction {
+        try peerTransaction {
             let now = Date()
             for id in removed.compactMap(UUID.init(uuidString:)) { try removeHistory(id) }
             var stored: [SyncVersion] = []

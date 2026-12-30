@@ -18,7 +18,7 @@ private func counted() -> (Int) -> Data {
     }
 }
 
-private func signIn(clientID: String? = nil) -> ChatGPTSignIn {
+func signIn(clientID: String? = nil) -> ChatGPTSignIn {
     ChatGPTSignIn(port: 49152, hostID: host, clientID: clientID, random: counted())
 }
 
@@ -42,8 +42,8 @@ private func json(_ object: [String: Any]) -> Data {
 }
 
 /// What the token address answers a sign-in or a renewal with.
-private func tokens(access: String = "access-1", refresh: String? = "refresh-1", idToken: String? = nil, scope: String? = granted,
-                    type: String = "Bearer", seconds: Int = 3600) -> Data {
+func tokens(access: String = "access-1", refresh: String? = "refresh-1", idToken: String? = nil, scope: String? = granted,
+            type: String = "Bearer", seconds: Int = 3600) -> Data {
     var answer: [String: Any] = ["access_token": access, "token_type": type, "expires_in": seconds]
     if let refresh { answer["refresh_token"] = refresh }
     if let idToken { answer["id_token"] = idToken }
@@ -715,6 +715,10 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     let store = try #require(UserDefaults(suiteName: suite))
     defer { store.removePersistentDomain(forName: suite) }
     #expect(ChatGPTModels.load(from: store) == nil && ChatGPTModels.load(from: nil) == nil)
+    let existing = Data(#"{"saved":[{"id":"gpt-other","name":"GPT other"}]}"#.utf8)
+    store.set(existing, forKey: ChatGPTModels.key)
+    #expect(ChatGPTModels.load(from: store) == ChatGPTModels([APIModel("gpt-other", "GPT other")]))
+
     list.save(to: store)
     #expect(ChatGPTModels.load(from: store) == list)
 }

@@ -83,11 +83,6 @@ public enum ChatGPTPlan {
         APIRequest(url: URL(string: address)!, headers: ["Accept": "application/json"], body: Data(), timeout: 10, method: "GET")
     }
 
-    /// A form as OAuth sends it. Every value is escaped, so none can add a field.
-    static func form(_ fields: [(String, String)]) -> Data {
-        Data(query(fields).utf8)
-    }
-
     static func query(_ fields: [(String, String)]) -> String {
         fields.map { "\(escaped($0.0))=\(escaped($0.1))" }.joined(separator: "&")
     }
@@ -100,7 +95,7 @@ public enum ChatGPTPlan {
 
     static func formRequest(_ url: URL, _ fields: [(String, String)]) -> APIRequest {
         APIRequest(url: url, headers: ["Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"],
-                   body: form(fields), timeout: 10)
+                   body: Data(query(fields).utf8), timeout: 10)
     }
 }
 
@@ -461,19 +456,14 @@ public struct ChatGPTClient {
 public struct ChatGPTModels: Codable, Equatable, Sendable {
     public static let key = "chatgpt.models"
 
-    private struct Saved: Codable, Equatable {
-        let id: String
-        let name: String
-    }
+    private let saved: [APIModel]
 
-    private let saved: [Saved]
-
-    public init(_ models: [APIModel]) { saved = models.map { Saved(id: $0.id, name: $0.name) } }
+    public init(_ models: [APIModel]) { saved = models }
 
     /// In OpenAI's order. The one used until the user chooses is the model TalkMate uses with
     /// an OpenAI key, when the account has it, and the first otherwise.
     public var models: APIModels? {
-        APIModels(saved.map { APIModel($0.id, $0.name) }, standard: CloudModels.current(.openai).standard.id)
+        APIModels(saved, standard: CloudModels.current(.openai).standard.id)
     }
 
     public static func load(from store: UserDefaults?) -> ChatGPTModels? {

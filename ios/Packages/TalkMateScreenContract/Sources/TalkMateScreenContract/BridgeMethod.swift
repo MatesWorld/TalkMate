@@ -66,13 +66,12 @@ public enum BridgeMethod: String, CaseIterable, Sendable {
     case devicesSetKind = "devices.setKind"
     case devicesRemove = "devices.remove"
     case devicesPair = "devices.pair"
+    case devicesPaste = "devices.paste"
     case devicesSyncNow = "devices.syncNow"
+    case devicesRefresh = "devices.refresh"
 
     case computerGet = "computer.get"
-    case computerSetInUse = "computer.setInUse"
     case computerCheck = "computer.check"
-    case computerPair = "computer.pair"
-    case computerDisconnect = "computer.disconnect"
     case computerChooseSpeech = "computer.chooseSpeech"
     case computerChooseCleanup = "computer.chooseCleanup"
     case computerDownloadModel = "computer.downloadModel"
@@ -138,12 +137,12 @@ public enum BridgeMethod: String, CaseIterable, Sendable {
         case .devicesGet: (nil, Wire.Devices.self)
         case .devicesSetKind: (Wire.KindSwitch.self, nil)
         case .devicesRemove: (Wire.ID.self, nil)
-        case .devicesPair: (nil, Wire.DevicePairing.self)
+        case .devicesPaste: (nil, Wire.Text.self)
+        case .devicesPair: (Wire.PairDevice.self, Wire.DevicePairing.self)
         case .devicesSyncNow: (nil, nil)
+        case .devicesRefresh: (Wire.ID.self, nil)
         case .computerGet: (nil, Wire.Computer.self)
-        case .computerSetInUse: (Wire.Switch.self, nil)
-        case .computerCheck, .computerDisconnect: (nil, nil)
-        case .computerPair: (Wire.ComputerPairRequest.self, Wire.ComputerPairing.self)
+        case .computerCheck: (nil, nil)
         case .computerChooseSpeech, .computerChooseCleanup, .computerDownloadModel, .computerRemoveModel: (Wire.ID.self, nil)
         case .usageGet: (Wire.UsageQuery.self, Wire.Usage.self)
         case .aboutGet: (nil, Wire.About.self)

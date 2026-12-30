@@ -1,6 +1,6 @@
 //! Network sync: this computer and the user's other devices keep the same
-//! Voice Shortcuts, Personal Vocabulary, notes, Recent Dictations and, when
-//! chosen, Clipboard list, over any network they share (Wi-Fi, a cable, a
+//! Shortcuts, Vocabulary, notes, Recent Dictations and Clipboard history
+//! according to the settings for each pair, over any network they share (Wi-Fi, a cable, a
 //! VPN such as Tailscale), with no account and no cloud. Off until the user
 //! turns on Network access in Settings › Devices.
 //!
@@ -37,7 +37,7 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::server_pin::Fingerprint;
-use config::{Config, PairedDevice, PeerKind, Vault};
+use config::{Choices, Config, PairedDevice, PeerKind, Vault};
 use data::{Data, Local};
 use talkmate_core::sync::merge::Kind;
 use talkmate_core::sync::peer::{self, Ledger};
@@ -106,6 +106,9 @@ pub struct SyncDevice {
     pub system: String,
     pub kind: PeerKind,
     pub state: DeviceState,
+    pub kinds: Vec<Kind>,
+    pub transcription: bool,
+    pub model_device: Option<String>,
     /// When the two last synced, in milliseconds since 1970.
     pub last_synced: Option<f64>,
 }
@@ -139,6 +142,7 @@ pub struct NetworkSyncStatus {
     /// Whether a Pairing Code is shown, and whether its digits still work.
     pub pairing: bool,
     pub pairing_digits: bool,
+    pub pairing_failed: bool,
 }
 
 /// A refusal to send back to the asking device.
@@ -222,6 +226,7 @@ pub struct NetworkSync {
     permissions: tokio::sync::watch::Sender<()>,
     ledger: tokio::sync::Mutex<Ledger>,
     code: Mutex<Option<pairing::Code>>,
+    pairing_failed: AtomicBool,
     identity: Mutex<Option<Arc<Identity>>>,
     /// Device Keys read from the vault, by device.
     keys: Mutex<HashMap<String, String>>,
@@ -265,6 +270,7 @@ impl NetworkSync {
             permissions: tokio::sync::watch::channel(()).0,
             ledger: tokio::sync::Mutex::new(ledger),
             code: Mutex::new(None),
+            pairing_failed: AtomicBool::new(false),
             identity: Mutex::new(None),
             keys: Mutex::new(HashMap::new()),
             states: Mutex::new(HashMap::new()),
@@ -388,6 +394,16 @@ impl NetworkSync {
                     name: device.name.clone(),
                     system: device.system.clone(),
                     kind: device.kind,
+                    kinds: config
+                        .choices_for(&device.id)
+                        .synced()
+                        .into_iter()
+                        .filter(|k| k.screenshot_owner().is_none())
+                        .collect(),
+                    transcription: config
+                        .choices_for(&device.id)
+                        .enabled(config::TRANSCRIPTION),
+                    model_device: config.model_devices.get(&device.id).cloned(),
                     state: if device.removed_there {
                         DeviceState::Removed
                     } else {
@@ -405,6 +421,7 @@ impl NetworkSync {
                 .collect(),
             pairing: code.is_some(),
             pairing_digits: code.is_some_and(|code| code.digits_live(now)),
+            pairing_failed: self.pairing_failed.load(Ordering::Acquire),
         }
     }
 
@@ -424,21 +441,42 @@ impl NetworkSync {
         Ok(())
     }
 
-    /// Shares a kind with paired devices, or stops.
-    pub fn set_kind(&self, kind: Kind, on: bool) -> anyhow::Result<()> {
-        if !Kind::PEER.contains(&kind) {
-            anyhow::bail!("{} is not synced between devices", kind.as_str());
-        }
+    pub fn set_choice(&self, id: &str, field: &str, on: bool) -> anyhow::Result<()> {
         self.change(|config| {
-            config.kinds.retain(|shared| *shared != kind);
-            if on {
-                config.kinds.push(kind);
-            }
-        })?;
+            anyhow::ensure!(config.device(id).is_some(), "device not paired");
+            let mut choices = config.choices_for(id);
+            choices.set(field, on)?;
+            config.choices.insert(id.into(), choices);
+            Ok::<_, anyhow::Error>(())
+        })??;
         self.permissions.send_replace(());
         self.notify();
         changed();
         Ok(())
+    }
+
+    fn merge_choices(&self, id: &str, remote: &Choices) -> anyhow::Result<Choices> {
+        let (choices, edited) = {
+            let mut config = lock(&self.config);
+            anyhow::ensure!(
+                config.device(id).is_some_and(|d| !d.removed_there),
+                "device not paired"
+            );
+            let mut choices = config.choices_for(id);
+            choices.merge(remote);
+            let edited = config.choices.get(id) != Some(&choices);
+            if edited {
+                let mut next = config.clone();
+                next.choices.insert(id.into(), choices.clone());
+                next.save(&Config::file(&self.dir))?;
+                *config = next;
+            }
+            (choices, edited)
+        };
+        if edited {
+            self.notify();
+        }
+        Ok(choices)
     }
 
     fn key(&self, id: &str) -> anyhow::Result<Option<String>> {
@@ -453,12 +491,17 @@ impl NetworkSync {
         Ok(key)
     }
 
+    fn needs_fresh_pairing(old: Option<&PairedDevice>, fingerprint: Option<Fingerprint>) -> bool {
+        old.is_none_or(|device| device.removed_there || device.fingerprint != fingerprint)
+    }
+
     /// Reset progress first: replaying a page is safe, keeping a new key
     /// with an old device record is not. Serialize with incoming exchanges.
     async fn replace_pairing(
         &self,
         id: &str,
-        pairing: Option<(PairedDevice, &str)>,
+        pairing: Option<(PairedDevice, &str, Option<String>)>,
+        fresh: bool,
     ) -> anyhow::Result<Option<(PairedDevice, Option<String>)>> {
         let mut ledger = self.ledger.lock().await;
         let mut config = lock(&self.config);
@@ -468,7 +511,23 @@ impl NetworkSync {
         let mut next = config.clone();
         let old = next.device(id).cloned();
         next.devices.retain(|device| device.id != id);
-        let key = pairing.map(|(device, key)| {
+        if pairing.is_none() {
+            next.choices.remove(id);
+            next.model_devices.remove(id);
+        } else if fresh
+            || Self::needs_fresh_pairing(
+                old.as_ref(),
+                pairing.as_ref().and_then(|(new, _, _)| new.fingerprint),
+            )
+        {
+            next.model_devices.remove(id);
+            next.choices
+                .insert(id.into(), Choices::from_kinds(&config::default_kinds()));
+        }
+        let key = pairing.map(|(device, key, model)| {
+            if let Some(model) = model {
+                next.model_devices.insert(id.into(), model);
+            }
             next.devices.push(device);
             key
         });
@@ -498,17 +557,20 @@ impl NetworkSync {
     }
 
     /// Keeps a new pairing, replacing one made before.
-    async fn add(&self, device: PairedDevice, key: &str) -> anyhow::Result<()> {
+    async fn add(&self, device: PairedDevice, key: &str, fresh: bool) -> anyhow::Result<bool> {
         let id = device.id.clone();
-        self.replace_pairing(&id, Some((device, key))).await?;
+        let fingerprint = device.fingerprint;
+        let previous = self
+            .replace_pairing(&id, Some((device, key, None)), fresh)
+            .await?;
         self.notify();
         changed();
-        Ok(())
+        Ok(fresh || Self::needs_fresh_pairing(previous.as_ref().map(|(old, _)| old), fingerprint))
     }
 
     /// Forgets a paired device here and returns it, to tell it.
     pub async fn remove(&self, id: &str) -> anyhow::Result<Option<(PairedDevice, Option<String>)>> {
-        let removed = self.replace_pairing(id, None).await?;
+        let removed = self.replace_pairing(id, None, false).await?;
         self.notify();
         Ok(removed)
     }
@@ -541,22 +603,37 @@ impl NetworkSync {
         Ok(())
     }
 
-    /// Shows a new Pairing Code, in place of any other.
+    #[cfg(test)]
     pub fn create_code(&self) -> anyhow::Result<SyncCode> {
+        self.offer(None)
+    }
+
+    /// Shows one code and keeps its optional model ticket only until expiry.
+    pub fn offer(&self, model_link: Option<String>) -> anyhow::Result<SyncCode> {
         if !self.enabled() || self.port().is_none() {
             anyhow::bail!("turn on Network access first");
         }
         self.identity()?;
         let now = Instant::now();
-        let code = pairing::Code::new(now)?;
+        let mut code = pairing::Code::new(now)?;
+        code.model_link = model_link;
         let shown = SyncCode {
             code: code.digits.clone(),
-            link: wire::link(&code.secret, &self.hello()),
+            link: wire::link(&code.secret, &self.hello(), code.model_link.as_deref()),
             expires_in: code.expires_in(now),
         };
+        self.pairing_failed.store(false, Ordering::Release);
         *lock(&self.code) = Some(code);
         self.notify();
         Ok(shown)
+    }
+
+    pub fn active_digits(&self) -> anyhow::Result<String> {
+        lock(&self.code)
+            .as_ref()
+            .filter(|code| code.digits_live(Instant::now()))
+            .map(|code| code.digits.clone())
+            .ok_or_else(|| anyhow::anyhow!("That code has expired"))
     }
 
     pub fn cancel_code(&self) {
@@ -587,6 +664,39 @@ impl NetworkSync {
         })
     }
 
+    /// A phone entering digits proves the same code as a desktop client.
+    /// Give it a fresh one-use QR ticket on the confirmed TLS connection.
+    /// The following /pair/link consumes that ticket just like a camera scan.
+    pub fn redeem(&self, finish: wire::PairFinish) -> Result<serde_json::Value, Refused> {
+        let identity = self.identity().map_err(Refused::failed)?;
+        let hello = self.hello();
+        let base64 = base64::engine::general_purpose::STANDARD;
+        let mut slot = lock(&self.code);
+        let code = slot.as_mut().ok_or(pairing::Refusal::NoCode)?;
+        let key = code.finish(&finish.session, Instant::now())?;
+        let confirm = base64.decode(finish.confirm).unwrap_or_default();
+        if finish.device.kind != PeerKind::Phone
+            || !pairing::confirmation_matches(
+                &key,
+                pairing::CLIENT_CONFIRMS,
+                &identity.fingerprint,
+                &confirm,
+            )
+        {
+            self.pairing_failed.store(true, Ordering::Release);
+            *slot = None;
+            drop(slot);
+            self.notify();
+            return Err(pairing::Refusal::Wrong.into());
+        }
+        code.secret = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(random::<16>().map_err(Refused::failed)?);
+        Ok(serde_json::json!({
+            "confirm": base64.encode(pairing::confirmation(&key, pairing::SERVER_CONFIRMS, &identity.fingerprint)),
+            "link": wire::link(&code.secret, &hello, code.model_link.as_deref())
+        }))
+    }
+
     /// `POST /peer/v1/pair/finish`: a computer that proves it knew the code
     /// is paired, and gets this computer's proof back.
     pub async fn pair_finish(
@@ -614,6 +724,7 @@ impl NetworkSync {
             &identity.fingerprint,
             &confirm,
         ) {
+            self.pairing_failed.store(true, Ordering::Release);
             self.notify();
             return Err(pairing::Refusal::Wrong.into());
         }
@@ -644,11 +755,13 @@ impl NetworkSync {
         device.learn(&hello.hosts);
         device.learn(&remote.into_iter().collect::<Vec<_>>());
         let device_key = pairing::device_key(&key, &identity.fingerprint);
-        self.add(device, &device_key)
+        let fresh = self
+            .add(device, &device_key, finish.fresh)
             .await
             .map_err(Refused::failed)?;
         log::info!("{} is paired for network sync", hello.name);
         Ok(wire::PairFinished {
+            fresh,
             confirm: base64.encode(pairing::confirmation(
                 &key,
                 pairing::SERVER_CONFIRMS,
@@ -663,8 +776,12 @@ impl NetworkSync {
         {
             let mut code = lock(&self.code);
             let live = code.as_mut().ok_or(pairing::Refusal::NoCode)?;
-            let checked = live.check_secret(&link.secret, Instant::now());
+            let now = Instant::now();
+            let checked = live.check_secret(&link.secret, now);
             if checked.is_ok() {
+                *code = None;
+            } else if !live.live(now) {
+                self.pairing_failed.store(true, Ordering::Release);
                 *code = None;
             }
             drop(code);
@@ -694,12 +811,26 @@ impl NetworkSync {
             removed_there: false,
             last_synced: None,
         };
-        self.add(device, &key).await.map_err(Refused::failed)?;
+        let model = link.model_device.filter(|m| {
+            !m.is_empty()
+                && m.len() <= 128
+                && m.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        });
+        let old = self
+            .replace_pairing(&hello.id, Some((device, &key, model)), link.fresh)
+            .await
+            .map_err(Refused::failed)?;
+        self.notify();
+        changed();
         log::info!("{} is paired for network sync", hello.name);
         let _ = self.identity();
+        let fresh =
+            link.fresh || Self::needs_fresh_pairing(old.as_ref().map(|(device, _)| device), None);
         Ok(wire::PairLinked {
             key,
             device: self.hello(),
+            fresh,
         })
     }
 
@@ -740,6 +871,7 @@ impl NetworkSync {
         key: &str,
         body: wire::SyncBody,
         remote: Option<String>,
+        receipt: Option<&str>,
     ) -> Result<wire::SyncReply, Refused> {
         let mut ledger = self.ledger.lock().await;
         let device = self.authenticate(Some(id), Some(key))?;
@@ -757,7 +889,11 @@ impl NetworkSync {
                 "device does not match the pairing",
             ));
         }
-        let kinds = lock(&self.config).synced();
+        let mut kinds = lock(&self.config).choices_for(id).synced();
+        let keyboard = receipt == Some("keyboard");
+        if keyboard {
+            kinds.retain(|kind| matches!(kind, Kind::Shortcut | Kind::Vocabulary));
+        }
         let offer = body.request.offer;
         let (answer, touched) = {
             let answered = ledger
@@ -768,7 +904,10 @@ impl NetworkSync {
             answered
         };
         drop(ledger);
-        if offer {
+        if keyboard && touched {
+            changed();
+        }
+        if offer || keyboard {
             return Ok(wire::SyncReply {
                 device: self.hello(),
                 answer,
@@ -788,13 +927,22 @@ impl NetworkSync {
                     }
                 }
                 kept.removed_there = false;
-                kept.last_synced = Some(now_ms());
+                if receipt.is_none() {
+                    kept.last_synced = Some(now_ms());
+                }
             }
         });
         if let Err(error) = saved {
             log::warn!("Network sync could not save a device: {error:#}");
         }
-        self.set_state(&device.id, DeviceState::UpToDate);
+        self.set_state(
+            &device.id,
+            if receipt.is_some() {
+                DeviceState::Waiting
+            } else {
+                DeviceState::UpToDate
+            },
+        );
         self.notify();
         if touched {
             // Passed on to the other paired computers.
@@ -804,6 +952,18 @@ impl NetworkSync {
             device: self.hello(),
             answer,
         })
+    }
+
+    fn received(&self, id: &str) -> Result<(), Refused> {
+        self.change(|config| {
+            if let Some(peer) = config.device_mut(id) {
+                peer.last_synced = Some(now_ms());
+            }
+        })
+        .map_err(Refused::failed)?;
+        self.set_state(id, DeviceState::UpToDate);
+        self.notify();
+        Ok(())
     }
 
     /// `POST /peer/v1/forget`: the device removed this one.
@@ -842,7 +1002,7 @@ impl NetworkSync {
         let digits: String = digits.chars().filter(char::is_ascii_digit).collect();
         let mut last = client::Failure::Offline("no address to try".into());
         for host in hosts {
-            match client::pair(host, port, &digits, &me).await {
+            match client::pair(host, port, &digits, &me, &self.config().devices).await {
                 Ok(paired) => {
                     if paired.hello.id == me.id
                         || !valid_peer(&paired.hello)
@@ -865,7 +1025,7 @@ impl NetworkSync {
                     device.learn(&paired.hello.hosts);
                     device.learn(std::slice::from_ref(host));
                     let name = device.name.clone();
-                    self.add(device, &paired.key)
+                    self.add(device, &paired.key, paired.fresh)
                         .await
                         .map_err(|error| client::Failure::Failed(error.to_string()))?;
                     log::info!("Paired with {name} for network sync");
@@ -909,7 +1069,7 @@ impl NetworkSync {
         };
         self.set_state(id, DeviceState::Syncing);
         let me = self.hello();
-        let kinds = lock(&self.config).synced();
+        let choices = lock(&self.config).choices_for(id);
         let exchange = async {
             let found = match client::reach(&device, fingerprint).await {
                 Ok(found) => found,
@@ -933,11 +1093,19 @@ impl NetworkSync {
                 Err(error) => return Err(error),
             };
             let link = client::PeerLink::new(found.client, found.base, me, key);
+            let kinds = if let Some(remote) = link.settings(&choices).await? {
+                self.merge_choices(id, &remote)?.synced()
+            } else {
+                choices.synced()
+            };
             let keeper = Keeper(self);
             let local = Local(data);
             let synced =
                 peer::sync::<client::Failure, _, _, _>(&keeper, &link, &local, id, &kinds, now_ms)
                     .await?;
+            if synced.done {
+                link.received().await;
+            }
             Ok::<_, client::Failure>((found.host, link.theirs(), synced))
         };
         let result = tokio::select! {
@@ -1082,8 +1250,14 @@ pub async fn run<D: Data>(sync: Arc<NetworkSync>, data: D) {
             match server::listen(Arc::clone(&sync), data.clone(), port).await {
                 Ok(started) => {
                     sync.set_listening(Some(started.port), None);
-                    advert =
-                        discovery::Advert::start(&sync.config().device, &sync.name, started.port);
+                    advert = sync.identity().ok().and_then(|identity| {
+                        discovery::Advert::start(
+                            &sync.config().device,
+                            &sync.name,
+                            started.port,
+                            &identity.fingerprint.to_string(),
+                        )
+                    });
                     listener = Some(started);
                 }
                 Err(error) => {

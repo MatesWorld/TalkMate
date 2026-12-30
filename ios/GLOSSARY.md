@@ -89,21 +89,21 @@ _Avoid_: Semi-casual, Semi-formal (what the user reads)
 ## Using a computer's models
 
 **Connected Computer**:
-A computer of the user's that this iPhone is connected to. While **Use computer** is on, it is reachable, and what it has chosen works, its **ServeMate** runs a dictation's speech and cleanup models, with what the computer has chosen; otherwise the iPhone does all of it, with its own models or its own **API keys**. The user connects by scanning the computer's **Pairing Code** in Settings › Computer, and sees it only as "your computer".
+A computer of the user's that this iPhone is connected to. When **Use for transcription** is on and the computer is available, its **ServeMate** runs the speech and cleanup models. Otherwise the iPhone uses its own models or **API keys**. The user pairs it in Settings › Devices.
 _Avoid_: TalkMate Host, host, server (in what the user reads)
 
-**Use computer**:
-The switch in Settings › Computer, under the **Connected Computer**'s name and status. On by default, and on again for each new pairing. Off, the computer stays paired, but every dictation, Retry and **Re-transcribe** uses only the iPhone, with its own models or its own **API keys**, and never asks the computer. Only the user changes it: a computer that does not answer never turns it off.
+**Use for transcription**:
+The **Use for transcription** switch under a paired computer in Settings › Devices. It starts off for new connections. Selecting a computer for transcription turns off the previous one. Off, the computer stays paired, but every dictation, Retry and **Re-transcribe** uses only the iPhone, with its own models or its own **API keys**, and never asks the computer. Only the user changes it: a computer that does not answer never turns it off.
 
 **On the computer**:
-The card in Settings › Computer, under **Use computer**, while the **Connected Computer** answers. It shows and changes the computer's own Speech and Cleanup, and its Models page downloads or removes the computer's models. An API model shows only while the computer uses it, since only the computer's owner can choose one. Each change is the computer's, so it changes for every device that uses it, and a removal asks first.
+The card in Settings › Devices › [computer] › Computer settings while the **Connected Computer** answers. It shows and changes the computer's own Speech and Cleanup, and its Models page downloads or removes the computer's models. An API model shows only while the computer uses it, since only the computer's owner can choose one. Each change is the computer's, so it changes for every device that uses it, and a removal asks first.
 
 **The computer's API model**:
 An API model that the **Connected Computer**'s owner chose for its Speech or Cleanup. Every paired device uses it, and only the owner changes it. The key never leaves the computer: the device sends audio and text there, and the computer asks the provider.
 _Avoid_: shared API credits, shared keys
 
-**Forget computer**:
-The red button in Settings › Computer. It removes the pairing from this iPhone and tells the computer if it is reachable. To use the computer again, the user scans a new **Pairing Code**.
+**Remove device**:
+The button under a computer in Settings › Devices. It removes both sync and transcription for that computer. Older model connections stay listed as “Not syncing” until removed or paired for sync. To reconnect, scan or enter a new **Pairing Code**.
 _Avoid_: Disconnect, Unpair
 
 ## API keys

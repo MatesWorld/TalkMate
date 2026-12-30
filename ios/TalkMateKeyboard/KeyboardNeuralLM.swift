@@ -54,7 +54,6 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
     }
 
     static let window = 32
-    static let stripWords = TypingLMSnapshot.defaultTopWordLimit
     static let loadedKey = "typingLM.loaded"
 
     private let queue = DispatchQueue(label: "talkmate.keyboard.neuralLM", qos: .userInitiated)
@@ -73,28 +72,19 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
     private var runtime: Runtime?
 
     private let locate: @Sendable () -> TypingLMModelStore.Installed?
-    private let memory: @Sendable () -> Memory
     private let sharedDefaults: UserDefaults?
-    private let localDefaults: UserDefaults
     private let requiresNeuralEngine: Bool
-    private let now: @Sendable () -> Date
 
     init(
         locate: @escaping @Sendable () -> TypingLMModelStore.Installed? = {
             TypingLMModelStore.installed(in: SharedModels.typingLMDirectory)
         },
-        memory: @escaping @Sendable () -> Memory = { Memory.current() },
         sharedDefaults: UserDefaults? = KeyboardPreferences.store,
-        localDefaults: UserDefaults = .standard,
-        requiresNeuralEngine: Bool = KeyboardNeuralLM.deviceHasNeuralEngine,
-        now: @escaping @Sendable () -> Date = { Date() }
+        requiresNeuralEngine: Bool = KeyboardNeuralLM.deviceHasNeuralEngine
     ) {
         self.locate = locate
-        self.memory = memory
         self.sharedDefaults = sharedDefaults
-        self.localDefaults = localDefaults
         self.requiresNeuralEngine = requiresNeuralEngine
-        self.now = now
     }
 
     var status: Status { lock.withLock { state } }
@@ -113,18 +103,17 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
 
     // MARK: - Lifecycle
 
-    func warmUp(memoryWarned: Bool = false) {
-        let nowDate = now()
+    func warmUp() {
+        let nowDate = Date()
         let loadTicket: UInt64? = lock.withLock {
-            guard !memoryWarned,
-                  !TypingLMBudget.isInCooldown(warnedAt: memoryWarnedAt, now: nowDate),
+            guard !TypingLMBudget.isInCooldown(warnedAt: memoryWarnedAt, now: nowDate),
                   startsLoad(from: state) else { return nil }
             loadGeneration &+= 1
             state = .loading
             return loadGeneration
         }
         guard let loadTicket else { return }
-        queue.async { [self] in load(memoryWarned: memoryWarned, ticket: loadTicket) }
+        queue.async { [self] in load(ticket: loadTicket) }
     }
 
     /// Unloads immediately on a memory warning and starts the 300-second reload cooldown.
@@ -135,7 +124,7 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
             cached = nil
             pendingKey = nil
             wantedKey = nil
-            memoryWarnedAt = now()
+            memoryWarnedAt = Date()
             state = .unavailable(.memoryWarning)
         }
         queue.async { [self] in runtime = nil }
@@ -143,7 +132,7 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
 
     /// Unloads before dictation starts on extensions whose memory limit is below 160 MiB.
     func yieldForDictation() {
-        let measured = memory()
+        let measured = Memory.current()
         guard TypingLMBudget.yieldsForDictation(footprint: measured.footprint, available: measured.available) else { return }
         let yielded: Bool = lock.withLock {
             guard state == .ready || state == .loading else { return false }
@@ -159,13 +148,13 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
     }
 
     /// Resumes loading after dictation ends if the model previously yielded.
-    func resumeAfterDictation(memoryWarned: Bool = false) {
+    func resumeAfterDictation() {
         let resumes: Bool = lock.withLock {
             guard state == .yielded else { return false }
             state = .unloaded
             return true
         }
-        if resumes { warmUp(memoryWarned: memoryWarned) }
+        if resumes { warmUp() }
     }
 
     func unload() {
@@ -193,14 +182,8 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
 
     func prefetchBoundary(leftContext: String) {
         let key = TypingLMContext.key(leftContext)
+        guard !key.isEmpty else { clearPrefetch(); return }
         let ticket: UInt64? = lock.withLock {
-            guard !key.isEmpty else {
-                generation &+= 1
-                cached = nil
-                pendingKey = nil
-                wantedKey = nil
-                return nil
-            }
             wantedKey = key
             guard state == .ready, cached?.contextKey != key, pendingKey != key else { return nil }
             generation &+= 1
@@ -236,15 +219,15 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
         }
     }
 
-    private func load(memoryWarned: Bool, ticket: UInt64) {
+    private func load(ticket: UInt64) {
         guard lock.withLock({ state == .loading && loadGeneration == ticket }) else { return }
         func giveUp(_ reason: Reason) {
             lock.withLock {
                 if state == .loading && loadGeneration == ticket { state = .unavailable(reason) }
             }
         }
-        let started = now()
-        if memoryWarned || TypingLMBudget.isInCooldown(warnedAt: lock.withLock({ memoryWarnedAt }), now: started) {
+        let started = Date()
+        if TypingLMBudget.isInCooldown(warnedAt: lock.withLock({ memoryWarnedAt }), now: started) {
             return giveUp(.memoryWarning)
         }
         guard let installed = locate() else { return giveUp(.notInstalled) }
@@ -256,7 +239,7 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
         ) {
             return giveUp(.loadInterrupted)
         }
-        let before = memory()
+        let before = Memory.current()
         let firstLoad = !hasLoadedBefore(name)
         guard TypingLMBudget.allowsLoad(
             footprint: before.footprint,
@@ -282,12 +265,12 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
             let model = try MLModel(contentsOf: installed.model, configuration: configuration)
             let loaded = try Runtime(model: model, tokenizer: tokenizer)
             _ = try loaded.rows(for: [tokenizer.bos ?? tokenizer.pad])
-            let after = memory()
+            let after = Memory.current()
             var onEngine = !requiresNeuralEngine || after.neural - before.neural >= TypingLMBudget.neuralEngineEvidence
             if !onEngine { onEngine = Self.plansNeuralEngine(installed.model) }
             guard onEngine else { return giveUp(.notOnNeuralEngine) }
             guard TypingLMBudget.allowsStaying(available: after.available) else { return giveUp(.shortOfMemory) }
-            localDefaults.set(name, forKey: Self.loadedKey)
+            UserDefaults.standard.set(name, forKey: Self.loadedKey)
 
             // The prediction is claimed as the model becomes ready, so a newer one always replaces it.
             let claimed: (key: String?, ticket: UInt64)? = lock.withLock {
@@ -311,7 +294,7 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
     }
 
     private func hasLoadedBefore(_ name: String) -> Bool {
-        guard localDefaults.string(forKey: Self.loadedKey) == name else { return false }
+        guard UserDefaults.standard.string(forKey: Self.loadedKey) == name else { return false }
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         var folders = [caches.appendingPathComponent("com.apple.e5rt.e5bundlecache", isDirectory: true)]
         if let bundle = Bundle.main.bundleIdentifier {
@@ -357,22 +340,13 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
 
     private func prefetch(_ key: String, ticket: UInt64) {
         guard lock.withLock({ generation == ticket }), let runtime else { return }
-        let started = DispatchTime.now().uptimeNanoseconds
         let snapshot = try? runtime.nextWordOdds(after: key)
-        let elapsedMS = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
         var ready: String?
         lock.withLock {
             guard generation == ticket else { return }
             pendingKey = nil
             guard let snapshot else { return }
-            cached = TypingLMSnapshot(
-                contextKey: snapshot.contextKey,
-                prefetchMS: elapsedMS,
-                topWords: snapshot.allTopWords,
-                logProbs: snapshot.logProbs
-            ) { word, rarity in
-                snapshot.logProb(of: word, rarity: rarity)
-            }
+            cached = snapshot
             ready = snapshot.contextKey
         }
         if let ready, let observer = lock.withLock({ boundaryObserver }) { observer(ready) }
@@ -427,8 +401,7 @@ final class KeyboardNeuralLM: TypingLMScoring, @unchecked Sendable {
             return TypingLMSnapshot(
                 contextKey: key,
                 logProbs: odds,
-                tokenizer: tokenizer,
-                topWordLimit: KeyboardNeuralLM.stripWords
+                tokenizer: tokenizer
             )
         }
     }

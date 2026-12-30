@@ -618,6 +618,7 @@ public final class AdaptiveTouch {
         let next = AdaptiveTouchGeometry(layout: layout)
         guard next != geometry else { return }
         if next?.key != geometry?.key || next?.frames != geometry?.frames { spans.forget() }
+        offsetsCache = nil
         geometry = next
     }
 

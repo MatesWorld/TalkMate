@@ -35,10 +35,10 @@ public struct VocabularyTerm: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         term = try container.decode(String.self, forKey: .term)
-        aliases = (try? container.decodeIfPresent([String].self, forKey: .aliases)) ?? []
-        addedFromSuggestion = (try? container.decodeIfPresent(Bool.self, forKey: .addedFromSuggestion)) ?? false
-        id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? SyncStamp.newID()
-        createdAt = (try? container.decodeIfPresent(String.self, forKey: .createdAt)) ?? SyncStamp.now()
-        updatedAt = (try? container.decodeIfPresent(String.self, forKey: .updatedAt)) ?? createdAt
+        aliases = container.contains(.aliases) ? try container.decode([String].self, forKey: .aliases) : []
+        addedFromSuggestion = container.contains(.addedFromSuggestion) ? try container.decode(Bool.self, forKey: .addedFromSuggestion) : false
+        id = container.contains(.id) ? try container.decode(String.self, forKey: .id) : SyncStamp.newID()
+        createdAt = container.contains(.createdAt) ? try container.decode(String.self, forKey: .createdAt) : SyncStamp.now()
+        updatedAt = container.contains(.updatedAt) ? try container.decode(String.self, forKey: .updatedAt) : createdAt
     }
 }

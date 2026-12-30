@@ -32,7 +32,7 @@ export function APIKeys() {
   const connect = chatgpt ? planAction(chatgpt.status) : null;
 
   const disconnect = async () => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: 'Disconnect ChatGPT?',
       message: `AI Text Cleanup goes back to this ${device}’s own model. Your dictations, notes, keys and sync stay as they are.`,
       action: 'Disconnect',
@@ -41,7 +41,7 @@ export function APIKeys() {
   };
 
   const remove = async (provider: Provider) => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: `Remove the ${provider.name} key?`,
       message: `Anything that used it goes back to this ${device}’s own models.`,
       action: 'Remove key',
@@ -86,7 +86,7 @@ export function APIKeys() {
                   </Press>
                 )}
               </View>
-              {chatgpt.status !== 'notConnected' ? <PlanUsage plan={chatgpt} /> : null}
+              {chatgpt.status === 'connected' ? <PlanUsage plan={chatgpt} /> : null}
             </SettingsCard>
             {chatgpt.status === 'signInAgain' ? (
               <Press feel="plain" dim={0.6} onPress={() => void disconnect()} style={styles.forget}>

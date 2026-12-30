@@ -122,7 +122,7 @@ export function ComputerModels() {
   const { shared, busy, problem } = computer.data;
 
   const remove = async (model: ComputerModel) => {
-    const yes = await confirm({
+    const yes = await confirm(bridge, {
       title: `Remove ${model.name} from ${name}?`,
       message: `Every device that uses ${name} loses this model. You can download it again later.`,
       action: model.downloading !== null ? 'Stop download' : 'Remove',

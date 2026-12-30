@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Day, HistoryEntry } from '../../../contract/bridge';
-import { dayTitle, groupHistory, matching, searchTexts } from './history';
+import { groupHistory, matching, searchTexts } from './history';
 import { barHeight, dictationsText, heatLevel, monthLabels, rowLabels, weekColumns } from './numbers';
 
 const entry = (id: string, at: Date, finalText: string, rawText = finalText): HistoryEntry => ({
@@ -30,7 +30,7 @@ test('History is grouped by day, the first title beside the search field', () =>
     'b',
     'Yesterday',
     'c',
-    dayTitle(new Date(2026, 10, 3), now),
+    new Date(2026, 10, 3).toLocaleDateString(undefined, { dateStyle: 'long' }),
     'd',
   ]);
   const rows = groups.items.flatMap((item) => (item.kind === 'row' ? [[item.first, item.last]] : []));

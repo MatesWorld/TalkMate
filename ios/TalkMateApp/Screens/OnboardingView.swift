@@ -773,8 +773,8 @@ private struct FirstDictation: View {
     @State private var text = ""
     @State private var keyboardShown: Bool
     @State private var entered = Date()
-    /// When the keyboard started recording this sentence's attempt, seen while setup was on screen.
-    @State private var attemptStarted: Date?
+    @State private var previousInsertion: UUID?
+    @State private var attempting = false
     /// Which sentence is being tried; those after the first are optional.
     @State private var index: Int
     /// What the person said, once the dictation is in. Its result is the text field's own text.
@@ -994,6 +994,8 @@ private struct FirstDictation: View {
         .sensoryFeedback(.success, trigger: spoken != nil) { _, new in new }
         .onAppear {
             entered = Date()
+            previousInsertion = KeyboardPreferences.insertedDictation
+            attempting = false
             #if DEBUG
             let arguments = ProcessInfo.processInfo.arguments
             if let said = arguments.firstIndex(of: "-onboardingSpoken"), let wrote = arguments.firstIndex(of: "-onboardingWritten") {
@@ -1037,7 +1039,10 @@ private struct FirstDictation: View {
                 let now = KeyboardPreferences.liveDictationStage
                 if now != stage {
                     // A dictation in another app, while setup is away, is not this attempt.
-                    if now == .recording, scenePhase == .active { attemptStarted = Date() }
+                    if now == .recording, scenePhase == .active {
+                        previousInsertion = KeyboardPreferences.insertedDictation
+                        attempting = true
+                    }
                     let ended = stage != nil && now == nil
                     stage = now
                     if ended { await dictationEnded() }
@@ -1058,6 +1063,7 @@ private struct FirstDictation: View {
         .onChange(of: text) { Task { await finishIfDictated() } }
         .onChange(of: scenePhase) { _, phase in
             // The email format is for this exercise only, not a dictation in another app meanwhile.
+            if phase == .background { attempting = false }
             guard phase == .active else { coordinator.formatOverride = nil; return }
             applyFormat()
             focused = keyboardUp
@@ -1073,16 +1079,17 @@ private struct FirstDictation: View {
         if !finishing { attemptFailed = true }
     }
 
-    /// Text alone could be typing: it counts once the keyboard put in this attempt's dictation,
-    /// the newest in History, saved after the attempt started here.
+    /// Typing alone does not count. The keyboard must have delivered a new recording here.
     private func finishIfDictated() async {
-        guard !finishing, !text.isEmpty, let attemptStarted else { return }
-        guard let newest = await coordinator.history().first, newest.createdAt > attemptStarted, !finishing,
-              KeyboardPreferences.insertedDictation == newest.id else { return }
+        guard !finishing, attempting, !text.isEmpty, let id = KeyboardPreferences.insertedDictation,
+              id != previousInsertion else { return }
+        guard let entry = await coordinator.history().first(where: { $0.id == id }),
+              !finishing, attempting, !text.isEmpty,
+              entry.delivered(insertion: KeyboardPreferences.insertedDictation, previous: previousInsertion, entered: entered) else { return }
         finishing = true
         // Lowering the keyboard ends its delivery, so it gets a moment to finish typing.
         try? await Task.sleep(for: .milliseconds(300))
-        withAnimation(.easeInOut(duration: 0.25)) { show(said: newest.rawText) }
+        withAnimation(.easeInOut(duration: 0.25)) { show(said: entry.rawText) }
     }
 
     /// Shows the result: what was said first, for cleanup to work on, when there is something to
@@ -1120,7 +1127,8 @@ private struct FirstDictation: View {
             revealStage = .done
         }
         finishing = false
-        attemptStarted = nil
+        attempting = false
+        entered = Date()
         applyFormat()
     }
 

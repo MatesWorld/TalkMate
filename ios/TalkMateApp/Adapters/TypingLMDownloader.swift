@@ -470,6 +470,19 @@ enum TypingLMInstaller {
         return freed
     }
 
+    static func openPartial(_ url: URL, at offset: Int64) throws -> FileHandle {
+        let file = try FileHandle(forWritingTo: url)
+        do {
+            guard try file.seekToEnd() >= UInt64(offset) else { throw CocoaError(.fileReadCorruptFile) }
+            try file.truncate(atOffset: UInt64(offset))
+            try file.seek(toOffset: UInt64(offset))
+            return file
+        } catch {
+            try? file.close()
+            throw error
+        }
+    }
+
     static func fetchArchive(
         release: TypingLMModelStore.Release = TypingLMModelStore.release,
         to partial: URL,
@@ -578,23 +591,26 @@ private final class TypingLMArchiveWriter: NSObject, URLSessionDataDelegate, @un
     ) {
         let status = (response as? HTTPURLResponse)?.statusCode ?? (response.url?.isFileURL == true ? 200 : 0)
         let opened: Bool = lock.withLock {
-            guard status == 200 || status == 206, let handle = try? FileHandle(forWritingTo: url) else {
+            guard status == 200 || status == 206 else {
                 failure = TypingLMInstaller.InstallError.badStatus(status)
                 return false
             }
             let start = status == 206 ? offset : 0
-            try? handle.truncate(atOffset: UInt64(start))
-            _ = try? handle.seekToEnd()
-            written = start
-            self.handle = handle
-            return true
+            do {
+                handle = try TypingLMInstaller.openPartial(url, at: start)
+                written = start
+                return true
+            } catch {
+                failure = error
+                return false
+            }
         }
         completionHandler(opened ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let share: Double? = lock.withLock {
-            guard let handle else { return nil }
+            guard let handle, failure == nil else { return nil }
             guard written + Int64(data.count) <= expected else {
                 failure = TypingLMInstaller.InstallError.sizeMismatch(got: written + Int64(data.count), expected: expected)
                 dataTask.cancel()
@@ -618,7 +634,7 @@ private final class TypingLMArchiveWriter: NSObject, URLSessionDataDelegate, @un
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let (continuation, result): (CheckedContinuation<Void, Error>?, Error?) = lock.withLock {
-            try? handle?.close()
+            do { try handle?.close() } catch { failure = failure ?? error }
             handle = nil
             let continuation = self.continuation
             self.continuation = nil

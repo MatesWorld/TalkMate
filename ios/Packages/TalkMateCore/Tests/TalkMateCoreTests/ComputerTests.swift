@@ -164,6 +164,8 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
 }
 
 @Test func theScreenSaysWhyTheIPhoneTookOver() {
+    #expect(ComputerTakeover.Reason.away.message.hasSuffix("Using this device instead"))
+    #expect(ComputerTakeover.Reason.broken.message.hasSuffix("Using this device instead"))
     var said: ComputerTakeover.Reason?
     #expect(ComputerTakeover.note(computerWorked: false, tookOver: .away, said: &said))
     // Every dictation after, until the computer does the work again, says nothing.

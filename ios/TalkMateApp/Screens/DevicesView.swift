@@ -1,7 +1,6 @@
 import AVFoundation
 import SwiftUI
 import TalkMateCore
-import VisionKit
 
 /// Settings › Devices and the confirmation for a QR code opened by Camera.
 struct DevicesView: View {
@@ -55,7 +54,7 @@ struct DevicesView: View {
                     } else {
                         footnote("On your computer, open Settings › Devices. Turn on Network access and select Add device.")
                     }
-                    if DataScannerViewController.isSupported {
+                    if CodeScanner.canScan {
                         Button { scan() } label: { Text("Scan QR code").frame(maxWidth: .infinity) }
                             .buttonStyle(PrimaryButtonStyle())
                     }

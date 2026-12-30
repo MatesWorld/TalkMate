@@ -73,12 +73,23 @@ test('an event without the value asks again', async () => {
 });
 
 test('no answer is a plain failure, and retry asks again', async () => {
-  const silent = createBridge({ send: () => {}, listen: () => () => {} }, 5);
-  const watch = watchSnapshot({ bridge: silent, get: 'settings.get' });
+  const app = createMockTransport(examples);
+  let requests = 0;
+  const bridge = createBridge({
+    ...app.transport,
+    send(json) {
+      if (++requests > 1) app.transport.send(json);
+    },
+  }, 10);
+  const watch = watchSnapshot({ bridge, get: 'settings.get' });
   const stop = watch.start();
   await new Promise((done) => setTimeout(done, 20));
   expect(watch.state()).toEqual({ data: undefined, failed: true });
+  expect(requests).toBe(1);
   watch.retry();
   expect(watch.state().failed).toBe(false);
+  expect(requests).toBe(2);
+  await settle();
+  expect(watch.state()).toMatchObject({ data: examples.methods['settings.get'][0]!.result, failed: false });
   stop();
 });

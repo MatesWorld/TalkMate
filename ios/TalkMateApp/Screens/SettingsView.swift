@@ -186,6 +186,17 @@ private struct FinishSetupView: View {
     }
 }
 
+private extension DictationCoordinator {
+    func setting<Value: Sendable>(_ path: WritableKeyPath<DictationSettings, Value> & Sendable) -> Binding<Value> {
+        Binding(get: { self.settings[keyPath: path] }, set: { value in
+            Task {
+                do { try await self.saveSettings { $0[keyPath: path] = value } }
+                catch { self.settingsSaveFailed = true }
+            }
+        })
+    }
+}
+
 /// Settings › Dictation: what listens, what transcribes, how the text goes in, and how long
 /// recordings are kept.
 private struct DictationSettingsView: View {
@@ -206,8 +217,8 @@ private struct DictationSettingsView: View {
                         .disabled(!coordinator.prepared)
                 }
                 SettingsCard {
-                    Toggle("End with full stop", isOn: $coordinator.settings.fullStop)
-                    Toggle("Spoken formatting", isOn: $coordinator.settings.spokenFormatting)
+                    Toggle("End with full stop", isOn: coordinator.setting(\.fullStop))
+                    Toggle("Spoken formatting", isOn: coordinator.setting(\.spokenFormatting))
                     Toggle("Auto-send", isOn: $autoSend)
                 }
                 SettingsSection("Keep recordings") {
@@ -372,7 +383,7 @@ private struct CleanupSettingsView: View {
                         }))
                     }
                     if !api.usesSmart {
-                        Toggle("AI Text Cleanup", isOn: $coordinator.settings.cleanup)
+                        Toggle("AI Text Cleanup", isOn: coordinator.setting(\.cleanup))
                     }
                     if !api.usesSmart, coordinator.settings.cleanup {
                         Button { choosingModel = true } label: {
@@ -402,7 +413,7 @@ private struct CleanupSettingsView: View {
         if lite { liteNotice }
         VStack(alignment: .leading, spacing: 22) {
             SettingsSection("Format") {
-                SegmentedChoice(selection: $coordinator.settings.format, options: WritingFormat.allCases, title: \.title)
+                SegmentedChoice(selection: coordinator.setting(\.format), options: WritingFormat.allCases, title: \.title)
             }
             SettingsSection("You say") {
                 Text("“\(Self.spoken)”")
@@ -414,7 +425,7 @@ private struct CleanupSettingsView: View {
                 VStack(spacing: 10) {
                     ForEach(CleanupStyle.allCases, id: \.self) { style in
                         StyleOption(style: style, selected: style == coordinator.settings.style) {
-                            coordinator.settings.style = style
+                            coordinator.setting(\.style).wrappedValue = style
                         }
                     }
                 }
@@ -783,6 +794,7 @@ private struct ModelPickerSheet: View {
     @ObservedObject var coordinator: DictationCoordinator
     let kind: ModelKind
     @State private var addingModel = false
+    @State private var saveFailed = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var deletes: UndoDelete
     /// The providers with a key saved, and what this device uses them for, read once the sheet shows.
@@ -808,7 +820,7 @@ private struct ModelPickerSheet: View {
                                           download: coordinator.modelDownload?.model == card.model ? coordinator.modelDownload : nil,
                                           busy: busy,
                                           size: coordinator.modelSize(card.model),
-                                          select: { select(card.model) },
+                                          select: { Task { await select(card.model) } },
                                           start: { download(card.model) },
                                           cancel: { coordinator.cancelModelDownload() },
                                           delete: { delete(card) })
@@ -844,6 +856,9 @@ private struct ModelPickerSheet: View {
             }
             .background(Palette.sheet)
             .navigationTitle(kind == .speech ? "Speech model" : "Cleanup model")
+            .alert("Could not save this model choice. Try again.", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear(perform: refresh)
@@ -885,7 +900,7 @@ private struct ModelPickerSheet: View {
     }
 
     /// Uses this device's own `model`, in place of any provider chosen for this job.
-    private func select(_ model: LocalModel) {
+    private func select(_ model: LocalModel) async {
         guard coordinator.installed.contains(model), model != selected, runsInKeyboard(model) else { return }
         // Going back to the saved model switches no model, so a download does not hold it up.
         if model != own {
@@ -893,10 +908,8 @@ private struct ModelPickerSheet: View {
             // A model that waits to be deleted is still here: choosing it takes the delete back. One
             // whose files go right now cannot be chosen.
             if deletes.hidden.contains(key(model)), !deletes.keep(key(model)) { return }
-            switch model {
-            case .speech(let speech): coordinator.settings.speechModel = speech
-            case .cleanup(let cleanup): coordinator.settings.cleanupModel = cleanup
-            }
+            do { try await coordinator.saveModel(model) }
+            catch { saveFailed = true; return }
         }
         // A ChatGPT plan that waits for a new sign-in is given up too, so signing in later does
         // not take this choice back.

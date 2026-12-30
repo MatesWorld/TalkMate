@@ -80,7 +80,7 @@ test('a disconnect says while it ends, and when OpenAI did not confirm it', () =
 });
 
 test('the usage line says when the limit is reached, and leads to ChatGPT’s own settings', () => {
-  expect(planUsageWords({ limitReached: false })).toBe('Using ChatGPT plan');
+  expect(planUsageWords({ limitReached: false })).toBe('ChatGPT plan');
   expect(planUsageWords({ limitReached: true })).toBe('Usage limit reached');
   expect(planUsagePage).toBe('https://chatgpt.com/settings/usage');
 });

@@ -96,7 +96,7 @@ export function KeyboardSetup() {
   return (
     <Screen>
       <Column gap={16} top={16} bottom={16}>
-        {keyboard.data.ready ? (
+        {keyboard.data.setUp ? (
           <SettingsCard>
             <ReadyRow text="The TalkMate keyboard is ready" />
           </SettingsCard>

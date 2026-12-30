@@ -40,6 +40,21 @@ struct KeyboardFieldRoutingTests {
         #expect(KeyboardNumberPad.decimalSeparator(for: Locale(identifier: "de_DE")) == ",")
     }
 
+    @Test func failedHapticsWaitBeforeTryingAnotherEngine() {
+        var retry = KeyHapticRetry()
+        var attempts = 0
+        func tick(_ time: TimeInterval) -> Bool {
+            retry.play(now: { time }, attempt: { attempts += 1; return attempts == 3 }, reset: {})
+        }
+        #expect(!tick(1))
+        #expect(attempts == 2)
+        #expect(!tick(1.1))
+        #expect(!tick(1.499))
+        #expect(attempts == 2)
+        #expect(tick(1.5))
+        #expect(attempts == 3)
+    }
+
     @Test func hapticStrengthCoreHapticsAndUIKitFallbackSpecs() {
         #expect(KeyHapticStrength.allCases == [.light, .medium, .strong])
         #expect(KeyHapticStrength.light.title == "Light")

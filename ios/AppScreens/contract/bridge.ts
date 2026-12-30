@@ -576,6 +576,7 @@ export const methods = {
   'vocabulary.save': {
     params: z.object({
       originalId: z.string().nullable(),
+      original: VocabularyTerm.optional(),
       term: z.string(),
       misspellings: z.array(z.string()).nullable(),
     }),
@@ -586,6 +587,7 @@ export const methods = {
   'shortcuts.save': {
     params: z.object({
       originalId: z.string().nullable(),
+      original: VoiceShortcut.optional(),
       phrase: z.string(),
       replacement: z.string(),
       typedVersion: z.string().nullable(),

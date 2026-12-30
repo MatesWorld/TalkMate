@@ -37,17 +37,21 @@ final class SettingsHandler {
             let retention = try patch.keepRecordings.map { id in
                 try RecordingRetention.allCases.first { $0.rawValue == id } ?? { throw BridgeError.badParams }()
             }
-            if let cleanup = patch.cleanup { coordinator.settings.cleanup = cleanup }
-            if let style { coordinator.settings.style = style }
-            if let format { coordinator.settings.format = format }
-            if let fullStop = patch.fullStop { coordinator.settings.fullStop = fullStop }
-            if let spokenFormatting = patch.spokenFormatting { coordinator.settings.spokenFormatting = spokenFormatting }
+            if patch.cleanup != nil || style != nil || format != nil || patch.fullStop != nil || patch.spokenFormatting != nil {
+                try await coordinator.saveSettings { saved in
+                    if let cleanup = patch.cleanup { saved.cleanup = cleanup }
+                    if let style { saved.style = style }
+                    if let format { saved.format = format }
+                    if let fullStop = patch.fullStop { saved.fullStop = fullStop }
+                    if let spokenFormatting = patch.spokenFormatting { saved.spokenFormatting = spokenFormatting }
+                }
+            }
             if let microphone { MicrophonePreference.current = microphone }
             if let autoSend = patch.autoSend { KeyboardPreferences.store?.set(autoSend, forKey: KeyboardPreferences.autoSendKey) }
             if let retention, retention != RecordingRetention.current {
                 RecordingRetention.current = retention
                 // A shorter time takes effect at once, as on the desktop.
-                Task { await coordinator.pruneRecordings() }
+                await coordinator.pruneRecordings()
             }
             feed.changed()
         }

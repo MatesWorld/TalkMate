@@ -1,5 +1,7 @@
 pub mod correction;
 pub(crate) mod draft;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod service;
@@ -9,11 +11,25 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use macos::has_accessibility_permission;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::image_paste_enabled;
 pub use service::FocusedInsertionService;
 pub use talkmate_core::formatter::TextInsertionFormatter;
 pub use talkmate_core::FocusedTextContext;
 
 use serde::{Deserialize, Serialize};
+
+/// Accessibility can block while reading a selection or document. Only
+/// return the result if the same field still has focus after those reads.
+#[cfg(any(windows, target_os = "macos", test))]
+fn while_focused<T>(
+    read: impl FnOnce() -> anyhow::Result<T>,
+    still_focused: impl FnOnce() -> anyhow::Result<bool>,
+) -> anyhow::Result<T> {
+    let snapshot = read()?;
+    anyhow::ensure!(still_focused()?, "Focus changed while reading the field");
+    Ok(snapshot)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FocusedTextTargetIdentifier {
@@ -100,6 +116,23 @@ pub struct CorrectionObservationValue {
 #[cfg(test)]
 mod tests {
     use super::web_host;
+
+    #[test]
+    fn focus_moving_during_a_slow_field_read_cannot_authorize_enter() {
+        let focus = std::cell::Cell::new(1);
+        for next in [1, 2] {
+            let start = focus.get();
+            let snapshot = super::while_focused(
+                || {
+                    focus.set(next);
+                    Ok(start)
+                },
+                || Ok(focus.get() == start),
+            );
+            assert_eq!(snapshot.ok(), (next == start).then_some(start));
+        }
+        assert!(super::while_focused(|| Ok(1), || anyhow::bail!("focus unavailable")).is_err());
+    }
 
     #[test]
     fn only_a_web_pages_host_name_is_kept() {

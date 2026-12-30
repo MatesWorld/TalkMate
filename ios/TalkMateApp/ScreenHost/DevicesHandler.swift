@@ -3,8 +3,6 @@ import Combine
 import Foundation
 import TalkMateCore
 import TalkMateScreenContract
-import VisionKit
-import UIKit
 
 /// `devices.*`: the computers this device syncs with directly, as Settings › Devices shows them.
 /// QR links and keys stay in Swift. Only six digits can be pasted into the field.
@@ -61,7 +59,7 @@ final class DevicesHandler {
             if let digits = request.digits {
                 result = await network.pair(digits: digits)
             } else {
-                guard DataScannerViewController.isSupported else { throw BridgeError.failed }
+                guard CodeScanner.canScan else { throw BridgeError.failed }
                 guard await AVCaptureDevice.requestAccess(for: .video) else { return Wire.DevicePairing(.cameraDenied) }
                 guard let text = await app.presenter.scanCode(accepts: CodeScanner.acceptsDevice) else {
                     return Wire.DevicePairing(.cancelled)

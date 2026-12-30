@@ -258,10 +258,10 @@ public struct VoiceShortcut: Codable, Equatable, Sendable {
         phrase = try container.decode(String.self, forKey: .phrase)
         typedVersion = Self.customType(try container.decodeIfPresent(String.self, forKey: .typedVersion), phrase: phrase)
         replacement = try container.decode(String.self, forKey: .replacement)
-        aliases = (try? container.decodeIfPresent([String].self, forKey: .aliases)) ?? []
-        id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? SyncStamp.newID()
-        createdAt = (try? container.decodeIfPresent(String.self, forKey: .createdAt)) ?? SyncStamp.now()
-        updatedAt = (try? container.decodeIfPresent(String.self, forKey: .updatedAt)) ?? createdAt
+        aliases = container.contains(.aliases) ? try container.decode([String].self, forKey: .aliases) : []
+        id = container.contains(.id) ? try container.decode(String.self, forKey: .id) : SyncStamp.newID()
+        createdAt = container.contains(.createdAt) ? try container.decode(String.self, forKey: .createdAt) : SyncStamp.now()
+        updatedAt = container.contains(.updatedAt) ? try container.decode(String.self, forKey: .updatedAt) : createdAt
     }
 }
 
@@ -307,8 +307,8 @@ public struct DictationSettings: Codable, Equatable, Sendable {
         cleanup = (try? container.decodeIfPresent(Bool.self, forKey: .cleanup)) ?? cleanup
         style = (try? container.decodeIfPresent(CleanupStyle.self, forKey: .style)) ?? style
         format = (try? container.decodeIfPresent(WritingFormat.self, forKey: .format)) ?? format
-        vocabulary = try container.decodeIfPresent([VocabularyTerm].self, forKey: .vocabulary) ?? vocabulary
-        shortcuts = try container.decodeIfPresent([VoiceShortcut].self, forKey: .shortcuts) ?? shortcuts
+        if container.contains(.vocabulary) { vocabulary = try container.decode([VocabularyTerm].self, forKey: .vocabulary) }
+        if container.contains(.shortcuts) { shortcuts = try container.decode([VoiceShortcut].self, forKey: .shortcuts) }
         fullStop = (try? container.decodeIfPresent(Bool.self, forKey: .fullStop)) ?? fullStop
         spokenFormatting = (try? container.decodeIfPresent(Bool.self, forKey: .spokenFormatting)) ?? spokenFormatting
         speechModel = (try? container.decodeIfPresent(SpeechModel.self, forKey: .speechModel)) ?? speechModel
@@ -316,6 +316,41 @@ public struct DictationSettings: Codable, Equatable, Sendable {
         let moved = (try? container.decodeIfPresent(Int.self, forKey: .speechDefaultMove)) ?? 0
         if moved < Self.speechDefaultMove { speechModel = .cohereNano }
         cleanupModel = (try? container.decodeIfPresent(CleanupModel.self, forKey: .cleanupModel)) ?? cleanupModel
+    }
+}
+
+/// Sync or the keyboard changed the entry after the user opened the editor or requested deletion.
+public struct StaleEdit: Error {}
+
+extension DictationSettings {
+    /// Undo delays deletion. Only remove the version that was on screen when Delete was tapped.
+    public mutating func delete(_ word: VocabularyTerm) throws {
+        guard let index = vocabulary.firstIndex(of: word) else { throw StaleEdit() }
+        vocabulary.remove(at: index)
+    }
+
+    public mutating func delete(_ shortcut: VoiceShortcut) throws {
+        guard let index = shortcuts.firstIndex(of: shortcut) else { throw StaleEdit() }
+        shortcuts.remove(at: index)
+    }
+
+    public mutating func save(_ word: VocabularyTerm, replacing original: VocabularyTerm?) throws {
+        let index = vocabulary.firstIndex { $0.id == word.id }
+        guard index.map({ vocabulary[$0] }) == original else { throw StaleEdit() }
+        let others = vocabulary.filter { $0.id != word.id }
+        _ = try Vocabulary.validate(word.term, misspellings: word.aliases.isEmpty ? nil : word.aliases, existing: others)
+        if let index { vocabulary[index] = word } else { vocabulary.append(word) }
+    }
+
+    public mutating func save(_ shortcut: VoiceShortcut, replacing original: VoiceShortcut?) throws {
+        let index = shortcuts.firstIndex { $0.id == shortcut.id }
+        guard index.map({ shortcuts[$0] }) == original else { throw StaleEdit() }
+        let others = shortcuts.filter { $0.id != shortcut.id }
+        _ = try ShortcutMisspellings.validate(shortcut.phrase, misspellings: shortcut.aliases.isEmpty ? nil : shortcut.aliases, others: others)
+        guard VoiceShortcut.typedConflict(phrase: shortcut.phrase, typedVersion: shortcut.typedVersion, others: others) == nil else {
+            throw TextValidationError.duplicate(shortcut.phrase)
+        }
+        if let index { shortcuts[index] = shortcut } else { shortcuts.append(shortcut) }
     }
 }
 
@@ -337,6 +372,11 @@ public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
         self.finalText = finalText
         self.outcome = outcome
     }
+    /// The keyboard dates History at recording start, before setup can observe it recording.
+    public func delivered(insertion: UUID?, previous: UUID?, entered: Date) -> Bool {
+        id == insertion && id != previous && createdAt >= entered && hasTranscript
+    }
+
     /// The recording is in History, but speech recognition has not supplied any words yet.
     public static func noTranscript(id: UUID, createdAt: Date) -> Self {
         Self(id: id, createdAt: createdAt, rawText: "", finalText: "", outcome: .raw)

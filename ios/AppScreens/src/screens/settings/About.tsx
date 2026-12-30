@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import { useBridge, useSnapshot } from '../../bridge';
+import { canCoverUndo, useBridge, useSnapshot } from '../../bridge';
 import { useNav } from '../../nav';
 import { palette, sans } from '../../theme';
 import { canFollowPreview, createTapCounter, followPreview, leavePreview, updateChannel } from '../../updates';
@@ -34,11 +34,11 @@ export function About() {
     setSwitched(true);
     AccessibilityInfo.announceForAccessibility(channelLine(next));
   };
-  const onVersionTap = () => {
+  const onVersionTap = async () => {
     if (!tapped()) return;
     if (channel === 'preview') return show(leavePreview());
     // Only TalkMate's own release can follow preview. In any other build nothing is asked or said.
-    if (!canFollowPreview()) return;
+    if (!canFollowPreview() || !(await canCoverUndo(bridge))) return;
     Alert.prompt(
       'Preview updates',
       'Enter your preview code.',

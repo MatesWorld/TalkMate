@@ -436,9 +436,10 @@ struct EditorSheet<Fields: View>: View {
     /// What stopped the last save, shown over the button.
     let error: String?
     /// Saves, and says whether the sheet can close.
-    let save: () -> Bool
+    let save: () async -> Bool
     let detent: Binding<PresentationDetent>
     @ViewBuilder let fields: Fields
+    @State private var saving = false
     @State private var failedSaves = 0
     @Environment(\.dismiss) private var dismiss
 
@@ -453,9 +454,16 @@ struct EditorSheet<Fields: View>: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 12) {
                     if let error { Text(error).font(.sans(.footnote)).foregroundStyle(Palette.error) }
-                    Button(action: { if save() { dismiss() } else { failedSaves += 1 } }) { Text(action).frame(maxWidth: .infinity) }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(!canSave)
+                    Button {
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            if await save() { dismiss() } else { failedSaves += 1 }
+                            saving = false
+                        }
+                    } label: { Text(action).frame(maxWidth: .infinity) }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!canSave)
                 }
                 .padding(20)
                 .background(Palette.sheet)
@@ -473,6 +481,8 @@ struct EditorSheet<Fields: View>: View {
                 }
             }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
         .presentationDetents([.medium, .large], selection: detent)
     }
 }

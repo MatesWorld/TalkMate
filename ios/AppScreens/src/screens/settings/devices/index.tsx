@@ -157,7 +157,7 @@ export function DeviceDetails({ id }: SettingsRoutes['device']) {
     );
   const remove = async () => {
     if (
-      !(await confirm({
+      !(await confirm(bridge, {
         title: 'Remove ' + computer.name + '?',
         message: 'Saved items stay on both devices.',
         action: 'Remove',

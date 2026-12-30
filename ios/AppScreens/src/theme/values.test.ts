@@ -22,10 +22,14 @@ function block(source: string, opening: string, indent = 0): string {
 const hex = (value: string) => `#${value.toLowerCase()}`;
 const rgb = (value: string) => [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16)).join(',');
 
+const lightInk = theme.match(/func lightInk\(_ alpha: CGFloat\) -> UIColor \{\s*UIColor\(hex: 0x([0-9A-F]{6})\)\.withAlphaComponent\(alpha\)/)?.[1];
+if (!lightInk) throw new Error('Cannot read the lightInk base from Theme.swift');
+const lightInkRGB = rgb(lightInk);
+
 /** One `UIColor` expression from `Palette`, as the CSS colour `values.ts` writes. */
 function uiColor(swift: string): string {
   let match: RegExpMatchArray | null;
-  if ((match = swift.match(/^lightInk\(([\d.]+)\)$/))) return `rgba(28,28,28,${Number(match[1])})`;
+  if ((match = swift.match(/^lightInk\(([\d.]+)\)$/))) return `rgba(${lightInkRGB},${Number(match[1])})`;
   if ((match = swift.match(/^UIColor\(hex: 0x([0-9A-F]{6})\)$/))) return hex(match[1]!);
   if ((match = swift.match(/^UIColor\(hex: 0x([0-9A-F]{6})\)\.withAlphaComponent\(([\d.]+)\)$/)))
     return `rgba(${rgb(match[1]!)},${Number(match[2])})`;
@@ -39,7 +43,8 @@ function swiftPalette(): Record<string, [string, string]> {
   for (const line of block(theme, 'enum Palette {').split('\n')) {
     const declared = line.match(/^    static let (\w+) = (.+)$/);
     if (!declared) continue;
-    const [, name, value] = declared as unknown as [string, string, string];
+    const [, name, value] = declared;
+    if (!name || !value) throw new Error(`Cannot read Palette declaration: ${line}`);
     let match: RegExpMatchArray | null;
     if ((match = value.match(/^dynamic\(0x([0-9A-F]{6}), 0x([0-9A-F]{6})\)$/)))
       palette[name] = [hex(match[1]!), hex(match[2]!)];

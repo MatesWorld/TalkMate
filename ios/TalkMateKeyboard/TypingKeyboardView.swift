@@ -243,7 +243,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     private var tracks: [ObjectIdentifier: TouchTrack] = [:]
     private let trail = CAShapeLayer()
     private var hapticDriver: CoreHapticsKeyTickDriver?
-    private var selectionHaptic: UISelectionFeedbackGenerator?
+    private(set) var selectionHaptic: UISelectionFeedbackGenerator?
     var enableInputClicksWhenVisible: Bool { true }
 
     private var isNumberPad: Bool {
@@ -1075,7 +1075,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             self.isDraggingCursor = true
             self.isSelectingText = selecting
             for cap in self.caps { cap.blank = true }
-            UISelectionFeedbackGenerator().selectionChanged()
+            self.selectionFeedback()
         }
     }
 

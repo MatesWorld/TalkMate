@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { Computer } from '../../../../contract/bridge';
+import examples from '../../../../contract/examples.json';
 import { computerStatus, modelAction, modelState, pickerOptions, showsShared } from './words';
 
 test('the computer’s row says whether it answers, unless it is off', () => {
@@ -9,12 +11,20 @@ test('the computer’s row says whether it answers, unless it is off', () => {
   expect(computerStatus({ inUse: true, reachable: false })).toBe('Not reachable now');
 });
 
-test('its own settings show only while it is in use and answers', () => {
-  const shared = { speech: { chosen: '', options: [] }, cleanup: null, speechModels: [], cleanupModels: [] };
-  expect(showsShared({ inUse: true, reachable: true, shared })).toBe(true);
-  expect(showsShared({ inUse: true, reachable: false, shared })).toBe(false);
-  expect(showsShared({ inUse: false, reachable: true, shared })).toBe(false);
-  expect(showsShared({ inUse: true, reachable: true, shared: null })).toBe(false);
+test('a paired computer shows its own settings only when the app supplies them', () => {
+  const connected = Computer.parse(examples.methods['computer.get'][0]!.result);
+  expect(connected.computer).not.toBeNull();
+  expect(computerStatus(connected)).toBe('Connected');
+  expect(showsShared(connected)).toBe(true);
+
+  // ComputerHandler clears shared settings on losing contact and also clears reachability when off.
+  const offline = { ...connected, reachable: false, shared: null };
+  expect(computerStatus(offline)).toBe('Not reachable now');
+  expect(showsShared(offline)).toBe(false);
+  const off = { ...offline, inUse: false, reachable: null };
+  expect(computerStatus(off)).toBe('Off');
+  expect(showsShared(off)).toBe(false);
+  expect(showsShared({ ...connected, shared: null })).toBe(false);
 });
 
 test('names the owner’s API model and no model', () => {

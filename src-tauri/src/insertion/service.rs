@@ -156,11 +156,10 @@ fn wait_for_observation_change_platform(
     Ok(true)
 }
 
-/// Linux reads no focused target, so no destination either: a dictation
-/// there gets the style of Everything else.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+/// Linux only needs a field identity. It never reads the field's contents.
+#[cfg(target_os = "linux")]
 fn capture_platform(_with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-    Ok(None)
+    Ok(super::linux::capture())
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

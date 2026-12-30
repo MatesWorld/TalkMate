@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import type { ListRenderItem } from 'react-native';
 
 import type { History, HistoryEntry } from '../../../contract/bridge';
@@ -8,11 +8,10 @@ import { palette, sans, useTextSize } from '../../theme';
 import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt } from '../../ui';
 import type { MenuAction } from '../../ui';
 import { CardRow, windowing } from '../lists';
-import { needle } from '../words';
+import { needle, tell } from '../words';
 import { entryMark, groupHistory, matching, searchTexts, timeOfDay } from './history';
 import type { HistoryItem } from './history';
 
-const ok = [{ text: 'OK', style: 'cancel' as const }];
 const playbackFailed = "This recording isn't available or is already in use";
 
 /**
@@ -25,7 +24,7 @@ function usePlayback() {
   useEffect(() => {
     const stop = bridge.on('recordings.playback', (playback) => {
       setPlaying(playback.playing);
-      if (playback.failed) Alert.alert(playbackFailed, undefined, ok);
+      if (playback.failed) tell(bridge, playbackFailed);
     });
     return () => {
       stop();
@@ -35,7 +34,7 @@ function usePlayback() {
   }, [bridge]);
   const toggle = useCallback(
     (id: string) => {
-      bridge.call('recordings.toggle', { id }).catch(() => Alert.alert(playbackFailed, undefined, ok));
+      bridge.call('recordings.toggle', { id }).catch(() => tell(bridge, playbackFailed));
     },
     [bridge],
   );
@@ -88,9 +87,9 @@ export function HistoryList({
     (id: string) => {
       bridge.call('history.retranscribe', { id }).then(
         ({ failure }) => {
-          if (failure) Alert.alert(failure, undefined, ok);
+          if (failure) tell(bridge, failure);
         },
-        () => Alert.alert("Couldn't re-transcribe the dictation. Try again.", undefined, ok),
+        () => tell(bridge, "Couldn't re-transcribe the dictation. Try again."),
       );
     },
     [bridge],
@@ -100,7 +99,7 @@ export function HistoryList({
     (id: string) => {
       bridge
         .call('deletes.delete', { kind: 'dictation', id, text: 'Dictation deleted' })
-        .catch(() => Alert.alert("Couldn't delete the dictation. Try again.", undefined, ok));
+        .catch(() => tell(bridge, "Couldn't delete the dictation. Try again."));
     },
     [bridge],
   );
@@ -210,9 +209,9 @@ const HistoryRow = memo(function HistoryRow({
     bridge.call('history.saveToNotes', { text }).then(
       ({ noteId }) => {
         if (noteId) void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
-        else Alert.alert("Couldn't save the note. Try again.", undefined, ok);
+        else tell(bridge, "Couldn't save the note. Try again.");
       },
-      () => Alert.alert("Couldn't save the note. Try again.", undefined, ok),
+      () => tell(bridge, "Couldn't save the note. Try again."),
     );
   };
 

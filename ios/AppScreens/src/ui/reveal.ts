@@ -22,3 +22,9 @@ export function revealOffset(
   const offset = Math.min(Math.max(0, wanted), end);
   return offset === view.offset ? null : offset;
 }
+
+/** Only a keyboard docked to the bottom takes space away from the editor's button. */
+export function keyboardCover(screenHeight: number, frame: { screenY: number; height: number }): number {
+  if (frame.screenY + frame.height < screenHeight) return 0;
+  return Math.max(0, screenHeight - frame.screenY);
+}

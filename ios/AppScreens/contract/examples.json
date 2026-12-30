@@ -77,13 +77,15 @@
             "notes.promoHidden",
             "usage.days",
             "usage.metric",
+            "usage.hiddenProviders",
             "screens.home.tip"
           ]
         },
         "result": {
           "values": {
             "notes.promoHidden": true,
-            "usage.days": 30,
+            "usage.days": 7,
+            "usage.hiddenProviders": "claude_api",
             "usage.metric": "Requests",
             "screens.home.tip": null
           }
@@ -580,6 +582,12 @@
       {
         "params": {
           "originalId": "v-2",
+          "original": {
+            "id": "v-2",
+            "term": "TalkMate",
+            "aliases": [],
+            "addedFromSuggestion": true
+          },
           "term": "Priya Raghunathan",
           "misspellings": null
         },
@@ -632,6 +640,13 @@
       {
         "params": {
           "originalId": "s-2",
+          "original": {
+            "id": "s-2",
+            "phrase": "email sign off",
+            "typedVersion": null,
+            "replacement": "Best regards,\nSam",
+            "aliases": []
+          },
           "phrase": "sign off",
           "replacement": "Best,\nSam",
           "typedVersion": "eml",
@@ -883,7 +898,7 @@
               }
             }
           ],
-          "busy": false,
+          "busy": true,
           "importing": {
             "progress": 0.5
           }
@@ -2073,7 +2088,7 @@
               }
             }
           ],
-          "busy": false,
+          "busy": true,
           "importing": {
             "progress": 0.5
           }

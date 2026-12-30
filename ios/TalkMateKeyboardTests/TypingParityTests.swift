@@ -99,6 +99,7 @@ final class TypedKeyboard {
         field.text = text
         field.textContentType = contentType
         controller.dictionary = dictionary ?? TypingDictionary(journalURL: nil)
+        controller.emojiHistory = KeyboardEmojiHistory(defaults: nil)
         controller.readSettings = {
             var settings = Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
             if returnSelection { settings.insert(.returnSelection) }
@@ -403,6 +404,24 @@ struct ReturnSelectionTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(keyboard.bar.showsDeselect)
+    }
+
+    @Test func deselectRestoresInlineEmojiSearch() async throws {
+        let keyboard = try TypedKeyboard("Try this! ", returnSelection: true)
+        func waitForResults() async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !keyboard.bar.subviews.contains(where: { $0 is InlineEmojiStrip && !$0.isHidden }) {
+                try #require(ContinuousClock.now < deadline)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        keyboard.type(":smil")
+        try await waitForResults()
+        try await selectWord(on: keyboard, suffix: "smil")
+        #expect(!keyboard.bar.subviews.contains { $0 is InlineEmojiStrip && !$0.isHidden })
+        keyboard.bar.onDeselect?()
+        try await waitForResults()
+        #expect(keyboard.field.contents == "Try this! :smil")
     }
 
     @Test func selectingTheWholeVisibleWindowAllowsDeselectAndReselect() async throws {

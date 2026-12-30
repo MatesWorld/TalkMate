@@ -205,6 +205,7 @@ final class KeyboardViewController: UIInputViewController {
         let word: TypingWord?
         let slots: [(suggestion: KeyboardBarView.Suggestion, choice: Choice)]
         var shortcut: TypedShortcuts.Match? = nil
+        var emojiSearch: InlineEmojiSearch? = nil
     }
     /// After Delete removes a correction's separator, the bar offers the original word.
     private struct AutocorrectionRevert {
@@ -424,7 +425,7 @@ final class KeyboardViewController: UIInputViewController {
         if fullAccess { KeyboardPreferences.markKeyboardReady() }
         // What dictation still needs set up shows as the keyboard appears, before a tap on Talk
         // leaves for TalkMate.
-        if let setup = blocker, setup.setup != nil { flash(setup.message, long: true) }
+        if let setup = blocker, setup.setup != nil { bar.flash(setup.message, seconds: 5, setupHint: true) }
         poll?.cancel()
         poll = Task { [weak self] in
             // The first poll needs the store, which dictation reads the settings from.
@@ -2465,9 +2466,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A single pair of choices takes precedence over spelling guesses, including a duplicate
     /// replacement from Apple's lexicon. Don't pass either string to typing history.
-    private func showShortcut() -> Bool {
+    private func showShortcut(at anchor: TypingAnchor) -> Bool {
         guard allowsShortcuts else { return false }
-        let anchor = typingAnchor()
         if keptShortcutAt == anchor {
             clearSuggestions()
             return true
@@ -2517,24 +2517,50 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func showSuggestions(_ value: SuggestedReplacement) {
         replacement = value
-        bar.show(value.slots.map(\.suggestion))
+        bar.show(value.slots.map(\.suggestion), emojiSearch: value.emojiSearch != nil)
     }
     /// Spell checking runs on the main thread, so it waits for the key's touch to finish instead of
     /// holding up the next one, and a burst of keys checks only the last word typed.
     /// Off while dictating.
     private func refreshSuggestions() {
         invalidateSuggestions()
-        guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive else { bar.show([]); return }
+        guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, !secureField else { bar.show([]); return }
         if hasSwipeAlternatives { showSwipeAlternatives(); return }
-        if showCorrectionUndo() || showShortcut() { return }
+        let anchor = typingAnchor()
+        if showCorrectionUndo() || showShortcut(at: anchor) { return }
         guard supportsSuggestions else { bar.show([]); return }
+        if let search = InlineEmojiSearch(before: anchor.before, after: anchor.after, selection: anchor.selection),
+           allowsInlineEmoji {
+            searchEmojiInBar(search, at: anchor)
+            return
+        }
+        bar.endEmojiSearch()
         scheduleSuggestions()
+    }
+
+    /// Don't wait for the spelling delay. Like the picker, search off the typing thread.
+    private func searchEmojiInBar(_ search: InlineEmojiSearch, at anchor: TypingAnchor) {
+        // The host echoes each edit through textDidChange. Mark this anchor pending so
+        // that echo neither restarts the search nor accepts a choice from the previous row.
+        replacement = .init(anchor: anchor, word: nil, slots: [], emojiSearch: search)
+        let tones = emojiHistory.tones, usage = emojiHistory.usage
+        suggestionTask = Task { [weak self, assistant] in
+            let matches = await assistant.searchEmoji(search.query, preferredTones: tones, usage: usage, inline: true)
+            guard !Task.isCancelled, let self else { return }
+            self.suggestionTask = nil
+            guard self.typingAnchor() == anchor, self.allowsInlineEmoji else { self.clearSuggestions(); return }
+            let slots = matches.map { match in
+                (KeyboardBarView.Suggestion(title: match.symbol, kind: .emoji, accessibilityLabel: match.name),
+                 SuggestedReplacement.Choice.emoji(match.symbol))
+            }
+            self.showSuggestions(.init(anchor: anchor, word: nil, slots: slots, emojiSearch: search))
+        }
     }
 
     /// Long misspellings need a more expensive fallback search. Let rapid taps coalesce
     /// before starting it. A late model result joins the pending check for the current text.
     private func scheduleSuggestions() {
-        guard suggestionTask == nil, swipeTask == nil, !hasSwipeAlternatives else { return }
+        guard suggestionTask == nil, swipeTask == nil, !hasSwipeAlternatives, replacement?.emojiSearch == nil else { return }
         let pause: Duration = if !TypingDictionary.warmed {
             .milliseconds(300)
         } else if wordTaps.count >= 8 {
@@ -2561,11 +2587,11 @@ final class KeyboardViewController: UIInputViewController {
         return true
     }
     private func updateSuggestions() {
-        if showCorrectionUndo() || showShortcut() { return }
+        let anchor = typingAnchor()
+        if showCorrectionUndo() || showShortcut(at: anchor) { return }
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive, supportsSuggestions else { bar.show([]); return }
         if showRetroactiveBar() { return }
         guard settings.contains(.predictiveText) else { bar.show([]); return }
-        let anchor = typingAnchor()
         if let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection) {
             let completing = word.trailingSpace.isEmpty
             let result = dictionary.suggestions(for: word.word, completing: completing, before: anchor.before,
@@ -2585,7 +2611,7 @@ final class KeyboardViewController: UIInputViewController {
                !(autocorrection.map { $0.caseInsensitiveCompare(word.word) != .orderedSame } ?? false),
                let library = EmojiLibrary.shared,
                let entry = EmojiSuggester.forWord(EmojiText.fold(word.word), library: library, limit: 1).first {
-                let symbol = library.entries[entry].emoji
+                let symbol = library.preferred(library.entries[entry].emoji, tones: emojiHistory.tones)
                 let emojiSlot: (KeyboardBarView.Suggestion, SuggestedReplacement.Choice) = (
                     .init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)),
                     .emoji(symbol)
@@ -2622,7 +2648,7 @@ final class KeyboardViewController: UIInputViewController {
                 let entries = EmojiSuggester.forFinishedWord(before, library: library, limit: boundarySlots.isEmpty ? 3 : 1)
                 if !entries.isEmpty {
                     let emojiSlots: [(KeyboardBarView.Suggestion, SuggestedReplacement.Choice)] = entries.map { entry in
-                        let symbol = library.entries[entry].emoji
+                        let symbol = library.preferred(library.entries[entry].emoji, tones: emojiHistory.tones)
                         return (.init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)), .emoji(symbol))
                     }
                     if boundarySlots.isEmpty {
@@ -2783,7 +2809,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         if case .emoji(let symbol) = value.slots[index].choice {
-            guard supportsSuggestions else { clearSuggestions(); return }
+            guard allowsInlineEmoji else { clearSuggestions(); return }
             clearSuggestions()
             revert = nil
             retroactiveState.clearTransient()
@@ -2792,15 +2818,16 @@ final class KeyboardViewController: UIInputViewController {
             swipedWord = nil
             dictionary.didFinish(nil)
             dictionary.touch?.learner.forget()
-            let space = textDocumentProxy.documentContextAfterInput?.first?.isWhitespace != true ? " " : ""
-            if let word = value.word, word.trailingSpace.isEmpty {
-                for _ in word.word { textDocumentProxy.deleteBackward() }
-                textDocumentProxy.insertText(symbol + space)
-                revert = .init(anchor: typingAnchor(), original: word.word, correction: symbol, inserted: symbol + space, learns: false)
-            } else {
-                textDocumentProxy.insertText(symbol + space)
+            let space = value.emojiSearch == nil && value.anchor.after?.first?.isWhitespace != true ? " " : ""
+            let original = value.emojiSearch?.typed ?? value.word.flatMap { $0.trailingSpace.isEmpty ? $0.word : nil }
+            if let original {
+                for _ in original { textDocumentProxy.deleteBackward() }
             }
-            UserDefaults.standard.set(EmojiGroup.recording(symbol, in: Self.recentEmoji), forKey: Self.recentEmojiKey)
+            textDocumentProxy.insertText(symbol + space)
+            if let original {
+                revert = .init(anchor: typingAnchor(), original: original, correction: symbol, inserted: symbol + space, learns: false)
+            }
+            emojiHistory.record(symbol)
             lastSpace = .distantPast
             updateShift(); rebuildKeys(); refreshClipboardOffer()
             syncNeuralTypingLM()
@@ -2978,9 +3005,9 @@ final class KeyboardViewController: UIInputViewController {
     }
     /// The swipe's other readings in the bar; picking one puts it in the word's place.
     private func showSwipeAlternatives() {
-        if showShortcut() { return }
-        guard let swiped = swipedWord, !swiped.alternatives.isEmpty else { return }
         let anchor = typingAnchor()
+        if showShortcut(at: anchor) { return }
+        guard let swiped = swipedWord, !swiped.alternatives.isEmpty else { return }
         guard let word = TypingWord(before: anchor.before, after: anchor.after, selection: anchor.selection) else { return }
         // The likeliest in the centre, as on Apple's bar.
         let ordered = swiped.alternatives.count >= 2 ? [swiped.alternatives[1], swiped.alternatives[0]] + swiped.alternatives.dropFirst(2)
@@ -3029,17 +3056,7 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: Emoji
 
-    /// Recently chosen emoji, kept in the keyboard's own container so they work without Full Access.
-    private static let recentEmojiKey = "emoji.recents"
-    private static var recentEmoji: [String] {
-        UserDefaults.standard.stringArray(forKey: recentEmojiKey) ?? EmojiGroup.defaultRecents
-    }
-    /// Saved skin-tone choices `[baseEmoji: variant]`, kept locally so they work without Full Access.
-    private static let emojiSkinTonesKey = "emoji.skinTones"
-    private static var emojiSkinTones: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: emojiSkinTonesKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: emojiSkinTonesKey) }
-    }
+    lazy var emojiHistory = KeyboardEmojiHistory.shared
 
     /// Catalog sections, loaded once per keyboard process; recents show immediately without them.
     private var emojiSections: [(group: EmojiGroup, emoji: [String])]?
@@ -3085,22 +3102,30 @@ final class KeyboardViewController: UIInputViewController {
 
     private func loadEmojiCatalogIfNeeded(into picker: EmojiKeyboardView, resetPosition: Bool) {
         if let sections = emojiSections {
-            picker.show(recents: Self.recentEmoji, sections: sections)
+            picker.show(recents: emojiHistory.frequentlyUsed, sections: sections)
             if resetPosition { picker.resetPosition() }
             return
         }
-        picker.show(recents: Self.recentEmoji, sections: [])
+        picker.show(recents: emojiHistory.frequentlyUsed, sections: [])
         if resetPosition { picker.resetPosition() }
         guard emojiSectionsTask == nil else { return }
-        let tones = Self.emojiSkinTones
         // Its own task: starting a search must not discard the catalog load.
         emojiSectionsTask = Task { [weak self] in
             guard let self else { return }
+            let tones = self.emojiHistory.tones
             let sections = await self.assistant.emojiSections(preferredTones: tones)
-            self.emojiSections = sections
+            guard !Task.isCancelled else { return }
             self.emojiSectionsTask = nil
+            // A long press in Frequently Used may have changed the tone while the grid loaded.
+            guard tones == self.emojiHistory.tones else {
+                if self.emojiOpen, let picker = self.emojiPicker {
+                    self.loadEmojiCatalogIfNeeded(into: picker, resetPosition: false)
+                }
+                return
+            }
+            self.emojiSections = sections
             guard self.emojiOpen else { return }
-            self.emojiPicker?.show(recents: Self.recentEmoji, sections: sections)
+            self.emojiPicker?.show(recents: self.emojiHistory.frequentlyUsed, sections: sections)
         }
     }
 
@@ -3119,12 +3144,10 @@ final class KeyboardViewController: UIInputViewController {
         clearSuggestions(); hideUndo(); hideAllowPasteNotice(); revert = nil; retroactiveState.cursorMoved(); finishedWord = nil; wordTaps = []; swipedWord = nil
         dictionary.touch?.learner.forget(); textDocumentProxy.insertText(emoji)
         refreshClipboardOffer()
+        guard !secureField else { return }
         // The emoji keyboard's recent emoji update the next time it opens, as on Apple's keyboard.
-        UserDefaults.standard.set(EmojiGroup.recording(emoji, in: Self.recentEmoji), forKey: Self.recentEmojiKey)
+        emojiHistory.record(emoji, preferredBase: preferredBase)
         if let base = preferredBase {
-            var tones = Self.emojiSkinTones
-            if emoji == base { tones.removeValue(forKey: base) } else { tones[base] = emoji }
-            Self.emojiSkinTones = tones
             if var sections = emojiSections {
                 let library = EmojiLibrary.shared
                 for index in sections.indices {
@@ -3153,7 +3176,7 @@ final class KeyboardViewController: UIInputViewController {
         switch hold {
         case .began(let point):
             let recents = ensureEmojiRecents()
-            recents.show(Array(Self.recentEmoji.prefix(8)))
+            recents.show(Array(emojiHistory.recents.prefix(8)))
             recents.frame = keys.bounds
             recents.isHidden = false
             recents.select(at: point)
@@ -3543,10 +3566,10 @@ final class KeyboardViewController: UIInputViewController {
         emojiPicker?.configure(query: query)
         // Without a query the search strip starts with faces, so there is nothing to search.
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let tones = Self.emojiSkinTones
+        let tones = emojiHistory.tones, usage = emojiHistory.usage
         emojiTask = Task { [weak self] in
             guard let self else { return }
-            let entries = await self.assistant.searchEmoji(query, preferredTones: tones)
+            let entries = await self.assistant.searchEmoji(query, preferredTones: tones, usage: usage)
             guard !Task.isCancelled, self.emojiSearchOpen, self.emojiGeneration == generation else { return }
             self.emojiPicker?.showResults(entries)
         }
@@ -3663,6 +3686,50 @@ final class KeyboardViewController: UIInputViewController {
         rebuildKeys()
         refreshClipboardOffer()
         refreshSuggestions()
+    }
+}
+
+/// Shared across keyboard presentations, kept in the extension so it works without Full Access.
+@MainActor
+final class KeyboardEmojiHistory {
+    static let shared = KeyboardEmojiHistory(defaults: .standard)
+    private let defaults: UserDefaults?
+    private(set) var recents: [String]
+    private(set) var tones: [String: String]
+    private(set) var usage: EmojiUsage
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        let saved = defaults?.stringArray(forKey: "emoji.recents") ?? EmojiGroup.defaultRecents
+        let preferred = defaults?.dictionary(forKey: "emoji.skinTones") as? [String: String] ?? [:]
+        tones = preferred
+        recents = Self.display(saved, tones: preferred)
+        usage = defaults?.data(forKey: "emoji.usage").flatMap { try? JSONDecoder().decode(EmojiUsage.self, from: $0) } ?? EmojiUsage()
+    }
+
+    /// Holding the emoji key still offers the last eight picks in order. The grid starts
+    /// with favourites, then fills any spare spaces with recent picks and familiar defaults.
+    var frequentlyUsed: [String] {
+        let favourites = usage.scores().sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        return Self.display(favourites.map(\.key) + recents + EmojiGroup.defaultRecents, tones: tones)
+    }
+
+    private static func display(_ symbols: [String], tones: [String: String]) -> [String] {
+        var seen: Set<String> = []
+        return Array(symbols.map(EmojiText.withoutSkinTone)
+            .filter { seen.insert($0).inserted }.map { tones[$0] ?? $0 }.prefix(30))
+    }
+
+    func record(_ symbol: String, preferredBase: String? = nil) {
+        if let base = preferredBase {
+            tones[base] = base == symbol ? nil : symbol
+            defaults?.set(tones, forKey: "emoji.skinTones")
+        }
+        let base = EmojiText.withoutSkinTone(symbol)
+        recents = EmojiGroup.recording(tones[base] ?? base, in: recents)
+        defaults?.set(recents, forKey: "emoji.recents")
+        usage.record(base)
+        defaults?.set(try? JSONEncoder().encode(usage), forKey: "emoji.usage")
     }
 }
 

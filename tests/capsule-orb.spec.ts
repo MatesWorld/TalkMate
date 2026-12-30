@@ -1,3 +1,4 @@
+import { hideDuringSettingsRead, openIndicator } from "./indicator";
 import { test, expect } from "@playwright/test";
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -5,92 +6,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     `capsule ring responds, runs a light while processing, and resets with ${reducedMotion} motion`,
     { tag: "@webkit" },
     async ({ page }) => {
-      await page.emulateMedia({ reducedMotion });
-      await page.addInitScript(() => {
-        let nextId = 1;
-        const callbacks = new Map<number, (event: unknown) => void>();
-        const listeners = new Map<number, { event: string; handler: number }>();
-        const pendingFrames = new Set<number>();
-        const requestFrame = window.requestAnimationFrame.bind(window);
-        const cancelFrame = window.cancelAnimationFrame.bind(window);
-        window.requestAnimationFrame = (callback) => {
-          const id = requestFrame((time) => {
-            pendingFrames.delete(id);
-            callback(time);
-          });
-          pendingFrames.add(id);
-          return id;
-        };
-        window.cancelAnimationFrame = (id) => {
-          pendingFrames.delete(id);
-          cancelFrame(id);
-        };
-        let presentation = 0;
-        const settingsControl = {
-          reads: 0,
-          hold: false,
-          release: undefined as (() => void) | undefined,
-        };
-        Object.assign(window, {
-          settingsControl,
-          pendingFrameCount: () => pendingFrames.size,
-          emitNative: (event: string, payload: unknown) => {
-            if (event === "show-overlay")
-              payload = {
-                visible: true,
-                presentation: ++presentation,
-                state: payload,
-              };
-            if (event === "hide-overlay") payload = ++presentation;
-            if (event === "overlay-parked") payload = [presentation, false];
-            for (const [id, listener] of listeners) {
-              if (listener.event === event)
-                callbacks.get(listener.handler)?.({ id, event, payload });
-            }
-          },
-          __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-          __TAURI_INTERNALS__: {
-            metadata: { currentWindow: { label: "overlay" } },
-            transformCallback: (callback: (event: unknown) => void) => {
-              const id = nextId++;
-              callbacks.set(id, callback);
-              return id;
-            },
-            invoke: async (command: string, args: any) => {
-              if (command === "plugin:event|listen") {
-                const id = nextId++;
-                listeners.set(id, args);
-                return id;
-              }
-              if (command === "plugin:event|unlisten")
-                listeners.delete(args.eventId);
-              if (command === "get_app_settings") {
-                settingsControl.reads++;
-                if (settingsControl.hold)
-                  await new Promise<void>((resolve) => {
-                    settingsControl.release = resolve;
-                  });
-                return {
-                  app_language: "en",
-                  theme: "dark",
-                  push_to_talk: true,
-                  dictation_indicator: "orb",
-                  live_transcription: true,
-                };
-              }
-              if (command === "get_overlay_state")
-                return {
-                  visible: true,
-                  presentation,
-                  state: "recording",
-                  latched: false,
-                };
-              return null;
-            },
-          },
-        });
-      });
-      await page.goto("/src/overlay/index.html");
+      const pendingFrames = await openIndicator(page, "orb", reducedMotion);
       const orb = page.locator("[data-dictation-orb]");
       await expect(orb).toHaveCount(1);
       // Share of the canvas the ring lights: speech bends the loop and pulls
@@ -127,8 +43,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             bottom / top,
           );
         });
-      const pendingFrames = () =>
-        page.evaluate(() => (window as any).pendingFrameCount());
       const speak = () =>
         page.evaluate(() =>
           (window as any).emitNative("mic-level", Array(16).fill(0.8)),
@@ -218,27 +132,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         (window as any).emitNative("overlay-latched", false),
       );
 
-      // State changes share one settings read, and a delayed read cannot reveal
-      // the capsule again after the backend has hidden it.
-      const readsBefore = await page.evaluate(() => {
-        const control = (window as any).settingsControl;
-        control.hold = true;
-        return control.reads;
-      });
-      await page.evaluate(() => {
-        (window as any).emitNative("show-overlay", "transcribing");
-        (window as any).emitNative("show-overlay", "processing");
-      });
-      await expect(orb).toHaveCount(1);
-      expect(
-        await page.evaluate(() => (window as any).settingsControl.reads),
-      ).toBe(readsBefore + 1);
-      await page.evaluate(async () => {
-        (window as any).emitNative("hide-overlay", null);
-        const control = (window as any).settingsControl;
-        control.hold = false;
-        control.release();
-      });
+      await hideDuringSettingsRead(page, () => expect(orb).toHaveCount(1));
       await expect(orb).toHaveCount(0);
       await expect.poll(pendingFrames).toBe(0);
 

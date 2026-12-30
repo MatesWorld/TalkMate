@@ -1,3 +1,5 @@
+import { initWithEvents } from "./nativeEvents";
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 /** The native side: whether TalkMate is paused, and the calls made. */
@@ -6,16 +8,8 @@ async function mockNative(
   paused: boolean,
   shows: "Home" | "Banner" = "Home",
 ) {
-  await page.addInitScript((paused) => {
-    let nextId = 1;
-    const callbacks = new Map<number, (event: unknown) => void>();
-    const listeners = new Map<number, { event: string; handler: number }>();
-    const emit = (event: string, payload: unknown) => {
-      for (const [id, listener] of listeners) {
-        if (listener.event === event)
-          callbacks.get(listener.handler)?.({ id, event, payload });
-      }
-    };
+  await initWithEvents(page, paused, (events, paused) => {
+    const { emit } = events;
     const native = {
       paused,
       calls: [] as { command: string; args: unknown }[],
@@ -31,20 +25,12 @@ async function mockNative(
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: "main" } },
-        transformCallback(callback: (event: unknown) => void) {
-          const id = nextId++;
-          callbacks.set(id, callback);
-          return id;
-        },
+        transformCallback: events.transformCallback,
         async invoke(command: string, args: any) {
           native.calls.push({ command, args });
-          if (command === "plugin:event|listen") {
-            const id = nextId++;
-            listeners.set(id, args);
-            return id;
-          }
+          if (command === "plugin:event|listen") return events.listen(args);
           if (command === "plugin:event|unlisten")
-            listeners.delete(args.eventId);
+            events.unlisten(args.eventId);
           if (command === "get_paused") return native.paused;
           if (command === "set_paused") native.setPaused(args.paused);
           if (command === "get_dictation_readiness") return "ready";
@@ -65,20 +51,12 @@ async function mockNative(
         },
       },
     });
-  }, paused);
+  });
   await page.route("**/pause-test", (route) =>
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-      import * as RefreshRuntime from '/@react-refresh';
-      RefreshRuntime.injectIntoGlobalHook(window);
-      window.$RefreshReg$ = () => {};
-      window.$RefreshSig$ = () => type => type;
-      window.__vite_plugin_react_preamble_installed__ = true;
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-      await import('/src/App.css');
-      await import('/src/i18n/index.ts');
+      ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: {
         push_to_talk: true,

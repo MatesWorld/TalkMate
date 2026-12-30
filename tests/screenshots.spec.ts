@@ -1,3 +1,5 @@
+import { initWithEvents } from "./nativeEvents";
+import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 
 // A 1×1 PNG, served for every screenshot file.
@@ -16,71 +18,53 @@ async function mockNative(page: Page, label: string, os = "macos") {
   await page.route("**/shots/**", (route) =>
     route.fulfill({ contentType: "image/png", body: PNG }),
   );
-  await page.addInitScript(
-    ({ label, os }) => {
-      let nextId = 1;
-      const callbacks = new Map<number, (event: unknown) => void>();
-      const listeners = new Map<number, { event: string; handler: number }>();
-      const native = {
-        overlay: {
-          visible: false,
-          presentation: 0,
-          state: "recording",
-          latched: false,
+  await initWithEvents(page, { label, os }, (events, { label, os }) => {
+    const native = {
+      overlay: {
+        visible: false,
+        presentation: 0,
+        state: "recording",
+        latched: false,
+      },
+      calls: [] as { command: string; args: any }[],
+      emit: events.emit,
+      // A drag ends when the test says so.
+      endDrag: () => {},
+    };
+    Object.assign(window, {
+      native,
+      __TAURI_OS_PLUGIN_INTERNALS__: { os_type: os, platform: os },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label } },
+        convertFileSrc: (name: string, protocol: string) => {
+          if (protocol !== "talkmate-media" || !/^s\d+\.png$/.test(name))
+            throw new Error("Expected a screenshot ID");
+          return `/shots/${name}`;
         },
-        calls: [] as { command: string; args: any }[],
-        emit(event: string, payload: unknown) {
-          for (const [id, listener] of listeners)
-            if (listener.event === event)
-              callbacks.get(listener.handler)?.({ id, event, payload });
+        transformCallback: events.transformCallback,
+        async invoke(command: string, args: any) {
+          if (command === "plugin:event|listen") return events.listen(args);
+          native.calls.push({ command, args });
+          if (command === "get_app_settings")
+            return { app_language: "en", theme: "light" };
+          if (command === "get_overlay_state") return native.overlay;
+          if (
+            command === "cancel_operation" ||
+            command === "dismiss_overlay_presentation"
+          )
+            native.emit("hide-overlay", native.overlay.presentation + 1);
+          if (command === "drag_screenshots")
+            return new Promise<null>((resolve) => {
+              native.endDrag = () => resolve(null);
+            });
+          if (command === "save_dictation_to_notes")
+            return { id: "n1", html: "", createdAt: "", updatedAt: "" };
+          return null;
         },
-        // A drag ends when the test says so.
-        endDrag: () => {},
-      };
-      Object.assign(window, {
-        native,
-        __TAURI_OS_PLUGIN_INTERNALS__: { os_type: os, platform: os },
-        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-        __TAURI_INTERNALS__: {
-          metadata: { currentWindow: { label } },
-          convertFileSrc: (name: string, protocol: string) => {
-            if (protocol !== "talkmate-media" || !/^s\d+\.png$/.test(name))
-              throw new Error("Expected a screenshot ID");
-            return `/shots/${name}`;
-          },
-          transformCallback(callback: (event: unknown) => void) {
-            const id = nextId++;
-            callbacks.set(id, callback);
-            return id;
-          },
-          async invoke(command: string, args: any) {
-            if (command === "plugin:event|listen") {
-              const id = nextId++;
-              listeners.set(id, args);
-              return id;
-            }
-            native.calls.push({ command, args });
-            if (command === "get_app_settings")
-              return { app_language: "en", theme: "light" };
-            if (command === "get_overlay_state") return native.overlay;
-            if (
-              command === "cancel_operation" ||
-              command === "dismiss_overlay_presentation"
-            )
-              native.emit("hide-overlay", native.overlay.presentation + 1);
-            if (command === "drag_screenshots")
-              return new Promise<null>((resolve) => {
-                native.endDrag = () => resolve(null);
-              });
-            if (command === "save_dictation_to_notes")
-              return { id: "n1", html: "", createdAt: "", updatedAt: "" };
-            return null;
-          },
-        },
-      });
-    },
-    { label, os },
-  );
+      },
+    });
+  });
 }
 
 const callsTo = (page: Page, command: string) =>
@@ -519,15 +503,7 @@ test("history shows a dictation's screenshots, opens the viewer at a marker, and
     route.fulfill({
       contentType: "text/html",
       body: `<html><body><div id="root"></div><script type="module">
-  import * as RefreshRuntime from '/@react-refresh';
-  RefreshRuntime.injectIntoGlobalHook(window);
-  window.$RefreshReg$ = () => {};
-  window.$RefreshSig$ = () => type => type;
-  window.__vite_plugin_react_preamble_installed__ = true;
-  const { default: React } = await import('/node_modules/.vite/deps/react.js');
-  const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
-  await import('/src/App.css');
-  await import('/src/i18n/index.ts');
+  ${reactBoot}
   const { TranscriptList } = await import('/src/components/home/TranscriptList.tsx');
   const entries = [{ id: 1, file_name: 'a.wav', timestamp: 1788000000, saved: false, title: '',
     transcription_text: ${JSON.stringify(TEXT)}, post_processed_text: null, post_process_prompt: null,

@@ -66,6 +66,25 @@ function Find-DevCommand {
     return $null
 }
 
+function Get-VCRuntimeDirectories {
+    param([Parameter(Mandatory = $true)][string]$VsRoot)
+    $versionFile = Join-Path $VsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
+    $version = (Get-Content -LiteralPath $versionFile -ErrorAction Stop).Trim()
+    $root = Join-Path $VsRoot "VC\Redist\MSVC\$version\x64"
+    # The VC generation folder changes, but the runtime DLL names stay stable.
+    foreach ($component in @(
+        @{ Filter = "Microsoft.VC*.CRT"; File = "msvcp140.dll" },
+        @{ Filter = "Microsoft.VC*.OpenMP"; File = "vcomp140.dll" }
+    )) {
+        $directory = Get-ChildItem -LiteralPath $root -Directory -Filter $component.Filter -ErrorAction Stop |
+            Sort-Object Name | Select-Object -Last 1
+        if (-not $directory -or -not (Test-Path -LiteralPath (Join-Path $directory.FullName $component.File) -PathType Leaf)) {
+            throw "VC++ runtime $($component.File) not found under: $root"
+        }
+        $directory.FullName
+    }
+}
+
 # Changes only this process's environment. No downloads, installs or builds.
 function Initialize-WindowsDevEnvironment {
     param([Parameter(Mandatory = $true)][string]$RepoRoot, [switch]$NativeOnly)
@@ -178,22 +197,9 @@ function Initialize-WindowsDevEnvironment {
         }
         if (-not $sdkReady) { $issues.Add("In Visual Studio Installer, add or repair the Windows 10/11 SDK.") }
 
-        $versionFile = Join-Path $vsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
-        if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
-            $redistVersion = (Get-Content -LiteralPath $versionFile).Trim()
-            $redistRoot = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
-            foreach ($component in @(
-                @{ Filter = "Microsoft.VC*.CRT"; File = "msvcp140.dll" },
-                @{ Filter = "Microsoft.VC*.OpenMP"; File = "vcomp140.dll" }
-            )) {
-                $directory = Get-ChildItem -LiteralPath $redistRoot -Directory -Filter $component.Filter -ErrorAction SilentlyContinue |
-                    Sort-Object Name | Select-Object -Last 1
-                if ($directory -and (Test-Path -LiteralPath (Join-Path $directory.FullName $component.File) -PathType Leaf)) {
-                    $redistDirectories += $directory.FullName
-                }
-            }
-        }
-        if ($redistDirectories.Count -ne 2) { $issues.Add("Repair the Visual Studio C++ runtime files (CRT and OpenMP).") }
+        try {
+            $redistDirectories = @(Get-VCRuntimeDirectories -VsRoot $vsRoot)
+        } catch { $issues.Add("Repair the Visual Studio C++ runtime files (CRT and OpenMP).") }
     }
 
     if ($issues.Count) {

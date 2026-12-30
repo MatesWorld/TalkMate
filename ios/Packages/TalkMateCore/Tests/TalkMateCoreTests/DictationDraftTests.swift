@@ -10,6 +10,10 @@ struct DictationDraftTests {
         .init(document: document, before: "👨‍👨‍👦 café ", selection: selection, after: " tomorrow")
     }
 
+    private func probed(_ text: String, before: String = "👨‍👨‍👦 café ", after: String = " tomorrow") -> DictationDraft.Field {
+        .init(document: document, before: before, selection: nil, after: text + after)
+    }
+
     private func marked(_ text: String, before: String = "👨‍👨‍👦 café ", after: String = " tomorrow") -> DictationDraft.Field {
         .init(document: document, before: before + text, selection: nil, after: after)
     }
@@ -24,8 +28,9 @@ struct DictationDraftTests {
         }
         let next = try #require(DictationDraft.reading(windows: windows, completedWindow: false,
                                                        needsTail: true, tail: "second third fourth"))
-        let stable = draft.preview(next, milliseconds: 38_000, in: field())
-        #expect(stable == "first second third")
+        let stable = try #require(draft.preview(next, milliseconds: 38_000, in: field()))
+        #expect(stable.text == "first second third")
+        #expect(stable.selectedRange == NSRange(location: 0, length: 0))
         #expect(DictationDraft.reading(windows: windows, completedWindow: false, needsTail: false, tail: nil) == nil)
         #expect(DictationDraft.reading(windows: windows, completedWindow: true, needsTail: false, tail: nil) == "first")
     }
@@ -34,36 +39,75 @@ struct DictationDraftTests {
         let draft = DictationDraft(field("old"))
         #expect(draft.preview("Try Open Whisper", milliseconds: 0, in: field("old")) == nil)
         let live = try #require(draft.preview("Try Open Whisper", milliseconds: 300, in: field("old")))
-        #expect(live == "Try Open")
+        #expect(live == DictationDraft.Write(text: "Try Open", selectedRange: NSRange(location: 0, length: 0)))
         #expect(draft.firstConfirmedAt == nil)
-        let raw = try #require(draft.preview("Try Open Whisper", milliseconds: nil, in: marked(live)))
+        // Host confirms the initial (0, 0) probe, then advances the caret to the end.
+        #expect(draft.verify(probed(live.text)))
         let first = try #require(draft.firstConfirmedAt)
-        #expect(draft.preview("late reply", milliseconds: 800, in: marked(raw)) == nil)
-        #expect(draft.finish(in: marked(raw)))
-        #expect(!draft.finish(in: marked(raw)))
+        let advance = try #require(draft.advanceCaret(in: probed(live.text)))
+        #expect(advance == DictationDraft.Write(text: "Try Open", selectedRange: NSRange(location: 8, length: 0)))
+        let raw = try #require(draft.preview("Try Open Whisper", milliseconds: nil, in: marked(live.text)))
+        #expect(raw == DictationDraft.Write(text: "Try Open Whisper", selectedRange: NSRange(location: 16, length: 0)))
+        #expect(draft.preview("late reply", milliseconds: 800, in: marked(raw.text)) == nil)
+        #expect(draft.finish(in: marked(raw.text)))
+        #expect(!draft.finish(in: marked(raw.text)))
         #expect(draft.firstConfirmedAt == first)
         let final = marked("Try OpenWhispr")
-        #expect(draft.awaitingCommit(for: "Try OpenWhispr", in: marked(raw)))
+        #expect(draft.awaitingCommit(for: "Try OpenWhispr", in: marked(raw.text)))
         #expect(!draft.awaitingCommit(for: "Try OpenWhispr", in: final))
         #expect(draft.confirms("Try OpenWhispr", in: final))
-        #expect(!draft.confirms("Try OpenWhispr", in: marked(raw)))
+        #expect(!draft.confirms("Try OpenWhispr", in: marked(raw.text)))
     }
 
     @Test func unchangedFinalConfirmsImmediatelyAfterUnmark() throws {
         let draft = DictationDraft(field())
         let raw = try #require(draft.preview("Hello world", milliseconds: nil, in: field()))
-        #expect(draft.matchesShown(raw))
-        #expect(draft.finish(in: marked(raw)))
-        #expect(!draft.awaitingCommit(for: raw, in: marked(raw)))
-        #expect(draft.confirms(raw, in: marked(raw)))
-        #expect(draft.confirms(raw, in: marked(raw), requireWholeText: true))
-        #expect(!draft.confirms(raw, in: marked("Something else")))
+        #expect(!draft.matchesFinalMarked(raw.text))
+        #expect(draft.verify(probed(raw.text)))
+        let advanced = try #require(draft.advanceCaret(in: probed(raw.text)))
+        #expect(advanced.selectedRange == NSRange(location: raw.text.utf16.count, length: 0))
+        #expect(draft.matchesFinalMarked(raw.text))
+        #expect(draft.finish(in: marked(raw.text)))
+        #expect(!draft.awaitingCommit(for: raw.text, in: marked(raw.text)))
+        #expect(draft.confirms(raw.text, in: marked(raw.text)))
+        #expect(draft.confirms(raw.text, in: marked(raw.text), requireWholeText: true))
+        #expect(!draft.confirms(raw.text, in: marked("Something else")))
+    }
+
+    @Test func finalTextMatchingPreviewSuffixWaitsAndNeverAutoSendsStalePreview() throws {
+        let start = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: nil)
+        let draft = DictationDraft(start)
+        let first = try #require(draft.preview("Hi there", milliseconds: nil, in: start))
+        #expect(first.text == "Hi there ")
+        let afterProbe = probed(first.text, before: "Hi ", after: "")
+        #expect(draft.verify(afterProbe))
+        _ = try #require(draft.advanceCaret(in: afterProbe))
+        let stalePreview = marked(first.text, before: "Hi ", after: "")
+        #expect(draft.finish(in: stalePreview))
+
+        // Cleanup trims the leading "Hi ", yielding "there ". The old field "Hi Hi there "
+        // ends with "there " after "Hi ", yet must still wait and must not authorize Send.
+        #expect(draft.awaitingCommit(for: "there ", in: stalePreview))
+        #expect(!draft.confirms("there ", in: stalePreview))
+        #expect(!draft.confirms("there ", in: stalePreview, requireWholeText: true))
+
+        // Once the host actually replaces the marked text, confirmation succeeds.
+        let replaced = marked("there ", before: "Hi ", after: "")
+        #expect(!draft.awaitingCommit(for: "there ", in: replaced))
+        #expect(draft.confirms("there ", in: replaced))
+        #expect(draft.confirms("there ", in: replaced, requireWholeText: true))
     }
 
     @Test func noPartialBeforeStopOrFailedCleanup() throws {
         let draft = DictationDraft(field())
         let raw = try #require(draft.preview("👋🏽", milliseconds: nil, in: field()))
-        #expect(draft.finish(in: marked(raw)))
+        #expect(draft.finish(in: probed(raw.text)))
+        // Finishing directly from the (0, 0) probe waits for the (len, 0) commit.
+        #expect(!draft.matchesFinalMarked(raw.text))
+        #expect(draft.awaitingCommit(for: raw.text, in: probed(raw.text)))
+        #expect(!draft.confirms(raw.text, in: probed(raw.text)))
+        #expect(!draft.awaitingCommit(for: raw.text, in: marked(raw.text)))
+        #expect(draft.confirms(raw.text, in: marked(raw.text), requireWholeText: true))
     }
 
     @Test func invalidationIsPermanent() throws {
@@ -78,26 +122,95 @@ struct DictationDraftTests {
         ] {
             let draft = DictationDraft(field())
             let raw = try #require(draft.preview("raw", milliseconds: nil, in: field()))
-            #expect(draft.verify(marked(raw)))
+            #expect(draft.verify(probed(raw.text)))
+            _ = try #require(draft.advanceCaret(in: probed(raw.text)))
+            #expect(draft.verify(marked(raw.text)))
             #expect(!draft.verify(changed))
-            #expect(!draft.finish(in: marked(raw)))
-            #expect(draft.cancel(in: marked(raw)) == nil)
+            #expect(!draft.finish(in: marked(raw.text)))
+            #expect(draft.cancel(in: marked(raw.text)) == nil)
         }
     }
 
-    @Test func detectsDuplicatingHostOnEmptyAndNonEmptyFields() throws {
+    @Test func plainInsertionHostIsRejectedOnFirstPreviewWithoutDuplicating() throws {
         for initialBefore in ["", "Hi "] {
             let start = DictationDraft.Field(document: document, before: initialBefore, selection: nil, after: nil)
             let draft = DictationDraft(start)
             _ = draft.preview("Try Open Whisper", milliseconds: 0, in: start)
             let first = try #require(draft.preview("Try Open Whisper", milliseconds: 300, in: start))
-            let afterFirst = DictationDraft.Field(document: document, before: initialBefore + first, selection: nil, after: nil)
-            let second = try #require(draft.preview("Try Open Whisper", milliseconds: nil, in: afterFirst))
-            let duplicated = DictationDraft.Field(document: document, before: initialBefore + first + second, selection: nil, after: nil)
-            #expect(!draft.verify(duplicated))
+            #expect(first.selectedRange == NSRange(location: 0, length: 0))
+            // A host that treats setMarkedText as insertText places `first` before the caret.
+            let plainInserted = DictationDraft.Field(document: document, before: initialBefore + first.text, selection: nil, after: nil)
+            #expect(!draft.verify(plainInserted))
+            #expect(draft.hostRejectedMarking)
             #expect(!draft.active)
-            #expect(!draft.finish(in: duplicated))
+            // No second preview or commit is ever emitted, preventing duplication.
+            #expect(draft.preview("Try Open Whisper", milliseconds: nil, in: plainInserted) == nil)
+            #expect(!draft.finish(in: plainInserted))
         }
+    }
+
+    @Test func externallyCommittedMarkWithUnchangedCaretInvalidatesDraft() throws {
+        let t0 = ContinuousClock.now
+        let draft = DictationDraft(field())
+        let first = try #require(draft.preview("Hello world", milliseconds: nil, in: field(), now: t0))
+        // Host echoes textDidChange and paired selectionDidChange for the (0, 0) probe.
+        #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(10)))
+        #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(12)))
+        // Advance caret to end; host echoes textDidChange + paired selectionDidChange.
+        _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(15)))
+        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(25)))
+        #expect(draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(27)))
+        #expect(draft.active)
+
+        // User taps the end of the preview: the host commits the mark with identical text & caret
+        // and fires an unexplained selectionDidChange. Draft must immediately lose ownership.
+        #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(50)))
+        #expect(!draft.active)
+        #expect(draft.preview("Hello world again", milliseconds: nil, in: marked(first.text), now: t0 + .milliseconds(60)) == nil)
+        #expect(!draft.finish(in: marked(first.text), now: t0 + .milliseconds(60)))
+
+        // Even if the host never sent a paired selectionDidChange, a late tap past the echo window invalidates.
+        let late = DictationDraft(field())
+        let lateFirst = try #require(late.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        #expect(late.noteHostChange(isSelection: false, in: probed(lateFirst.text), now: t0 + .milliseconds(10)))
+        _ = try #require(late.advanceCaret(in: probed(lateFirst.text), now: t0 + .milliseconds(12)))
+        #expect(late.noteHostChange(isSelection: false, in: marked(lateFirst.text), now: t0 + .milliseconds(20)))
+        #expect(!late.noteHostChange(isSelection: true, in: marked(lateFirst.text), now: t0 + .milliseconds(300)))
+        #expect(!late.active)
+
+        // Synchronous advanceCaret inside textDidChange tolerates the probe's queued selectionDidChange.
+        let chained = DictationDraft(field())
+        let chainedFirst = try #require(chained.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        #expect(chained.noteHostChange(isSelection: false, in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
+        _ = try #require(chained.advanceCaret(in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
+        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(6)))
+        #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(7)))
+        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(8)))
+        #expect(chained.active)
+        #expect(!chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(20)))
+        #expect(!chained.active)
+    }
+
+    @Test func cursorTapDuringCaretAdvanceDoesNotPoisonDocumentAsNonMarking() throws {
+        let draft = DictationDraft(field())
+        let first = try #require(draft.preview("Hello", milliseconds: nil, in: field()))
+        #expect(draft.verify(probed(first.text)))
+        _ = try #require(draft.advanceCaret(in: probed(first.text)))
+        // User taps into another document while advanceCaret is in flight.
+        let other = DictationDraft.Field(document: UUID(), before: "elsewhere", selection: nil, after: nil)
+        #expect(!draft.verify(other))
+        #expect(!draft.active)
+        #expect(!draft.hostRejectedMarking)
+
+        // By contrast, a host that duplicates text when advancing is marked as non-marking.
+        let dup = DictationDraft(field())
+        let dupFirst = try #require(dup.preview("Hello", milliseconds: nil, in: field()))
+        #expect(dup.verify(probed(dupFirst.text)))
+        _ = try #require(dup.advanceCaret(in: probed(dupFirst.text)))
+        let duplicated = DictationDraft.Field(document: document, before: "Hello " + dupFirst.text, selection: nil, after: dupFirst.text + " tomorrow")
+        #expect(!dup.verify(duplicated))
+        #expect(!dup.active)
+        #expect(dup.hostRejectedMarking)
     }
 
     @Test func fixedContextWindowTracksGrowingPreviewAndRejectsDuplication() throws {
@@ -106,9 +219,12 @@ struct DictationDraftTests {
         let draft = DictationDraft(start)
         _ = draft.preview("first second third", milliseconds: 0, in: start)
         let first = try #require(draft.preview("first second third", milliseconds: 300, in: start))
+        let probedFirst = DictationDraft.Field(document: document, before: prefix, selection: nil, after: first.text)
+        #expect(draft.verify(probedFirst))
+        _ = try #require(draft.advanceCaret(in: probedFirst))
         let clippedFirst = DictationDraft.Field(
             document: document,
-            before: String((prefix + first).suffix(prefix.count)),
+            before: String((prefix + first.text).suffix(prefix.count)),
             selection: nil,
             after: nil
         )
@@ -116,14 +232,14 @@ struct DictationDraftTests {
         let second = try #require(draft.preview("first second third", milliseconds: nil, in: clippedFirst))
         let clippedSecond = DictationDraft.Field(
             document: document,
-            before: String((prefix + second).suffix(prefix.count)),
+            before: String((prefix + second.text).suffix(prefix.count)),
             selection: nil,
             after: nil
         )
         #expect(draft.verify(clippedSecond))
         let duplicated = DictationDraft.Field(
             document: document,
-            before: String((prefix + first + second).suffix(prefix.count)),
+            before: String((prefix + first.text + second.text).suffix(prefix.count)),
             selection: nil,
             after: nil
         )
@@ -133,12 +249,14 @@ struct DictationDraftTests {
     @Test func cancelRestoresOnlyTheOriginalSelection() throws {
         let draft = DictationDraft(field("🤝"))
         let raw = try #require(draft.preview("Hello", milliseconds: nil, in: field("🤝")))
-        #expect(draft.cancel(in: marked(raw)) == "🤝")
-        #expect(!draft.finish(in: marked(raw)))
+        #expect(draft.verify(probed(raw.text)))
+        _ = try #require(draft.advanceCaret(in: probed(raw.text)))
+        #expect(draft.cancel(in: marked(raw.text)) == "🤝")
+        #expect(!draft.finish(in: marked(raw.text)))
 
         let emptyStart = DictationDraft(field())
         let emptyRaw = try #require(emptyStart.preview("Hello", milliseconds: nil, in: field()))
-        #expect(emptyStart.cancel(in: marked(emptyRaw)) == "")
+        #expect(emptyStart.cancel(in: probed(emptyRaw.text)) == "")
     }
 
     @Test func staleProxySnapshotDoesNotInvalidateAnIncomingMark() throws {
@@ -147,9 +265,11 @@ struct DictationDraftTests {
         #expect(!draft.verify(field()))
         #expect(draft.pending)
         #expect(draft.preview("more", milliseconds: nil, in: field()) == nil)
-        #expect(draft.finish(in: marked(raw)))
-        #expect(draft.awaitingCommit(for: "clean", in: marked(raw)))
-        #expect(!draft.awaitingCommit(for: raw, in: marked(raw)))
+        #expect(draft.verify(probed(raw.text)))
+        _ = try #require(draft.advanceCaret(in: probed(raw.text)))
+        #expect(draft.finish(in: marked(raw.text)))
+        #expect(draft.awaitingCommit(for: "clean", in: marked(raw.text)))
+        #expect(!draft.awaitingCommit(for: raw.text, in: marked(raw.text)))
     }
 
     @Test func ignoredFirstMarkOnlyFallsBackAtTheUnchangedOriginal() throws {
@@ -182,8 +302,10 @@ struct DictationDraftTests {
         for changed in [false, true] {
             let draft = DictationDraft(field("original"))
             let old = try #require(draft.preview("early", milliseconds: nil, in: field("original")))
-            _ = try #require(draft.preview("later", milliseconds: nil, in: marked(old)))
-            let restored = draft.cancel(in: marked(changed ? "user edit" : old))
+            #expect(draft.verify(probed(old.text)))
+            _ = try #require(draft.advanceCaret(in: probed(old.text)))
+            _ = try #require(draft.preview("later", milliseconds: nil, in: marked(old.text)))
+            let restored = draft.cancel(in: marked(changed ? "user edit" : old.text))
             #expect(restored == (changed ? nil : "original"))
         }
     }
@@ -207,8 +329,11 @@ struct DictationDraftTests {
         let start = DictationDraft.Field(document: document, before: "First paragraph\n", selection: nil, after: nil)
         let draft = DictationDraft(start)
         let first = try #require(draft.preview("Hi", milliseconds: nil, in: start))
+        let probedLine = DictationDraft.Field(document: document, before: "First paragraph\n", selection: nil, after: first.text)
+        #expect(draft.verify(probedLine))
+        _ = try #require(draft.advanceCaret(in: probedLine))
         // Host returns only the current line after the newline, shorter than original.before.
-        let currentLine = DictationDraft.Field(document: document, before: first, selection: nil, after: nil)
+        let currentLine = DictationDraft.Field(document: document, before: first.text, selection: nil, after: nil)
         #expect(draft.verify(currentLine))
         #expect(draft.active)
         #expect(draft.finish(in: currentLine))

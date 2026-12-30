@@ -39,6 +39,7 @@ impl Draft {
         let mut next = "";
         let mut next_word_count = 0;
         let mut diverged = false;
+        let mut accepted_divergence = false;
         for (i, (&(start, word), (key, since))) in words
             .iter()
             .zip(&self.words)
@@ -51,6 +52,9 @@ impl Draft {
             if now - *since < if diverged { 700 } else { 300 } {
                 break;
             }
+            if diverged {
+                accepted_divergence = true;
+            }
             next = &text[..start + word.len()];
             next_word_count = i + 1;
         }
@@ -60,7 +64,7 @@ impl Draft {
         // A pause often toggles commas or capitals on every pass. Keep
         // those alone until the final transcript or the next addition,
         // and never shrink back to a prefix of the already-shown words.
-        if !diverged && next_word_count <= shown_words.len() {
+        if !accepted_divergence && next_word_count <= shown_words.len() {
             return None;
         }
         self.shown = next.to_owned();
@@ -199,6 +203,24 @@ mod tests {
         assert_eq!(
             draft.hear("Hello, world foo bar baz", 700).as_deref(),
             Some("Hello, world foo bar")
+        );
+    }
+
+    #[test]
+    fn capitalization_change_with_unstable_revision_never_erases_displayed_words() {
+        let mut draft = Draft::default();
+        assert_eq!(draft.hear("Hello world today", 0), None);
+        assert_eq!(
+            draft.hear("Hello world today", 300).as_deref(),
+            Some("Hello world")
+        );
+        // Capitalization flips on "Hello" while "there" has not reached 700 ms yet.
+        assert_eq!(draft.hear("hello there friend", 400), None);
+        assert_eq!(draft.hear("hello there friend", 1099), None);
+        // Once "there" passes 700 ms, the revision applies cleanly.
+        assert_eq!(
+            draft.hear("hello there friend", 1100).as_deref(),
+            Some("hello there")
         );
     }
 

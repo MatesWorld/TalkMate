@@ -75,7 +75,8 @@ actor SpeechRecognizer {
         var lastPreviewReceived = 0
         var lastPreviewDuration: Double = 0
         var lastPreviewTranscribed = -1
-        var loudest: Float = 0
+        var referenceLevel: Float = 0
+        var everSpoke = false
         var lastSpeechReceived = 0
         var previewing = false
         var stopped = false
@@ -215,16 +216,22 @@ actor SpeechRecognizer {
             if tailReady {
                 let checkedCount = windowMoved ? state.pending.count : min(state.pending.count, max(newSamples, 0))
                 let level = Self.peakFrameRMS(state.pending.suffix(checkedCount))
-                let loudest = max(state.loudest, level)
-                ahead?.loudest = loudest
-                let quiet = max(Float(1e-3), 0.08 * loudest)
+                let elapsedSeconds = Double(max(checkedCount, 0)) / Double(SpeechWindow.sampleRate)
+                let decay = Float(pow(0.5, elapsedSeconds / 2.0))
+                let reference = min(Float(0.1875), max(level, state.referenceLevel * decay))
+                ahead?.referenceLevel = reference
+                let quiet = max(Float(1e-3), 0.08 * reference)
                 let hasSpeech = level >= quiet
-                if hasSpeech { ahead?.lastSpeechReceived = state.received }
+                if hasSpeech {
+                    ahead?.everSpoke = true
+                    ahead?.lastSpeechReceived = state.received
+                }
+                let everSpoke = ahead?.everSpoke ?? false
                 let lastSpeech = ahead?.lastSpeechReceived ?? 0
                 // Skip pure silence before speech starts, and stop re-reading once
                 // 0.4 s of trailing silence has passed (enough for the 0.3 s filter to settle).
                 let trailingSettle = SpeechWindow.sampleRate * 4 / 10
-                let shouldDecode = hasSpeech || (loudest >= 1e-3 && state.lastPreviewReceived < lastSpeech + trailingSettle)
+                let shouldDecode = hasSpeech || (everSpoke && state.lastPreviewReceived < lastSpeech + trailingSettle)
                 if shouldDecode {
                     ranTail = true
                     ahead?.previewing = true
@@ -249,7 +256,9 @@ actor SpeechRecognizer {
                         ahead?.previewing = false
                         ahead?.lastPreviewReceived = audioEnd
                         ahead?.lastPreviewTranscribed = windowStart
-                        ahead?.lastPreviewDuration = Self.milliseconds(started.duration(to: .now)) / 1_000.0
+                        let elapsed = started.duration(to: .now)
+                        ahead?.lastPreviewDuration = Double(elapsed.components.seconds)
+                            + Double(elapsed.components.attoseconds) / 1e18
                     }
                 } else {
                     ahead?.lastPreviewReceived = state.received

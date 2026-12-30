@@ -355,27 +355,28 @@ impl Picture {
         if !self.wanted() {
             return;
         }
+        let raw_lines: Vec<&str> = lines.into_iter().collect();
+        let has_readable_line = raw_lines.iter().any(|line| !line.trim().is_empty());
+        let all_lines = raw_lines.join("\n");
+        // Check and redact secrets across the entire joined OCR text (uncapped
+        // by TEXT_LIMIT) BEFORE filtering lines so secrets split across lines
+        // (e.g. "Password:\nExampleValue") never leak into either the image or
+        // the text excerpt/vocabulary hints.
+        let secret_in_picture = talkmate_core::vocabulary::screen::holds_secret(&all_lines);
+        let redacted_all = talkmate_core::vocabulary::screen::hide_secrets(&all_lines);
         let mut text = String::new();
         let mut seen = HashSet::new();
-        let mut all_lines = String::new();
-        let mut has_readable_line = false;
         let mut text_full = false;
-        for line in lines {
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                has_readable_line = true;
-            }
-            if !all_lines.is_empty() {
-                all_lines.push('\n');
-            }
-            all_lines.push_str(line);
-            if !text_full && kept(line) && seen.insert(trimmed) {
-                text_full = !add(&mut text, line, TEXT_LIMIT);
+        for (raw, redacted) in all_lines.lines().zip(redacted_all.lines()) {
+            let trimmed = redacted.trim();
+            if !text_full
+                && kept(raw)
+                && !matches!(trimmed, "" | "[redacted]" | "[link]")
+                && seen.insert(trimmed)
+            {
+                text_full = !add(&mut text, redacted, TEXT_LIMIT);
             }
         }
-        // Check secrets across the entire joined OCR text (uncapped by TEXT_LIMIT)
-        // so secrets split across lines (e.g. "Password:\nExampleValue") are caught.
-        let secret_in_picture = talkmate_core::vocabulary::screen::holds_secret(&all_lines);
         // Never permit raw pixels if OCR produced zero readable text or found a secret.
         let image = image.filter(|_| self.wants_image() && has_readable_line && !secret_in_picture);
         if !text.is_empty() || image.is_some() {
@@ -509,27 +510,45 @@ impl Shown {
         } else {
             (&mut lines.content, TEXT_LIMIT)
         };
-        let mut full = false;
-        if talkmate_core::vocabulary::screen::holds_secret(part) {
+        let redacted_part = talkmate_core::vocabulary::screen::hide_secrets(part);
+        if redacted_part != part {
             lines.secret_seen = true;
         }
-        for line in part.lines().map(str::trim) {
-            if !line.is_empty() {
-                if talkmate_core::vocabulary::screen::holds_secret(line)
-                    || (!lines.last_line.is_empty()
-                        && talkmate_core::vocabulary::screen::holds_secret(&format!(
-                            "{}\n{line}",
-                            lines.last_line
-                        )))
-                {
-                    lines.secret_seen = true;
-                }
+        let mut full = false;
+        for (raw, redacted) in part
+            .lines()
+            .map(str::trim)
+            .zip(redacted_part.lines().map(str::trim))
+        {
+            let final_line: std::borrow::Cow<'_, str> =
+                if !raw.is_empty() && !lines.last_line.is_empty() {
+                    let pair = format!("{}\n{raw}", lines.last_line);
+                    let redacted_pair = talkmate_core::vocabulary::screen::hide_secrets(&pair);
+                    if redacted_pair != pair {
+                        lines.secret_seen = true;
+                        std::borrow::Cow::Owned(
+                            redacted_pair
+                                .split_once('\n')
+                                .map(|(_, second)| second.trim().to_string())
+                                .unwrap_or_default(),
+                        )
+                    } else {
+                        std::borrow::Cow::Borrowed(redacted)
+                    }
+                } else {
+                    std::borrow::Cow::Borrowed(redacted)
+                };
+            if !raw.is_empty() {
                 lines.last_line.clear();
-                lines.last_line.push_str(line);
+                lines.last_line.push_str(raw);
             }
-            if !full && kept(line) && lines.seen.insert(line.to_string()) {
+            if !full
+                && kept(raw)
+                && !matches!(final_line.as_ref(), "" | "[redacted]" | "[link]")
+                && lines.seen.insert(final_line.to_string())
+            {
                 lines.changed = true;
-                if !add(text, line, limit) {
+                if !add(text, &final_line, limit) {
                     full = true;
                 }
             }
@@ -1035,7 +1054,8 @@ mod tests {
             "secret after TEXT_LIMIT must still suppress raw window image"
         );
 
-        // Secrets split across OCR lines or accessibility elements must suppress the PNG.
+        // Secrets split across OCR lines or accessibility elements must suppress
+        // both the PNG and any leaked text/hints in the outgoing prompt.
         let split_ocr = start_with(PictureMode::OcrAndImage, move |mut job| {
             job.shown.bind(target());
             job.shown.add("Priyanka");
@@ -1050,9 +1070,37 @@ mod tests {
         while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
             std::thread::yield_now();
         }
+        let delivered = pending.try_ocr().unwrap();
         assert!(
-            pending.try_ocr().unwrap().image.is_none(),
+            delivered.image.is_none(),
             "secret split across OCR lines must suppress raw window image"
+        );
+        assert!(
+            !delivered.excerpt.contains("ExampleValue"),
+            "split-line OCR secret must be redacted from excerpt: {:?}",
+            delivered.excerpt
+        );
+        assert!(
+            delivered.terms.iter().all(|t| t.text != "ExampleValue"),
+            "split-line OCR secret must not appear in terms: {:?}",
+            delivered.terms
+        );
+        let prompt = talkmate_core::cleanup::chat::audio_instructions_with_options(
+            talkmate_core::CleanupStyle::SemiFormal,
+            talkmate_core::WritingFormat::General,
+            &delivered
+                .terms
+                .iter()
+                .map(|t| t.text.clone())
+                .collect::<Vec<_>>(),
+            None,
+            &delivered.excerpt,
+            false,
+            &[],
+        );
+        assert!(
+            !prompt.contains("ExampleValue"),
+            "split-line OCR secret must never reach outgoing Realtime prompt"
         );
 
         let split_a11y = start_with(PictureMode::OcrAndImage, move |mut job| {
@@ -1066,10 +1114,14 @@ mod tests {
             );
         })
         .unwrap();
-        let (_, pending) = split_a11y.finish_for(&target(), "", true).unwrap();
+        let (a11y_shown, pending) = split_a11y.finish_for(&target(), "", true).unwrap();
         while READING.load(Ordering::Acquire) || PICTURING.load(Ordering::Acquire) {
             std::thread::yield_now();
         }
+        assert!(
+            !a11y_shown.contains("ExampleValue"),
+            "split-line accessibility secret must be redacted from shown text: {a11y_shown:?}"
+        );
         assert!(
             pending.try_ocr().unwrap().image.is_none(),
             "secret split across accessibility nodes must suppress raw window image"

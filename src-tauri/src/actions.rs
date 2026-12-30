@@ -643,15 +643,41 @@ struct CleanupReport {
     local_retry: Option<CleanupAttempt>,
 }
 
+fn screen_context_permitted(
+    session: &DictationSession,
+    settings: &crate::settings::AppSettings,
+) -> bool {
+    settings.screen_vocabulary && (!session.write || settings.write_screen_text == Some(true))
+}
+
 fn screen_image_permitted(
     session: &DictationSession,
     settings: &crate::settings::AppSettings,
 ) -> bool {
     !session.cloud.paired
         && session.conversation.is_some()
-        && settings.screen_vocabulary
+        && screen_context_permitted(session, settings)
         && settings.realtime_screen_image
-        && (!session.write || settings.write_screen_text == Some(true))
+}
+
+/// Applies current Context awareness, Write screen text, and picture-sharing
+/// settings right before sending context to a model so toggling any of them
+/// off during recording never leaks previously captured screen or cursor text.
+fn apply_current_context_consent<'a>(
+    session: &'a DictationSession,
+    settings: &crate::settings::AppSettings,
+) -> std::borrow::Cow<'a, DictationSession> {
+    if !screen_context_permitted(session, settings) {
+        let mut sanitized = session.clone();
+        sanitized.omit_window_text();
+        return std::borrow::Cow::Owned(sanitized);
+    }
+    if !screen_image_permitted(session, settings) && session.screen_image.is_some() {
+        let mut sanitized = session.clone();
+        sanitized.screen_image = None;
+        return std::borrow::Cow::Owned(sanitized);
+    }
+    std::borrow::Cow::Borrowed(session)
 }
 
 fn audio_speech_instructions(session: &DictationSession, has_image: bool) -> String {
@@ -688,9 +714,12 @@ pub(crate) async fn cloud_transcript(
     session: &DictationSession,
     cancelled: impl Fn() -> bool + Send + Sync + Clone + 'static,
 ) -> anyhow::Result<String> {
+    let current_settings = get_settings(app);
+    let session = apply_current_context_consent(session, &current_settings);
+    let session = session.as_ref();
     let realtime = provider == CloudSpeech::OpenaiApi && session.cloud.openai_realtime;
     let context = session.model_cursor();
-    let allow_image = realtime && screen_image_permitted(session, &get_settings(app));
+    let allow_image = realtime && screen_image_permitted(session, &current_settings);
     if session.cloud.live(provider) {
         let end = if realtime {
             let image = allow_image.then(|| session.screen_image.clone()).flatten();
@@ -828,6 +857,7 @@ pub(crate) async fn process_transcription_output(
     session: DictationSession,
     spoken_duration: Duration,
 ) -> ProcessedTranscription {
+    let session = apply_current_context_consent(&session, &get_settings(app)).into_owned();
     let server = Arc::clone(&app.state::<Arc<ServerLink>>());
     let start = Instant::now();
     let (processed, report) =
@@ -3366,6 +3396,72 @@ mod tests {
         assert!(super::screen_image_permitted(&session, &settings));
         settings.write_screen_text = Some(false);
         assert!(!super::screen_image_permitted(&session, &settings));
+    }
+
+    #[test]
+    fn disabling_context_awareness_or_write_screen_text_strips_screen_data_from_prompt() {
+        let mut session = test_session(super::TextMode::Clean);
+        session
+            .recognition_vocabulary
+            .push(talkmate_core::recognition::RecognitionTerm::new("TalkMate"));
+        session.conversation = Some("Priyanka: is Kubernetes ready?".into());
+        session
+            .recognition_vocabulary
+            .push(talkmate_core::recognition::RecognitionTerm {
+                shown: true,
+                ..talkmate_core::recognition::RecognitionTerm::new("Kubernetes")
+            });
+        session.insertion_snapshot = Some(crate::insertion::FocusedInsertionSnapshot {
+            target_identifier: crate::insertion::FocusedTextTargetIdentifier {
+                process_identifier: 12,
+                element_identifier: vec![1],
+            },
+            selection: None,
+            context: Some(talkmate_core::FocusedTextContext {
+                text_before_cursor: "Draft for Priyanka: ".into(),
+                selected_text: String::new(),
+                text_after_cursor: String::new(),
+            }),
+            secure: false,
+            unverified: false,
+            destination: None,
+        });
+        session.screen_image = Some("data:image/png;base64,AAAA".into());
+
+        // With Context awareness off, prompt omits conversation, cursor text, screen hints, and image.
+        let off = crate::settings::AppSettings {
+            screen_vocabulary: false,
+            realtime_screen_image: true,
+            ..Default::default()
+        };
+        let sanitized = super::apply_current_context_consent(&session, &off);
+        assert!(sanitized.conversation.is_none());
+        assert!(sanitized.screen_image.is_none());
+        assert!(sanitized.model_cursor().is_none());
+        assert_eq!(sanitized.spellings(), ["TalkMate"]);
+        let prompt = super::audio_speech_instructions(&sanitized, false);
+        assert!(!prompt.contains("Kubernetes"));
+        assert!(!prompt.contains("Priyanka"));
+        assert!(!prompt.contains("<conversation>"));
+        assert!(!prompt.contains("<document>"));
+        assert!(prompt.contains("TalkMate"));
+
+        // Same for Write for me when write_screen_text is disabled mid-recording.
+        let mut write_session = session.clone();
+        write_session.write = true;
+        let write_off = crate::settings::AppSettings {
+            screen_vocabulary: true,
+            write_screen_text: Some(false),
+            realtime_screen_image: true,
+            ..Default::default()
+        };
+        let sanitized_write = super::apply_current_context_consent(&write_session, &write_off);
+        let write_prompt = super::audio_speech_instructions(&sanitized_write, false);
+        assert!(!write_prompt.contains("Kubernetes"));
+        assert!(!write_prompt.contains("Priyanka"));
+        assert!(!write_prompt.contains("<conversation>"));
+        assert!(!write_prompt.contains("<document>"));
+        assert!(sanitized_write.screen_image.is_none());
     }
 
     #[test]

@@ -2653,7 +2653,7 @@ pub fn change_write_screen_text_setting(app: AppHandle, enabled: bool) -> Result
     settings.write_screen_text = Some(enabled);
     if !enabled {
         app.state::<Arc<crate::dictation_session::DictationSessionStore>>()
-            .forget_write_screen_images();
+            .forget_write_window_context();
     }
     write_settings(&app, settings);
     Ok(())

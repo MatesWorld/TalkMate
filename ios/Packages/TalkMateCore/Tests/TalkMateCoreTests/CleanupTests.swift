@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TalkMateCore
 
@@ -22,6 +23,12 @@ private func clean(_ raw: String, context: CleanupContext?, replies: [CleanupCom
     #expect(ContextualCleanup.window(.init(before: "", after: nil)) == nil)
     #expect(ContextualCleanup.realtimeWindow(.init(before: "Password:\nExampleValue ", after: nil)) == nil)
     #expect(ContextualCleanup.realtimeWindow(.init(before: "Password:\n", after: "ExampleValue")) == nil)
+    // Selecting the password label while its value sits right after the selection.
+    let selectedSecret = DictationDraft(.init(document: UUID(), before: "", selection: "Password:", after: "\nExampleValue"))
+    #expect(ContextualCleanup.realtimeWindow(selectedSecret.context) == nil)
+    // Secret starting past the 350-character truncation boundary.
+    let longSecret = DocumentContext(before: "Password: " + String(repeating: "a", count: 400), after: nil)
+    #expect(ContextualCleanup.realtimeWindow(longSecret) == nil)
     #expect(ContextualCleanup.realtimeWindow(.init(before: "Hi Sarah.\nPlease send ", after: " before Friday."))
             == .init(preceding: "Please send ", following: " before Friday."))
     #expect(CleanupPrompt.endMarker == "<|im_end|>")

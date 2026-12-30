@@ -472,13 +472,25 @@ impl DictationSessionStore {
             .any(|recording| recording.session.practice.is_some())
     }
 
+    /// Forgets cached recent terms AND strips window text, cursor context,
+    /// screen hints, pending reads, and screen images from every active
+    /// recording when Context awareness is turned off.
     pub fn forget_context(&self) {
         *self.recent.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            recording.session.omit_window_text();
+            recording.pending = None;
+            recording.allow_screen_image = false;
+        }
     }
 
     /// Revokes any pending or captured active-window image across all active
-    /// recordings (for example when the user disables picture sharing or
-    /// Context awareness while a recording is in progress).
+    /// recordings (for example when the user disables picture sharing while a
+    /// recording is in progress).
     pub fn forget_screen_images(&self) {
         let mut sessions = self
             .sessions
@@ -490,16 +502,18 @@ impl DictationSessionStore {
         }
     }
 
-    /// Revokes any pending or captured active-window image on active
-    /// Write for me recordings when Write screen text is disabled.
-    pub fn forget_write_screen_images(&self) {
+    /// Revokes window text, cursor context, screen hints, pending reads, and
+    /// active-window images on active Write for me recordings when Write
+    /// screen text is disabled.
+    pub fn forget_write_window_context(&self) {
         let mut sessions = self
             .sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for recording in sessions.values_mut() {
             if recording.session.write {
-                recording.session.screen_image = None;
+                recording.session.omit_window_text();
+                recording.pending = None;
                 recording.allow_screen_image = false;
             }
         }
@@ -1162,10 +1176,22 @@ mod tests {
     }
 
     #[test]
-    fn revoking_picture_consent_clears_active_screen_images() {
+    fn revoking_picture_or_context_consent_clears_active_screen_data() {
         let store = DictationSessionStore::default();
         let mut dictation = raw_session();
-        dictation.conversation = Some("context".into());
+        dictation.vocabulary.push(PersonalVocabularyEntry {
+            id: "1".into(),
+            term: "TalkMate".into(),
+            aliases: Vec::new(),
+            added_from_suggestion: false,
+            created_at: String::new(),
+            updated_at: String::new(),
+        });
+        dictation
+            .recognition_vocabulary
+            .push(RecognitionTerm::new("TalkMate"));
+        dictation.conversation = Some(String::new());
+        dictation.add_window_text("", "Priyanka: is Kubernetes ready?");
         dictation.screen_image = Some("data:image/png;base64,AAAA".into());
         let mut write = dictation.clone();
         write.write = true;
@@ -1173,14 +1199,28 @@ mod tests {
         store.begin("dictate", dictation, None);
         store.begin("write", write, None);
 
-        // Turning off Write screen text drops only the Write for me image.
-        store.forget_write_screen_images();
-        assert!(store.recording("write").unwrap().screen_image.is_none());
+        // Turning off Write screen text strips all screen text, hints, and images on Write only.
+        store.forget_write_window_context();
+        let active_write = store.recording("write").unwrap();
+        assert!(active_write.conversation.is_none());
+        assert!(active_write.screen_image.is_none());
+        assert_eq!(active_write.spellings(), ["TalkMate"]);
         assert!(store.recording("dictate").unwrap().screen_image.is_some());
+        assert!(store.recording("dictate").unwrap().conversation.is_some());
 
-        // Turning off picture sharing drops all active screen images.
+        // Turning off picture sharing drops only the active screen image.
         store.forget_screen_images();
-        assert!(store.take("dictate").unwrap().screen_image.is_none());
-        assert!(store.take("write").unwrap().screen_image.is_none());
+        let active_dictate = store.recording("dictate").unwrap();
+        assert!(active_dictate.screen_image.is_none());
+        assert!(active_dictate.conversation.is_some());
+
+        // Turning off Context awareness strips conversation, hints, and cursor access too.
+        store.forget_context();
+        let taken = store.take("dictate").unwrap();
+        assert!(taken.conversation.is_none());
+        assert!(taken.screen_image.is_none());
+        assert!(taken.model_cursor().is_none());
+        assert_eq!(taken.spellings(), ["TalkMate"]);
+        assert!(store.take("write").unwrap().conversation.is_none());
     }
 }

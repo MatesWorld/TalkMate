@@ -320,7 +320,9 @@ pub fn context_terms(
 /// rows and the draft itself, and hides passwords, keys, codes and card
 /// numbers. Empty when the window shows nothing else.
 pub fn conversation_excerpt(near_cursor: &str, window: &str) -> String {
-    let draft = plain(near_cursor);
+    let near_cursor = redact(near_cursor);
+    let window = redact(window);
+    let draft = plain(&near_cursor);
     let draft_lines: HashSet<String> = near_cursor.lines().map(plain).collect();
     let in_draft = |line: &str| {
         let line = plain(line);
@@ -339,7 +341,7 @@ pub fn conversation_excerpt(near_cursor: &str, window: &str) -> String {
             anchor.get_or_insert(lines.len());
             continue;
         }
-        lines.push(shorten(&redact(line)));
+        lines.push(shorten(line));
     }
     // The nearest lines before the draft first, then those after it; a line
     // shown again is kept once, where it is nearest.
@@ -1120,6 +1122,10 @@ mod tests {
             "Priyanka Sharma\nCan you ask Alex about the Linear integration?\nPassword: HiddenWord";
         assert_eq!(context("", chat), ["Priyanka", "Sharma", "Alex", "Linear"]);
         assert!(!conversation_excerpt("", chat).contains("HiddenWord"));
+        // Split-line labeled secrets must also be redacted from both terms and excerpts.
+        let split_secret = "Priyanka Sharma\nPassword:\nExampleValue";
+        assert!(!conversation_excerpt("", split_secret).contains("ExampleValue"));
+        assert!(!context("", split_secret).contains(&"ExampleValue".to_string()));
         assert!(private_field("Password: Hid", "denWord"));
         assert!(private_field("123", "456"));
         assert!(private_field("https://example.", "com"));

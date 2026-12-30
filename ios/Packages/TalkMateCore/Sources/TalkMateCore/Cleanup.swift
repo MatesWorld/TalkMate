@@ -26,11 +26,17 @@ public enum ContextualCleanup {
             .map { .init(preceding: $0.preceding, following: $0.following) }
     }
 
+    /// Whether the full untrimmed text around the cursor (including any selection) holds private or
+    /// omitted content that must not be sent to a cloud model.
+    public static func isPrivate(before: String?, selected: String? = nil, after: String?) -> Bool {
+        contextIsPrivate(before: before ?? "", selected: selected ?? "", after: after ?? "")
+    }
+
     /// The text around the cursor for one-pass cloud audio dictation (such as GPT-Realtime-2.1).
-    /// Checks the original untrimmed cursor text for secrets first so a label like "Password:" on
-    /// an earlier line is never trimmed away before privacy filtering runs.
+    /// Respects the pre-truncation privacy flag captured on the original draft (including selection)
+    /// and rechecks the context before sentence trimming.
     public static func realtimeWindow(_ context: DocumentContext) -> CleanupContext? {
-        if contextIsPrivate(before: context.before ?? "", after: context.after ?? "") {
+        if context.isPrivate == true || isPrivate(before: context.before, after: context.after) {
             return nil
         }
         return window(context)

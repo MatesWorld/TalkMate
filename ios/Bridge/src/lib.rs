@@ -411,14 +411,15 @@ pub fn chat_cleanup_instructions(style: CleanupStyle, format: WritingFormat) -> 
     cleanup::chat::instructions(style.into(), format.into())
 }
 
-/// Whether the raw text around the cursor holds private or omitted content
-/// (passwords, keys, tokens, card numbers, URLs with queries, or placeholders)
-/// that must never be sent to a cloud model. Check this BEFORE sentence
-/// trimming so a secret label on an earlier line is never dropped first.
+/// Whether the raw text around the cursor (including any selected text) holds
+/// private or omitted content (passwords, keys, tokens, card numbers, URLs
+/// with queries, or placeholders) that must never be sent to a cloud model.
+/// Check this on the full untrimmed field BEFORE 350-char or sentence trimming
+/// so a secret label in the selection or earlier text is never dropped first.
 #[uniffi::export]
-pub fn context_is_private(before: String, after: String) -> bool {
-    talkmate_core::vocabulary::screen::private_context(&before, "", &after)
-        || talkmate_core::vocabulary::screen::omit_cursor(&before, &after)
+pub fn context_is_private(before: String, selected: String, after: String) -> bool {
+    talkmate_core::vocabulary::screen::private_context(&before, &selected, &after)
+        || talkmate_core::vocabulary::screen::omit_cursor(&format!("{before}{selected}"), &after)
 }
 
 /// One-pass audio dictation instructions (for models like GPT-Realtime-2.1).
@@ -1026,21 +1027,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn private_cursor_check_catches_multiline_secrets_before_trimming() {
+    fn private_cursor_check_catches_multiline_and_selected_secrets_before_trimming() {
         assert!(context_is_private(
             "Password:\nExampleValue ".into(),
+            String::new(),
             String::new()
         ));
         assert!(context_is_private(
             "Password:\n".into(),
+            String::new(),
             "ExampleValue".into()
+        ));
+        // Selecting the label while its value follows after the selection.
+        assert!(context_is_private(
+            String::new(),
+            "Password:".into(),
+            "\nExampleValue".into()
+        ));
+        // Label more than 350 chars before cursor.
+        assert!(context_is_private(
+            format!("Password: {}", "a".repeat(400)),
+            String::new(),
+            String::new()
         ));
         assert!(context_is_private(
             "https://example.com/?token=abc ".into(),
+            String::new(),
             String::new()
         ));
         assert!(!context_is_private(
             "Hi Sarah.\nPlease send ".into(),
+            String::new(),
             " before Friday.".into()
         ));
     }

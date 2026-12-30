@@ -37,7 +37,9 @@ public final class DictationDraft {
     }
 
     public let original: Field
-    public var context: DocumentContext { .init(before: original.before, after: original.after) }
+    public var context: DocumentContext {
+        .init(before: original.before, after: original.after, selection: original.selection)
+    }
     private let words = StableWords()
     private var expected: Field
     private var previous: Field?

@@ -634,7 +634,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func context() -> DocumentContext {
         .init(before: textDocumentProxy.documentContextBeforeInput,
-              after: textDocumentProxy.documentContextAfterInput)
+              after: textDocumentProxy.documentContextAfterInput,
+              selection: textDocumentProxy.selectedText)
     }
     /// A press on Talk at least this long is hold-to-talk: lifting the finger stops the dictation.
     private static let holdToTalk: TimeInterval = 0.4

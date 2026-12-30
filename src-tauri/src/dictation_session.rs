@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,9 @@ pub struct DictationSession {
     pub styling: Styling,
     /// The languages the user dictates in; cleanup skips other languages.
     pub languages: Vec<DictationLanguage>,
+    /// Raw ISO language hints for cloud speech APIs (unfiltered by local model
+    /// capabilities; empty when auto-detect is on).
+    pub cloud_languages: Vec<String>,
     pub vocabulary: Vec<PersonalVocabularyEntry>,
     pub voice_shortcuts: Vec<VoiceShortcut>,
     pub recognition_vocabulary: Vec<RecognitionTerm>,
@@ -36,6 +40,10 @@ pub struct DictationSession {
     /// None keeps all surrounding text on this device, including the
     /// cursor text used for spacing and capitalization.
     pub(crate) conversation: Option<String>,
+    /// In-memory PNG data URI of the active window for multimodal speech
+    /// (`GPT-Realtime-2.1`), populated only while `conversation` is allowed.
+    /// Never saved to History, logs, or Retry.
+    pub(crate) screen_image: Option<String>,
     /// Keeps the dictation's final full stop instead of dropping it.
     pub end_with_full_stop: bool,
     /// Writes spoken numbers, punctuation, symbols and line breaks as text.
@@ -69,6 +77,12 @@ pub struct DictationSession {
     /// said is never pasted, sent or saved to History. It goes to the
     /// Write for me preview instead.
     pub write: bool,
+    /// Shared across clones and live background tasks so a Write for me
+    /// promotion stays visible even after the recording is removed on stop.
+    pub(crate) promoted_to_write: Arc<AtomicBool>,
+    /// Shared across clones and live background tasks so revoking screen
+    /// consent stays visible even after the recording is removed on stop.
+    pub(crate) screen_revoked: Arc<AtomicBool>,
 }
 
 impl DictationSession {
@@ -93,11 +107,13 @@ impl DictationSession {
             mode,
             styling: selection.styling(None),
             languages: selection.spoken_languages(),
+            cloud_languages: selection.cloud_languages.clone(),
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,
             reused_hints: Vec::new(),
             conversation: settings.screen_vocabulary.then(String::new),
+            screen_image: None,
             end_with_full_stop: settings.end_with_full_stop,
             spoken_formatting: settings.spoken_formatting,
             cloud_speech: selection.cloud.route(settings.cloud_speech),
@@ -112,6 +128,8 @@ impl DictationSession {
             draw_target: None,
             send_after_paste: settings.auto_submit,
             write: false,
+            promoted_to_write: Arc::new(AtomicBool::new(false)),
+            screen_revoked: Arc::new(AtomicBool::new(!settings.screen_vocabulary)),
         }
     }
 
@@ -120,6 +138,7 @@ impl DictationSession {
     /// Phrase are for dictations.
     pub fn for_write(&mut self) {
         self.write = true;
+        self.promoted_to_write.store(true, Ordering::Release);
         self.draw = false;
         self.draw_target = None;
         self.send_after_paste = false;
@@ -130,7 +149,9 @@ impl DictationSession {
     /// A dictation can have read window text before it became a request.
     /// Keep saved vocabulary, but drop hints contributed by that window.
     pub fn omit_window_text(&mut self) {
+        self.screen_revoked.store(true, Ordering::Release);
         self.conversation = None;
+        self.screen_image = None;
         self.recognition_vocabulary.retain(|term| !term.shown);
         self.reused_hints.clear();
     }
@@ -145,6 +166,7 @@ impl DictationSession {
         }
         self.select_styling(selection);
         self.languages = selection.spoken_languages();
+        self.cloud_languages = selection.cloud_languages.clone();
         self.cloud = selection.cloud.clone();
         self.cloud_speech = self.cloud.route(self.cloud_speech);
     }
@@ -190,8 +212,9 @@ impl DictationSession {
                     && snapshot.target_identifier.process_identifier != std::process::id()
                     && window_text::context_allowed(snapshot.destination.as_ref())
                     && !snapshot.context.as_ref().is_some_and(|context| {
-                        talkmate_core::vocabulary::screen::private_field(
+                        talkmate_core::vocabulary::screen::private_context(
                             &context.text_before_cursor,
+                            &context.selected_text,
                             &context.text_after_cursor,
                         )
                     })
@@ -200,9 +223,13 @@ impl DictationSession {
             self.conversation = None;
             return None;
         }
-        let target = &self.insertion_snapshot.as_ref()?.target_identifier;
+        let snapshot = self.insertion_snapshot.as_ref()?;
+        let target = &snapshot.target_identifier;
+        // Require a verified, readable focused field before authorizing raw
+        // active-window pixels to be sent to a cloud model.
+        let allow_image = snapshot.context.is_some();
         let nearby = self.nearby_text();
-        let read = window.and_then(|read| read.finish_for(target, &nearby));
+        let read = window.and_then(|read| read.finish_for(target, &nearby, allow_image));
         self.add_window_text(&nearby, read.as_ref().map_or("", |(text, _)| text));
         read.map(|(_, pending)| pending)
     }
@@ -328,6 +355,7 @@ struct RecentTerms {
 struct Recording {
     session: DictationSession,
     pending: Option<window_text::PendingRead>,
+    allow_screen_image: bool,
 }
 
 #[derive(Clone)]
@@ -455,8 +483,51 @@ impl DictationSessionStore {
             .any(|recording| recording.session.practice.is_some())
     }
 
+    /// Forgets cached recent terms AND strips window text, cursor context,
+    /// screen hints, pending reads, and screen images from every active
+    /// recording when Context awareness is turned off.
     pub fn forget_context(&self) {
         *self.recent.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            recording.session.omit_window_text();
+            recording.pending = None;
+            recording.allow_screen_image = false;
+        }
+    }
+
+    /// Revokes any pending or captured active-window image across all active
+    /// recordings (for example when the user disables picture sharing while a
+    /// recording is in progress).
+    pub fn forget_screen_images(&self) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            recording.session.screen_image = None;
+            recording.allow_screen_image = false;
+        }
+    }
+
+    /// Revokes window text, cursor context, screen hints, pending reads, and
+    /// active-window images on active Write for me recordings when Write
+    /// screen text is disabled.
+    pub fn forget_write_window_context(&self) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for recording in sessions.values_mut() {
+            if recording.session.write {
+                recording.session.omit_window_text();
+                recording.pending = None;
+                recording.allow_screen_image = false;
+            }
+        }
     }
 
     pub fn reuse_terms(&self, session: &mut DictationSession) {
@@ -513,7 +584,14 @@ impl DictationSessionStore {
         self.sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(binding_id.into(), Recording { session, pending });
+            .insert(
+                binding_id.into(),
+                Recording {
+                    session,
+                    pending,
+                    allow_screen_image: true,
+                },
+            );
     }
 
     /// The Paste and send shortcut ends the dictation recording under
@@ -548,11 +626,15 @@ impl DictationSessionStore {
         let Recording {
             mut session,
             pending,
+            allow_screen_image,
         } = self
             .sessions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(binding_id)?;
+        if !allow_screen_image {
+            session.screen_image = None;
+        }
         let Some(pending) = pending.filter(|_| session.conversation.is_some()) else {
             return Some(session);
         };
@@ -582,6 +664,9 @@ impl DictationSessionStore {
                         conversation,
                         &result.excerpt,
                     );
+                    if allow_screen_image && result.image.is_some() {
+                        session.screen_image = result.image;
+                    }
                 }
             }
             // Refresh cached terms with the current window's final merged terms
@@ -594,7 +679,7 @@ impl DictationSessionStore {
 
     /// Move the same recording to a new shortcut. Discard late window
     /// hints if the request no longer has permission to use window text.
-    pub fn rekey(&self, from: &str, to: &str, session: DictationSession) -> bool {
+    pub fn rekey(&self, from: &str, to: &str, mut session: DictationSession) -> bool {
         let mut sessions = self
             .sessions
             .lock()
@@ -607,6 +692,9 @@ impl DictationSessionStore {
         };
         if session.conversation.is_none() {
             recording.pending = None;
+        }
+        if !recording.allow_screen_image {
+            session.screen_image = None;
         }
         recording.session = session;
         sessions.insert(to.to_string(), recording);
@@ -724,11 +812,13 @@ mod tests {
             mode: TextMode::Raw,
             styling: Styling::default(),
             languages: vec![DictationLanguage::En],
+            cloud_languages: Vec::new(),
             vocabulary: Vec::new(),
             voice_shortcuts: Vec::new(),
             recognition_vocabulary: Vec::new(),
             reused_hints: Vec::new(),
             conversation: None,
+            screen_image: None,
             end_with_full_stop: false,
             spoken_formatting: false,
             cloud_speech: None,
@@ -743,6 +833,8 @@ mod tests {
             draw_target: None,
             send_after_paste: false,
             write: false,
+            promoted_to_write: Arc::new(AtomicBool::new(false)),
+            screen_revoked: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -1094,5 +1186,70 @@ mod tests {
         assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.2]);
         assert_eq!(&*store.take_unsaved().unwrap().samples, &[0.1]);
         assert!(store.take_unsaved().is_none());
+    }
+
+    #[test]
+    fn revoking_picture_or_context_consent_clears_active_screen_data() {
+        let store = DictationSessionStore::default();
+        let mut dictation = raw_session();
+        dictation.vocabulary.push(PersonalVocabularyEntry {
+            id: "1".into(),
+            term: "TalkMate".into(),
+            aliases: Vec::new(),
+            added_from_suggestion: false,
+            created_at: String::new(),
+            updated_at: String::new(),
+        });
+        dictation
+            .recognition_vocabulary
+            .push(RecognitionTerm::new("TalkMate"));
+        dictation.conversation = Some(String::new());
+        dictation.add_window_text("", "Priyanka: is Kubernetes ready?");
+        dictation.screen_image = Some("data:image/png;base64,AAAA".into());
+        let mut write = dictation.clone();
+        write.write = true;
+
+        store.begin("dictate", dictation, None);
+        store.begin("write", write, None);
+
+        // Turning off Write screen text strips all screen text, hints, and images on Write only.
+        store.forget_write_window_context();
+        let active_write = store.recording("write").unwrap();
+        assert!(active_write.conversation.is_none());
+        assert!(active_write.screen_image.is_none());
+        assert_eq!(active_write.spellings(), ["TalkMate"]);
+        assert!(store.recording("dictate").unwrap().screen_image.is_some());
+        assert!(store.recording("dictate").unwrap().conversation.is_some());
+
+        // Turning off picture sharing drops only the active screen image.
+        store.forget_screen_images();
+        let active_dictate = store.recording("dictate").unwrap();
+        assert!(active_dictate.screen_image.is_none());
+        assert!(active_dictate.conversation.is_some());
+
+        // Turning off Context awareness strips conversation, hints, and cursor access too.
+        store.forget_context();
+        let taken = store.take("dictate").unwrap();
+        assert!(taken.conversation.is_none());
+        assert!(taken.screen_image.is_none());
+        assert!(taken.model_cursor().is_none());
+        assert_eq!(taken.spellings(), ["TalkMate"]);
+        assert!(taken.screen_revoked.load(Ordering::Acquire));
+        assert!(store.take("write").unwrap().conversation.is_none());
+
+        // Write-for-me promotion and revocation stay observable via shared flags
+        // even after `take` removes the recording from the store.
+        let mut live = raw_session();
+        let promoted_flag = Arc::clone(&live.promoted_to_write);
+        let revoked_flag = Arc::clone(&live.screen_revoked);
+        live.conversation = Some("context".into());
+        store.begin("ptt", live, None);
+        let mut promoted = store.recording("ptt").unwrap();
+        promoted.for_write();
+        promoted.omit_window_text();
+        assert!(store.rekey("ptt", "write_for_me", promoted));
+        let _ = store.take("write_for_me").unwrap();
+        assert!(promoted_flag.load(Ordering::Acquire));
+        assert!(revoked_flag.load(Ordering::Acquire));
     }
 }

@@ -487,6 +487,10 @@
         "title": "Screenshot recognition",
         "description": "Read names from screenshots of the active window."
       },
+      "realtimeScreenImage": {
+        "title": "Send active window picture",
+        "description": "Send an in-memory picture of the active window to OpenAI when using GPT-Realtime-2.1 (including in Write for me when Screen text is on). Skips private fields and detected secrets."
+      },
       "showTalkmateBar": "Show between dictations",
       "barPosition": {
         "label": "Screen edge",
@@ -747,6 +751,7 @@
         "checkingShort": "Checking…",
         "keptKey": "Your stored key is unchanged.",
         "locked": "GPT-6.3 Astra transcribes and cleans up together at Low effort.",
+        "realtimeLocked": "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture only if Send active window picture is also on.",
         "gem": "Antigravity transcribes and cleans up together."
       },
       "title": "AI Models",

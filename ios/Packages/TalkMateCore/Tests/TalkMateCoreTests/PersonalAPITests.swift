@@ -132,6 +132,116 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     #expect(CleanupPlace(cleanupOn: true, engine: .personalAPI, api: choice, computer: nil) == .personalAPI)
 }
 
+@Test func openaiRealtimeCombinesSpeechAndCleanupWhileKeepingWritingStyle() throws {
+    let legacy = Data(#"{"speech":"openai","cleanup":"claude","cleanupModels":{},"live":false}"#.utf8)
+    var choice = try JSONDecoder().decode(PersonalAPIChoice.self, from: legacy)
+    #expect(!choice.openaiRealtime && !choice.usesRealtime)
+    choice.openaiRealtime = true
+    choice = try JSONDecoder().decode(PersonalAPIChoice.self, from: JSONEncoder().encode(choice))
+    #expect(choice.usesRealtime && choice.usesCombined)
+    #expect(choice.title(for: .speech) == "GPT-Realtime-2.1")
+    #expect(choice.title(for: .cleanup) == "GPT-Realtime-2.1")
+    #expect(SettingsSummary.followsStyle(api: choice, model: .lite))
+    for enabled in [false, true] {
+        #expect(CleanupPlace(cleanupOn: enabled, engine: .personalAPI, api: choice, computer: nil) == .included)
+    }
+    // A local fallback after GPT-Realtime-2.1 fails must not spend a hidden cleanup key.
+    #expect(CleanupPlace(cleanupOn: true, engine: .localModel, api: choice, computer: nil) == .device)
+    choice.speech = .gemini
+    #expect(!choice.usesRealtime)
+}
+
+@Test func openaiSpellingHintsAndRealtimeProtocolFramesMatchOpenAISchema() throws {
+    let request = try APIRequest.transcription(
+        .openai,
+        wav: WAV.pcm16([0]),
+        key: "sk-test",
+        keywords: ["TalkMate", "Siobhan\n<bad>", "talkmate"],
+        languages: ["EN", "de", "en", "invalid!"]
+    )
+    let multipart = String(decoding: request.body, as: UTF8.self)
+    #expect(multipart.contains("name=\"keywords[]\"\r\n\r\nTalkMate\r\n"))
+    #expect(multipart.contains("name=\"keywords[]\"\r\n\r\nSiobhan bad\r\n"))
+    #expect(!multipart.contains("<bad>"))
+    #expect(multipart.contains("name=\"languages[]\"\r\n\r\nen\r\n"))
+    #expect(multipart.contains("name=\"languages[]\"\r\n\r\nde\r\n"))
+    #expect(!multipart.contains("invalid!"))
+
+    let transcribeSetup = try #require(
+        JSONSerialization.jsonObject(with: Data(LiveTranscription.setup(
+            .openai,
+            keywords: ["TalkMate", "Anshy"],
+            languages: ["fr", "EN"]
+        ).utf8)) as? NSDictionary
+    )
+    #expect(transcribeSetup.value(forKeyPath: "session.type") as? String == "transcription")
+    #expect(transcribeSetup.value(forKeyPath: "session.audio.input.transcription.keywords") as? [String] == ["TalkMate", "Anshy"])
+    #expect(transcribeSetup.value(forKeyPath: "session.audio.input.transcription.languages") as? [String] == ["fr", "en"])
+
+    #expect(LiveTranscription.url(.openai, realtime: true)?.absoluteString == "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1")
+    let realtimeSetup = try #require(
+        JSONSerialization.jsonObject(with: Data(LiveTranscription.setup(
+            .openai,
+            realtime: true,
+            keywords: ["TalkMate"],
+            languages: ["en", "es"],
+            instructions: "Clean up dictation.",
+            preview: true
+        ).utf8)) as? NSDictionary
+    )
+    #expect(realtimeSetup.value(forKeyPath: "session.type") as? String == "realtime")
+    #expect(realtimeSetup.value(forKeyPath: "session.output_modalities") as? [String] == ["text"])
+    #expect(realtimeSetup.value(forKeyPath: "session.reasoning.effort") as? String == "low")
+    #expect(realtimeSetup.value(forKeyPath: "session.instructions") as? String
+            == #"Clean up dictation. Expected spoken language(s) (ISO codes): ["en","es"]. Transcribe in the spoken language without translating."#)
+    #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.model") as? String == "gpt-live-transcribe")
+    #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.keywords") as? [String] == ["TalkMate"])
+    #expect(realtimeSetup.value(forKeyPath: "session.audio.input.transcription.languages") as? [String] == ["en", "es"])
+
+    let endEvents = LiveTranscription.endEvents(.openai, realtime: true, instructions: "Final rules", languages: ["YUE", "en"])
+    #expect(endEvents.count == 2)
+    let responseCreate = try #require(JSONSerialization.jsonObject(with: Data(endEvents[1].utf8)) as? NSDictionary)
+    #expect(responseCreate["type"] as? String == "response.create")
+    #expect(responseCreate.value(forKeyPath: "response.output_modalities") as? [String] == ["text"])
+    #expect(responseCreate.value(forKeyPath: "response.instructions") as? String
+            == #"Final rules Expected spoken language(s) (ISO codes): ["yue","en"]. Transcribe in the spoken language without translating."#)
+
+    var transcript = LiveTranscript(realtime: true)
+    #expect(try transcript.update(["type": "conversation.item.input_audio_transcription.delta", "delta": "um hi"], provider: .openai, ended: false) == false)
+    #expect(transcript.preview == "um hi")
+    // Preview failure with an OpenAI error payload must not fail the main Realtime turn.
+    let previewFailed: [String: Any] = [
+        "type": "conversation.item.input_audio_transcription.failed",
+        "error": ["type": "invalid_request_error", "message": "preview failed"],
+    ]
+    #expect(try transcript.update(previewFailed, provider: .openai, ended: false) == nil)
+    // Non-realtime transcription failure remains fatal.
+    var transcribeOnly = LiveTranscript(realtime: false)
+    #expect(throws: APIFailure.failed) {
+        try transcribeOnly.update(previewFailed, provider: .openai, ended: false)
+    }
+    #expect(try transcript.update(["type": "response.output_text.delta", "delta": "Hi"], provider: .openai, ended: true) == false)
+    #expect(try transcript.update(["type": "response.output_text.delta", "delta": " there."], provider: .openai, ended: true) == false)
+    let done: [String: Any] = [
+        "type": "response.done",
+        "response": [
+            "status": "completed",
+            "usage": [
+                "input_tokens": 1000,
+                "output_tokens": 40,
+                "input_token_details": [
+                    "audio_tokens": 600,
+                    "cached_tokens": 200,
+                    "cached_tokens_details": ["audio_tokens": 50],
+                ],
+            ],
+        ],
+    ]
+    #expect(try transcript.update(done, provider: .openai, ended: true) == true)
+    #expect(transcript.text == "Hi there.")
+    #expect(transcript.usage == SpeechTokens(audio: 550, text: CloudTokens(input: 450, cached: 200, output: 40)))
+}
+
 @Test func geminiUsesTheChosenModeForRecordingsAndLiveSpeech() throws {
     for mode in GeminiTranscription.allCases {
         let request = try APIRequest.transcription(.gemini, wav: WAV.pcm16([0]), key: "test", mode: mode)
@@ -333,6 +443,16 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     #expect(CleanupPlace(cleanupOn: true, engine: .connectedComputer, api: .init(), computer: verbatim) == .computer)
     let other = try computerStatus(cloud: #"{"speech":"openai_api","stored":["openai_api"],"smart":true}"#)
     #expect(other.geminiMode == nil)
+    #expect(!other.openaiRealtime)
+
+    let realtime = try computerStatus(
+        cloud: #"{"speech":"openai_api","stored":["openai_api"],"openai_realtime":true}"#,
+        cleanup: unavailable
+    )
+    #expect(realtime.openaiRealtime && realtime.usesCombinedSpeech && ComputerState(realtime) == .ready)
+    #expect(realtime.cleanupChoice == nil)
+    #expect(CleanupPlace(cleanupOn: true, engine: .connectedComputer, api: .init(), computer: realtime) == .included)
+    #expect(CleanupPlace(cleanupOn: true, engine: .appleSpeech, api: .init(), computer: realtime) == .device)
 }
 
 @Test func theComputersAPISpeechRunsForThisDeviceWhenTheComputerSaysSo() throws {
@@ -425,6 +545,19 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     #expect(dictate["smart"] as? Bool == true)
     #expect(try body(ComputerRequest.paidSpeech(samples: [], mode: nil))["smart"] as? Bool == false)
     #expect(Set(dictate.allKeys as? [String] ?? []) == ["audio", "smart"])
+
+    let realtime = try body(ComputerRequest.paidSpeech(
+        samples: [0, 0.5],
+        mode: nil,
+        realtime: true,
+        keywords: ["TalkMate"],
+        languages: ["EN", "es"],
+        instructions: "Clean up."
+    ))
+    #expect(realtime["realtime"] as? Bool == true)
+    #expect(realtime["keywords"] as? [String] == ["TalkMate"])
+    #expect(realtime["languages"] as? [String] == ["en", "es"])
+    #expect(realtime["instructions"] as? String == "Clean up.")
 }
 
 @Test func cleanupConnectionsOnlyPrepareTheChosenService() throws {
@@ -433,6 +566,9 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     #expect(connections.prepare(.init(), enabled: true) == nil)
     #expect(connections.prepare(.init(cleanup: .claude), enabled: false) == nil)
     #expect(connections.prepare(.init(speech: .gemini, cleanup: .claude), enabled: true) == nil)
+    var realtime = PersonalAPIChoice(speech: .openai, cleanup: .claude)
+    realtime.openaiRealtime = true
+    #expect(connections.prepare(realtime, enabled: true) == nil)
     for provider in APIProvider.allCases {
         let choice = PersonalAPIChoice(speech: .openai, live: false, cleanup: provider)
         let prepared = connections.prepare(choice, enabled: true, now: now)

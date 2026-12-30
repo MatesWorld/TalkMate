@@ -505,6 +505,10 @@
         "title": "Rozpoznawanie zrzutu ekranu",
         "description": "Odczytuj nazwy także ze zrzutu ekranu w aplikacjach, które nie udostępniają tekstu."
       },
+      "realtimeScreenImage": {
+        "title": "Wysyłaj obraz aktywnego okna",
+        "description": "Wysyła obraz aktywnego okna z pamięci do OpenAI podczas korzystania z GPT-Realtime-2.1 (również w Write for me, gdy tekst z ekranu jest włączony). Pomija pola haseł i wykryte sekrety."
+      },
       "showTalkmateBar": "Zawsze pokazuj TalkMate Bar",
       "barPosition": {
         "label": "Położenie TalkMate Bar",
@@ -765,6 +769,7 @@
         "checkingShort": "Sprawdzanie…",
         "keptKey": "Zapisany klucz pozostał bez zmian.",
         "locked": "GPT-6.3 Astra transkrybuje i poprawia tekst jednocześnie, z niskim wysiłkiem.",
+        "realtimeLocked": "GPT-Realtime-2.1 transkrybuje i poprawia jednocześnie, używając słownika, tekstu z aktywnego okna przy włączonej świadomości kontekstu oraz obrazu okna z pamięci tylko wtedy, gdy włączona jest też opcja Wysyłaj obraz aktywnego okna.",
         "gem": "Antigravity transkrybuje i poprawia tekst jednocześnie."
       },
       "title": "Modele AI",

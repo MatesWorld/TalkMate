@@ -205,6 +205,14 @@ async changeScreenshotRecognitionSetting(enabled: boolean) : Promise<Result<null
     else return { status: "error", error: e  as any };
 }
 },
+async changeRealtimeScreenImageSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_realtime_screen_image_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeStopPhraseEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_stop_phrase_enabled_setting", { enabled }) };
@@ -1798,6 +1806,14 @@ screen_vocabulary?: boolean;
  */
 screenshot_recognition?: boolean; 
 /**
+ * Send active window picture: when using GPT-Realtime-2.1 on this
+ * computer with Context Awareness on, send an in-memory picture of the
+ * active window to OpenAI after password and secret checks pass. Off by
+ * default so existing Screenshot Recognition users never upload images
+ * without explicit consent.
+ */
+realtime_screen_image?: boolean; 
+/**
  * Stop Phrase: saying `stop_phrase` ends a hands-free dictation. Off by
  * default. On, a hands-free dictation is transcribed live for it,
  * whatever `live_transcription` says.
@@ -1897,13 +1913,13 @@ export type CloudChange = {
  * `local`, sent with `speech_model`: goes back to the computer's own
  * speech models.
  */
-speech?: string | null; provider?: string | null; model?: string | null; effort?: string | null; fast?: boolean | null; openai_batch?: boolean | null; gemini_batch?: boolean | null; smart?: boolean | null; delay?: string | null }
-export type CloudSettings = { speech: string | null; openai_batch: boolean; gemini_batch: boolean; smart: boolean; delay: string }
+speech?: string | null; provider?: string | null; model?: string | null; effort?: string | null; fast?: boolean | null; openai_batch?: boolean | null; openai_realtime?: boolean | null; gemini_batch?: boolean | null; smart?: boolean | null; delay?: string | null }
+export type CloudSettings = { speech: string | null; openai_batch: boolean; openai_realtime: boolean; gemini_batch: boolean; smart: boolean; delay: string }
 /**
  * A speech connection on this computer.
  */
 export type CloudSpeech = "openai_api" | "gemini_api" | "codex" | "antigravity"
-export type CloudUsage = { minute: number; provider: string; model: string; activity: string; estimated: boolean; requests: number; audio_ms: number; input_tokens: number; cached_input_tokens: number; output_tokens: number; audio_input_tokens: number }
+export type CloudUsage = { minute: number; provider: string; model: string; activity: string; estimated: boolean; requests: number; audio_ms: number; input_tokens: number; cached_input_tokens: number; output_tokens: number; audio_input_tokens: number; image_input_tokens: number; cached_image_input_tokens: number }
 export type CodexAction = "check" | "sign_in" | "sign_out"
 export type CodexStatus = "not_installed" | "not_signed_in" | "unavailable" | "ready"
 /**
@@ -2113,7 +2129,15 @@ audio_second?: number | null;
 /**
  * Speech models priced by the tokens the recording became.
  */
-audio_input?: number | null }
+audio_input?: number | null; 
+/**
+ * Multimodal models that price image input tokens separately from text.
+ */
+image_input?: number | null; 
+/**
+ * Cached image input token rate, when distinct from uncached image input.
+ */
+cached_image_input?: number | null }
 /**
  * Why a command failed: `problem` is a word the windows know
  * (`wrong_code`, `code_used`, `no_code`, `unreachable`, `bad_address`,

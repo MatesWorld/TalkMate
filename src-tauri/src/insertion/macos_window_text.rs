@@ -13,7 +13,7 @@ use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 
 use super::super::window_text::{context_allowed, Job, Shown};
 use super::{
-    application_element, attribute, element_attribute, element_attributes,
+    application_element, attribute, checked_element_attributes, element_attribute,
     frontmost_process_identifier, is_secure, read_destination, string_attribute,
 };
 
@@ -68,9 +68,9 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
         return;
     }
     job.shown.bind(target.clone());
-    let password_shown = add_visible(window.clone(), job.until, &job.shown);
+    let (password_shown, scan_complete) = add_visible(window.clone(), job.until, &job.shown);
 
-    let Some(picture) = job.text_read(password_shown) else {
+    let Some(picture) = job.text_read(password_shown, scan_complete) else {
         return;
     };
     // Preparing ScreenCaptureKit can take time. Check the field and page
@@ -83,8 +83,8 @@ pub(in crate::insertion) fn read(foreground: Foreground, mut job: Job) {
                 && element_attribute(&application, "AXFocusedWindow").as_ref() == Some(&window)
         })
     };
-    if let Some(lines) = picture::read(pid, &window, &picture, same_focus) {
-        picture.deliver(lines.iter().map(String::as_str));
+    if let Some((lines, image)) = picture::read(pid, &window, &picture, same_focus) {
+        picture.deliver(lines.iter().map(String::as_str), image);
     }
 }
 
@@ -121,16 +121,21 @@ fn outside(window: CGRect, element: CGRect) -> bool {
             || element.origin.y >= window.max().y)
 }
 
-/// Report password fields seen even when the walk runs out of room or time.
-fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -> bool {
+/// Report `(password_shown, scan_complete)`. Even when text buffers fill up,
+/// continue checking visible controls for password fields up to the element
+/// and time budgets so raw pixels are authorized only after a complete scan.
+fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -> (bool, bool) {
     unsafe { window.set_messaging_timeout(QUESTION_SECONDS) };
     let bounds = frame(&window);
     let mut elements = VecDeque::from([window]);
     let mut read = 0;
     let mut password_shown = false;
+    let mut timed_out = false;
+    let mut scan_incomplete = false;
     let (mut content_full, mut labels_full) = (false, false);
     while let Some(element) = elements.pop_front() {
-        if read == ELEMENT_LIMIT || Instant::now() >= until || (content_full && labels_full) {
+        if read == ELEMENT_LIMIT || Instant::now() >= until {
+            timed_out = true;
             break;
         }
         read += 1;
@@ -143,6 +148,7 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
         let Some(role) = string_attribute(&element, "AXRole") else {
             // A missing role before the deadline leaves this control unverified.
             if Instant::now() >= until {
+                timed_out = true;
                 break;
             }
             password_shown = true;
@@ -176,14 +182,26 @@ fn add_visible(window: CFRetained<AXUIElement>, until: Instant, shown: &Shown) -
             _ => {}
         }
         // What the user sees first: a list's visible rows before the rest.
-        let visible = element_attributes(&element, "AXVisibleChildren");
-        elements.extend(if visible.is_empty() {
-            element_attributes(&element, "AXChildren")
-        } else {
-            visible
-        });
+        // Any failed accessibility read marks the scan incomplete so raw window
+        // pixels are never sent without verifying every child subtree.
+        match checked_element_attributes(&element, "AXVisibleChildren") {
+            Ok(visible) if !visible.is_empty() => elements.extend(visible),
+            Ok(_) => match checked_element_attributes(&element, "AXChildren") {
+                Ok(children) => elements.extend(children),
+                Err(_) => scan_incomplete = true,
+            },
+            Err(_) => {
+                scan_incomplete = true;
+                if let Ok(children) = checked_element_attributes(&element, "AXChildren") {
+                    elements.extend(children);
+                }
+            }
+        }
     }
-    password_shown
+    (
+        password_shown,
+        !timed_out && !scan_incomplete && elements.is_empty(),
+    )
 }
 
 #[derive(Debug, PartialEq)]

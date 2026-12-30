@@ -938,13 +938,15 @@
             "speech": null,
             "live": true,
             "geminiMode": "smart",
+            "openaiRealtime": false,
             "cleanup": "openai",
             "cleanupModels": {
               "openai": "gpt-mini",
               "gemini": "gemini-flash",
               "claude": "claude-haiku"
             },
-            "usesSmart": false
+            "usesSmart": false,
+            "usesRealtime": false
           },
           "saved": [
             "openai"
@@ -1018,6 +1020,14 @@
           "patch": {
             "speech": "openai",
             "live": false
+          }
+        }
+      },
+      {
+        "params": {
+          "patch": {
+            "speech": "openai",
+            "openaiRealtime": true
           }
         }
       },
@@ -2101,13 +2111,15 @@
           "speech": null,
           "live": true,
           "geminiMode": "smart",
+          "openaiRealtime": false,
           "cleanup": "openai",
           "cleanupModels": {
             "openai": "gpt-mini",
             "gemini": "gemini-flash",
             "claude": "claude-haiku"
           },
-          "usesSmart": false
+          "usesSmart": false,
+          "usesRealtime": false
         },
         "saved": [
           "openai"

@@ -146,13 +146,62 @@ export function pairedApi(kind: ModelKind): string | null {
   return id ? `${status.computer}/${id}` : null;
 }
 
-/** Only local speech models with multiple languages offer a picker. */
+/**
+ * Languages TalkMate can pass as OpenAI speech hints (matching
+ * `talkmate_core::recognition::speech_languages`).
+ */
+const OPENAI_LANGUAGES = [
+  "en",
+  "zh",
+  "yue",
+  "ar",
+  "de",
+  "fr",
+  "es",
+  "pt",
+  "id",
+  "it",
+  "ko",
+  "ru",
+  "th",
+  "vi",
+  "ja",
+  "tr",
+  "hi",
+  "ms",
+  "nl",
+  "sv",
+  "da",
+  "fi",
+  "pl",
+  "cs",
+  "fa",
+  "el",
+  "ro",
+  "hu",
+  "mk",
+  "bg",
+  "hr",
+  "et",
+  "lv",
+  "lt",
+  "mt",
+  "sk",
+  "sl",
+  "uk",
+] as const;
+
+/** Local multilingual speech models and OpenAI API speech offer a language picker. */
 export function dictationLanguageOptions(
   status: AiModelsStatus | null,
   previous: CloudSpeech | null | undefined,
 ) {
   const route = speechRoute(status, previous);
-  if (!status || (route && route !== "local")) return null;
+  if (!status) return null;
+  if (route === "openai_api") {
+    return [...OPENAI_LANGUAGES];
+  }
+  if (route && route !== "local") return null;
   const languages = status.models.find(
     (model) => model.id === status.speech,
   )?.languages;
@@ -225,7 +274,8 @@ export function missingModels(
   if (
     route === "codex" ||
     route === "antigravity" ||
-    (route === "gemini_api" && status.cloud?.smart)
+    (route === "gemini_api" && status.cloud?.smart) ||
+    (route === "openai_api" && status.cloud?.openai_realtime)
   )
     return null;
   return status.cleanup === null || planCleansUp(status) || installed("text")

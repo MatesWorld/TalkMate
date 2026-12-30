@@ -643,59 +643,236 @@ struct CleanupReport {
     local_retry: Option<CleanupAttempt>,
 }
 
-pub(crate) async fn cloud_transcript(
-    provider: CloudSpeech,
-    app: &AppHandle,
-    samples: &Arc<Vec<f32>>,
+fn screen_context_permitted(
     session: &DictationSession,
-) -> anyhow::Result<String> {
-    if session.cloud.live(provider) {
-        if let Some(stream) = &session.api_stream {
-            if let Some(result) = stream.finish(samples).await {
-                return result;
-            }
+    settings: &crate::settings::AppSettings,
+) -> bool {
+    settings.screen_vocabulary && (!session.write || settings.write_screen_text == Some(true))
+}
+
+fn screen_image_permitted(
+    session: &DictationSession,
+    settings: &crate::settings::AppSettings,
+) -> bool {
+    !session.cloud.paired
+        && session.conversation.is_some()
+        && screen_context_permitted(session, settings)
+        && settings.realtime_screen_image
+}
+
+/// Applies current Context awareness, Write screen text, and picture-sharing
+/// settings right before sending context to a model so toggling any of them
+/// off during recording never leaks previously captured screen or cursor text.
+fn apply_current_context_consent<'a>(
+    session: &'a DictationSession,
+    settings: &crate::settings::AppSettings,
+) -> std::borrow::Cow<'a, DictationSession> {
+    if !screen_context_permitted(session, settings) {
+        let mut sanitized = session.clone();
+        sanitized.omit_window_text();
+        return std::borrow::Cow::Owned(sanitized);
+    }
+    if !screen_image_permitted(session, settings) && session.screen_image.is_some() {
+        let mut sanitized = session.clone();
+        sanitized.screen_image = None;
+        return std::borrow::Cow::Owned(sanitized);
+    }
+    std::borrow::Cow::Borrowed(session)
+}
+
+fn live_consent_check(
+    app: &AppHandle,
+    session: &DictationSession,
+) -> crate::live_api::ConsentCheck {
+    let app = app.clone();
+    let paired = session.cloud.paired;
+    let promoted_to_write = Arc::clone(&session.promoted_to_write);
+    let screen_revoked = Arc::clone(&session.screen_revoked);
+    crate::live_api::ConsentCheck::new(move || {
+        if screen_revoked.load(std::sync::atomic::Ordering::Acquire) {
+            return crate::live_api::LiveConsent::None;
         }
-        // Reject oversized history and retries before opening a paid connection.
-        crate::live_api::check_length(provider, samples.len())?;
-        let stream = crate::live_api::LiveApi::start(
-            Arc::clone(&app.state::<Arc<ServerLink>>()),
-            provider,
-            session.cloud.clone(),
-            Arc::default(),
-            Default::default(),
-            || false,
-        );
-        return stream
-            .finish(samples)
-            .await
-            .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")));
-    }
-    if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
-        return app
-            .state::<Arc<ServerLink>>()
-            .api_speech(provider, samples, &session.cloud)
-            .await;
-    }
-    let context = session.model_cursor();
-    let spellings = session.spellings();
-    let conversation = session.conversation.as_deref().unwrap_or_default();
-    let instructions = if session.write {
-        talkmate_core::cleanup::chat::audio_request_instructions(
-            &spellings,
-            context.as_ref(),
-            conversation,
+        let current = get_settings(&app);
+        let is_write = promoted_to_write.load(std::sync::atomic::Ordering::Acquire);
+        let allow_text =
+            current.screen_vocabulary && (!is_write || current.write_screen_text == Some(true));
+        if !allow_text {
+            crate::live_api::LiveConsent::None
+        } else if !paired && current.realtime_screen_image {
+            crate::live_api::LiveConsent::TextAndImage
+        } else {
+            crate::live_api::LiveConsent::TextOnly
+        }
+    })
+}
+
+fn audio_speech_instructions_without_screen(session: &DictationSession) -> String {
+    let saved = session.protected_terms();
+    if session.write {
+        talkmate_core::cleanup::chat::audio_request_instructions_with_options(
+            &saved,
+            None,
+            "",
+            false,
+            &session.cloud_languages,
         )
     } else {
         let styling = session.cleanup_styling();
-        let instructions = talkmate_core::cleanup::chat::audio_instructions(
+        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_options(
+            styling.style,
+            styling.format,
+            &saved,
+            None,
+            "",
+            false,
+            &session.cloud_languages,
+        );
+        practice::instructions(instructions, session.practice).into_owned()
+    }
+}
+
+fn audio_speech_instructions(session: &DictationSession, has_image: bool) -> String {
+    let context = session.model_cursor();
+    let spellings = session.spellings();
+    let conversation = session.conversation.as_deref().unwrap_or_default();
+    if session.write {
+        talkmate_core::cleanup::chat::audio_request_instructions_with_options(
+            &spellings,
+            context.as_ref(),
+            conversation,
+            has_image,
+            &session.cloud_languages,
+        )
+    } else {
+        let styling = session.cleanup_styling();
+        let instructions = talkmate_core::cleanup::chat::audio_instructions_with_options(
             styling.style,
             styling.format,
             &spellings,
             context.as_ref(),
             conversation,
+            has_image,
+            &session.cloud_languages,
         );
         practice::instructions(instructions, session.practice).into_owned()
-    };
+    }
+}
+
+pub(crate) async fn cloud_transcript(
+    provider: CloudSpeech,
+    app: &AppHandle,
+    samples: &Arc<Vec<f32>>,
+    session: &DictationSession,
+    cancelled: impl Fn() -> bool + Send + Sync + Clone + 'static,
+) -> anyhow::Result<String> {
+    let current_settings = get_settings(app);
+    let session = apply_current_context_consent(session, &current_settings);
+    let session = session.as_ref();
+    let realtime = provider == CloudSpeech::OpenaiApi && session.cloud.openai_realtime;
+    let context = session.model_cursor();
+    let allow_image = realtime && screen_image_permitted(session, &current_settings);
+    if session.cloud.live(provider) {
+        let consent = live_consent_check(app, session);
+        let end = if realtime {
+            let image = allow_image.then(|| session.screen_image.clone()).flatten();
+            let instructions_without_screen = audio_speech_instructions_without_screen(session);
+            let instructions_without_image = audio_speech_instructions(session, false);
+            let instructions = if image.is_some() {
+                audio_speech_instructions(session, true)
+            } else {
+                instructions_without_image.clone()
+            };
+            crate::live_api::LiveFinish {
+                instructions: Some(instructions),
+                instructions_without_image: Some(instructions_without_image),
+                instructions_without_screen: Some(instructions_without_screen),
+                image,
+                consent: Some(consent.clone()),
+            }
+        } else {
+            crate::live_api::LiveFinish {
+                consent: Some(consent.clone()),
+                ..Default::default()
+            }
+        };
+        let heard = if let Some(stream) = &session.api_stream {
+            match stream.finish(samples, end.clone()).await {
+                Some(result) => result?,
+                None => {
+                    crate::live_api::check_length(provider, samples.len())?;
+                    let stream = crate::live_api::LiveApi::start(
+                        Arc::clone(&app.state::<Arc<ServerLink>>()),
+                        provider,
+                        session.cloud.clone(),
+                        crate::live_api::LiveConfig {
+                            keywords: session.protected_terms(),
+                            screen_keywords: session.screen_hints().cloned().collect(),
+                            consent: Some(consent.clone()),
+                            languages: session.cloud_languages.clone(),
+                            instructions: end.instructions_without_image.clone(),
+                            instructions_without_screen: end.instructions_without_screen.clone(),
+                            ..Default::default()
+                        },
+                        Arc::default(),
+                        Default::default(),
+                        cancelled.clone(),
+                    );
+                    stream
+                        .finish(samples, end)
+                        .await
+                        .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")))?
+                }
+            }
+        } else {
+            // Reject oversized history and retries before opening a paid connection.
+            crate::live_api::check_length(provider, samples.len())?;
+            let stream = crate::live_api::LiveApi::start(
+                Arc::clone(&app.state::<Arc<ServerLink>>()),
+                provider,
+                session.cloud.clone(),
+                crate::live_api::LiveConfig {
+                    keywords: session.protected_terms(),
+                    screen_keywords: session.screen_hints().cloned().collect(),
+                    consent: Some(consent),
+                    languages: session.cloud_languages.clone(),
+                    instructions: end.instructions_without_image.clone(),
+                    instructions_without_screen: end.instructions_without_screen.clone(),
+                    ..Default::default()
+                },
+                Arc::default(),
+                Default::default(),
+                cancelled,
+            );
+            stream
+                .finish(samples, end)
+                .await
+                .unwrap_or_else(|| Err(anyhow::anyhow!("Live transcription failed")))?
+        };
+        return Ok(if realtime {
+            talkmate_core::cleanup::chat::audio_text(&heard, context.as_ref())
+        } else {
+            heard
+        });
+    }
+    if matches!(provider, CloudSpeech::OpenaiApi | CloudSpeech::GeminiApi) {
+        let image = allow_image.then(|| session.screen_image.clone()).flatten();
+        let options = crate::talkmate_server::ApiSpeechOptions {
+            keywords: session.spellings(),
+            languages: session.cloud_languages.clone(),
+            instructions: realtime.then(|| audio_speech_instructions(session, image.is_some())),
+            image,
+        };
+        let heard = app
+            .state::<Arc<ServerLink>>()
+            .api_speech(provider, samples, &session.cloud, &options)
+            .await?;
+        return Ok(if realtime {
+            talkmate_core::cleanup::chat::audio_text(&heard, context.as_ref())
+        } else {
+            heard
+        });
+    }
+    let instructions = audio_speech_instructions(session, false);
     let heard = app
         .state::<Arc<ServerLink>>()
         .dictate_with_plan(provider, samples, instructions)
@@ -751,6 +928,7 @@ pub(crate) async fn process_transcription_output(
     session: DictationSession,
     spoken_duration: Duration,
 ) -> ProcessedTranscription {
+    let session = apply_current_context_consent(&session, &get_settings(app)).into_owned();
     let server = Arc::clone(&app.state::<Arc<ServerLink>>());
     let start = Instant::now();
     let (processed, report) =
@@ -1114,8 +1292,11 @@ async fn process_recorded_samples(
         }
         let mut left = None;
         if let Some(provider) = session.cloud_speech {
+            let cancel_rm = Arc::clone(&rm);
             let result = complete_unless_cancelled(
-                cloud_transcript(provider, &ah, &samples, &session),
+                cloud_transcript(provider, &ah, &samples, &session, move || {
+                    cancel_rm.was_cancelled_since(cancel_generation)
+                }),
                 || rm.was_cancelled_since(cancel_generation),
             )
             .await
@@ -1907,9 +2088,27 @@ impl ShortcutAction for TranscribeAction {
         debug!("start-path pre-recording steps: {:?}", start_time.elapsed());
 
         // The window is read while the microphone opens, so the read adds
-        // little to the start.
+        // little to the start. Uploading an in-memory PNG for GPT-Realtime-2.1
+        // requires its own explicit opt-in (`realtime_screen_image`), never
+        // runs on paired computers, and always runs local OCR on the same
+        // capture so any detected secrets suppress the PNG before upload.
+        let picture_mode = if session.practice.is_none() && session.conversation.is_some() {
+            let realtime_image = session.cloud_speech == Some(CloudSpeech::OpenaiApi)
+                && session.cloud.openai_realtime
+                && !session.cloud.paired
+                && settings.realtime_screen_image;
+            if realtime_image {
+                crate::insertion::window_text::PictureMode::OcrAndImage
+            } else if settings.screenshot_recognition {
+                crate::insertion::window_text::PictureMode::OcrOnly
+            } else {
+                crate::insertion::window_text::PictureMode::None
+            }
+        } else {
+            crate::insertion::window_text::PictureMode::None
+        };
         let window_text = (session.practice.is_none() && session.conversation.is_some())
-            .then(|| crate::insertion::window_text::start(settings.screenshot_recognition))
+            .then(|| crate::insertion::window_text::start(picture_mode))
             .flatten();
         let recording_start_time = Instant::now();
         match rm.try_start_recording(&binding_id, vad_policy) {
@@ -2074,10 +2273,19 @@ impl ShortcutAction for TranscribeAction {
                         generation,
                         crate::live_api::limit(route) - Duration::from_secs(10),
                     );
+                    let preview = transcript.is_some() || watch.is_some();
                     session.api_stream = Some(crate::live_api::LiveApi::start(
                         Arc::clone(&server),
                         route,
                         session.cloud.clone(),
+                        crate::live_api::LiveConfig {
+                            keywords: session.protected_terms(),
+                            screen_keywords: session.screen_hints().cloned().collect(),
+                            consent: Some(live_consent_check(app, &session)),
+                            languages: session.cloud_languages.clone(),
+                            preview,
+                            ..Default::default()
+                        },
                         readiness.live_recording(),
                         crate::live_api::LiveUpdates {
                             sink: transcript,
@@ -3226,5 +3434,114 @@ mod tests {
             cleanup_timeout(Duration::from_secs(120)),
             Duration::from_millis(9_600)
         );
+    }
+
+    #[test]
+    fn screen_image_upload_rechecks_current_consent_at_submission() {
+        let mut session = test_session(super::TextMode::Clean);
+        session.conversation = Some("context".into());
+        session.screen_image = Some("data:image/png;base64,AAAA".into());
+        let mut settings = crate::settings::AppSettings {
+            screen_vocabulary: true,
+            realtime_screen_image: true,
+            write_screen_text: Some(true),
+            ..Default::default()
+        };
+        assert!(super::screen_image_permitted(&session, &settings));
+
+        // Turning off picture sharing blocks upload even if a picture was captured.
+        settings.realtime_screen_image = false;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        settings.realtime_screen_image = true;
+
+        // Turning off Context awareness also blocks upload.
+        settings.screen_vocabulary = false;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        settings.screen_vocabulary = true;
+
+        // Paired mode never uploads screen images.
+        session.cloud.paired = true;
+        assert!(!super::screen_image_permitted(&session, &settings));
+        session.cloud.paired = false;
+
+        // Write for me requires write_screen_text consent too.
+        session.write = true;
+        assert!(super::screen_image_permitted(&session, &settings));
+        settings.write_screen_text = Some(false);
+        assert!(!super::screen_image_permitted(&session, &settings));
+    }
+
+    #[test]
+    fn disabling_context_awareness_or_write_screen_text_strips_screen_data_from_prompt() {
+        let mut session = test_session(super::TextMode::Clean);
+        session
+            .recognition_vocabulary
+            .push(talkmate_core::recognition::RecognitionTerm::new("TalkMate"));
+        session.conversation = Some("Priyanka: is Kubernetes ready?".into());
+        session
+            .recognition_vocabulary
+            .push(talkmate_core::recognition::RecognitionTerm {
+                shown: true,
+                ..talkmate_core::recognition::RecognitionTerm::new("Kubernetes")
+            });
+        session.insertion_snapshot = Some(crate::insertion::FocusedInsertionSnapshot {
+            target_identifier: crate::insertion::FocusedTextTargetIdentifier {
+                process_identifier: 12,
+                element_identifier: vec![1],
+            },
+            selection: None,
+            context: Some(talkmate_core::FocusedTextContext {
+                text_before_cursor: "Draft for Priyanka: ".into(),
+                selected_text: String::new(),
+                text_after_cursor: String::new(),
+            }),
+            secure: false,
+            unverified: false,
+            destination: None,
+        });
+        session.screen_image = Some("data:image/png;base64,AAAA".into());
+
+        // With Context awareness off, prompt omits conversation, cursor text, screen hints, and image.
+        let off = crate::settings::AppSettings {
+            screen_vocabulary: false,
+            realtime_screen_image: true,
+            ..Default::default()
+        };
+        let sanitized = super::apply_current_context_consent(&session, &off);
+        assert!(sanitized.conversation.is_none());
+        assert!(sanitized.screen_image.is_none());
+        assert!(sanitized.model_cursor().is_none());
+        assert_eq!(sanitized.spellings(), ["TalkMate"]);
+        let prompt = super::audio_speech_instructions(&sanitized, false);
+        assert!(!prompt.contains("Kubernetes"));
+        assert!(!prompt.contains("Priyanka"));
+        assert!(!prompt.contains("<conversation>"));
+        assert!(!prompt.contains("<document>"));
+        assert!(prompt.contains("TalkMate"));
+
+        // Same for Write for me when write_screen_text is disabled mid-recording.
+        let mut write_session = session.clone();
+        write_session.write = true;
+        let write_off = crate::settings::AppSettings {
+            screen_vocabulary: true,
+            write_screen_text: Some(false),
+            realtime_screen_image: true,
+            ..Default::default()
+        };
+        let sanitized_write = super::apply_current_context_consent(&write_session, &write_off);
+        let write_prompt = super::audio_speech_instructions(&sanitized_write, false);
+        assert!(!write_prompt.contains("Kubernetes"));
+        assert!(!write_prompt.contains("Priyanka"));
+        assert!(!write_prompt.contains("<conversation>"));
+        assert!(!write_prompt.contains("<document>"));
+        assert!(sanitized_write.screen_image.is_none());
+    }
+
+    #[test]
+    fn audio_speech_instructions_include_selected_cloud_languages() {
+        let mut session = test_session(super::TextMode::Clean);
+        session.cloud_languages = vec!["yue".into(), "en".into()];
+        let instructions = super::audio_speech_instructions(&session, false);
+        assert!(instructions.contains("Expected spoken language(s) (ISO codes): [\"yue\",\"en\"]"));
     }
 }

@@ -25,6 +25,22 @@ public enum ContextualCleanup {
         cleanupWindow(before: context.before ?? "", after: context.after ?? "")
             .map { .init(preceding: $0.preceding, following: $0.following) }
     }
+
+    /// Whether the full untrimmed text around the cursor (including any selection) holds private or
+    /// omitted content that must not be sent to a cloud model.
+    public static func isPrivate(before: String?, selected: String? = nil, after: String?) -> Bool {
+        contextIsPrivate(before: before ?? "", selected: selected ?? "", after: after ?? "")
+    }
+
+    /// The text around the cursor for one-pass cloud audio dictation (such as GPT-Realtime-2.1).
+    /// Respects the pre-truncation privacy flag captured on the original draft (including selection)
+    /// and rechecks the context before sentence trimming.
+    public static func realtimeWindow(_ context: DocumentContext) -> CleanupContext? {
+        if context.isPrivate == true || isPrivate(before: context.before, after: context.after) {
+            return nil
+        }
+        return window(context)
+    }
 }
 
 extension ComputerStatus {
@@ -39,6 +55,24 @@ public enum CleanupPrompt {
     public static func instructions(for settings: DictationSettings) -> String {
         chatCleanupInstructions(style: settings.style.bridged,
                                 format: settings.format == .email ? .email : .general)
+    }
+
+    /// Locked one-pass audio dictation and cleanup instructions (for models like GPT-Realtime-2.1).
+    public static func audioInstructions(for settings: DictationSettings, context: CleanupContext?) -> String {
+        audioCleanupInstructions(
+            style: settings.style.bridged,
+            format: settings.format == .email ? .email : .general,
+            vocabulary: settings.vocabulary.map(\.term) + settings.shortcuts.map(\.phrase),
+            window: context.map { .init(preceding: $0.preceding, following: $0.following) }
+        )
+    }
+
+    /// Cleans a reply produced under `audioInstructions`, removing echoed tags and cursor overlap.
+    public static func audioText(_ reply: String, context: CleanupContext?) -> String {
+        audioCleanupText(
+            reply: reply,
+            window: context.map { .init(preceding: $0.preceding, following: $0.following) }
+        )
     }
 
     /// The text that ends the model's turn.

@@ -15,8 +15,30 @@ const modes = [
   { id: 'verbatim', title: 'Verbatim' },
 ] as const;
 
+const openAISpeechModels = [
+  { id: 'transcribe', title: 'GPT-Transcribe' },
+  { id: 'realtime', title: 'GPT-Realtime-2.1' },
+] as const;
+
 export function GeminiModePicker({ mode, onChange }: { mode: GeminiMode; onChange: (mode: GeminiMode) => void }) {
   return <SettingPicker label="Transcription" value={mode} options={modes} onChange={onChange} />;
+}
+
+export function OpenAISpeechModelPicker({
+  realtime,
+  onChange,
+}: {
+  realtime: boolean;
+  onChange: (realtime: boolean) => void;
+}) {
+  return (
+    <SettingPicker
+      label="Model"
+      value={realtime ? 'realtime' : 'transcribe'}
+      options={openAISpeechModels}
+      onChange={(id) => onChange(id === 'realtime')}
+    />
+  );
 }
 
 /**
@@ -44,22 +66,48 @@ export function ProviderCard({ provider, kind, api }: { provider: Provider; kind
     >
       {kind === 'speech' ? (
         <View style={styles.speech}>
-          <AccentSwitch
-            label={<Txt font={sans('subheadline', 'medium')}>Live</Txt>}
-            accessibilityLabel="Live"
-            value={api.choice.live}
-            onChange={(live) => change({ live })}
-          />
-          {provider.id === 'gemini' ? (
+          {provider.id === 'openai' ? (
             <>
-              <Divider />
-              <GeminiModePicker mode={api.choice.geminiMode} onChange={(geminiMode) => change({ geminiMode })} />
-              <Txt font={sans('footnote')} color={palette.muted}>
-                Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets
-                you choose AI Text Cleanup.
-              </Txt>
+              <OpenAISpeechModelPicker
+                realtime={api.choice.openaiRealtime}
+                onChange={(openaiRealtime) => change({ openaiRealtime })}
+              />
+              {api.choice.openaiRealtime ? (
+                <Txt font={sans('footnote')} color={palette.muted}>
+                  GPT-Realtime-2.1 streams speech and cleans it up in one step using your writing style and vocabulary.
+                </Txt>
+              ) : (
+                <>
+                  <Divider />
+                  <AccentSwitch
+                    label={<Txt font={sans('subheadline', 'medium')}>Live</Txt>}
+                    accessibilityLabel="Live"
+                    value={api.choice.live}
+                    onChange={(live) => change({ live })}
+                  />
+                </>
+              )}
             </>
-          ) : null}
+          ) : (
+            <>
+              <AccentSwitch
+                label={<Txt font={sans('subheadline', 'medium')}>Live</Txt>}
+                accessibilityLabel="Live"
+                value={api.choice.live}
+                onChange={(live) => change({ live })}
+              />
+              {provider.id === 'gemini' ? (
+                <>
+                  <Divider />
+                  <GeminiModePicker mode={api.choice.geminiMode} onChange={(geminiMode) => change({ geminiMode })} />
+                  <Txt font={sans('footnote')} color={palette.muted}>
+                    Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets
+                    you choose AI Text Cleanup.
+                  </Txt>
+                </>
+              ) : null}
+            </>
+          )}
         </View>
       ) : (
         <SettingPicker

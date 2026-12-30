@@ -106,6 +106,9 @@ pub struct Selection {
     /// The languages the user dictates in, for every speech model; empty
     /// means any (see [`AiModelsStatus::dictation_languages`]).
     pub languages: Vec<DictationLanguage>,
+    /// Raw ISO language hints for cloud speech APIs (unfiltered by the local
+    /// speech model's capabilities; empty when auto-detect is on).
+    pub cloud_languages: Vec<String>,
 }
 
 impl Selection {
@@ -139,6 +142,15 @@ impl Selection {
             .filter(|language| known.contains(language))
             .collect()
     }
+}
+
+/// Extra hints and context for an API speech request (`POST /v1/api/{id}/dictate`).
+#[derive(Clone, Default)]
+pub struct ApiSpeechOptions {
+    pub keywords: Vec<String>,
+    pub languages: Vec<String>,
+    pub instructions: Option<String>,
+    pub image: Option<String>,
 }
 
 /// Why the server could not be used.
@@ -676,6 +688,9 @@ pub(crate) fn selection_of(status: Option<&AiModelsStatus>) -> Selection {
         languages: status
             .map(AiModelsStatus::dictation_languages)
             .unwrap_or_default(),
+        cloud_languages: status
+            .map(AiModelsStatus::cloud_languages)
+            .unwrap_or_default(),
     }
 }
 
@@ -1183,7 +1198,16 @@ impl ServerLink {
                     &options.delay
                 },
             )
-            .append_pair("smart", if options.smart { "true" } else { "false" });
+            .append_pair("smart", if options.smart { "true" } else { "false" })
+            .append_pair(
+                "realtime",
+                if options.openai_realtime {
+                    "true"
+                } else {
+                    "false"
+                },
+            )
+            .append_pair("configured", "true");
         let mut request = url.as_str().into_client_request()?;
         if let Some(key) = own.key {
             let mut auth = tokio_tungstenite::tungstenite::http::HeaderValue::from_str(&format!(
@@ -1213,10 +1237,31 @@ impl ServerLink {
         provider: CloudSpeech,
         samples: &[f32],
         cloud: &crate::server_status::CloudSettings,
+        options: &ApiSpeechOptions,
     ) -> Result<String> {
         check_cloud_length(samples)?;
-        let smart = cloud.smart;
-        let body = serde_json::json!({"audio":pcm16_base64(samples),"smart":smart});
+        let mut body = serde_json::json!({"audio":pcm16_base64(samples),"smart":cloud.smart});
+        if provider == CloudSpeech::OpenaiApi {
+            body["realtime"] = serde_json::json!(cloud.openai_realtime);
+            let keywords = talkmate_core::recognition::speech_keywords(&options.keywords);
+            if !keywords.is_empty() {
+                body["keywords"] = serde_json::json!(keywords);
+            }
+            let languages = talkmate_core::recognition::speech_languages(&options.languages);
+            if !languages.is_empty() {
+                body["languages"] = serde_json::json!(languages);
+            }
+            if cloud.openai_realtime {
+                if let Some(instructions) = options.instructions.as_deref() {
+                    body["instructions"] = serde_json::json!(instructions);
+                }
+                if !cloud.paired {
+                    if let Some(image) = options.image.as_deref() {
+                        body["image"] = serde_json::json!(image);
+                    }
+                }
+            }
+        }
         let request = |connection: &Connection| {
             let path = ["v1", "api", provider.id(), "dictate"];
             self.request_at(reqwest::Method::POST, connection, &path)
@@ -1243,7 +1288,7 @@ impl ServerLink {
                 .ok_or_else(|| anyhow::anyhow!("ServeMate is starting"))?;
             read(request(&own).send().await?).await?
         };
-        self.finish_cloud_speech(provider, smart, samples.len(), result)
+        self.finish_cloud_speech(provider, cloud, samples.len(), result)
     }
 
     /// Subscription dictation always uses this computer's sign-in, even while paired.
@@ -1271,20 +1316,25 @@ impl ServerLink {
             .json(&serde_json::json!({"audio":pcm16_base64(samples), "instructions":instructions}))
             .send()
             .await?;
-        self.finish_cloud_speech(provider, false, samples.len(), read(response).await?)
+        self.finish_cloud_speech(
+            provider,
+            &Default::default(),
+            samples.len(),
+            read(response).await?,
+        )
     }
 
     fn finish_cloud_speech(
         &self,
         provider: CloudSpeech,
-        smart: bool,
+        cloud: &crate::server_status::CloudSettings,
         samples: usize,
         result: CloudSpeechReply,
     ) -> Result<String> {
         self.record_usage(CloudUsage::speech(
             provider,
             false,
-            smart,
+            cloud,
             samples,
             result.usage,
         ));
@@ -2480,6 +2530,7 @@ pub(crate) mod tests {
             CloudSpeech::GeminiApi,
             &[0.1, 0.2],
             &selection_of(Some(&said)).cloud,
+            &ApiSpeechOptions::default(),
         ));
         let sent = heard.try_recv().unwrap_or_default();
         (result, String::from_utf8(sent).unwrap(), link)
@@ -2491,8 +2542,12 @@ pub(crate) mod tests {
         let (send, received) = std::sync::mpsc::channel();
         link.on_usage(move |row| send.send(row).unwrap());
         let reply = serde_json::from_str(r#"{"text":"  "}"#).unwrap();
+        let smart = crate::server_status::CloudSettings {
+            smart: true,
+            ..Default::default()
+        };
         let error = link
-            .finish_cloud_speech(CloudSpeech::GeminiApi, true, 16000, reply)
+            .finish_cloud_speech(CloudSpeech::GeminiApi, &smart, 16000, reply)
             .unwrap_err();
         assert!(error.is::<crate::asr::NoSpeech>());
         let usage = serde_json::to_value(received.try_recv().unwrap()).unwrap();
@@ -2572,9 +2627,10 @@ pub(crate) mod tests {
         let mut said = status(serde_json::json!({ "cloud": {"speech": "openai_api"} }));
         said.linked = true;
         let cloud = selection_of(Some(&said)).cloud;
+        let options = ApiSpeechOptions::default();
         let gone = link(Some("http://127.0.0.1:9"));
         pair_at_closed_port(&gone);
-        let ask = || gone.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud);
+        let ask = || gone.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud, &options);
         assert!(left_paired(&ask().await.unwrap_err()));
         // Left before the request: this computer's own API is not used.
         assert_eq!(gone.plan(), Planned::Own);
@@ -2592,7 +2648,7 @@ pub(crate) mod tests {
         };
         tokio::time::timeout(Duration::from_secs(5), async {
             let (result, ()) = tokio::join!(
-                silent.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud),
+                silent.api_speech(CloudSpeech::OpenaiApi, &[0.1], &cloud, &options),
                 leave
             );
             assert!(left_paired(&result.unwrap_err()));
@@ -3152,6 +3208,7 @@ pub(crate) mod tests {
                 automatic_styling: true,
                 chosen_categories: Vec::new(),
                 languages: vec![DictationLanguage::De, DictationLanguage::En],
+                cloud_languages: vec!["de".into(), "en".into()],
             }
         );
         assert!(link.cleanup_target().unwrap().is_chat());

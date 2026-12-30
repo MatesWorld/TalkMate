@@ -6,6 +6,7 @@ import Testing
 private let prices = CloudPrices(document: Data(#"""
 {
   "gpt-live-transcribe": {"input_cost_per_second": 0.0003, "litellm_provider": "openai"},
+  "gpt-realtime-2.1": {"input_cost_per_token": 4e-06, "cache_read_input_token_cost": 4e-07, "input_cost_per_audio_token": 3.2e-05, "output_cost_per_token": 2.4e-05, "litellm_provider": "openai"},
   "gpt-6.3-astra": {"input_cost_per_token": 8e-06, "cache_read_input_token_cost": 4e-07, "output_cost_per_token": 4e-05, "litellm_provider": "openai"},
   "azure/gpt-6.3-astra": {"input_cost_per_token": 9e-06, "output_cost_per_token": 9e-05, "litellm_provider": "azure"},
   "gemini/gemini-transcribe-live-1": {"input_cost_per_audio_token": 2e-06, "input_cost_per_token": 1e-06, "cache_read_input_token_cost": 2e-07, "output_cost_per_token": 4e-06, "litellm_provider": "gemini"}
@@ -109,6 +110,34 @@ private let prices = CloudPrices(document: Data(#"""
     // Rows saved before recordings were counted still read.
     let older = Data(#"{"date":0,"provider":"gemini_api","model":"gemini-transcribe-live-1","seconds":60,"includesCleanup":false,"estimated":false}"#.utf8)
     #expect(try JSONDecoder().decode(CloudUsage.self, from: older).audioTokens == nil)
+}
+
+@Test func openaiRealtimeIsRecordedAsCombinedAndPricedByAudioAndTextTokens() throws {
+    let response: [String: Any] = [
+        "usage": [
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "input_token_details": [
+                "audio_tokens": 600,
+                "cached_tokens": 200,
+                "cached_tokens_details": ["audio_tokens": 100],
+            ],
+        ]
+    ]
+    let tokens = try #require(SpeechTokens.openaiRealtime(response))
+    #expect(tokens == SpeechTokens(audio: 500, text: CloudTokens(input: 500, cached: 200, output: 100)))
+    #expect(SpeechTokens.openaiRealtime(["usage": ["input_tokens": 100, "output_tokens": 10]]) == nil)
+    #expect(SpeechTokens.openaiRealtime(["usage": ["input_tokens": 100, "output_tokens": 10, "input_token_details": ["audio_tokens": 0]]]) == nil)
+    let usage = try #require(CloudUsage.speech(.openai, live: true, seconds: 10, realtime: true, counted: tokens))
+    #expect(usage.model == "gpt-realtime-2.1")
+    #expect(usage.includesCleanup)
+    let cost = try #require(prices?.cost(of: usage))
+    let expected = 500 * 3.2e-05 + 300 * 4e-06 + 200 * 4e-07 + 100 * 2.4e-05
+    #expect(abs(cost - expected) < 1e-12)
+    let summary = UsageSummary([usage], days: 7, prices: prices)
+    #expect(summary.total.input == 1000)
+    #expect(summary.total.cached == 200)
+    #expect(summary.total.output == 100)
 }
 
 @Test func thePriceListIsKeptADayAndFetchedEarlyOnceForAModelItLacks() {

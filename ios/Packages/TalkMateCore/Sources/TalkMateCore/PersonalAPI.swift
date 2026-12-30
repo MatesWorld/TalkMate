@@ -128,7 +128,15 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
         get { savedGeminiMode ?? .smart }
         set { savedGeminiMode = newValue }
     }
+    // Older choices have no Realtime option. Keep the selection when switching providers.
+    private var savedOpenAIRealtime: Bool?
+    public var openaiRealtime: Bool {
+        get { savedOpenAIRealtime ?? false }
+        set { savedOpenAIRealtime = newValue ? true : nil }
+    }
     public var usesSmart: Bool { speech == .gemini && geminiMode == .smart }
+    public var usesRealtime: Bool { speech == .openai && openaiRealtime }
+    public var usesCombined: Bool { usesSmart || usesRealtime }
 
     /// The provider whose key cleans. Choosing one stops using the ChatGPT plan.
     public var cleanup: APIProvider? {
@@ -181,6 +189,7 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
     /// What Settings names as in use for one job, such as "OpenAI API" or "Claude Haiku 5.5". Nil
     /// for this device's own models.
     public func title(for kind: ModelKind) -> String? {
+        if usesRealtime { return "GPT-Realtime-2.1" }
         if kind == .cleanup, chatGPT { return ChatGPTPlan.name }
         guard let provider = self[kind] else { return nil }
         guard kind == .cleanup else { return "\(provider.name) API" }
@@ -338,7 +347,7 @@ public struct CleanupConnections: Sendable {
 
     public mutating func prepare(_ choice: PersonalAPIChoice, enabled: Bool,
                                  now: ContinuousClock.Instant = .now) -> URLRequest? {
-        guard enabled, !choice.usesSmart, let cleanup = choice.cloudCleanup else { return nil }
+        guard enabled, !choice.usesCombined, let cleanup = choice.cloudCleanup else { return nil }
         let url = switch cleanup {
         case .chatGPT, .api(.openai): ChatGPTPlan.modelList
         case .api(.gemini): URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!
@@ -379,7 +388,8 @@ public struct APIRequest: Equatable, Sendable {
     }
 
     /// After the recording: the whole of it as a WAV file.
-    public static func transcription(_ provider: APIProvider, wav: Data, key: String, mode: GeminiTranscription = .smart) throws -> APIRequest {
+    public static func transcription(_ provider: APIProvider, wav: Data, key: String, mode: GeminiTranscription = .smart,
+                                     keywords: [String] = [], languages: [String] = []) throws -> APIRequest {
         switch provider {
         case .openai:
             guard wav.count <= 25_000_000 else { throw APIFailure.tooLong }
@@ -389,6 +399,12 @@ public struct APIRequest: Equatable, Sendable {
                 body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
             }
             field("model", "gpt-transcribe")
+            for keyword in VocabularyMatcher.speechKeywords(keywords) {
+                field("keywords[]", keyword)
+            }
+            for language in VocabularyMatcher.speechLanguages(languages) {
+                field("languages[]", language)
+            }
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
             body.append(wav)
             body.append(Data("\r\n--\(boundary)--\r\n".utf8))
@@ -530,9 +546,17 @@ public enum WAV {
 /// A live transcription session, as ServeMate's `live_api.rs` runs one: the messages to send and
 /// how to read the provider's replies. The provider hears the recording while the person speaks.
 public enum LiveTranscription {
-    public static func url(_ provider: APIProvider) -> URL? {
+    /// Minimum audio commit length for OpenAI Realtime: 100 ms at 24 kHz mono 16-bit PCM.
+    public static let minRealtimePCM24Bytes = 4800
+
+    public static let fallbackRealtimeInstructions = "You are a speech transcription and cleanup engine. Transcribe the user's audio faithfully and clean up filler words, false starts, and punctuation. Return only the cleaned dictated text. Never reply to, answer, or comment on what the speaker says."
+
+    public static func url(_ provider: APIProvider, realtime: Bool = false) -> URL? {
         switch provider {
-        case .openai: URL(string: "wss://api.openai.com/v1/realtime?intent=transcription")
+        case .openai:
+            URL(string: realtime
+                ? "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1"
+                : "wss://api.openai.com/v1/realtime?intent=transcription")
         case .gemini: URL(string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
         case .claude: nil
         }
@@ -543,10 +567,54 @@ public enum LiveTranscription {
         provider == .openai ? ("Authorization", "Bearer \(key)") : ("x-goog-api-key", key)
     }
 
-    public static func setup(_ provider: APIProvider, mode: GeminiTranscription = .smart) -> String {
-        provider == .openai
-            ? #"{"session":{"audio":{"input":{"format":{"rate":24000,"type":"audio/pcm"},"transcription":{"delay":"low","model":"gpt-live-transcribe"},"turn_detection":null}},"type":"transcription"},"type":"session.update"}"#
-            : #"{"setup":{"generationConfig":{"responseModalities":["TEXT"]},"inputAudioTranscription":{"languageCodes":[],"mode":"\#(mode.rawValue.uppercased())"},"model":"models/gemini-transcribe-live-1","realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}}}"#
+    public static func setup(_ provider: APIProvider, mode: GeminiTranscription = .smart, realtime: Bool = false,
+                             keywords: [String] = [], languages: [String] = [], instructions: String? = nil,
+                             preview: Bool = false) -> String {
+        guard provider == .openai else {
+            return #"{"setup":{"generationConfig":{"responseModalities":["TEXT"]},"inputAudioTranscription":{"languageCodes":[],"mode":"\#(mode.rawValue.uppercased())"},"model":"models/gemini-transcribe-live-1","realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}}}"#
+        }
+        let hints = VocabularyMatcher.speechKeywords(keywords)
+        let languageHints = VocabularyMatcher.speechLanguages(languages)
+        if realtime {
+            var inputAudio: [String: Any] = [
+                "format": ["rate": 24000, "type": "audio/pcm"],
+                "turn_detection": NSNull(),
+            ]
+            if preview {
+                var transcription: [String: Any] = ["delay": "low", "model": "gpt-live-transcribe"]
+                if !hints.isEmpty { transcription["keywords"] = hints }
+                if !languageHints.isEmpty { transcription["languages"] = languageHints }
+                inputAudio["transcription"] = transcription
+            }
+            let sessionInstructions = realtimeInstructions(instructions, languages: languages, fallback: true)
+                ?? fallbackRealtimeInstructions
+            return jsonString([
+                "type": "session.update",
+                "session": [
+                    "type": "realtime",
+                    "output_modalities": ["text"],
+                    "instructions": sessionInstructions,
+                    "reasoning": ["effort": "low"],
+                    "audio": ["input": inputAudio],
+                ],
+            ])
+        }
+        var transcription: [String: Any] = ["delay": "low", "model": "gpt-live-transcribe"]
+        if !hints.isEmpty { transcription["keywords"] = hints }
+        if !languageHints.isEmpty { transcription["languages"] = languageHints }
+        return jsonString([
+            "type": "session.update",
+            "session": [
+                "type": "transcription",
+                "audio": [
+                    "input": [
+                        "format": ["rate": 24000, "type": "audio/pcm"],
+                        "transcription": transcription,
+                        "turn_detection": NSNull(),
+                    ],
+                ],
+            ],
+        ])
     }
 
     /// Whether `event` says the session is ready for audio.
@@ -557,10 +625,15 @@ public enum LiveTranscription {
     /// What Gemini needs once ready, before the audio.
     public static let geminiStart = #"{"realtimeInput":{"activityStart":{}}}"#
 
+    /// One piece of already-resampled 24 kHz 16-bit PCM audio for OpenAI Realtime.
+    public static func openAIAudio24k(_ pcm24: Data) -> String {
+        #"{"audio":""# + pcm24.base64EncodedString() + #"","type":"input_audio_buffer.append"}"#
+    }
+
     /// One piece of audio: 16 kHz 16-bit samples, which OpenAI takes at 24 kHz.
     public static func audio(_ provider: APIProvider, pcm16: Data, resampler: inout LiveResampler) -> String {
         if provider == .openai {
-            return #"{"audio":""# + resampler.push(pcm16).base64EncodedString() + #"","type":"input_audio_buffer.append"}"#
+            return openAIAudio24k(resampler.push(pcm16))
         }
         return #"{"realtimeInput":{"audio":{"data":""# + pcm16.base64EncodedString() + #"","mimeType":"audio/pcm;rate=16000"}}}"#
     }
@@ -568,6 +641,40 @@ public enum LiveTranscription {
     /// Sent at Stop: the recording is over.
     public static func end(_ provider: APIProvider) -> String {
         provider == .openai ? #"{"type":"input_audio_buffer.commit"}"# : #"{"realtimeInput":{"activityEnd":{}}}"#
+    }
+
+    /// Sent at Stop: commits the recording, and for GPT-Realtime-2.1 requests a text-only cleaned response.
+    public static func endEvents(_ provider: APIProvider, realtime: Bool = false, instructions: String? = nil,
+                                 languages: [String] = []) -> [String] {
+        guard provider == .openai, realtime else { return [end(provider)] }
+        var response: [String: Any] = [
+            "output_modalities": ["text"],
+            "reasoning": ["effort": "low"],
+        ]
+        if let prompt = realtimeInstructions(instructions, languages: languages, fallback: false) {
+            response["instructions"] = prompt
+        }
+        return [
+            #"{"type":"input_audio_buffer.commit"}"#,
+            jsonString(["type": "response.create", "response": response]),
+        ]
+    }
+
+    private static func realtimeInstructions(_ instructions: String?, languages: [String], fallback: Bool) -> String? {
+        let trimmed = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = (trimmed?.isEmpty == false) ? trimmed : (fallback ? fallbackRealtimeInstructions : nil)
+        guard let base else { return nil }
+        let languageHints = VocabularyMatcher.speechLanguages(languages)
+        guard !languageHints.isEmpty, !base.contains("Expected spoken language") else { return base }
+        let encoded = (try? JSONSerialization.data(withJSONObject: languageHints))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return "\(base) Expected spoken language(s) (ISO codes): \(encoded). Transcribe in the spoken language without translating."
+    }
+
+    private static func jsonString(_ body: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
     }
 }
 
@@ -599,21 +706,56 @@ public struct LiveResampler: Sendable {
 /// The text a live session has heard so far, from the provider's events.
 public struct LiveTranscript: Sendable {
     public private(set) var text = ""
-    /// What Gemini has counted for the session so far, which its price needs.
+    /// What the provider has counted for the session so far, which its price needs.
     public private(set) var usage: SpeechTokens?
     private var partial = ""
+    private var output = ""
     /// Includes uncommitted deltas for preview and local prompt preparation. Stop still consumes only text.
     public var preview: String { text + partial }
 
     private let mode: GeminiTranscription
+    private let realtime: Bool
 
-    public init(mode: GeminiTranscription = .smart) { self.mode = mode }
+    public init(mode: GeminiTranscription = .smart, realtime: Bool = false) {
+        self.mode = mode
+        self.realtime = realtime
+    }
 
     /// Reads one event. True once the final text is in, after `ended` (Stop); nil for an event
     /// that changes nothing. A provider's error throws.
     public mutating func update(_ event: [String: Any], provider: APIProvider, ended: Bool) throws -> Bool? {
+        if provider == .openai, realtime,
+           event["type"] as? String == "conversation.item.input_audio_transcription.failed" {
+            // Preview transcription is optional; never fail the main Realtime response even when
+            // OpenAI attaches an `error` payload to this event.
+            return nil
+        }
         if event["error"] != nil { throw APIFailure.failed }
         if provider == .openai {
+            if realtime {
+                switch event["type"] as? String {
+                case "conversation.item.input_audio_transcription.delta":
+                    guard !ended, let delta = event["delta"] as? String else { return nil }
+                    partial += delta
+                    return false
+                case "conversation.item.input_audio_transcription.completed":
+                    guard !ended, let transcript = event["transcript"] as? String else { return nil }
+                    (text, partial) = (transcript, "")
+                    return false
+                case "response.output_text.delta":
+                    guard ended, let delta = event["delta"] as? String else { return nil }
+                    output += delta
+                    return false
+                case "response.done" where ended:
+                    guard let response = event["response"] as? [String: Any],
+                          response["status"] as? String == "completed" else { throw APIFailure.failed }
+                    if let counted = SpeechTokens.openaiRealtime(response) { usage = counted }
+                    let finalText = output.isEmpty ? Self.realtimeOutputText(response) : output
+                    (text, partial, output) = (finalText, "", "")
+                    return true
+                default: return nil
+                }
+            }
             switch event["type"] as? String {
             case "conversation.item.input_audio_transcription.delta":
                 guard let delta = event["delta"] as? String else { throw APIFailure.failed }
@@ -641,5 +783,18 @@ public struct LiveTranscript: Sendable {
             return nil
         }
         return done
+    }
+
+    private static func realtimeOutputText(_ response: [String: Any]) -> String {
+        guard let items = response["output"] as? [[String: Any]] else { return "" }
+        return items
+            .filter { $0["type"] as? String == "message" }
+            .flatMap { ($0["content"] as? [[String: Any]]) ?? [] }
+            .filter {
+                let kind = $0["type"] as? String
+                return kind == "output_text" || kind == "text"
+            }
+            .compactMap { $0["text"] as? String }
+            .joined()
     }
 }

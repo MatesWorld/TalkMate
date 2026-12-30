@@ -610,15 +610,24 @@ final class DictationCoordinator: ObservableObject {
         // This device's own API key works only while the computer does not. Should it fail, this
         // device's own model transcribes, never another paid provider.
         let api = providers.personal
+        let keywords = terms.map(\.term)
+        let realtimeInstructions = (api.usesRealtime || (providers.useComputer && computerStatus?.openaiRealtime == true))
+            ? CleanupPrompt.audioInstructions(for: settings, context: nil) : nil
         if let provider = api.speech {
             do {
-                transcript = try await PersonalAPI.transcribe(file, with: provider, mode: api.geminiMode)
+                let heard = try await PersonalAPI.transcribe(file, with: provider, mode: api.geminiMode,
+                                                             realtime: api.usesRealtime, keywords: keywords,
+                                                             instructions: api.usesRealtime ? realtimeInstructions : nil)
+                transcript = api.usesRealtime ? CleanupPrompt.audioText(heard, context: nil) : heard
                 engine = .personalAPI
             } catch {
                 try Task.checkCancellation()
             }
-        } else if providers.useComputer, let computer, let output = try await speech.transcribeOnComputer(computer, pcmFile: file, vocabulary: terms) {
-            (transcript, engine) = (output.text, .connectedComputer)
+        } else if providers.useComputer, let computer,
+                  let output = try await speech.transcribeOnComputer(computer, pcmFile: file, vocabulary: terms,
+                                                                     instructions: computerStatus?.openaiRealtime == true ? realtimeInstructions : nil) {
+            let text = computerStatus?.openaiRealtime == true ? CleanupPrompt.audioText(output.text, context: nil) : output.text
+            (transcript, engine) = (text, .connectedComputer)
         }
         if engine == .localModel {
             settings.speechModel = availableSettings.speechModel

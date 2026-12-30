@@ -487,6 +487,10 @@
         "title": "截图识别",
         "description": "对于不共享文本的应用，也从截图中读取名称。"
       },
+      "realtimeScreenImage": {
+        "title": "发送当前窗口画面",
+        "description": "使用 GPT-Realtime-2.1 时，将当前窗口的内存画面发送给 OpenAI（开启屏幕文本时也包括 Write for me）。会跳过密码框和检测到的敏感信息。"
+      },
       "showTalkmateBar": "始终显示 TalkMate Bar",
       "barPosition": {
         "label": "TalkMate Bar 位置",
@@ -747,6 +751,7 @@
         "checkingShort": "正在验证…",
         "keptKey": "已保存的密钥没有更改。",
         "locked": "GPT-6.3 Astra 以“低”强度同时完成转录和整理。",
+        "realtimeLocked": "GPT-Realtime-2.1 会结合你的词汇表、开启上下文感知时的当前窗口文本，以及仅在同时开启“发送当前窗口画面”时的内存窗口画面，一步完成听写与整理。",
         "gem": "Antigravity 会同时完成转录和整理。"
       },
       "title": "AI 模型",

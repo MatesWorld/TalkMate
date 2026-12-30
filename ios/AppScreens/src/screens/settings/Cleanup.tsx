@@ -21,7 +21,7 @@ import {
   Txt,
 } from '../../ui';
 import { ChoiceCard, Column, Footnote, Radio, useChange } from './parts';
-import { GeminiModePicker } from './ProviderCard';
+import { GeminiModePicker, OpenAISpeechModelPicker } from './ProviderCard';
 import type { SettingsRoutes } from './routes';
 import { formats, notDownloaded, styleSamples, styleTitles, styles as writingStyles } from './words';
 
@@ -42,6 +42,8 @@ export function Cleanup() {
   const { prepared } = dictation.data;
   const { choice } = api.data;
   const usesSmart = choice.usesSmart;
+  const usesRealtime = choice.usesRealtime;
+  const combined = usesSmart || usesRealtime;
   const lite = !data.cleanupFollowsStyle;
   return (
     <Screen>
@@ -53,10 +55,16 @@ export function Cleanup() {
               onChange={(geminiMode) => change(bridge.call('api.change', { patch: { geminiMode } }))}
             />
           ) : null}
-          {usesSmart ? null : (
+          {usesRealtime ? (
+            <OpenAISpeechModelPicker
+              realtime={choice.openaiRealtime}
+              onChange={(openaiRealtime) => change(bridge.call('api.change', { patch: { openaiRealtime } }))}
+            />
+          ) : null}
+          {combined ? null : (
             <AccentSwitch label="AI Text Cleanup" value={data.cleanup} onChange={(cleanup) => set({ cleanup })} />
           )}
-          {!usesSmart && data.cleanup ? (
+          {!combined && data.cleanup ? (
             <NavRow
               title="Model"
               value={data.cleanupTitle ?? notDownloaded}
@@ -67,41 +75,46 @@ export function Cleanup() {
         </SettingsCard>
         {usesSmart ? (
           <Footnote text="Gemini Smart cleans up speech as you dictate. Choose Verbatim to use your own cleanup model and writing style." />
-        ) : data.cleanup ? (
+        ) : (
           <>
-            {lite ? <LiteNotice disabled={!prepared} onChange={chooseModel} /> : null}
-            <View
-              style={[styles.writing, lite && styles.off]}
-            >
-              <SettingsSection title="Format">
-                <SegmentedChoice
-                  value={data.format}
-                  options={formats}
-                  disabled={lite}
-                  onChange={(format) => set({ format })}
-                />
-              </SettingsSection>
-              <SettingsSection title="You say">
-                <Txt font={serifItalic('title3')} color={palette.secondary} style={styles.inset}>
-                  “{spoken}”
-                </Txt>
-              </SettingsSection>
-              <SettingsSection title="You get">
-                <View style={styles.options}>
-                  {writingStyles.map((style) => (
-                    <StyleOption
-                      key={style}
-                      style={style}
-                      selected={style === data.style}
+            {usesRealtime ? (
+              <Footnote text="GPT-Realtime-2.1 cleans up speech as you dictate using your format and writing style. Choose GPT-Transcribe to use a separate cleanup model." />
+            ) : null}
+            {usesRealtime || data.cleanup ? (
+              <>
+                {lite ? <LiteNotice disabled={!prepared} onChange={chooseModel} /> : null}
+                <View style={[styles.writing, lite && styles.off]}>
+                  <SettingsSection title="Format">
+                    <SegmentedChoice
+                      value={data.format}
+                      options={formats}
                       disabled={lite}
-                      onSelect={() => set({ style })}
+                      onChange={(format) => set({ format })}
                     />
-                  ))}
+                  </SettingsSection>
+                  <SettingsSection title="You say">
+                    <Txt font={serifItalic('title3')} color={palette.secondary} style={styles.inset}>
+                      “{spoken}”
+                    </Txt>
+                  </SettingsSection>
+                  <SettingsSection title="You get">
+                    <View style={styles.options}>
+                      {writingStyles.map((style) => (
+                        <StyleOption
+                          key={style}
+                          style={style}
+                          selected={style === data.style}
+                          disabled={lite}
+                          onSelect={() => set({ style })}
+                        />
+                      ))}
+                    </View>
+                  </SettingsSection>
                 </View>
-              </SettingsSection>
-            </View>
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </Column>
     </Screen>
   );

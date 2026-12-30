@@ -196,14 +196,17 @@ actor SpeechRecognizer {
         _ computer: ReachedComputer,
         pcmFile: KeyboardPCMFile,
         id: UUID? = nil,
-        vocabulary: [VocabularyTerm] = []
+        vocabulary: [VocabularyTerm] = [],
+        instructions: String? = nil
     ) async throws -> TranscriptionOutput? {
         // The API provider the computer uses: the whole recording at once, as the desktop
         // sends it. A refusal or a provider's failure is not the computer being away.
         if let provider = computer.status.paidSpeech {
             do {
                 let samples = try pcmFile.readSamples(from: 0, count: pcmFile.sampleCount)
-                let text = try await computer.transcribePaid(samples, provider: provider)
+                let text = try await computer.transcribePaid(samples, provider: provider,
+                                                             keywords: vocabulary.map(\.term),
+                                                             instructions: instructions)
                 return TranscriptionOutput(text: text)
             } catch is CancellationError {
                 throw CancellationError()

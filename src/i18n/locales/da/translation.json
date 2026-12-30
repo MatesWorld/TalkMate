@@ -487,6 +487,10 @@
         "title": "Genkendelse af skærmbillede",
         "description": "Læs også navne fra et skærmbillede i apps, der ikke deler deres tekst."
       },
+      "realtimeScreenImage": {
+        "title": "Send billede af aktivt vindue",
+        "description": "Sender et billede af det aktive vindue fra hukommelsen til OpenAI ved brug af GPT-Realtime-2.1 (inklusive i Write for me, når skærmtekst er slået til). Springer adgangskodefelter og fundne hemmeligheder over."
+      },
       "showTalkmateBar": "Vis altid TalkMate Bar",
       "barPosition": {
         "label": "Placering af TalkMate Bar",
@@ -747,6 +751,7 @@
         "checkingShort": "Tjekker…",
         "keptKey": "Din gemte nøgle er uændret.",
         "locked": "GPT-6.3 Astra transskriberer og retter til på én gang med lav indsats.",
+        "realtimeLocked": "GPT-Realtime-2.1 transskriberer og rydder op på én gang med dit ordforråd, tekst fra det aktive vindue når Kontekstbevidsthed er slået til, og et billede i hukommelsen kun hvis Send billede af aktivt vindue også er slået til.",
         "gem": "Antigravity transskriberer og retter til på én gang."
       },
       "title": "AI-modeller",

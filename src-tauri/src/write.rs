@@ -2651,6 +2651,10 @@ pub fn write_editor_text(
 pub fn change_write_screen_text_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = get_settings(&app);
     settings.write_screen_text = Some(enabled);
+    if !enabled {
+        app.state::<Arc<crate::dictation_session::DictationSessionStore>>()
+            .forget_write_window_context();
+    }
     write_settings(&app, settings);
     Ok(())
 }

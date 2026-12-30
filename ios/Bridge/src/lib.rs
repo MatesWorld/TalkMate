@@ -393,10 +393,76 @@ pub trait ChatRunner {
     fn reply(&self, instructions: String, input: String) -> Result<String, RunnerError>;
 }
 
+/// Cleans spelling hints for online speech APIs that accept a keyword list.
+#[uniffi::export]
+pub fn speech_keywords(terms: Vec<String>) -> Vec<String> {
+    recognition::speech_keywords(&terms)
+}
+
+/// Filters language codes to ISO-639-1 codes and OpenAI's Chinese tags.
+#[uniffi::export]
+pub fn speech_languages(codes: Vec<String>) -> Vec<String> {
+    recognition::speech_languages(&codes)
+}
+
 /// The same chat instructions used by clean_text_with_chat, before the user finishes speaking.
 #[uniffi::export]
 pub fn chat_cleanup_instructions(style: CleanupStyle, format: WritingFormat) -> String {
     cleanup::chat::instructions(style.into(), format.into())
+}
+
+/// Whether the raw text around the cursor (including any selected text) holds
+/// private or omitted content (passwords, keys, tokens, card numbers, URLs
+/// with queries, or placeholders) that must never be sent to a cloud model.
+/// Check this on the full untrimmed field BEFORE 350-char or sentence trimming
+/// so a secret label in the selection or earlier text is never dropped first.
+#[uniffi::export]
+pub fn context_is_private(before: String, selected: String, after: String) -> bool {
+    talkmate_core::vocabulary::screen::private_context(&before, &selected, &after)
+        || talkmate_core::vocabulary::screen::omit_cursor(&format!("{before}{selected}"), &after)
+}
+
+/// One-pass audio dictation instructions (for models like GPT-Realtime-2.1).
+#[uniffi::export]
+pub fn audio_cleanup_instructions(
+    style: CleanupStyle,
+    format: WritingFormat,
+    vocabulary: Vec<String>,
+    window: Option<CleanupWindow>,
+) -> String {
+    let context = window
+        .filter(|window| {
+            !talkmate_core::vocabulary::screen::private_context(
+                &window.preceding,
+                "",
+                &window.following,
+            ) && !talkmate_core::vocabulary::screen::omit_cursor(
+                &window.preceding,
+                &window.following,
+            )
+        })
+        .map(|window| CursorCleanupContext {
+            preceding_text: window.preceding,
+            following_text: window.following,
+        });
+    cleanup::chat::audio_instructions(
+        style.into(),
+        format.into(),
+        &vocabulary,
+        context.as_ref(),
+        "",
+    )
+}
+
+/// Cleans the reply to [`audio_cleanup_instructions`], dropping echoed tags
+/// and text already around the cursor.
+#[uniffi::export]
+pub fn audio_cleanup_text(reply: String, window: Option<CleanupWindow>) -> String {
+    let context = window.map(|window| CursorCleanupContext {
+        preceding_text: window.preceding,
+        following_text: window.following,
+    });
+    cleanup::chat::audio_text(&reply, context.as_ref())
 }
 
 #[uniffi::export]
@@ -953,5 +1019,46 @@ impl StableWords {
 
     pub fn hear(&self, text: String, milliseconds: u64) -> Option<String> {
         self.0.lock().unwrap().hear(&text, milliseconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_cursor_check_catches_multiline_and_selected_secrets_before_trimming() {
+        assert!(context_is_private(
+            "Password:\nExampleValue ".into(),
+            String::new(),
+            String::new()
+        ));
+        assert!(context_is_private(
+            "Password:\n".into(),
+            String::new(),
+            "ExampleValue".into()
+        ));
+        // Selecting the label while its value follows after the selection.
+        assert!(context_is_private(
+            String::new(),
+            "Password:".into(),
+            "\nExampleValue".into()
+        ));
+        // Label more than 350 chars before cursor.
+        assert!(context_is_private(
+            format!("Password: {}", "a".repeat(400)),
+            String::new(),
+            String::new()
+        ));
+        assert!(context_is_private(
+            "https://example.com/?token=abc ".into(),
+            String::new(),
+            String::new()
+        ));
+        assert!(!context_is_private(
+            "Hi Sarah.\nPlease send ".into(),
+            String::new(),
+            " before Friday.".into()
+        ));
     }
 }

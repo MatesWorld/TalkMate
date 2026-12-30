@@ -487,6 +487,10 @@
         "title": "Ekran görüntüsü tanıma",
         "description": "Metnini paylaşmayan uygulamalarda adları ekran görüntüsünden de okur."
       },
+      "realtimeScreenImage": {
+        "title": "Etkin pencere görüntüsünü gönder",
+        "description": "GPT-Realtime-2.1 kullanılırken etkin pencerenin bellekteki görüntüsünü OpenAI’ye gönderir (Ekran metni açıkken Write for me dahil). Parola alanlarını ve algılanan gizli bilgileri atlar."
+      },
       "showTalkmateBar": "TalkMate Bar'ı her zaman göster",
       "barPosition": {
         "label": "TalkMate Bar konumu",
@@ -747,6 +751,7 @@
         "checkingShort": "Doğrulanıyor…",
         "keptKey": "Kayıtlı anahtarınız değişmedi.",
         "locked": "GPT-6.3 Astra, Düşük eforla hem yazıya döker hem düzeltir.",
+        "realtimeLocked": "GPT-Realtime-2.1; sözlüğünüzü, Bağlam farkındalığı açıkken etkin pencere metnini ve yalnızca Etkin pencere görüntüsünü gönder de açıksa bellekteki pencere görüntüsünü kullanarak metni tek adımda yazar ve düzenler.",
         "gem": "Antigravity hem yazıya döker hem düzeltir."
       },
       "title": "Yapay Zekâ Modelleri",

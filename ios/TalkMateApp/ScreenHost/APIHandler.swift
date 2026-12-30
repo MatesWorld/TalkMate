@@ -45,6 +45,7 @@ final class APIHandler {
                 if let cleanup { choice.cleanup = cleanup }
                 if let live = patch.live { choice.live = live }
                 if let mode { choice.geminiMode = mode }
+                if let openaiRealtime = patch.openaiRealtime { choice.openaiRealtime = openaiRealtime }
                 if let model { choice.cleanupModels[model.0.rawValue] = model.1 }
                 if plan { choice.chatGPT = true }
                 if let planModel { choice.chatGPTModel = planModel }
@@ -119,7 +120,9 @@ final class APIHandler {
             .map { ($0.rawValue, api.cleanupModel(for: $0).id) })
         return Wire.API(choice: Wire.APIChoice(speech: wire(api.speech), live: api.live,
                                                geminiMode: api.geminiMode == .smart ? .smart : .verbatim,
-                                               cleanup: wire(api.cleanup), cleanupModels: models, usesSmart: api.usesSmart),
+                                               openaiRealtime: api.openaiRealtime,
+                                               cleanup: wire(api.cleanup), cleanupModels: models,
+                                               usesSmart: api.usesSmart, usesRealtime: api.usesRealtime),
                         saved: APIProvider.allCases.filter(APIKeys.has).compactMap(wire),
                         lastFailure: PersonalAPI.lastFailure, providers: providers, computer: ComputerStore.active?.name,
                         chatgpt: chatGPT(api))

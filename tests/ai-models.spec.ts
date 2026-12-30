@@ -2242,6 +2242,7 @@ function cloudFixture() {
       delay: "low",
       smart: false,
       openai_batch: false,
+      openai_realtime: false,
       gemini_batch: false,
     },
   };
@@ -2287,6 +2288,51 @@ test("GPT live, recorded speech and Gemini modes keep the standalone cleanup cho
   await page.getByText("Verbatim", { exact: true }).click();
   await expect(cleanup).toHaveText("S1-mini");
   await expect(cleanup).toBeEnabled();
+});
+
+test("GPT-Realtime-2.1 locks Cleanup to ChatGPT at Low effort, hides Live text delay, and keeps Writing style", async ({
+  page,
+}) => {
+  const status = cloudFixture();
+  status.cleanup = null;
+  await mountAiModels(page, status);
+  const picker = (name: string) =>
+    page.getByRole("combobox", { name, exact: true });
+  const cleanup = picker("Cleanup");
+  await expect(cleanup).toHaveText("Off");
+  await expect(picker("Speech model")).toHaveText("GPT-Live-Transcribe");
+  await expect(picker("Live text delay")).toBeVisible();
+  await expect(picker("Writing style")).toHaveCount(0);
+
+  await picker("Speech model").click();
+  await page
+    .getByRole("option", { name: "GPT-Realtime-2.1", exact: true })
+    .click();
+  await expect(picker("Speech model")).toHaveText("GPT-Realtime-2.1");
+  await expect(picker("Live text delay")).toHaveCount(0);
+  await expect(cleanup).toBeDisabled();
+  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(picker("Model")).toHaveText("GPT-Realtime-2.1");
+  await expect(picker("Model")).toBeDisabled();
+  await expect(picker("Effort")).toHaveText("Low");
+  await expect(picker("Effort")).toBeDisabled();
+  await expect(picker("Writing style")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Dictation languages/ }),
+  ).toBeVisible();
+  const explanation =
+    "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture only if Send active window picture is also on.";
+  await expect(page.getByText(explanation)).toBeVisible();
+  await expect(cleanup).toHaveAccessibleDescription(explanation);
+
+  await picker("Speech model").click();
+  await page
+    .getByRole("option", { name: "GPT-Live-Transcribe", exact: true })
+    .click();
+  await expect(cleanup).toBeEnabled();
+  await expect(cleanup).toHaveText("Off");
+  await expect(picker("Live text delay")).toBeVisible();
+  await expect(picker("Writing style")).toHaveCount(0);
 });
 for (const [provider, model, effort, label] of [
   ["claude_api", "claude-haiku-5-5", "off", "Off"],

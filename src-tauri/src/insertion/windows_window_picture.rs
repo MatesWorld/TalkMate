@@ -1,7 +1,9 @@
 //! Screen text on Windows: a picture of one window, read with Windows' own
 //! text recognition. The picture is the window's own drawing, never what
-//! covers it or the desktop around it, and it lives in memory only while it
-//! is read.
+//! covers it or the desktop around it, and is never written to disk; when the
+//! caller requests visual context for an opt-in speech model
+//! (`PictureMode::needs_image`), a resized in-memory PNG data URI is returned
+//! alongside the OCR lines.
 
 use crate::windows_capture::{read_pixels, Canvas, Dc};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
@@ -12,7 +14,7 @@ use windows::Win32::Graphics::Gdi::{GetDC, SetStretchBltMode, StretchBlt, HALFTO
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
-use super::super::super::window_text::Picture;
+use super::super::super::window_text::{encode_window_png, Picture};
 use super::in_front;
 
 /// Asks the window to draw all of itself, as DirectX and browser windows
@@ -21,13 +23,16 @@ const FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 /// The largest side of a window taken whole.
 const SIDE_LIMIT: i32 = 16_384;
 
-/// The lines of text `window` shows, top to bottom. None when it is no
-/// longer in front, or when its picture or its text cannot be read in time.
+/// The lines of text `window` shows, top to bottom, and an optional in-memory
+/// PNG data URI when the caller asked for visual context. None when the window
+/// is no longer in front, or when its picture or OCR cannot be read in time.
 pub(super) fn read(
     window: HWND,
     picture: &Picture,
     same_focus: impl Fn() -> bool,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, Option<String>)> {
+    // OCR is mandatory even when an image was requested so every pixel capture
+    // is scanned for secrets before leaving the device.
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
     let largest = OcrEngine::MaxImageDimension().ok()?.max(1) as i32;
     let (pixels, width, height) = unsafe {
@@ -39,13 +44,29 @@ pub(super) fn read(
     if !picture.wanted() || !in_front(window) || !same_focus() {
         return None;
     }
-    recognize(engine, pixels, width, height)
+    // Fail closed if OCR fails or yields no readable lines: never return an
+    // unscanned or unreadable PNG.
+    let lines = recognize(engine, &pixels, width, height)?;
+    if !lines.iter().any(|line| !line.trim().is_empty()) {
+        return None;
+    }
+    let image = if picture.wants_image() {
+        let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+        for bgra in pixels.chunks_exact(4) {
+            rgb.push(bgra[2]);
+            rgb.push(bgra[1]);
+            rgb.push(bgra[0]);
+        }
+        encode_window_png(rgb, width as u32, height as u32)
+    } else {
+        None
+    };
+    Some((lines, image))
 }
 
-fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Option<Vec<String>> {
+fn recognize(engine: OcrEngine, pixels: &[u8], width: i32, height: i32) -> Option<Vec<String>> {
     let writer = DataWriter::new().ok()?;
-    writer.WriteBytes(&pixels).ok()?;
-    drop(pixels);
+    writer.WriteBytes(pixels).ok()?;
     let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
         &writer.DetachBuffer().ok()?,
         BitmapPixelFormat::Bgra8,
@@ -55,13 +76,13 @@ fn recognize(engine: OcrEngine, pixels: Vec<u8>, width: i32, height: i32) -> Opt
     .ok()?;
     let result = engine.RecognizeAsync(&bitmap).ok()?.join().ok()?;
     let lines = result.Lines().ok()?;
-    Some(
-        lines
-            .into_iter()
-            .filter_map(|line| line.Text().ok())
-            .map(|line| line.to_string())
-            .collect(),
-    )
+    let count = lines.Size().ok()?;
+    let mut out = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let line = lines.GetAt(index).ok()?;
+        out.push(line.Text().ok()?.to_string());
+    }
+    Some(out)
 }
 
 /// The window's pixels, blue-green-red-alpha, top row first, no side longer
@@ -195,7 +216,7 @@ fn reads_synthetic_chat_in_memory() {
         result.unwrap()
     };
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
-    let lines = recognize(engine, pixels, w, h).unwrap();
+    let lines = recognize(engine, &pixels, w, h).unwrap();
     let terms = talkmate_core::vocabulary::screen::context_terms("", &lines.join("\n"), &[]);
     assert!(
         terms.iter().any(|term| term.text == "Priyanka"),

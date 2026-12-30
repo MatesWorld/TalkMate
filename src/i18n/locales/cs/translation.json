@@ -505,6 +505,10 @@
         "title": "Rozpoznávání snímku obrazovky",
         "description": "Čti jména i ze snímku obrazovky, u aplikací, které nesdílejí svůj text."
       },
+      "realtimeScreenImage": {
+        "title": "Odesílat obrázek aktivního okna",
+        "description": "Odešle obrázek aktivního okna z paměti do OpenAI při použití GPT-Realtime-2.1 (včetně Write for me, když je zapnutý text na obrazovce). Přeskakuje pole pro hesla a zjištěné tajné údaje."
+      },
       "showTalkmateBar": "Vždy zobrazovat TalkMate Bar",
       "barPosition": {
         "label": "Umístění TalkMate Bar",
@@ -765,6 +769,7 @@
         "checkingShort": "Ověřuji…",
         "keptKey": "Uložený klíč se nezměnil.",
         "locked": "GPT-6.3 Astra přepisuje a upravuje text zároveň, s nízkým úsilím.",
+        "realtimeLocked": "GPT-Realtime-2.1 přepisuje a upravuje najednou pomocí vašeho slovníku, textu aktivního okna při zapnutém kontextu a obrázku okna z paměti pouze tehdy, když je zapnutá i volba Odesílat obrázek aktivního okna.",
         "gem": "Antigravity přepisuje a upravuje text zároveň."
       },
       "title": "AI modely",

@@ -198,11 +198,13 @@ mod tests {
             mode,
             styling: crate::cleanup::Styling::default(),
             languages: vec![crate::asr::DictationLanguage::En],
+            cloud_languages: vec!["en".into()],
             vocabulary,
             voice_shortcuts,
             recognition_vocabulary,
             reused_hints: Vec::new(),
             conversation: Some(String::new()),
+            screen_image: None,
             end_with_full_stop: false,
             spoken_formatting: false,
             cloud_speech: None,
@@ -216,6 +218,8 @@ mod tests {
             draw_target: None,
             send_after_paste: false,
             write: false,
+            promoted_to_write: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            screen_revoked: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             insertion_snapshot: Some(FocusedInsertionSnapshot {
                 target_identifier: FocusedTextTargetIdentifier {
                     process_identifier: 1,

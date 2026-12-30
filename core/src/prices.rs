@@ -25,6 +25,12 @@ pub struct ModelPrice {
     /// Speech models priced by the tokens the recording became.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_input: Option<f64>,
+    /// Multimodal models that price image input tokens separately from text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_input: Option<f64>,
+    /// Cached image input token rate, when distinct from uncached image input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_image_input: Option<f64>,
 }
 
 /// What one request, or many to the same model, used.
@@ -33,6 +39,10 @@ pub struct Spent {
     pub audio_seconds: f64,
     /// The recording as the provider counted it. Not part of `input_tokens`.
     pub audio_input_tokens: u64,
+    /// Uncached image tokens. Not part of `input_tokens`.
+    pub image_input_tokens: u64,
+    /// Cached image tokens. Not part of `input_tokens` or `cached_input_tokens`.
+    pub cached_image_input_tokens: u64,
     /// Text read, cached or not.
     pub input_tokens: u64,
     pub cached_input_tokens: u64,
@@ -61,6 +71,14 @@ impl ModelPrice {
         let cached = spent.cached_input_tokens.min(spent.input_tokens);
         Some(
             part(spent.audio_input_tokens, self.audio_input)?
+                + part(spent.image_input_tokens, self.image_input.or(self.input))?
+                + part(
+                    spent.cached_image_input_tokens,
+                    self.cached_image_input
+                        .or(self.image_input)
+                        .or(self.cached_input)
+                        .or(self.input),
+                )?
                 + part(spent.input_tokens - cached, self.input)?
                 + part(cached, self.cached_input.or(self.input))?
                 + part(spent.output_tokens, self.output)?,
@@ -144,6 +162,8 @@ impl ModelPrice {
             self.output,
             self.audio_second,
             self.audio_input,
+            self.image_input,
+            self.cached_image_input,
         ]
         .into_iter()
         .flatten()
@@ -159,6 +179,8 @@ impl ModelPrice {
             output: rate("output_cost_per_token"),
             audio_second: rate("input_cost_per_second"),
             audio_input: rate("input_cost_per_audio_token"),
+            image_input: rate("input_cost_per_image_token"),
+            cached_image_input: rate("cache_read_input_image_token_cost"),
         }
     }
 }
@@ -284,5 +306,60 @@ mod tests {
         ));
         // A text model has no price for a recording.
         assert_eq!(table.price("gpt-6.1-terra").unwrap().cost(&heard), None);
+    }
+
+    #[test]
+    fn costs_gpt_realtime_by_audio_and_text_tokens() {
+        let table = PriceTable::read(
+            r#"{
+                "gpt-realtime-2.1": {
+                    "input_cost_per_token": 4e-06,
+                    "cache_read_input_token_cost": 4e-07,
+                    "input_cost_per_audio_token": 3.2e-05,
+                    "input_cost_per_image_token": 5e-06,
+                    "cache_read_input_image_token_cost": 5e-07,
+                    "output_cost_per_token": 2.4e-05,
+                    "litellm_provider": "openai"
+                },
+                "gpt-live-transcribe": {
+                    "input_cost_per_second": 0.000283333333333,
+                    "litellm_provider": "openai"
+                }
+            }"#,
+        )
+        .unwrap();
+        let realtime = table.price("gpt-realtime-2.1").unwrap();
+        assert_eq!(
+            realtime.cost(&Spent {
+                audio_seconds: 10.0,
+                ..Spent::default()
+            }),
+            None
+        );
+        let spent = Spent {
+            audio_seconds: 10.0,
+            audio_input_tokens: 200,
+            image_input_tokens: 180,
+            cached_image_input_tokens: 40,
+            input_tokens: 500,
+            cached_input_tokens: 100,
+            output_tokens: 50,
+        };
+        assert!(close(
+            realtime.cost(&spent),
+            200.0 * 3.2e-05
+                + 180.0 * 5e-06
+                + 40.0 * 5e-07
+                + 400.0 * 4e-06
+                + 100.0 * 4e-07
+                + 50.0 * 2.4e-05
+        ));
+        assert!(close(
+            table.price("gpt-live-transcribe").unwrap().cost(&Spent {
+                audio_seconds: 60.0,
+                ..Spent::default()
+            }),
+            60.0 * 0.000283333333333
+        ));
     }
 }

@@ -60,13 +60,35 @@ export function estimateParts(
   const part = (tokens: number, rate: number | null | undefined) =>
     tokens > 0 ? (typeof rate === "number" ? tokens * rate : null) : 0;
   const cachedTokens = Math.min(row.cached_input_tokens, row.input_tokens);
-  const input = part(row.input_tokens - cachedTokens, price.input);
-  const cached = part(cachedTokens, price.cached_input ?? price.input);
+  const imageTokens = row.image_input_tokens ?? 0;
+  const cachedImageTokens = row.cached_image_input_tokens ?? 0;
+  const uncachedInput = part(row.input_tokens - cachedTokens, price.input);
+  const imageInput = part(imageTokens, price.image_input ?? price.input);
+  const cachedText = part(cachedTokens, price.cached_input ?? price.input);
+  const cachedImage = part(
+    cachedImageTokens,
+    price.cached_image_input ??
+      price.image_input ??
+      price.cached_input ??
+      price.input,
+  );
   const output = part(row.output_tokens, price.output);
   const audio = part(row.audio_input_tokens, price.audio_input);
-  if (audio === null || input === null || cached === null || output === null)
+  if (
+    audio === null ||
+    uncachedInput === null ||
+    imageInput === null ||
+    cachedText === null ||
+    cachedImage === null ||
+    output === null
+  )
     return null;
-  return { audio, input, cached, output };
+  return {
+    audio,
+    input: uncachedInput + imageInput,
+    cached: cachedText + cachedImage,
+    output,
+  };
 }
 
 export function estimate(row: CloudUsage, prices: Prices) {
@@ -96,13 +118,19 @@ function totals() {
 export type Totals = ReturnType<typeof totals>;
 
 function add(sum: Totals, row: CloudUsage, price: CostParts | null) {
+  const audioTokens = row.audio_input_tokens ?? 0;
+  const imageTokens = row.image_input_tokens ?? 0;
+  const cachedImageTokens = row.cached_image_input_tokens ?? 0;
+  const totalInput =
+    row.input_tokens + audioTokens + imageTokens + cachedImageTokens;
+  const totalCached = row.cached_input_tokens + cachedImageTokens;
   sum.requests += row.requests;
   sum.minutes += row.audio_ms / 60000;
-  sum.input += row.input_tokens;
+  sum.input += totalInput;
   sum.output += row.output_tokens;
-  sum.cached += row.cached_input_tokens;
-  sum.tokens += row.input_tokens + row.output_tokens;
-  if (row.input_tokens || row.output_tokens) sum.tokenRequests += row.requests;
+  sum.cached += totalCached;
+  sum.tokens += totalInput + row.output_tokens;
+  if (totalInput || row.output_tokens) sum.tokenRequests += row.requests;
   sum.estimated ||= row.estimated;
   if (price !== null) {
     sum.costAudio += price.audio;

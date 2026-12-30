@@ -1718,8 +1718,10 @@ pub fn change_screen_vocabulary_setting(app: AppHandle, enabled: bool) -> Result
     let mut settings = settings::get_settings(&app);
     settings.screen_vocabulary = enabled;
     if !enabled {
-        app.state::<std::sync::Arc<crate::dictation_session::DictationSessionStore>>()
-            .forget_context();
+        let sessions =
+            app.state::<std::sync::Arc<crate::dictation_session::DictationSessionStore>>();
+        sessions.forget_context();
+        sessions.forget_screen_images();
     }
     settings::write_settings(&app, settings);
     Ok(())
@@ -1730,6 +1732,19 @@ pub fn change_screen_vocabulary_setting(app: AppHandle, enabled: bool) -> Result
 pub fn change_screenshot_recognition_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.screenshot_recognition = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_realtime_screen_image_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.realtime_screen_image = enabled;
+    if !enabled {
+        app.state::<std::sync::Arc<crate::dictation_session::DictationSessionStore>>()
+            .forget_screen_images();
+    }
     settings::write_settings(&app, settings);
     Ok(())
 }

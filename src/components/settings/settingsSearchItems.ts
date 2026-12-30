@@ -244,6 +244,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
       (settings?.screen_vocabulary ?? true),
   },
   {
+    labelKey: "settings.general.realtimeScreenImage.title",
+    category: "privacy",
+    keywords: "screen picture image screenshot openai realtime visual context",
+    shownWhen: ({ platform, settings }) =>
+      (platform === "macos" || platform === "windows") &&
+      (settings?.screen_vocabulary ?? true),
+  },
+  {
     labelKey: "write.settings.screenText.title",
     category: "privacy",
     keywords: "write for me screen window conversation reply context",

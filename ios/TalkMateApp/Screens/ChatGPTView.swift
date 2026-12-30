@@ -245,7 +245,7 @@ struct ChatGPTUsageRow: View {
 struct ChatGPTAccountCard: View {
     @State private var status = ChatGPT.status
     @State private var email = ChatGPT.account?.identity.email
-    @State private var inUse = PersonalAPI.choice.chatGPT
+    @State private var inUse = PersonalAPI.choice.chatGPT && !PersonalAPI.choice.usesCombined
     @State private var failure = ChatGPT.lastFailure
     @State private var signOut = ChatGPT.signOut
     @State private var connecting = false
@@ -334,7 +334,8 @@ struct ChatGPTAccountCard: View {
     private func refresh() {
         status = ChatGPT.status
         email = ChatGPT.account?.identity.email
-        inUse = PersonalAPI.choice.chatGPT
+        let choice = PersonalAPI.choice
+        inUse = choice.chatGPT && !choice.usesCombined
         failure = ChatGPT.lastFailure
         signOut = ChatGPT.signOut
     }

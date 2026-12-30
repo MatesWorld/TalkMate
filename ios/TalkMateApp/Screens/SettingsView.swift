@@ -104,7 +104,7 @@ struct SettingsView: View {
     private var cleanup: String {
         if api.usesSmart { return "Gemini Smart" }
         let settings = coordinator.settings
-        return SettingsSummary.cleanup(on: settings.cleanup, model: coordinator.cleanupTitle(api),
+        return SettingsSummary.cleanup(on: api.usesRealtime || settings.cleanup, model: coordinator.cleanupTitle(api),
                                        style: coordinator.cleanupFollowsStyle(api) ? settings.style.title : nil, format: settings.format)
     }
 
@@ -384,10 +384,15 @@ private struct CleanupSettingsView: View {
                             PersonalAPI.change { $0.geminiMode = mode }
                         }))
                     }
-                    if !api.usesSmart {
+                    if api.usesRealtime {
+                        OpenAISpeechModelPicker(realtime: Binding(get: { api.openaiRealtime }, set: { realtime in
+                            PersonalAPI.change { $0.openaiRealtime = realtime }
+                        }))
+                    }
+                    if !api.usesCombined {
                         Toggle("AI Text Cleanup", isOn: coordinator.setting(\.cleanup))
                     }
-                    if !api.usesSmart, coordinator.settings.cleanup {
+                    if !api.usesCombined, coordinator.settings.cleanup {
                         Button { choosingModel = true } label: {
                             NavRow(title: "Model", value: coordinator.cleanupTitle(api) ?? SettingsSummary.notDownloaded)
                         }
@@ -398,7 +403,13 @@ private struct CleanupSettingsView: View {
                 if api.usesSmart {
                     Text("Gemini Smart cleans up speech as you dictate. Choose Verbatim to use your own cleanup model and writing style.")
                         .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-                } else if coordinator.settings.cleanup { writingStyle }
+                } else {
+                    if api.usesRealtime {
+                        Text("GPT-Realtime-2.1 cleans up speech as you dictate using your format and writing style. Choose GPT-Transcribe to use a separate cleanup model.")
+                            .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                    }
+                    if api.usesRealtime || coordinator.settings.cleanup { writingStyle }
+                }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()

@@ -12,6 +12,16 @@ public enum VocabularyMatcher {
         recognitionVocabulary(words: words(vocabulary), shortcuts: bridged(shortcuts)).map { VocabularyTerm($0.term, aliases: $0.aliases) }
     }
 
+    /// Cleans spelling hints for online speech APIs that accept a keyword list.
+    public static func speechKeywords(_ terms: [String]) -> [String] {
+        TalkMateBridge.speechKeywords(terms: terms)
+    }
+
+    /// Cleans ISO language codes for online speech APIs that accept language hints.
+    public static func speechLanguages(_ codes: [String]) -> [String] {
+        TalkMateBridge.speechLanguages(codes: codes)
+    }
+
     /// The whole pass over a transcript: spans spelled close to a saved term become it, then saved
     /// misspellings and capitals are written as saved. Runs before cleanup, so the cleanup model
     /// only ever sees the right word.

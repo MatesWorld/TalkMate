@@ -68,6 +68,67 @@ pub fn recognition_vocabulary(
         .collect()
 }
 
+/// Maximum number of spelling hints sent to an online speech API.
+pub const MAXIMUM_SPEECH_KEYWORDS: usize = 100;
+/// Maximum character length of a single spelling hint sent to an online speech API.
+pub const MAXIMUM_SPEECH_KEYWORD_CHARS: usize = 80;
+/// Maximum number of language hints sent to an online speech API.
+pub const MAXIMUM_SPEECH_LANGUAGES: usize = 20;
+
+/// Cleans vocabulary and screen terms for online speech APIs that accept a
+/// keyword list (such as OpenAI's `gpt-live-transcribe` and `gpt-transcribe`).
+/// Strips characters that Realtime session updates reject (`<`, `>`, newlines
+/// and control characters), collapses whitespace, drops empty or overly long
+/// entries, de-duplicates case-insensitively (keeping the first spelling), and
+/// bounds the list length.
+pub fn speech_keywords(terms: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for raw in terms {
+        let cleaned: String = raw
+            .chars()
+            .map(|c| {
+                if matches!(c, '<' | '>') || c.is_control() {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let normalized = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+        if normalized.is_empty() || normalized.chars().count() > MAXIMUM_SPEECH_KEYWORD_CHARS {
+            continue;
+        }
+        if seen.insert(normalized.to_lowercase()) {
+            out.push(normalized);
+            if out.len() >= MAXIMUM_SPEECH_KEYWORDS {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Filters language codes to ISO-639-1 two-letter codes, Cantonese (`yue`),
+/// and OpenAI's supported regional Chinese tags (`zh-cn`, `zh-tw`, `zh-hk`),
+/// de-duplicated in order.
+pub fn speech_languages(codes: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for raw in codes {
+        let code = raw.trim().to_ascii_lowercase();
+        let valid = (code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase()))
+            || matches!(code.as_str(), "yue" | "zh-cn" | "zh-tw" | "zh-hk");
+        if valid && seen.insert(code.clone()) {
+            out.push(code);
+            if out.len() >= MAXIMUM_SPEECH_LANGUAGES {
+                break;
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +176,49 @@ mod tests {
 
         assert_eq!(merged[0].aliases, ["en vidia"]);
         assert_eq!(merged[1].aliases, ["bee are bee"]);
+    }
+
+    #[test]
+    fn speech_keywords_sanitizes_deduplicates_and_bounds() {
+        let raw: Vec<String> = [
+            "  TalkMate ",
+            "talkmate",
+            "Siobhan\nO'Connor",
+            "bad<tag>\r\nname",
+            "<>",
+            "   ",
+            &"a".repeat(MAXIMUM_SPEECH_KEYWORD_CHARS + 1),
+            "C++",
+            "Élodie",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            speech_keywords(&raw),
+            [
+                "TalkMate",
+                "Siobhan O'Connor",
+                "bad tag name",
+                "C++",
+                "Élodie"
+            ]
+        );
+        let many: Vec<String> = (0..150).map(|i| format!("Term{i}")).collect();
+        assert_eq!(speech_keywords(&many).len(), MAXIMUM_SPEECH_KEYWORDS);
+    }
+
+    #[test]
+    fn speech_languages_keeps_iso_and_chinese_tags() {
+        let raw: Vec<String> = [
+            "EN", "fr", "en", "YUE", "zh-CN", "zh-tw", "zh-hk", "english", "x", "12", "", "de ",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            speech_languages(&raw),
+            ["en", "fr", "yue", "zh-cn", "zh-tw", "zh-hk", "de"]
+        );
     }
 }

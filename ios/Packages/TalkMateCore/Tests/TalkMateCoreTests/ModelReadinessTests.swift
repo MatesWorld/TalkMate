@@ -62,6 +62,10 @@ import Testing
         let cleaned = PersonalAPIChoice(cleanup: .gemini)
         #expect(readiness(choice: cleaned, keys: [.gemini]).required == [speech])
         #expect(readiness(choice: cleaned, keys: [.gemini], installed: [speech]).ready)
+        var realtime = PersonalAPIChoice(speech: .openai)
+        realtime.openaiRealtime = true
+        #expect(readiness(choice: realtime, keys: [.openai]).required.isEmpty)
+        #expect(readiness(choice: realtime, keys: [.openai]).ready)
     }
 
     @Test func cleanupThatIsOffNeedsNoModel() {

@@ -812,6 +812,8 @@ pub struct CloudChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openai_batch: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openai_realtime: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gemini_batch: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<bool>,

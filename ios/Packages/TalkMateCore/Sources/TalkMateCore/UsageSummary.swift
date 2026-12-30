@@ -15,7 +15,7 @@ public struct UsageTotals: Sendable {
     mutating func add(_ request: CloudUsage, price: Double?) {
         requests += 1
         seconds += request.seconds ?? 0
-        input += request.tokens?.input ?? 0
+        input += (request.tokens?.input ?? 0) + (request.audioTokens ?? 0)
         cached += request.tokens?.cached ?? 0
         output += request.tokens?.output ?? 0
         estimated = estimated || request.estimated

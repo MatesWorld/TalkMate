@@ -18,4 +18,8 @@ import Testing
     #expect(!SettingsSummary.followsStyle(api: own, model: .custom("test")))
     // A provider cleans, so this device's own Lite does not matter.
     #expect(SettingsSummary.followsStyle(api: PersonalAPIChoice(cleanup: .gemini), model: .lite))
+    // GPT-Realtime-2.1 follows writing style even when this device's own cleanup model is Lite.
+    var realtime = PersonalAPIChoice(speech: .openai)
+    realtime.openaiRealtime = true
+    #expect(SettingsSummary.followsStyle(api: realtime, model: .lite))
 }

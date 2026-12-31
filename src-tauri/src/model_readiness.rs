@@ -10,11 +10,13 @@
 //! no one asking when the server starts, restarts, or gets another model.
 use crate::{
     asr::SpeechModel,
+    bundled_server::BundledServer,
     managers::audio::AudioRecordingManager,
     server_status::AiModelsStatus,
     settings::{default_dictation_languages, get_settings, write_settings},
     talkmate_server::ServerLink,
 };
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -66,6 +68,9 @@ const MODELS_WAIT_STEP: Duration = Duration::from_millis(50);
 /// model loads in 5 to 30 seconds; one that takes longer, or a server that
 /// never settles, fails the dictation with its recording kept for Retry.
 const MODELS_WAIT_LIMIT: Duration = Duration::from_secs(120);
+/// How long a pause lasts before the server restarts, so a quick Resume
+/// finds it running.
+const LASTING_PAUSE: Duration = Duration::from_secs(2);
 
 /// While paired, only the old cleanup and style can move. Language and
 /// speech choices need the local server's own status first.
@@ -398,6 +403,39 @@ pub fn release(app: &AppHandle) {
     app.state::<Arc<ModelReadiness>>().state().let_go();
     app.state::<Arc<ServerLink>>().unload_own();
     publish_status(app);
+}
+
+/// After a pause that lasts, restarts this computer's own server to give back
+/// the graphics memory unloading leaves behind: NVIDIA's Windows driver keeps
+/// up to a few gigabytes of what the models used until the process ends, and
+/// Windows does not take it back for a game that needs it. Nothing the server
+/// may still be doing is cut off.
+pub fn free_graphics_memory(app: &AppHandle) {
+    if !has_nvidia_driver() {
+        return;
+    }
+    let app = app.clone();
+    let paused = app.state::<Arc<ModelReadiness>>().state().stretch;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LASTING_PAUSE).await;
+        let idle = app
+            .state::<Arc<ServerLink>>()
+            .status()
+            .is_some_and(|server| server.may_restart());
+        let readiness = app.state::<Arc<ModelReadiness>>();
+        // Under the lock a resume takes to load the models.
+        let state = readiness.state();
+        // Another stretch is another pause, or a server that ended by itself.
+        if idle && crate::pause::is_paused() && state.stretch == paused && state.loading.is_none() {
+            app.state::<Arc<BundledServer>>().restart();
+        }
+    });
+}
+
+fn has_nvidia_driver() -> bool {
+    cfg!(windows)
+        && std::env::var_os("SystemRoot")
+            .is_some_and(|root| Path::new(&root).join(r"System32\nvapi64.dll").is_file())
 }
 
 /// Has the server load the speech model in use and get its cleanup ready,

@@ -463,6 +463,23 @@ impl AiModelsStatus {
             .collect()
     }
 
+    /// Whether the app may restart this server: it is this computer's, no
+    /// other device uses or may join it, and it downloads and installs
+    /// nothing.
+    pub fn may_restart(&self) -> bool {
+        !self.linked
+            && self.devices.is_empty()
+            && !self.pairing
+            && !self
+                .models
+                .iter()
+                .any(|model| model.downloading.is_some() || model.preparing)
+            && !self
+                .text
+                .iter()
+                .any(|p| p.install.as_ref().is_some_and(|install| install.installing))
+    }
+
     /// Whether the model `id` is downloaded on the server's computer.
     pub fn has_model(&self, id: &str) -> bool {
         self.models
@@ -545,6 +562,33 @@ pub(crate) mod tests {
             .unwrap()
             .extend(fields.as_object().unwrap().clone());
         serde_json::from_value(status).unwrap()
+    }
+
+    #[test]
+    fn only_an_idle_server_no_device_uses_may_restart() {
+        assert!(status(serde_json::json!({})).may_restart());
+        let text = |installing| {
+            serde_json::json!([{
+                "id": "codex", "name": "Codex", "kind": "chat", "ready": false,
+                "install": {"command": "", "installing": installing},
+            }])
+        };
+        assert!(status(serde_json::json!({ "text": text(false) })).may_restart());
+        let phone = serde_json::json!([{ "id": "a", "name": "Phone", "kind": "phone" }]);
+        for busy in [
+            serde_json::json!({ "linked": true }),
+            serde_json::json!({ "devices": phone }),
+            serde_json::json!({ "pairing": true }),
+            serde_json::json!({ "text": text(true) }),
+        ] {
+            assert!(!status(busy.clone()).may_restart(), "{busy}");
+        }
+        let mut downloading = status(serde_json::json!({}));
+        downloading.models[0].downloading = Some(0.4);
+        assert!(!downloading.may_restart());
+        let mut preparing = status(serde_json::json!({}));
+        preparing.models[0].preparing = true;
+        assert!(!preparing.may_restart());
     }
 
     #[test]

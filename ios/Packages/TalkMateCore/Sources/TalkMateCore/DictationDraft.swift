@@ -83,6 +83,7 @@ public final class DictationDraft {
     ///   during `.marked` invalidates ownership even while a write is pending.
     private var expectedTextEchoes = 0
     private var expectedSelectionEchoes = 0
+    private var pendingSelectionBracketed = false
     private var hostSendsSelectionForMark = false
     private var markConfirmedAt: ContinuousClock.Instant?
     /// True if the host placed a `(0, 0)` probe before the caret (plain insertion)
@@ -181,14 +182,20 @@ public final class DictationDraft {
     /// or in a bounded context window where `original.before` was clipped, the
     /// visible prefix is indistinguishable from an unreplaced `prior`.
     private func hasAppendedAfterShown(_ text: String, in field: Field,
-                                       priorShown: String?, priorField: Field?) -> Bool {
+                                       priorShown: String?, priorField: Field?,
+                                       requireWholeText: Bool) -> Bool {
         let actual = field.before.utf16
         let inserted = text.utf16
         guard actual.count >= inserted.count,
               actual.suffix(inserted.count).elementsEqual(inserted) else { return false }
         let prefix = actual.dropLast(inserted.count)
-        guard !prefix.isEmpty else { return false }
         let origBefore = original.before.utf16
+        if prefix.isEmpty {
+            guard requireWholeText, !origBefore.isEmpty else { return false }
+            let currentLineOnly = original.before.last?.isNewline == true
+                && priorShown.map { priorField?.before.utf16.elementsEqual($0.utf16) == true } ?? false
+            return !currentLineOnly
+        }
         let clippedPrefix = prefix.count < origBefore.count
         if let priorShown, !priorShown.isEmpty {
             let unreplaced = (original.before + priorShown).utf16
@@ -218,7 +225,7 @@ public final class DictationDraft {
             return matchesAfterCaret(text, in: field)
         case .marked(let text):
             if case .marked(let prior) = previousPhase,
-               hasAppendedAfterShown(text, in: field, priorShown: prior, priorField: previousField) {
+               hasAppendedAfterShown(text, in: field, priorShown: prior, priorField: previousField, requireWholeText: false) {
                 return false
             }
             return matchesBeforeCaret(text, in: field, requireWholeText: false, allowDroppedPrefix: false)
@@ -239,6 +246,7 @@ public final class DictationDraft {
     }
 
     private func armEchoes(now: ContinuousClock.Instant) {
+        pendingSelectionBracketed = false
         let recentText = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(300) } ?? false
         if !recentText {
             expectedTextEchoes = 0
@@ -256,7 +264,8 @@ public final class DictationDraft {
         if case .probing = phase {
             hostSendsSelectionForMark = true
         }
-        if hostSendsSelectionForMark {
+        if hostSendsSelectionForMark, !pendingSelectionBracketed {
+            pendingSelectionBracketed = true
             expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
         }
     }
@@ -284,10 +293,11 @@ public final class DictationDraft {
                 self.markConfirmedAt = now
                 if !fromHostChange {
                     self.expectedTextEchoes = min(self.expectedTextEchoes + 1, 2)
-                    if self.hostSendsSelectionForMark {
+                    if self.hostSendsSelectionForMark, !self.pendingSelectionBracketed {
                         self.expectedSelectionEchoes = min(self.expectedSelectionEchoes + 1, 2)
                     }
                 }
+                self.pendingSelectionBracketed = false
                 return true
             }
             // Detect a host that ignores `selectedRange` and inserts plainly or duplicates.
@@ -301,6 +311,7 @@ public final class DictationDraft {
             active = false
             self.previousField = nil
             self.previousPhase = nil
+            self.pendingSelectionBracketed = false
             return false
         }
         if matchesExpected(field) {
@@ -427,6 +438,7 @@ public final class DictationDraft {
         previousField = nil
         expectedTextEchoes = 0
         expectedSelectionEchoes = 0
+        pendingSelectionBracketed = false
         stopped = true
     }
 
@@ -488,7 +500,9 @@ public final class DictationDraft {
             if field == (committedFromField ?? original) { return false }
         case .probing(let shown):
             if let preCommit = committedFromField ?? lastConfirmedField, field == preCommit { return false }
-            if hasAppendedAfterShown(text, in: field, priorShown: shown, priorField: committedFromField ?? lastConfirmedField) {
+            if hasAppendedAfterShown(text, in: field, priorShown: shown,
+                                     priorField: committedFromField ?? lastConfirmedField,
+                                     requireWholeText: requireWholeText) {
                 return false
             }
         case .marked(let shown):
@@ -496,7 +510,9 @@ public final class DictationDraft {
             let unchangedUnmark = shown.utf16.elementsEqual(text.utf16)
                 && (committedFromField ?? lastConfirmedField).map { field == $0 } ?? false
             if !unchangedUnmark,
-               hasAppendedAfterShown(text, in: field, priorShown: shown, priorField: committedFromField ?? lastConfirmedField) {
+               hasAppendedAfterShown(text, in: field, priorShown: shown,
+                                     priorField: committedFromField ?? lastConfirmedField,
+                                     requireWholeText: requireWholeText) {
                 return false
             }
         }

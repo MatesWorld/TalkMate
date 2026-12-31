@@ -230,6 +230,35 @@ struct DictationDraftTests {
         // Unambiguous replacement in the same 12-char window ("Opening. Hi there " -> "ng. Hi there ") still confirms.
         let cleanBounded = DictationDraft.Field(document: document, before: "ng. Hi there ", selection: nil, after: nil)
         #expect(bounded.confirms("there ", in: cleanBounded, requireWholeText: true))
+
+        // When final text fills the entire 12-char visible window ("Hello world "), the empty prefix hides
+        // whether "Hi " was replaced or duplicated, so Send (requireWholeText: true) must be blocked.
+        let filledWindow = DictationDraft.Field(document: document, before: "Hello world ", selection: nil, after: nil)
+        #expect(!bounded.confirms("Hello world ", in: filledWindow, requireWholeText: true))
+    }
+
+    @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {
+        let t0 = ContinuousClock.now
+        let draft = DictationDraft(field())
+        let first = try #require(draft.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        // Host reports selection changes during the initial probe.
+        draft.noteSelectionWillChange()
+        #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(5)))
+        #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(6)))
+
+        // Advance caret; selectionWillChange fires, then polling confirms before selectionDidChange arrives.
+        _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(10)))
+        draft.noteSelectionWillChange()
+        #expect(draft.verify(marked(first.text), now: t0 + .milliseconds(12)))
+        #expect(draft.active)
+        // Host's real selectionDidChange and textDidChange arrive and consume the single allowance.
+        #expect(draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(15)))
+        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(16)))
+        #expect(draft.active)
+        // A user tap 5 ms later (still within 25 ms) must immediately invalidate and block finish().
+        #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(20)))
+        #expect(!draft.active)
+        #expect(!draft.finish(in: marked(first.text), now: t0 + .milliseconds(25)))
     }
 
     @Test func pollingConfirmingBeforeDelayedTextCallbackKeepsDraftActive() throws {

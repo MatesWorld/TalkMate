@@ -493,6 +493,16 @@ public final class DictationDraft {
         stopped = true
     }
 
+    /// Whether a bracketed `selectionDidChange` for our latest write has not
+    /// yet closed, so final delivery should defer briefly (within the 25 ms
+    /// echo window) rather than failing `finish()` prematurely.
+    public func awaitingSelectionClose(at now: ContinuousClock.Instant = .now) -> Bool {
+        guard active, !pending, unresolvedSelectionChanges > 0,
+              expectedSelectionEchoes > 0,
+              unresolvedSelectionChanges <= expectedSelectionEchoes else { return false }
+        return markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
+    }
+
     public func finish(in field: Field?, now: ContinuousClock.Instant = .now) -> Bool {
         defer { active = false }
         guard unresolvedSelectionChanges == 0, verify(field, now: now) else { return false }

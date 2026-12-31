@@ -197,9 +197,35 @@ struct DictationDraftTests {
         deferred.noteHostWillChange(isSelection: true)
         deferred.noteHostWillChange(isSelection: false)
         #expect(deferred.noteHostChange(isSelection: false, in: marked(deferredFirst.text), now: t0 + .milliseconds(10)))
+        // Final transcript arriving between textDidChange and closing selectionDidChange defers briefly
+        // via awaitingSelectionClose(at:) instead of dropping the dictation to History.
+        #expect(deferred.awaitingSelectionClose(at: t0 + .milliseconds(11)))
+        #expect(!deferred.awaitingSelectionClose(at: t0 + .milliseconds(40)))
         #expect(deferred.noteHostChange(isSelection: true, in: marked(deferredFirst.text), now: t0 + .milliseconds(11)))
+        #expect(!deferred.awaitingSelectionClose(at: t0 + .milliseconds(12)))
         #expect(deferred.active)
         #expect(deferred.finish(in: marked(deferredFirst.text), now: t0 + .milliseconds(15)))
+
+        // If the closing selectionDidChange never arrives, the bounded timeout expires and finish() fails safely.
+        let neverClosed = DictationDraft(field())
+        let ncFirst = try #require(neverClosed.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        neverClosed.noteHostWillChange(isSelection: true)
+        neverClosed.noteHostWillChange(isSelection: false)
+        #expect(neverClosed.noteHostChange(isSelection: false, in: probed(ncFirst.text), now: t0 + .milliseconds(5)))
+        #expect(neverClosed.awaitingSelectionClose(at: t0 + .milliseconds(10)))
+        #expect(!neverClosed.awaitingSelectionClose(at: t0 + .milliseconds(35)))
+        #expect(!neverClosed.finish(in: probed(ncFirst.text), now: t0 + .milliseconds(35)))
+        #expect(!neverClosed.active)
+
+        // An unbracketed standalone tap must never defer delivery.
+        let standaloneTap = DictationDraft(field())
+        let stFirst = try #require(standaloneTap.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        #expect(standaloneTap.noteHostChange(isSelection: false, in: probed(stFirst.text), now: t0 + .milliseconds(5)))
+        _ = try #require(standaloneTap.advanceCaret(in: probed(stFirst.text), now: t0 + .milliseconds(5)))
+        #expect(standaloneTap.noteHostChange(isSelection: false, in: marked(stFirst.text), now: t0 + .milliseconds(10)))
+        standaloneTap.noteHostWillChange(isSelection: true)
+        #expect(!standaloneTap.awaitingSelectionClose(at: t0 + .milliseconds(11)))
+        #expect(!standaloneTap.finish(in: marked(stFirst.text), now: t0 + .milliseconds(11)))
     }
 
     @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {

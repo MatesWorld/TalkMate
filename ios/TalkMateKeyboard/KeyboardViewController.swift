@@ -863,12 +863,19 @@ final class KeyboardViewController: UIInputViewController {
         let field = draftField
         let ok = draft.noteHostChange(isSelection: isSelection, in: field)
         recordNonMarkingIfNeeded(draft)
-        guard ok, draft.marked else { return }
+        guard ok, draft.marked else {
+            if !draft.active, localText != nil { deliverLocal() }
+            return
+        }
         if !firstDraftConfirmed {
             firstDraftConfirmed = true
             KeyboardDictationLog.write("first draft confirmed at \(elapsedMilliseconds) ms")
         }
-        advanceDraftCaretIfNeeded(draft, in: field)
+        if localText != nil {
+            deliverLocal()
+        } else {
+            advanceDraftCaretIfNeeded(draft, in: field)
+        }
     }
 
     private func checkDraft() {
@@ -881,7 +888,7 @@ final class KeyboardViewController: UIInputViewController {
             firstDraftConfirmed = true
             KeyboardDictationLog.write("first draft confirmed at \(elapsedMilliseconds) ms")
         }
-        advanceDraftCaretIfNeeded(draft, in: field)
+        if localText == nil { advanceDraftCaretIfNeeded(draft, in: field) }
     }
 
     private func showDraft(_ text: String, beforeCleanup: Bool) {
@@ -915,14 +922,26 @@ final class KeyboardViewController: UIInputViewController {
 
     private func deliverLocal() {
         guard let pending = localText, isVisible, !keysHeld else { return }
-        if let draft, !draft.verify(draftField) {
+        if let draft {
+            let verified = draft.verify(draftField)
             recordNonMarkingIfNeeded(draft)
-            if draft.pending {
+            if draft.awaitingSelectionClose() {
+                settling?.cancel()
+                settling = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(30))
+                    guard !Task.isCancelled, let self, self.isVisible else { return }
+                    self.deliverLocal()
+                }
+                return
+            }
+            if !verified, draft.pending {
                 // The normal keyboard poll will retry without issuing another mark.
                 guard ContinuousClock.now >= markDeadline else { return }
                 draft.retirePendingMark(in: draftField)
             }
         }
+        settling?.cancel()
+        settling = nil
         localText = nil
         let draft = self.draft
         self.draft = nil

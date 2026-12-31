@@ -84,6 +84,7 @@ public final class DictationDraft {
     private var expectedTextEchoes = 0
     private var expectedSelectionEchoes = 0
     private var pendingSelectionBracketed = false
+    private var pendingTextBracketed = false
     private var hostSendsSelectionForMark = false
     private var observedContextClipping = false
     private var markConfirmedAt: ContinuousClock.Instant?
@@ -257,6 +258,7 @@ public final class DictationDraft {
 
     private func armEchoes(now: ContinuousClock.Instant) {
         pendingSelectionBracketed = false
+        pendingTextBracketed = false
         let recentText = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(300) } ?? false
         if !recentText {
             expectedTextEchoes = 0
@@ -267,16 +269,22 @@ public final class DictationDraft {
         }
     }
 
-    /// Records `selectionWillChange` while a write is still `pending`, proving
-    /// the closing `selectionDidChange` belongs to the same UIKit batch.
-    public func noteSelectionWillChange() {
+    /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
+    /// (`isSelection: true`) while a write is still `pending`. A selection
+    /// callback during `.marked` is accepted only when paired with our own
+    /// `textWillChange`/`textDidChange` batch, never on a standalone tap.
+    public func noteHostWillChange(isSelection: Bool) {
         guard active, pending else { return }
-        if case .probing = phase {
-            hostSendsSelectionForMark = true
-        }
-        if hostSendsSelectionForMark, !pendingSelectionBracketed {
-            pendingSelectionBracketed = true
-            expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+        if isSelection {
+            if case .probing = phase {
+                hostSendsSelectionForMark = true
+            }
+            if hostSendsSelectionForMark, !pendingSelectionBracketed {
+                pendingSelectionBracketed = true
+                expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+            }
+        } else {
+            pendingTextBracketed = true
         }
     }
 
@@ -324,6 +332,7 @@ public final class DictationDraft {
                     self.expectedTextEchoes = min(self.expectedTextEchoes + 1, 2)
                 }
                 self.pendingSelectionBracketed = false
+                self.pendingTextBracketed = false
                 return true
             }
             // Detect a host that ignores `selectedRange` and inserts plainly or duplicates.
@@ -338,6 +347,7 @@ public final class DictationDraft {
             self.previousField = nil
             self.previousPhase = nil
             self.pendingSelectionBracketed = false
+            self.pendingTextBracketed = false
             return false
         }
         if matchesExpected(field) {
@@ -368,12 +378,22 @@ public final class DictationDraft {
                     expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
                     return false
                 }
-                if case .marked = phase, !hostSendsSelectionForMark {
-                    // A text-only host never emits selection callbacks for our
-                    // writes; a selection change while pending is an external tap.
+                if case .marked = phase {
+                    // Never confirm `.marked` (including `advanceCaret`) on a standalone
+                    // `selectionDidChange`, since a user tap at the end of the preview
+                    // commits the mark with the exact same caret and text. Only tolerate
+                    // `selectionDidChange` when UIKit already opened `textWillChange` for
+                    // this same batch, leaving `pending == true` until `textDidChange`.
+                    if hostSendsSelectionForMark, pendingTextBracketed, expectedSelectionEchoes > 0,
+                       let field, matchesExpected(field) {
+                        expectedSelectionEchoes -= 1
+                        return false
+                    }
                     active = false
                     previousField = nil
                     previousPhase = nil
+                    pendingSelectionBracketed = false
+                    pendingTextBracketed = false
                     return false
                 }
             }
@@ -466,6 +486,7 @@ public final class DictationDraft {
         expectedTextEchoes = 0
         expectedSelectionEchoes = 0
         pendingSelectionBracketed = false
+        pendingTextBracketed = false
         stopped = true
     }
 

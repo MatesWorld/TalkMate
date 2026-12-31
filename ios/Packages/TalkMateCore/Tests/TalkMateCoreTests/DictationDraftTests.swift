@@ -153,19 +153,26 @@ struct DictationDraftTests {
         let t0 = ContinuousClock.now
         let draft = DictationDraft(field())
         let first = try #require(draft.preview("Hello world", milliseconds: nil, in: field(), now: t0))
-        // Nested UIKit batch: selectionWillChange -> textDidChange -> selectionDidChange.
-        draft.noteSelectionWillChange()
+        // Nested UIKit batch (Order A): selectionWillChange + textWillChange -> textDidChange -> selectionDidChange.
+        draft.noteHostWillChange(isSelection: true)
+        draft.noteHostWillChange(isSelection: false)
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(10)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(12)))
-        // Advance caret to end; selection-first UIKit batch (selectionDidChange -> textDidChange).
+        // Advance caret to end; selection-first UIKit batch (Order B):
+        // selectionWillChange + textWillChange -> selectionDidChange (waits for text) -> textDidChange (confirms).
         _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(15)))
-        #expect(draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(25)))
-        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(27)))
+        draft.noteHostWillChange(isSelection: true)
+        draft.noteHostWillChange(isSelection: false)
+        #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(25)))
         #expect(draft.active)
+        #expect(draft.pending)
+        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(26)))
+        #expect(draft.active)
+        #expect(!draft.pending)
 
         // User taps the end of the preview: the host commits the mark with identical text & caret
         // and fires an external selectionDidChange. Draft must immediately lose ownership.
-        draft.noteSelectionWillChange()
+        draft.noteHostWillChange(isSelection: true)
         #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(35)))
         #expect(!draft.active)
         #expect(draft.preview("Hello world again", milliseconds: nil, in: marked(first.text), now: t0 + .milliseconds(60)) == nil)
@@ -174,7 +181,8 @@ struct DictationDraftTests {
         // Synchronous advanceCaret inside nested textDidChange tolerates the probe's closing selectionDidChange.
         let chained = DictationDraft(field())
         let chainedFirst = try #require(chained.preview("Hello", milliseconds: nil, in: field(), now: t0))
-        chained.noteSelectionWillChange()
+        chained.noteHostWillChange(isSelection: true)
+        chained.noteHostWillChange(isSelection: false)
         #expect(chained.noteHostChange(isSelection: false, in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
         _ = try #require(chained.advanceCaret(in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
         // Probe's closing selectionDidChange arrives while advanceCaret is still in flight (stale snapshot).
@@ -182,7 +190,8 @@ struct DictationDraftTests {
         #expect(chained.active)
         #expect(chained.pending)
         // Advance's own UIKit batch arrives next.
-        chained.noteSelectionWillChange()
+        chained.noteHostWillChange(isSelection: true)
+        chained.noteHostWillChange(isSelection: false)
         #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(10)))
         #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(11)))
         #expect(chained.active)
@@ -205,7 +214,7 @@ struct DictationDraftTests {
         let markedBounded = DictationDraft.Field(document: document, before: "ning. Hi Hi ", selection: nil, after: nil)
 
         // User taps the end of the preview BEFORE advanceCaret's textDidChange arrives.
-        draft.noteSelectionWillChange()
+        draft.noteHostWillChange(isSelection: true)
         #expect(!draft.noteHostChange(isSelection: true, in: markedBounded, now: t0 + .milliseconds(308)))
         #expect(!draft.active)
         // Delayed textDidChange cannot resurrect ownership.
@@ -350,6 +359,23 @@ struct DictationDraftTests {
         #expect(visibleEqualPrefix.before.utf16.count == 32)
         #expect(!clippedEqualPrefix.confirms(final29, in: visibleEqualPrefix, requireWholeText: false))
         #expect(!clippedEqualPrefix.confirms(final29, in: visibleEqualPrefix, requireWholeText: true))
+
+        // Selection-reporting host where a user tap commits the preview while advanceCaret is pending
+        // ("Hi " + preview "Oh Hi " + tap during advanceCaret -> final would clip at 32 chars):
+        // standalone selectionDidChange during pending advanceCaret must immediately invalidate ownership.
+        let tapDuringAdvance = DictationDraft(shortStart)
+        let ohHi = try #require(tapDuringAdvance.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        #expect(ohHi.text == "Oh Hi ")
+        tapDuringAdvance.noteHostWillChange(isSelection: true)
+        tapDuringAdvance.noteHostWillChange(isSelection: false)
+        #expect(tapDuringAdvance.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(tapDuringAdvance.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        _ = try #require(tapDuringAdvance.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
+        // User taps end of "Oh Hi " (selectionWillChange + selectionDidChange without textWillChange).
+        tapDuringAdvance.noteHostWillChange(isSelection: true)
+        #expect(!tapDuringAdvance.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
+        #expect(!tapDuringAdvance.active)
+        #expect(!tapDuringAdvance.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {
@@ -357,13 +383,14 @@ struct DictationDraftTests {
         let draft = DictationDraft(field())
         let first = try #require(draft.preview("Hello", milliseconds: nil, in: field(), now: t0))
         // Host reports selection changes during the initial probe.
-        draft.noteSelectionWillChange()
+        draft.noteHostWillChange(isSelection: true)
+        draft.noteHostWillChange(isSelection: false)
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(5)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(6)))
 
         // Advance caret; selectionWillChange fires, then polling confirms before selectionDidChange arrives.
         _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(10)))
-        draft.noteSelectionWillChange()
+        draft.noteHostWillChange(isSelection: true)
         #expect(draft.verify(marked(first.text), now: t0 + .milliseconds(12)))
         #expect(draft.active)
         // Host's real selectionDidChange and textDidChange arrive and consume the single allowance.
@@ -379,7 +406,8 @@ struct DictationDraftTests {
         // polling must NOT create a speculative selection allowance that accepts a user tap 5 ms later.
         let skipped = DictationDraft(field())
         let sFirst = try #require(skipped.preview("Hello", milliseconds: nil, in: field(), now: t0))
-        skipped.noteSelectionWillChange()
+        skipped.noteHostWillChange(isSelection: true)
+        skipped.noteHostWillChange(isSelection: false)
         #expect(skipped.noteHostChange(isSelection: false, in: probed(sFirst.text), now: t0 + .milliseconds(5)))
         #expect(skipped.noteHostChange(isSelection: true, in: probed(sFirst.text), now: t0 + .milliseconds(6)))
         _ = try #require(skipped.advanceCaret(in: probed(sFirst.text), now: t0 + .milliseconds(10)))

@@ -487,6 +487,32 @@ struct DictationDraftTests {
         // Delayed textDidChange cannot resurrect ownership.
         #expect(!tapAfterTextWillChange.noteHostChange(isSelection: false, in: markedOhHi, now: t0 + .milliseconds(13)))
         #expect(!tapAfterTextWillChange.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
+
+        // Same callback-order protection during the initial `(0, 0)` probe: if textWillChange
+        // opens first and a user taps the beginning of the preview (selectionWillChange +
+        // selectionDidChange) before textDidChange arrives, the probe must invalidate immediately
+        // and refuse advanceCaret / subsequent writes.
+        let probeTapAfterTextWillChange = DictationDraft(shortStart)
+        _ = try #require(probeTapAfterTextWillChange.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        probeTapAfterTextWillChange.noteHostWillChange(isSelection: false)
+        probeTapAfterTextWillChange.noteHostWillChange(isSelection: true)
+        #expect(!probeTapAfterTextWillChange.verify(probedOhHi, now: t0 + .milliseconds(4)))
+        #expect(!probeTapAfterTextWillChange.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(!probeTapAfterTextWillChange.active)
+        #expect(!probeTapAfterTextWillChange.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(6)))
+        #expect(probeTapAfterTextWillChange.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(7)) == nil)
+
+        // Cancel must also reject restoration while an untrusted selectionWillChange is unresolved,
+        // preventing the original selection from being written beside a committed preview.
+        let cancelDuringTap = DictationDraft(field("old"))
+        let cFirst = try #require(cancelDuringTap.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        #expect(cancelDuringTap.noteHostChange(isSelection: false, in: probed(cFirst.text), now: t0 + .milliseconds(5)))
+        _ = try #require(cancelDuringTap.advanceCaret(in: probed(cFirst.text), now: t0 + .milliseconds(5)))
+        #expect(cancelDuringTap.noteHostChange(isSelection: false, in: marked(cFirst.text), now: t0 + .milliseconds(10)))
+        cancelDuringTap.noteHostWillChange(isSelection: true)
+        #expect(!cancelDuringTap.verify(marked(cFirst.text), now: t0 + .milliseconds(12)))
+        #expect(cancelDuringTap.cancel(in: marked(cFirst.text)) == nil)
+        #expect(!cancelDuringTap.active)
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

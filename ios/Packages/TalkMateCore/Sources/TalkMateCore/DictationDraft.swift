@@ -278,33 +278,28 @@ public final class DictationDraft {
     }
 
     /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
-    /// (`isSelection: true`). During `.marked`, a single-use selection allowance
-    /// is granted ONLY when `selectionWillChange` opens first and is immediately
-    /// paired with `textWillChange` while `pending == true`; a selection change
-    /// arriving after `textWillChange` is ambiguous with a user tap and receives
-    /// no allowance. Any open `selectionWillChange` remains unresolved across
-    /// polling until `selectionDidChange` arrives, blocking `finish()`.
+    /// (`isSelection: true`). For both `.probing` and `.marked`, a single-use
+    /// selection allowance is granted ONLY when `selectionWillChange` opens first
+    /// and is paired with `textWillChange` while `pending == true`; a selection
+    /// change arriving after `textWillChange` is ambiguous with a user tap and
+    /// receives no allowance. Any open `selectionWillChange` remains unresolved
+    /// across polling until `selectionDidChange` arrives, blocking `finish()` and `cancel()`.
     public func noteHostWillChange(isSelection: Bool) {
         guard active else { return }
         if isSelection {
             if marked { unresolvedSelectionChanges += 1 }
             guard pending else { return }
-            if case .probing = phase {
-                hostSendsSelectionForMark = true
-            }
-            if hostSendsSelectionForMark, pendingSelectionState == .none {
-                if case .probing = phase {
-                    pendingSelectionState = .armed
-                    expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
-                } else if !pendingTextBracketed {
-                    pendingSelectionState = .opened
+            if pendingSelectionState == .none {
+                if !pendingTextBracketed {
+                    if case .probing = phase { hostSendsSelectionForMark = true }
+                    pendingSelectionState = hostSendsSelectionForMark ? .opened : .consumed
                 } else {
                     pendingSelectionState = .consumed
                 }
             }
         } else if pending, !pendingTextBracketed {
             pendingTextBracketed = true
-            if case .marked = phase, hostSendsSelectionForMark, pendingSelectionState == .opened {
+            if hostSendsSelectionForMark, pendingSelectionState == .opened {
                 pendingSelectionState = .armed
                 expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
             }
@@ -407,42 +402,29 @@ public final class DictationDraft {
                     expectedSelectionEchoes -= 1
                     return false
                 }
-                if case .marked = phase {
-                    // Never confirm `.marked` (including `advanceCaret`) on a standalone
-                    // `selectionDidChange`, since a user tap at the end of the preview
-                    // commits the mark with the exact same caret and text. Only tolerate
-                    // a single `selectionDidChange` when UIKit opened BOTH `selectionWillChange`
-                    // and `textWillChange` for this write, leaving `pending == true` until `textDidChange`.
-                    if hostSendsSelectionForMark, pendingSelectionState == .armed,
-                       expectedSelectionEchoes > 0, let field, matchesExpected(field) {
-                        expectedSelectionEchoes -= 1
-                        pendingSelectionState = .consumed
-                        return false
-                    }
-                    active = false
-                    previousField = nil
-                    previousPhase = nil
-                    pendingSelectionState = .none
-                    pendingTextBracketed = false
+                // Never confirm `.probing` or `.marked` on a standalone `selectionDidChange`,
+                // since a user tap at the start or end of the preview commits the mark with
+                // the exact same caret and text. Only tolerate a single `selectionDidChange`
+                // when UIKit opened `selectionWillChange` then `textWillChange` for this write,
+                // leaving `pending == true` until `textDidChange` confirms.
+                if hostSendsSelectionForMark, pendingSelectionState == .armed,
+                   expectedSelectionEchoes > 0, let field, matchesExpected(field) {
+                    expectedSelectionEchoes -= 1
+                    pendingSelectionState = .consumed
                     return false
                 }
+                active = false
+                previousField = nil
+                previousPhase = nil
+                pendingSelectionState = .none
+                pendingTextBracketed = false
+                return false
             }
-            let wasProbing = { if case .probing = phase { return true }; return false }()
             let confirmed = verifyInternal(field, now: now, fromHostChange: true)
-            if confirmed {
-                if isSelection {
-                    if wasProbing { hostSendsSelectionForMark = true }
-                    expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
-                    expectedTextEchoes = min(expectedTextEchoes + 1, 2)
-                }
-            } else if active, let field, field == previousField {
+            if !confirmed, active, let field, field == previousField {
                 // Consume an earlier write's closing echo while a follow-up write
                 // is still waiting on the host proxy.
-                if isSelection {
-                    expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
-                } else {
-                    expectedTextEchoes = max(0, expectedTextEchoes - 1)
-                }
+                expectedTextEchoes = max(0, expectedTextEchoes - 1)
             }
             return confirmed
         }
@@ -531,7 +513,7 @@ public final class DictationDraft {
         defer { active = false }
         // A pending mark and its restoration are ordered on the same proxy.
         // The keyboard may disappear before another callback can arrive.
-        guard active, marked, let field else { return nil }
+        guard active, marked, unresolvedSelectionChanges == 0, let field else { return nil }
         if matchesExpected(field) { return original.selection }
         if let previousField, field == previousField { return original.selection }
         return nil

@@ -387,21 +387,24 @@ public final class DictationDraft {
         if isSelection, unresolvedSelectionChanges > 0 { unresolvedSelectionChanges -= 1 }
         if pending {
             if isSelection {
-                if case .probing = previousPhase, let field, field == previousField {
-                    // Closing or delayed selection echo from the `(0, 0)` probe.
-                    hostSendsSelectionForMark = true
-                    expectedSelectionEchoes = max(0, expectedSelectionEchoes - 1)
+                let currentWriteSelectionAllowance = (pendingSelectionBracketed && pendingTextBracketed) ? 1 : 0
+                if case .probing = previousPhase,
+                   expectedSelectionEchoes > currentWriteSelectionAllowance,
+                   let field, field == previousField {
+                    // Closing selection echo from the `(0, 0)` probe's `selectionWillChange`.
+                    expectedSelectionEchoes -= 1
                     return false
                 }
                 if case .marked = phase {
                     // Never confirm `.marked` (including `advanceCaret`) on a standalone
                     // `selectionDidChange`, since a user tap at the end of the preview
                     // commits the mark with the exact same caret and text. Only tolerate
-                    // `selectionDidChange` when UIKit already opened `textWillChange` for
-                    // this same batch, leaving `pending == true` until `textDidChange`.
-                    if hostSendsSelectionForMark, pendingTextBracketed, expectedSelectionEchoes > 0,
-                       let field, matchesExpected(field) {
+                    // `selectionDidChange` when UIKit already opened BOTH `selectionWillChange`
+                    // and `textWillChange` for this same batch, leaving `pending == true` until `textDidChange`.
+                    if hostSendsSelectionForMark, pendingSelectionBracketed, pendingTextBracketed,
+                       expectedSelectionEchoes > 0, let field, matchesExpected(field) {
                         expectedSelectionEchoes -= 1
+                        pendingSelectionBracketed = false
                         return false
                     }
                     active = false

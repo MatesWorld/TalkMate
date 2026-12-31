@@ -425,6 +425,24 @@ struct DictationDraftTests {
         #expect(!overlapping.verify(markedOhHi, now: t0 + .milliseconds(7)))
         #expect(!overlapping.finish(in: markedOhHi, now: t0 + .milliseconds(8)))
         #expect(!overlapping.active)
+
+        // Extending the overlapping sequence with a second stale probe selectionDidChange once no
+        // expected probe callback remains must immediately invalidate instead of clearing the counter.
+        let secondStale = DictationDraft(shortStart)
+        _ = try #require(secondStale.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        secondStale.noteHostWillChange(isSelection: true)
+        secondStale.noteHostWillChange(isSelection: false)
+        #expect(secondStale.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        _ = try #require(secondStale.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(5)))
+        secondStale.noteHostWillChange(isSelection: true)
+        // First stale probe selectionDidChange consumes the single probe echo.
+        #expect(!secondStale.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        #expect(secondStale.active)
+        // Second stale probe selectionDidChange has no expected probe echo left: must invalidate.
+        #expect(!secondStale.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(7)))
+        #expect(!secondStale.active)
+        #expect(!secondStale.verify(markedOhHi, now: t0 + .milliseconds(8)))
+        #expect(!secondStale.finish(in: markedOhHi, now: t0 + .milliseconds(9)))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

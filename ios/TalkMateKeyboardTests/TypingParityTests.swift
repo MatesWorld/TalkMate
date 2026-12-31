@@ -1,4 +1,5 @@
 import ObjectiveC
+import class SwiftUI.UIHostingController
 import TalkMateCore
 import Testing
 import UIKit
@@ -85,7 +86,9 @@ final class TypedKeyboard {
 
     final class Touch: UITouch {
         var point = CGPoint.zero
-        override func location(in view: UIView?) -> CGPoint { point }
+        var input: UIView?
+        override var view: UIView? { input?.hitTest(point, with: nil) }
+        override func location(in view: UIView?) -> CGPoint { input?.convert(point, to: view) ?? point }
     }
 
     private static var fields: [ObjectIdentifier: Field] = [:]
@@ -998,6 +1001,117 @@ struct TypingParityTests {
         #expect(dictionary.suggestions(for: "hexabright", completing: true, before: "hexabright").autocorrection == "HexaBright")
         #expect(dictionary.suggestions(for: "hexabright", completing: true, before: "`code hexabright").autocorrection == nil)
         #expect(dictionary.suggestions(for: "set", completing: true, before: "set").autocorrection == nil)
+    }
+}
+
+@MainActor
+struct KeyboardDismissalTests {
+    private func acceptsSwipe(_ keyboard: TypedKeyboard, x: CGFloat, y: CGFloat = 35) throws -> Bool {
+        let input = try #require(keyboard.controller.view)
+        input.layoutIfNeeded()
+        let swipes = input.gestureRecognizers?.compactMap { $0 as? UISwipeGestureRecognizer }
+        let swipe = try #require(swipes?.first { $0.direction == .down })
+        let touch = TypedKeyboard.Touch()
+        touch.input = input
+        touch.point = CGPoint(x: x, y: y)
+        try #require(touch.view != nil)
+        return swipe.isEnabled && swipe.delegate?.gestureRecognizer?(swipe, shouldReceive: touch) == true
+    }
+
+    @Test(arguments: [390, 1024])
+    func typingAndMenusShareTheSwipeAboveTheKeys(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        let input = try #require(keyboard.controller.view)
+        input.frame.size.width = width
+        keyboard.bar.isPhone = width < 600
+        keyboard.bar.dictationStarted() // Clear any setup hint covering the suggestions.
+        keyboard.bar.notice = nil
+        keyboard.bar.show([.init(title: "Hello", kind: .normal)])
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(try !acceptsSwipe(keyboard, x: 35))
+        #expect(try !acceptsSwipe(keyboard, x: width - 35))
+        #expect(try !acceptsSwipe(keyboard, x: width / 2, y: KeyboardBarView.height + 1))
+        keyboard.bar.clipboardOffer = .code(canPaste: false, opensList: true)
+        #expect(try !acceptsSwipe(keyboard, x: width / 2))
+
+        let options = try #require(input.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        options.sendActions(for: .touchUpInside)
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(try !acceptsSwipe(keyboard, x: 35))
+        #expect(try !acceptsSwipe(keyboard, x: width - 35))
+        #expect(try !acceptsSwipe(keyboard, x: 95, y: KeyboardBarView.height - 1))
+        #expect(try !acceptsSwipe(keyboard, x: 95, y: 89))
+    }
+
+    @Test(arguments: [390, 1024])
+    func optionsScreensAllowSwipingTheTitleAndSearchFieldButKeepTheListScrollable(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.view.frame.size.width = width
+        for page in [OptionsScreenModel.Page.recents, .shortcuts] {
+            keyboard.bar.onPage?(page)
+            let hosts = keyboard.controller.children.compactMap { $0 as? UIHostingController<OptionsScreenView> }
+            let host = try #require(hosts.first)
+            let model = host.rootView.model
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            model.available = true
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: 35))
+            #expect(try !acceptsSwipe(keyboard, x: width - 35))
+            #expect(try acceptsSwipe(keyboard, x: width - 79) == (page == .shortcuts))
+            let results = KeyboardBarView.topSpace + OptionsScreenView.navHeight + 1
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: results))
+            if page == .recents {
+                model.onShowFilter(CGRect(x: width - 97, y: results - 45, width: 36, height: 36))
+                #expect(try acceptsSwipe(keyboard, x: width / 2))
+                #expect(try !acceptsSwipe(keyboard, x: width - 140, y: results - 2))
+                let menu = try #require(host.view.superview?.subviews.compactMap { $0 as? KeyboardDropdown }.first)
+                menu.sendActions(for: .touchUpInside)
+            }
+            model.beginSearch()
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: results))
+            let clear = width - (page == .recents ? 83 : 39)
+            #expect(try acceptsSwipe(keyboard, x: clear))
+            model.type("a")
+            #expect(try !acceptsSwipe(keyboard, x: clear))
+            model.onClose()
+        }
+    }
+
+    @Test(arguments: [390, 1024])
+    func emojiAllowsSwipingTheSearchFieldButLeavesTheGridAndResultsAlone(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.view.frame.size.width = width
+        keyboard.keys.onAction?(.emoji)
+        let picker = try #require(keyboard.bar.superview?.subviews.compactMap { $0 as? EmojiKeyboardView }.first)
+        for mode in [EmojiKeyboardView.Mode.browse, .search] {
+            if mode == .search { picker.onBeginSearch?() }
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: 35))
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: 65))
+        }
+        keyboard.keys.onAction?(.text("a"))
+        #expect(try !acceptsSwipe(keyboard, x: width - picker.edgeInset - 19))
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+    }
+
+    @Test(arguments: [false, true])
+    func dictationKeepsCancelDoneAndSendOutOfTheSwipe(leftHanded: Bool) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.fullAccess = false
+        keyboard.bar.leftHanded = leftHanded
+        keyboard.bar.onTalkUp?(true)
+        let screen = try #require(keyboard.controller.view.subviews.compactMap { $0 as? DictationScreenView }.first)
+        #expect(try acceptsSwipe(keyboard, x: 200))
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        #expect(try acceptsSwipe(keyboard, x: 200))
+        #expect(try !acceptsSwipe(keyboard, x: 200, y: 90))
+        for label in ["Cancel", "Done", "Send"] {
+            let button = try #require(screen.subviews.first { $0.accessibilityLabel == label })
+            #expect(try !acceptsSwipe(keyboard, x: button.center.x))
+        }
     }
 }
 

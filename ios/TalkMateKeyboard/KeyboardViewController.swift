@@ -5,7 +5,7 @@ import TalkMateStorage
 import notify
 
 @MainActor
-final class KeyboardViewController: UIInputViewController {
+final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
     private var store: TransportStore?
     private var storeOpening: Task<Void, Never>?
     private var typingSync: Task<Void, Never>?
@@ -273,6 +273,12 @@ final class KeyboardViewController: UIInputViewController {
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
+        // All keyboard screens share this view, including the Dictation Screen above the stack.
+        let hideSwipe = UISwipeGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        hideSwipe.direction = .down
+        hideSwipe.delegate = self
+        hideSwipe.delaysTouchesEnded = false
+        view.addGestureRecognizer(hideSwipe)
         // The first 17 points of the bar are empty. Count them only once if iOS supplies them.
         stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([
@@ -353,6 +359,23 @@ final class KeyboardViewController: UIInputViewController {
         }
         // The keys are built in viewWillAppear, once the text field's details are known.
         updateDictation()
+    }
+
+    /// Only a swipe starting in the top row hides the keyboard. The keys, lists and
+    /// search results below it keep their own gestures.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let hit = touch.view, hit !== keys else { return false }
+        if let screen, !screen.isHidden {
+            return hit === screen && touch.location(in: screen).y < KeyboardBarView.height
+        }
+        if optionsScreenOpen, let host = optionsScreenHost {
+            if let filterMenu, hit !== filterMenu, hit.isDescendant(of: filterMenu) { return false }
+            return OptionsScreenView.allowsDismissalSwipe(touch, in: host.view, model: optionsScreenModel)
+        }
+        if emojiOpen, let emojiPicker {
+            return emojiPicker.allowsDismissalSwipe(at: touch.location(in: emojiPicker))
+        }
+        return bar.allowsDismissalSwipe(from: hit, at: touch.location(in: bar))
     }
 
     override func viewWillAppear(_ animated: Bool) {

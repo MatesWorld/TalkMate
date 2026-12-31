@@ -1,10 +1,9 @@
 import UIKit
 import TalkMateCore
 
-/// Swipe down here to dismiss the keyboard on iPhone. On iPad, use the Hide keyboard key.
 /// Tap Talk for hands-free dictation or hold it to dictate until the finger lifts.
 @MainActor
-final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecognizerDelegate {
+final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
     struct Suggestion: Equatable {
         enum Kind { case typed, correction, normal, revert, emoji, shortcut }
         let title: String
@@ -34,7 +33,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onPress: (() -> Void)?
     /// The iPad has its own Hide keyboard key.
     var isPhone = true {
-        didSet { if isPhone != oldValue { updateDismissal() } }
+        didSet { if isPhone != oldValue { updateAccessibilityDismissal() } }
     }
     /// Talk on the left and Options on the right. The suggestions mirror with them, so words still
     /// start beside Options and emoji beside Talk.
@@ -50,7 +49,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     private var talkRight: [NSLayoutConstraint] = []
     private var talkLeft: [NSLayoutConstraint] = []
-    private let swipe = UISwipeGestureRecognizer()
 
     /// A dictation started: an earlier message does not carry past it.
     func dictationStarted() {
@@ -180,13 +178,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             talkFace.alpha = state.mode == .ready ? 1 : 0.7
         }
         state.onChange?()
-        swipe.addTarget(self, action: #selector(swiped))
-        swipe.direction = .down
-        swipe.delegate = self
-        // Taps on the suggestions and Cancel land at once, not after the swipe gives up.
-        swipe.delaysTouchesEnded = false
-        addGestureRecognizer(swipe)
-        updateDismissal()
+        updateAccessibilityDismissal()
         updateOptionsButton()
         optionsButton.addAction(UIAction { [weak self] _ in self?.toggleOptions() }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkDown?() }, for: .touchDown)
@@ -681,8 +673,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         return super.hitTest(CGPoint(x: point.x, y: Self.rowCenter), with: event)
     }
 
-    private func updateDismissal() {
-        swipe.isEnabled = isPhone
+    private func updateAccessibilityDismissal() {
         // The bar is a container. Put the alternate dismissal action on its first focusable button.
         optionsButton.accessibilityCustomActions = isPhone ? [
             UIAccessibilityCustomAction(name: "Hide keyboard") { [weak self] _ in
@@ -691,8 +682,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         ] : nil
     }
 
-    @objc private func swiped() { onHide?() }
-
     override func accessibilityPerformEscape() -> Bool {
         guard isPhone, let onHide else { return false }
         onHide()
@@ -700,10 +689,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     /// The swipe leaves Talk, Options, and the keyboard-list Code button alone.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = touch.view else { return true }
-        if clipboardOffer?.opensList == true, view.isDescendant(of: codeButton) { return false }
-        return !view.isDescendant(of: talkButton) && !view.isDescendant(of: optionsButton)
+    func allowsDismissalSwipe(from view: UIView, at point: CGPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        // The open menu covers the bar. Only its backdrop can start a swipe, and
+        // the buttons at either end keep their usual touch areas underneath it.
+        let hit: UIView
+        if let optionsMenu {
+            guard view === optionsMenu, let underlying = hitTest(point, with: nil) else { return false }
+            hit = underlying
+        } else {
+            if clipboardOffer?.opensList == true, view.isDescendant(of: codeButton) { return false }
+            hit = view
+        }
+        return !hit.isDescendant(of: talkButton) && !hit.isDescendant(of: optionsButton)
     }
 
     @objc private func codeNextTapped() {

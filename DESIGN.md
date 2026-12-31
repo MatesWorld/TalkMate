@@ -447,5 +447,7 @@ at their native size.
   Tap the rest of the row to insert. Add, edit and delete shortcuts in
   the app. Shortcuts have no hold menu or swipe action on the keyboard.
   Search shares the keyboard's height with the keys and a horizontal
-  strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
+  strip of live matches. On iPhone and iPad, swipe down between the top
+  buttons on any keyboard screen to hide the keyboard. Keep the iPad's
+  Hide keyboard key.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

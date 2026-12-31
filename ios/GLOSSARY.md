@@ -7,7 +7,7 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
+The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone and iPad, swipe down between the buttons to hide the keyboard. The same gesture works across the top of the **Options Screens**, the **Dictation Screen** and the emoji keyboard. iPad also has a Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:

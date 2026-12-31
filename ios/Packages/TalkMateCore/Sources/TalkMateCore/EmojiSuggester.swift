@@ -564,9 +564,12 @@ public enum EmojiText {
         let symbols = text.filter {
             !$0.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0.properties.isDefaultIgnorableCodePoint }
         }
-        return !symbols.isEmpty && symbols.allSatisfy {
-            $0.unicodeScalars.contains {
-                $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || $0 == "\u{20E3}" || ($0.properties.isEmoji && $0.value >= 0x2600)
+        return !symbols.isEmpty && symbols.allSatisfy { symbol in
+            let asText = symbol.unicodeScalars.contains("\u{FE0E}")
+            return symbol.unicodeScalars.contains {
+                let isNewerThanThisSystem = $0.properties.generalCategory == .unassigned && (0x1F000...0x1FAFF).contains($0.value)
+                return $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || $0 == "\u{20E3}" || isNewerThanThisSystem
+                    || (!asText && $0.properties.isEmoji && $0.value >= 0x2600)
             }
         }
     }

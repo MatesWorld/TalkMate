@@ -245,8 +245,8 @@ unsafe extern "system" fn paste_wnd_proc(
             LRESULT(0)
         }
         WM_RENDERALLFORMATS => {
-            // Sent when the window is destroyed while an unrendered promise is
-            // still on the clipboard — not a consumer read, so no receipt.
+            // The window is being destroyed. This is not a consumer read, so
+            // no receipt. A settled paste has already detached `shared`.
             // Unlike WM_RENDERFORMAT the system does not open the clipboard on
             // our behalf here: open it and confirm we still own it first.
             if !shared.is_null() {
@@ -850,7 +850,13 @@ fn pump_thread(shared: Arc<WinTxShared>, ready: Sender<Result<usize, StartError>
             _ => None,
         };
         match settle_clipboard(hwnd, sequence, snapshot, transcript) {
-            Ok(restored) => shared.state.lock().unwrap().restored = restored,
+            Ok(restored) => {
+                // Destroying the owner can send WM_RENDERALLFORMATS even with
+                // no promise left. Rendering it now would write the transcript
+                // over the clipboard we just restored.
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                shared.state.lock().unwrap().restored = restored;
+            }
             Err(e) => warn!("[reliable-paste] {e}"),
         }
         {
@@ -1121,6 +1127,51 @@ mod tests {
                     );
                 }
             }
+            // The worker destroys its window after settling. Read only once it
+            // has gone: that must not replace what was just restored.
+            for preserve_transcript in [false, true] {
+                for consumed in [false, true] {
+                    write(other.0, "original");
+                    let shared = Arc::new(WinTxShared {
+                        state: Arc::new(Mutex::new(TxState::new())),
+                        payload: Payload::Text("dictated".into()),
+                        submit: None,
+                        preserve_transcript,
+                    });
+                    let (ready, published) = std::sync::mpsc::channel();
+                    let worker = thread::spawn({
+                        let shared = shared.clone();
+                        move || pump_thread(shared, ready)
+                    });
+                    assert!(published.recv().unwrap().is_ok());
+                    if consumed {
+                        assert_eq!(read(), "dictated");
+                    }
+                    shared.state.lock().unwrap().injection_succeeded = true;
+                    flush_pending();
+                    worker.join().unwrap();
+                    assert_eq!(
+                        read(),
+                        if preserve_transcript {
+                            "dictated"
+                        } else {
+                            "original"
+                        }
+                    );
+                }
+            }
+            // A window destroyed before it settles still keeps its promise.
+            let closing = Owner::new().unwrap();
+            SetWindowLongPtrW(closing.0, GWLP_USERDATA, &shared as *const _ as isize);
+            publish(
+                closing.0,
+                true,
+                || publish_formats(&shared.payload),
+                || CloseClipboard(),
+            )
+            .unwrap();
+            drop(closing);
+            assert_eq!(read(), "temporary");
         }
         let text = "Look here [image 1] [image 2] [image 3]";
         let html = "<p>Look here <img><img><img></p>";

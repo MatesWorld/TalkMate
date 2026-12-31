@@ -175,16 +175,18 @@ struct KeyboardRetranscriptionTests {
             let save = KeyboardDictation.TranscriptSave(store: store, recordings: recordings, isRetry: false)
             await save.first(original, storageLow: true)
             #expect(try await store.historyEntry(original.id) == nil)
-            guard case .text(let text, _, false, let saved) = await save.finish(updated) else {
+            save.spoken = "double zero one two"
+            guard case .text(let text, let spoken, _, false, let saved) = await save.finish(updated) else {
                 Issue.record("The text should still be available for insertion")
                 return
             }
             #expect(text == updated.finalText)
+            #expect(spoken == "double zero one two")
             #expect(KeyboardViewController.historyMessage(saved) == "Couldn't save to History")
             #expect(recordings.isWaiting(original.id))
             #expect(recordings.contains(original.id))
             try #require(sqlite3_exec(connection, "DROP TRIGGER fail", nil, nil, nil) == SQLITE_OK)
-            guard case .text(_, _, false, true) = await save.finish(updated) else {
+            guard case .text(_, _, _, false, true) = await save.finish(updated) else {
                 Issue.record("The final save did not recover")
                 return
             }
@@ -204,7 +206,7 @@ struct KeyboardRetranscriptionTests {
                 #expect(try await store.historyEntry(original.id) == original)
             }
             try await store.deleteHistory(original.id)
-            guard case .text(_, _, _, false) = await save.finish(updated) else {
+            guard case .text(_, _, _, _, false) = await save.finish(updated) else {
                 Issue.record("A deleted entry was reported as saved")
                 return
             }

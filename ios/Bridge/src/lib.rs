@@ -64,6 +64,15 @@ pub fn apply_spoken_formatting(text: String) -> String {
     spoken_formatting::apply(&text)
 }
 
+#[uniffi::export]
+pub fn numeric_dictation(
+    spoken: String,
+    text: String,
+    decimal_separator: Option<String>,
+) -> Option<String> {
+    spoken_formatting::numeric_field(&spoken, &text, decimal_separator.as_deref())
+}
+
 /// A word the user corrected in a dictation, worth learning: as heard, as
 /// meant, and whether it is a new word (else a new misspelling of a saved one).
 #[derive(uniffi::Record)]

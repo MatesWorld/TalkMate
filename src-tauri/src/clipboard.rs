@@ -365,7 +365,7 @@ fn paste_via_clipboard(
     text: &str,
     app_handle: &AppHandle,
     settings: &crate::settings::AppSettings,
-    target: &crate::insertion::FocusedTextTargetIdentifier,
+    target: &crate::insertion::FocusedInsertionSnapshot,
 ) -> Result<(), String> {
     let paste_method = &settings.paste_method;
     // The previous reliable paste may still be serving a temporary image.
@@ -386,11 +386,11 @@ fn paste_via_clipboard(
             text,
             || app_handle.clipboard().read_text(),
             &still_ours,
-            || check_target(app_handle, target),
+            || check_paste_target(app_handle, target),
         )
     };
     #[cfg(not(target_os = "linux"))]
-    let check = || check_before_paste(&still_ours, || check_target(app_handle, target));
+    let check = || check_before_paste(&still_ours, || check_paste_target(app_handle, target));
 
     // Capture key injection errors so the original clipboard is restored before
     // propagating them to the caller.
@@ -880,14 +880,14 @@ fn paste_via_external_script(text: &str, script_path: &str) -> Result<(), String
 fn paste_direct(
     text: &str,
     app_handle: &AppHandle,
-    target: &crate::insertion::FocusedTextTargetIdentifier,
+    target: &crate::insertion::FocusedInsertionSnapshot,
     #[cfg(target_os = "linux")] typing_tool: TypingTool,
 ) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if let Some(tool) = select_tool(typing_tool, false)? {
         use TypingTool::*;
         info!("Using {tool:?} for direct text input");
-        check_target(app_handle, target)?;
+        check_paste_target(app_handle, target)?;
         return match tool {
             Wtype => run_typing_tool("wtype", &[], text),
             Kwtype => run_typing_tool("kwtype", &[], text),
@@ -898,7 +898,7 @@ fn paste_direct(
         };
     }
     with_enigo(app_handle, |enigo| {
-        check_target(app_handle, target)?;
+        check_paste_target(app_handle, target)?;
         input::paste_text_direct(enigo, text)
     })
 }
@@ -1013,7 +1013,7 @@ pub(crate) fn paste_with_settings(
             paste_direct(
                 &text,
                 &app_handle,
-                &target.target_identifier,
+                target,
                 #[cfg(target_os = "linux")]
                 settings.typing_tool,
             )?;
@@ -1049,7 +1049,7 @@ pub(crate) fn paste_with_settings(
                     }
                 }
             }
-            paste_via_clipboard(&text, &app_handle, &settings, &target.target_identifier)?
+            paste_via_clipboard(&text, &app_handle, &settings, target)?
         }
         PasteMethod::ExternalScript => {
             let script_path = settings
@@ -1057,7 +1057,7 @@ pub(crate) fn paste_with_settings(
                 .as_ref()
                 .filter(|p| !p.is_empty())
                 .ok_or("External script path is not configured")?;
-            check_target(&app_handle, &target.target_identifier)?;
+            check_paste_target(&app_handle, target)?;
             paste_via_external_script(&text, script_path)?;
         }
     }
@@ -1121,32 +1121,33 @@ fn verified_target(
         .ok_or("The original text field is not focused")
 }
 
-fn check_target(
-    app: &AppHandle,
-    expected: &crate::insertion::FocusedTextTargetIdentifier,
-) -> Result<(), String> {
-    check_paste_target(app, expected, false)
+/// Check the field type again after the paste delay. Native editors can
+/// become digits-only without changing their accessibility identifier.
+fn same_paste_target(
+    focused: &crate::insertion::FocusedInsertionSnapshot,
+    expected: &crate::insertion::FocusedInsertionSnapshot,
+) -> bool {
+    !focused.secure
+        && focused.target_identifier == expected.target_identifier
+        && focused.numeric == expected.numeric
+        // Only the receipt-backed path accepts an initially unverified editor.
+        && (!focused.unverified || expected.unverified)
 }
 
 pub(crate) fn check_paste_target(
     app: &AppHandle,
-    expected: &crate::insertion::FocusedTextTargetIdentifier,
-    allow_unverified: bool,
+    expected: &crate::insertion::FocusedInsertionSnapshot,
 ) -> Result<(), String> {
     let focused = app
         .state::<std::sync::Arc<crate::insertion::FocusedInsertionService>>()
         .capture(false)
         .map_err(|error| error.to_string())?;
-    // Only ordinary Windows text paste can use an initially unverified
-    // editor. It still requires the same non-private target and a receipt.
-    if allow_unverified
-        && focused
-            .as_ref()
-            .is_some_and(|s| !s.secure && &s.target_identifier == expected)
+    if !focused
+        .as_ref()
+        .is_some_and(|now| same_paste_target(now, expected))
     {
-        return Ok(());
+        return Err("The original text field is not focused".into());
     }
-    verified_target(focused, expected)?;
     Ok(())
 }
 
@@ -1505,8 +1506,13 @@ pub(crate) fn paste_with_screenshots(
                 }
                 return Ok(None);
             }
-            let text =
-                crate::insertion::TextInsertionFormatter::prepare(&text, target.context.as_ref());
+            let text = if check.copy.is_some() {
+                crate::insertion::TextInsertionFormatter::prepare(&text, target.context.as_ref())
+            } else {
+                target
+                    .prepare_dictation(&text, &text)
+                    .ok_or("Could not read a number")?
+            };
             paste_with_settings(text, app.clone(), send, &target, settings)
         })
         .and_then(|pasted| pasted)?;
@@ -1682,6 +1688,16 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
         assert!(should_send_auto_submit(true, PasteMethod::ShiftInsert));
     }
 
+    #[test]
+    fn numeric_field_change_during_paste_delay_blocks_the_keystroke() {
+        let original = focused(7);
+        let mut changed = original.clone();
+        changed.numeric = Some(crate::insertion::NumericField::Digits);
+        assert!(!same_paste_target(&changed, &original));
+        assert!(!same_paste_target(&original, &changed));
+        assert!(same_paste_target(&changed, &changed));
+    }
+
     fn focused(process: u32) -> crate::insertion::FocusedInsertionSnapshot {
         crate::insertion::FocusedInsertionSnapshot {
             target_identifier: crate::insertion::FocusedTextTargetIdentifier {
@@ -1692,6 +1708,7 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
             context: None,
             secure: false,
             destination: None,
+            numeric: None,
             unverified: false,
         }
     }

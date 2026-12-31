@@ -3022,6 +3022,7 @@ mod tests {
             }),
             secure: false,
             destination: Some(Destination::new(Place::app("notepad.exe", "Notepad"))),
+            numeric: None,
             unverified: false,
         }
     }

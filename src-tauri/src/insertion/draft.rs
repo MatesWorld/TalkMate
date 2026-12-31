@@ -371,6 +371,7 @@ mod tests {
                 element_identifier: vec![2],
             },
             secure: false,
+            numeric: None,
             unverified: false,
             destination: None,
             selection: Some(selection),

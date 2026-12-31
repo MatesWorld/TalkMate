@@ -235,6 +235,13 @@ fn capture_field(
         context,
         secure,
         destination,
+        numeric: (!secure && numeric_input(element)).then(|| {
+            super::NumericField::Decimal(
+                objc2_foundation::NSLocale::currentLocale()
+                    .decimalSeparator()
+                    .to_string(),
+            )
+        }),
         unverified: false,
     }))
 }
@@ -636,15 +643,38 @@ fn is_text_input(element: &AXUIElement) -> bool {
     {
         return false;
     }
-    has_text_input_role(string_attribute(element, "AXRole").as_deref())
-        || bool_attribute(element, "AXEditable") == Some(true)
+    has_text_input_role(element) || bool_attribute(element, "AXEditable") == Some(true)
 }
 
-fn has_text_input_role(role: Option<&str>) -> bool {
-    matches!(
-        role,
-        Some("AXTextArea" | "AXTextField" | "AXComboBox" | "AXSearchField")
-    )
+fn has_text_input_role(element: &AXUIElement) -> bool {
+    text_input_role(string_attribute(element, "AXRole").as_deref(), || {
+        selected_range(element).is_some()
+    })
+}
+
+fn text_input_role(role: Option<&str>, has_selection: impl FnOnce() -> bool) -> bool {
+    match role {
+        Some("AXTextArea" | "AXTextField" | "AXComboBox" | "AXSearchField") => true,
+        // Browsers can expose an editable number input as a spin button.
+        // A standalone stepper with no text selection is not an editor.
+        Some("AXIncrementor") => has_selection(),
+        _ => false,
+    }
+}
+
+fn numeric_input(element: &AXUIElement) -> bool {
+    match string_attribute(element, "AXRole").as_deref() {
+        Some("AXIncrementor") => true,
+        Some("AXTextField") => {
+            element_attribute(element, "AXIncrementor").is_some()
+                || element_attributes(element, "AXChildren")
+                    .iter()
+                    .any(|child| {
+                        string_attribute(child, "AXRole").as_deref() == Some("AXIncrementor")
+                    })
+        }
+        _ => false,
+    }
 }
 
 fn is_paste_container(element: &AXUIElement) -> bool {
@@ -707,7 +737,7 @@ fn accepts_paste(element: &AXUIElement, pid: i32) -> bool {
     let value_settable = attribute_settable(element, "AXValue");
     let selected_text_settable = attribute_settable(element, "AXSelectedText");
     accepts_text_changes(
-        has_text_input_role(string_attribute(element, "AXRole").as_deref()),
+        has_text_input_role(element),
         editable,
         value_settable,
         selected_text_settable,
@@ -1099,7 +1129,7 @@ impl super::draft::Editor for DraftEditor {
         let Some(field) = self.field() else {
             return false;
         };
-        if Self::buffer(&field).as_ref() != Some(expected) {
+        if numeric_input(&field) || Self::buffer(&field).as_ref() != Some(expected) {
             return false;
         }
         unsafe {
@@ -1260,7 +1290,7 @@ mod tests {
 
     #[test]
     fn focused_container_requires_writable_text_and_keyboard_paste() {
-        assert!(!has_text_input_role(Some("AXGroup")));
+        assert!(!text_input_role(Some("AXGroup"), || true));
         for (value, selection) in [(None, None), (Some(true), None), (None, Some(false))] {
             assert!(!accepts_text_changes(false, None, value, selection, || {
                 false
@@ -1273,6 +1303,13 @@ mod tests {
         assert!(!accepts_text_changes(false, None, None, Some(true), || {
             false
         }));
+    }
+
+    #[test]
+    fn numeric_field_requires_a_text_selection_on_a_stepper() {
+        assert!(text_input_role(Some("AXIncrementor"), || true));
+        assert!(!text_input_role(Some("AXIncrementor"), || false));
+        assert!(text_input_role(Some("AXTextField"), || false));
     }
 
     #[test]

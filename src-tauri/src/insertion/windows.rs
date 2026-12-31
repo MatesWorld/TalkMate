@@ -427,6 +427,7 @@ fn capture_focused(
         // Permission to try Ctrl+V does not imply permission to read the
         // surrounding document for cleanup, formatting or correction.
         if !snapshot.secure && !snapshot.unverified {
+            snapshot.numeric = numeric_input(editor);
             let text = (|| {
                 let pattern =
                     editor.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
@@ -445,6 +446,43 @@ fn capture_focused(
     }
 }
 
+unsafe fn numeric_input(editor: &IUIAutomationElement) -> Option<super::NumericField> {
+    use windows::Win32::Globalization::{GetLocaleInfoW, LOCALE_SDECIMAL, LOCALE_USER_DEFAULT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetWindowLongW, ES_NUMBER, GWL_STYLE,
+    };
+
+    let kind = editor.CurrentControlType().ok()?;
+    // ES_NUMBER is meaningful only on a native Edit, never on a browser window.
+    if kind == UIA_EditControlTypeId {
+        if let Ok(hwnd) = editor.CurrentNativeWindowHandle() {
+            let mut class = [0; 32];
+            if !hwnd.0.is_null()
+                && GetClassNameW(hwnd, &mut class) == 4
+                && String::from_utf16_lossy(&class[..4]).eq_ignore_ascii_case("Edit")
+                && GetWindowLongW(hwnd, GWL_STYLE) & ES_NUMBER != 0
+            {
+                return Some(super::NumericField::Digits);
+            }
+        }
+    }
+    if kind == UIA_SpinnerControlTypeId
+        || editor
+            .CurrentAriaRole()
+            .is_ok_and(|role| role.to_string() == "spinbutton")
+    {
+        let mut buffer = [0; 8];
+        let count = GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, Some(&mut buffer));
+        let separator = if count > 1 {
+            String::from_utf16_lossy(&buffer[..count as usize - 1])
+        } else {
+            ".".into()
+        };
+        return Some(super::NumericField::Decimal(separator));
+    }
+    None
+}
+
 unsafe fn capture_element(element: &IUIAutomationElement) -> Result<CaptureOutcome> {
     let target_identifier = target_identifier(element)?;
     let secure = match element.CurrentIsPassword() {
@@ -461,6 +499,7 @@ unsafe fn capture_element(element: &IUIAutomationElement) -> Result<CaptureOutco
         context: None,
         secure,
         destination: None,
+        numeric: None,
         unverified: false,
     }))
 }
@@ -834,7 +873,11 @@ fn editable_descriptor(
     match control_type {
         // Browser contenteditable regions can be Groups rather than Edits.
         // Require an editable pattern; the Group role alone proves nothing.
-        Some(value) if value == UIA_EditControlTypeId.0 || value == UIA_GroupControlTypeId.0 => {
+        Some(value)
+            if value == UIA_EditControlTypeId.0
+                || value == UIA_GroupControlTypeId.0
+                || value == UIA_SpinnerControlTypeId.0 =>
+        {
             supports_text_edit
                 || text_is_read_only == Some(false)
                 || value_is_read_only == Some(false)
@@ -1131,6 +1174,7 @@ mod tests {
             }),
             secure: false,
             destination: None,
+            numeric: None,
             unverified: false,
         }
     }
@@ -1227,6 +1271,23 @@ mod tests {
                 TextInputEligibility::Blocked
             );
         }
+    }
+
+    #[test]
+    fn numeric_field_requires_an_editable_spinner() {
+        let spinner = Some(UIA_SpinnerControlTypeId.0);
+        assert_eq!(
+            classify_text_input(spinner, false, Some(false), None),
+            TextInputEligibility::Editable
+        );
+        assert_eq!(
+            classify_text_input(spinner, false, None, None),
+            TextInputEligibility::Blocked
+        );
+        assert_eq!(
+            classify_text_input(spinner, true, Some(true), None),
+            TextInputEligibility::Blocked
+        );
     }
 
     #[test]

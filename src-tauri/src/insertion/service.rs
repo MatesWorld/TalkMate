@@ -24,6 +24,7 @@ impl FocusedInsertionService {
         snapshot: &FocusedInsertionSnapshot,
     ) -> Option<std::sync::mpsc::Sender<String>> {
         if snapshot.secure
+            || snapshot.numeric.is_some()
             || snapshot.unverified
             || snapshot.context.is_none()
             || snapshot.selection.is_none()

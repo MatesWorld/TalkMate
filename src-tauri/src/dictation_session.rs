@@ -209,6 +209,7 @@ impl DictationSession {
         let allowed = self.practice.is_none()
             && self.insertion_snapshot.as_ref().is_some_and(|snapshot| {
                 !snapshot.secure
+                    && snapshot.numeric.is_none()
                     && snapshot.target_identifier.process_identifier != std::process::id()
                     && window_text::context_allowed(snapshot.destination.as_ref())
                     && !snapshot.context.as_ref().is_some_and(|context| {
@@ -928,6 +929,7 @@ mod tests {
                 selection: None,
                 context: None,
                 secure: false,
+                numeric: None,
                 unverified: false,
                 destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
             });
@@ -982,6 +984,7 @@ mod tests {
                 selection: None,
                 context: None,
                 secure: false,
+                numeric: None,
                 unverified: false,
                 destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
             });
@@ -1045,6 +1048,7 @@ mod tests {
                 selection: None,
                 context: None,
                 secure: false,
+                numeric: None,
                 unverified: false,
                 destination: Some(Destination::new(Place::app("slack.exe", "Slack"))),
             });

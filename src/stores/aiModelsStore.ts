@@ -472,16 +472,41 @@ export function cleanWithPlan(provider: string) {
   return commands.changeAiModelsSettings({ cleanup_provider: provider });
 }
 
+let connecting: Promise<unknown> = Promise.resolve();
+
 /** Uses `id`, a provider the user just connected in setup, for all it can do.
     One that transcribes does so, and where it cleans up in the same pass it
     does that too. Speech stays on the computer with the rest: ChatGPT's and
     Claude's plans take no audio, and Codex is slower at it than the local
     models. Cleanup is also set apart from speech, so it stays when speech
-    goes back to the computer. */
-export async function connectProvider(
+    goes back to the computer.
+
+    One runs at a time, so two choices never mix. One the user has left before
+    its turn (`wanted`) changes nothing. */
+export function connectProvider(
   id: string,
+  wanted: () => boolean,
 ): Promise<AiModelsError | null> {
+  const turn = connecting.then(() => (wanted() ? useFor(id) : null));
+  connecting = turn.catch(() => {});
+  return turn;
+}
+
+async function useFor(id: string): Promise<AiModelsError | null> {
   forgetWanted("text");
+  const { status } = useAiModelsStore.getState();
+  const before = speechRoute(
+    status,
+    useSettingsStore.getState().settings?.cloud_speech,
+  );
+  const transcribes =
+    id === "openai_api" ||
+    id === "gemini_api" ||
+    (id === "antigravity" &&
+      !!status?.text.find((provider) => provider.id === id)?.dictation_model);
+  const speech = await setCloudSpeech(transcribes ? (id as CloudSpeech) : null);
+  if (speech) return speech;
+  // Last, because setup shows the provider as connected once it cleans up.
   const cleanup = failure(
     await commands.changeAiModelsSettings({
       cleanup_provider: id,
@@ -493,17 +518,9 @@ export async function connectProvider(
       }),
     }),
   );
-  if (cleanup) return cleanup;
-  const { status } = useAiModelsStore.getState();
-  const transcribes =
-    id === "openai_api" ||
-    id === "gemini_api" ||
-    (id === "antigravity" &&
-      !!status?.text.find((provider) => provider.id === id)?.dictation_model);
-  if (transcribes) return setCloudSpeech(id as CloudSpeech);
-  const route = speechRoute(
-    status,
-    useSettingsStore.getState().settings?.cloud_speech,
-  );
-  return route && route !== "local" ? setCloudSpeech(null) : null;
+  if (cleanup)
+    await setCloudSpeech(
+      before && before !== "local" ? (before as CloudSpeech) : null,
+    );
+  return cleanup;
 }

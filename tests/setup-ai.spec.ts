@@ -73,6 +73,15 @@ async function mountStep(
           if (command === "plugin:event|listen") return events.listen(args);
           if (command === "plugin:opener|open_url")
             return (window as any).opened.push(args.url);
+          const test = window as any;
+          if (test.fails === command) {
+            test.fails = null;
+            throw { problem: "unreachable", message: "cannot be reached" };
+          }
+          if (test.held === command) {
+            test.held = null;
+            await new Promise((resolve) => (test.release = resolve));
+          }
           return models.handle(command, args)?.value ?? null;
         },
       },
@@ -126,6 +135,12 @@ const signInDone = (page: Page, id: string, extra = {}) =>
     [id, { ...signedIn, ...extra }] as const,
   );
 
+/** The next `command` fails. */
+const failNext = (page: Page, command: string) =>
+  page.evaluate((name) => {
+    (window as any).fails = name;
+  }, command);
+
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -161,7 +176,7 @@ test(
     await expect(button(page, "Not now")).toHaveCount(0);
     expect(await settings(page)).toMatchObject({
       cleanup: "chatgpt",
-      speech: null,
+      speech: "local",
     });
     // Setup goes on: it gets the speech model, and no cleanup model.
     await button(page, "Continue").click();
@@ -196,7 +211,7 @@ test("Codex and Claude Code install and sign in with one button", async ({
   expect(await calls(page)).toContain("codex_account:sign_in");
   expect(await settings(page)).toMatchObject({
     cleanup: "codex",
-    speech: null,
+    speech: "local",
   });
 
   // Another brand takes its place.
@@ -226,6 +241,15 @@ test("Antigravity's code connects it for speech and cleanup", async ({
   await brandRow(page, "Gemini").click();
   // Installed already: only the sign-in is left.
   await button(page, "Sign in").click();
+  // A code is good for one try: after a wrong one, the sign-in starts over.
+  await page.getByPlaceholder("Paste code").fill("wrong");
+  await failNext(page, "finish_ai_plan_sign_in");
+  await button(page, "Finish").click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not sign in. Try again.",
+  );
+  await button(page, "Sign in").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByPlaceholder("Paste code").fill("a-code");
   await button(page, "Finish").click();
   await expect(heading(page)).toHaveText("Gemini is ready.");
@@ -300,6 +324,52 @@ test("a program that is signed in already is used at once, and a stored key only
   await brandRow(page, "Claude").click();
   await expect(button(page, "API key")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".setup-ai-controls")).toHaveCount(0);
+});
+
+test("a choice made while another is being saved is the only one used", async ({
+  page,
+}) => {
+  await mountStep(page, newComputer({ claude_code: signedIn }));
+  await page.evaluate(() => ((window as any).held = "change_cloud_speech"));
+  await brandRow(page, "Gemini").click();
+  await button(page, "API key").click();
+  await page.getByPlaceholder("Enter API key").fill("a-test-key");
+  await button(page, "Save").click();
+  await expect
+    .poll(() => page.evaluate(() => typeof (window as any).release))
+    .toBe("function");
+  await brandRow(page, "Claude").click();
+  await page.evaluate(() => (window as any).release());
+  await expect(heading(page)).toHaveText("Claude is ready.");
+  expect(await settings(page)).toMatchObject({
+    cleanup: "claude_code",
+    speech: "local",
+  });
+});
+
+test("a choice that is only half saved is not shown as connected", async ({
+  page,
+}) => {
+  await mountStep(page, newComputer());
+  await brandRow(page, "ChatGPT").click();
+  await button(page, "API key").click();
+  const key = page.getByPlaceholder("Enter API key");
+  for (const command of ["change_cloud_speech", "change_ai_models_settings"]) {
+    await failNext(page, command);
+    await key.fill("a-test-key");
+    await button(page, "Save").click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(heading(page)).toHaveText("Bring your own AI.");
+    expect((await settings(page)).speech).not.toBe("openai_api");
+  }
+  await key.fill("a-test-key");
+  await button(page, "Save").click();
+  await expect(heading(page)).toHaveText("ChatGPT is ready.");
+  expect(await settings(page)).toMatchObject({
+    cleanup: "openai_api",
+    speech: "openai_api",
+    realtime: true,
+  });
 });
 
 test("a sign-in left for another choice does not take its place", async ({

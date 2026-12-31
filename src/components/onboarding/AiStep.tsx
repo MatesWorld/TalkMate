@@ -18,6 +18,8 @@ const ICONS = [OpenAIIcon, ClaudeIcon, GeminiIcon];
 
 /** How long the user may take in the browser, and an installer to finish. */
 const PATIENCE_MS = 30 * 60 * 1000;
+/** How long ServeMate waits for a sign-in page's code. */
+const CODE_WITHIN_MS = 10 * 60 * 1000;
 /** How long the status may take to show what a command changed. */
 const SETTLES_WITHIN_MS = 10_000;
 
@@ -101,7 +103,7 @@ export function AiStep({
   const finish = (id: string) =>
     begin(id, async (current) => {
       setDoing({ step: "checking" });
-      const error = await connectProvider(id);
+      const error = await connectProvider(id, current);
       // The headline and the row's tick follow the status.
       if (!error)
         await untilAiModels(
@@ -150,7 +152,11 @@ export function AiStep({
       setDoing({ step: "code", page: page.data, sending: false });
     }
     // Claude Code can finish by itself in the browser, without its code.
-    return finishOnceReady(id, current, PATIENCE_MS);
+    return finishOnceReady(
+      id,
+      current,
+      id === "chatgpt" ? PATIENCE_MS : CODE_WITHIN_MS,
+    );
   };
 
   /** Installs the program first where it is missing, then signs in. */
@@ -205,10 +211,11 @@ export function AiStep({
     const sent = await commands
       .finishAiPlanSignIn(id, code)
       .catch(() => ({ status: "error" }) as const);
-    // When it worked, `signIn` still waits for the status and finishes.
+    // When it worked, `signIn` still waits for the status and finishes. A code
+    // is good for one try, so after a wrong one the sign-in starts over.
     if (sent.status === "error" && mine === attempt.current) {
-      setDoing({ step: "code", page, sending: false });
-      setProblem(t("settings.aiModels.plan.codeSignIn.failed"));
+      attempt.current++;
+      failed(null, id);
     }
   };
 

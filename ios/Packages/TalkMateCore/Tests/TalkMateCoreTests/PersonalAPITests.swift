@@ -608,7 +608,7 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
         let choice = PersonalAPIChoice(speech: .openai, live: false, cleanup: provider)
         let prepared = connections.prepare(choice, enabled: true, now: now)
         let request = try #require(prepared)
-        let final = APIRequest.cleanup(provider, model: "model", instructions: "rules", input: "private", key: "key")
+        let final = APIRequest.cleanup(provider, model: APIModel("model", "Model"), instructions: "rules", input: "private", key: "key")
         #expect(request.url?.host == final.url.host)
         #expect(request.url?.scheme == "https" && request.url?.query == nil)
         #expect(request.httpMethod == "HEAD" && request.httpBody == nil)

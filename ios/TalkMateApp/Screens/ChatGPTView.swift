@@ -38,7 +38,7 @@ struct ChatGPTConnectView: View {
 
     @ViewBuilder private var asking: some View {
         // App Review asks that the app says what it sends, and to whom, before it does.
-        heading("Use your ChatGPT plan for AI Text Cleanup",
+        heading("Use your ChatGPT subscription for AI Text Cleanup",
                 "Your dictations, nearby text, vocabulary and shortcuts go to OpenAI.")
         VStack(alignment: .leading, spacing: 10) {
             Button { connect() } label: {
@@ -64,7 +64,7 @@ struct ChatGPTConnectView: View {
         }
     }
 
-    /// OpenAI's guidelines ask for this the first time only:
+    /// OpenAI's guidelines ask for this the first time only, and suggest these words, with "plan":
     /// https://developers.openai.com/siwc/ui-ux-guidelines
     @ViewBuilder private var connected: some View {
         heading("You’re using your ChatGPT plan")
@@ -189,7 +189,8 @@ struct ChatGPTCard: View {
     }
 }
 
-/// Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI.
+/// Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI. "Using
+/// ChatGPT plan" is the wording OpenAI's guidelines suggest.
 struct ChatGPTUsageRow: View {
     var body: some View {
         // Large text moves the link under the words, where both stay whole.
@@ -232,7 +233,7 @@ struct ChatGPTAccountCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsCard("ChatGPT plan") {
+            SettingsCard("ChatGPT subscription") {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ChatGPT")
@@ -308,7 +309,7 @@ struct ChatGPTAccountCard: View {
     private var summary: String? {
         switch status {
         case .notConnected: signOut == .ending ? "Disconnecting…" : nil
-        case .signInAgain: "Sign in again to keep using your plan"
+        case .signInAgain: "Sign in again to keep using your subscription"
         case .connected: email.map { "Connected as " + $0 } ?? "Connected"
         }
     }

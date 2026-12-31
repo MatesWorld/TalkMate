@@ -852,7 +852,7 @@ private struct ModelPickerSheet: View {
                     .frame(minHeight: 44).disabled(picker.busy)
                     .sheet(isPresented: $addingModel) { AddModelView(coordinator: coordinator, kind: kind) }
                     if kind == .cleanup, ChatGPT.offered {
-                        section("With your ChatGPT plan") {
+                        section("With your ChatGPT subscription") {
                             ChatGPTCard(api: api) { edit in
                                 PersonalAPI.change(edit)
                                 refresh()

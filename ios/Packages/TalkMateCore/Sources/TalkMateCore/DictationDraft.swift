@@ -135,7 +135,7 @@ public final class DictationDraft {
                 return prefix.suffix(origBefore.count).elementsEqual(origBefore)
             }
             guard origBefore.suffix(prefix.count).elementsEqual(prefix) else { return false }
-            return allowDroppedPrefix || actual.count >= origBefore.count
+            return allowDroppedPrefix || (!prefix.isEmpty && actual.count >= origBefore.count)
                 || (prefix.isEmpty && original.before.last?.isNewline == true)
                 || (!requireWholeText && text.contains(where: \.isNewline))
         }
@@ -183,7 +183,8 @@ public final class DictationDraft {
     /// visible prefix is indistinguishable from an unreplaced `prior`.
     private func hasAppendedAfterShown(_ text: String, in field: Field,
                                        priorShown: String?, priorField: Field?,
-                                       requireWholeText: Bool) -> Bool {
+                                       requireWholeText: Bool,
+                                       skipUnchangedPrefixCheck: Bool = false) -> Bool {
         let actual = field.before.utf16
         let inserted = text.utf16
         guard actual.count >= inserted.count,
@@ -196,6 +197,7 @@ public final class DictationDraft {
                 && priorShown.map { priorField?.before.utf16.elementsEqual($0.utf16) == true } ?? false
             return !currentLineOnly
         }
+        if skipUnchangedPrefixCheck { return false }
         let clippedPrefix = prefix.count < origBefore.count
         if let priorShown, !priorShown.isEmpty {
             let unreplaced = (original.before + priorShown).utf16
@@ -293,9 +295,6 @@ public final class DictationDraft {
                 self.markConfirmedAt = now
                 if !fromHostChange {
                     self.expectedTextEchoes = min(self.expectedTextEchoes + 1, 2)
-                    if self.hostSendsSelectionForMark, !self.pendingSelectionBracketed {
-                        self.expectedSelectionEchoes = min(self.expectedSelectionEchoes + 1, 2)
-                    }
                 }
                 self.pendingSelectionBracketed = false
                 return true
@@ -509,10 +508,10 @@ public final class DictationDraft {
             if stillShowsUnreplacedPreview(shown: shown, target: text, in: field) { return false }
             let unchangedUnmark = shown.utf16.elementsEqual(text.utf16)
                 && (committedFromField ?? lastConfirmedField).map { field == $0 } ?? false
-            if !unchangedUnmark,
-               hasAppendedAfterShown(text, in: field, priorShown: shown,
+            if hasAppendedAfterShown(text, in: field, priorShown: shown,
                                      priorField: committedFromField ?? lastConfirmedField,
-                                     requireWholeText: requireWholeText) {
+                                     requireWholeText: requireWholeText,
+                                     skipUnchangedPrefixCheck: unchangedUnmark) {
                 return false
             }
         }

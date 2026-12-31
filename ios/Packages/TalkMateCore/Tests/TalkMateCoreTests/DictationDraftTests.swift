@@ -235,6 +235,20 @@ struct DictationDraftTests {
         // whether "Hi " was replaced or duplicated, so Send (requireWholeText: true) must be blocked.
         let filledWindow = DictationDraft.Field(document: document, before: "Hello world ", selection: nil, after: nil)
         #expect(!bounded.confirms("Hello world ", in: filledWindow, requireWholeText: true))
+
+        // Even when a live preview itself fills the entire 12-char window (matching final text),
+        // losing all of original.before must invalidate verification, finish(), and Auto-Send.
+        let filledPreview = DictationDraft(start)
+        _ = filledPreview.preview("Hi again", milliseconds: 0, in: start)
+        _ = try #require(filledPreview.preview("Hi again", milliseconds: 300, in: start))
+        #expect(filledPreview.verify(probedHi))
+        _ = try #require(filledPreview.advanceCaret(in: probedHi))
+        #expect(filledPreview.verify(markedBounded))
+        _ = try #require(filledPreview.preview("Hello world", milliseconds: nil, in: markedBounded))
+        #expect(!filledPreview.verify(filledWindow))
+        #expect(!filledPreview.active)
+        #expect(!filledPreview.finish(in: filledWindow))
+        #expect(!filledPreview.confirms("Hello world ", in: filledWindow, requireWholeText: true))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {
@@ -259,6 +273,19 @@ struct DictationDraftTests {
         #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(20)))
         #expect(!draft.active)
         #expect(!draft.finish(in: marked(first.text), now: t0 + .milliseconds(25)))
+
+        // If the host reports selection during probe but skips it during caret advancement,
+        // polling must NOT create a speculative selection allowance that accepts a user tap 5 ms later.
+        let skipped = DictationDraft(field())
+        let sFirst = try #require(skipped.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        skipped.noteSelectionWillChange()
+        #expect(skipped.noteHostChange(isSelection: false, in: probed(sFirst.text), now: t0 + .milliseconds(5)))
+        #expect(skipped.noteHostChange(isSelection: true, in: probed(sFirst.text), now: t0 + .milliseconds(6)))
+        _ = try #require(skipped.advanceCaret(in: probed(sFirst.text), now: t0 + .milliseconds(10)))
+        #expect(skipped.verify(marked(sFirst.text), now: t0 + .milliseconds(12)))
+        #expect(!skipped.noteHostChange(isSelection: true, in: marked(sFirst.text), now: t0 + .milliseconds(17)))
+        #expect(!skipped.active)
+        #expect(!skipped.finish(in: marked(sFirst.text), now: t0 + .milliseconds(20)))
     }
 
     @Test func pollingConfirmingBeforeDelayedTextCallbackKeepsDraftActive() throws {

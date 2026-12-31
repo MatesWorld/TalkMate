@@ -236,8 +236,8 @@ struct EmojiSuggesterTests {
     }
 
     @Test func onlyTextDrawnAsEmojiCountsAsEmoji() {
-        for text in ["🍕", "❤️", "❤", "👍🏽", "🇮🇳", "1️⃣", "1\u{20E3}", "👨‍👩‍👧", "❤️ 🎂"] { #expect(EmojiText.isOnlyEmoji(text)) }
-        for text in ["", " ", "On my way!", "I love you ❤️", "#1 *", "TalkMate™ ©", "¯\\_(ツ)_/¯", "→", "日本"] { #expect(!EmojiText.isOnlyEmoji(text)) }
+        for text in ["🍕", "❤️", "❤", "👍🏽", "🇮🇳", "1️⃣", "1\u{20E3}", "🍕\u{200B}", "\u{FEFF}🍕", "\u{200E}🍕\u{2060}", "👨‍👩‍👧", "❤️ 🎂"] { #expect(EmojiText.isOnlyEmoji(text)) }
+        for text in ["", " ", "\u{200B}", "On my way!", "I love you ❤️", "#1 *", "TalkMate™ ©", "¯\\_(ツ)_/¯", "→", "日本"] { #expect(!EmojiText.isOnlyEmoji(text)) }
     }
 
     @Test func storedToneVariantsShareOneUsageCount() throws {

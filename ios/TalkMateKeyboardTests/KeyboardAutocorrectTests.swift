@@ -79,13 +79,16 @@ struct KeyboardAutocorrectTests {
         #expect(keyboard.field.text == "I want pizza Thanks, Anshy 🍕 ")
     }
 
-    @Test func aDoubleSpaceStillEndsASentenceAfterAnEmojiShortcut() throws {
+    @Test(arguments: ["🍕", "🍕\u{200B}"], [false, true])
+    func aDoubleSpaceStillEndsASentenceAfterAnEmojiShortcut(replacement: String, keptWithATap: Bool) throws {
         let keyboard = try TypedKeyboard("I want ")
-        keyboard.controller.readSettings = { [.periodShortcut] }
+        keyboard.controller.readSettings = { [.shortcuts, .periodShortcut] }
         keyboard.controller.viewWillAppear(false)
         keyboard.controller.fullAccess = true
-        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: "🍕")])
-        keyboard.type("pizza  ")
+        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: replacement)])
+        keyboard.type("pizza")
+        if keptWithATap { keyboard.bar.onSuggestion?(0) }
+        keyboard.type("  ")
         #expect(keyboard.field.text == "I want pizza. ")
     }
 

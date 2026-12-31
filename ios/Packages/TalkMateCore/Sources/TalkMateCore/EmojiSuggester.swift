@@ -558,9 +558,12 @@ public final class EmojiLibrary: @unchecked Sendable {
 
 /// Folding and word splitting matching Hex's `emoji-index-en.txt` builder.
 public enum EmojiText {
-    /// Whether `text` is drawn as emoji and nothing else. Digits, # and * can begin one but aren't one.
+    /// Whether `text` is drawn as emoji and nothing else, whatever invisible characters came with it.
+    /// Digits, # and * can begin one but aren't one.
     public static func isOnlyEmoji(_ text: String) -> Bool {
-        let symbols = text.filter { !$0.isWhitespace }
+        let symbols = text.filter {
+            !$0.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0.properties.isDefaultIgnorableCodePoint }
+        }
         return !symbols.isEmpty && symbols.allSatisfy {
             $0.unicodeScalars.contains {
                 $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || $0 == "\u{20E3}" || ($0.properties.isEmoji && $0.value >= 0x2600)

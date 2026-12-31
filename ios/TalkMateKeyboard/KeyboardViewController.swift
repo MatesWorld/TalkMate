@@ -1631,7 +1631,7 @@ final class KeyboardViewController: UIInputViewController {
             let anchor = typingAnchor()
             if keptShortcutAt == anchor {
                 resetShortcutTyping()
-                type(" ")
+                insertSpace()
                 return
             }
             if let match = shortcutMatch(at: anchor) {

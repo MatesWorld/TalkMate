@@ -316,6 +316,40 @@ struct DictationDraftTests {
         #expect(unboundedEmpty.verify(fullMarked))
         #expect(unboundedEmpty.finish(in: fullMarked))
         #expect(unboundedEmpty.confirms(final32, in: visible32, requireWholeText: true))
+
+        // After clipping is observed, even an equal-length prefix matching original.before
+        // ("Hi " + preview "Can we schedule a call tomorrow morning Hi " + appended "Can we talk tomorrow at ten? "
+        // clipped to 32 chars "Hi Can we talk tomorrow at ten? ") is ambiguous and must block Auto-Send.
+        let clippedEqualPrefix = DictationDraft(shortStart)
+        let clippedLong = try #require(
+            clippedEqualPrefix.preview("Can we schedule a call tomorrow morning Hi", milliseconds: nil, in: shortStart)
+        )
+        let clippedLongProbed = DictationDraft.Field(
+            document: document,
+            before: "Hi ",
+            selection: nil,
+            after: String(clippedLong.text.prefix(32))
+        )
+        #expect(clippedEqualPrefix.verify(clippedLongProbed))
+        _ = try #require(clippedEqualPrefix.advanceCaret(in: clippedLongProbed))
+        let clippedLongMarked = DictationDraft.Field(
+            document: document,
+            before: String(("Hi " + clippedLong.text).suffix(32)),
+            selection: nil,
+            after: nil
+        )
+        #expect(clippedEqualPrefix.verify(clippedLongMarked))
+        #expect(clippedEqualPrefix.finish(in: clippedLongMarked))
+        let final29 = "Can we talk tomorrow at ten? "
+        let visibleEqualPrefix = DictationDraft.Field(
+            document: document,
+            before: "Hi " + final29,
+            selection: nil,
+            after: nil
+        )
+        #expect(visibleEqualPrefix.before.utf16.count == 32)
+        #expect(!clippedEqualPrefix.confirms(final29, in: visibleEqualPrefix, requireWholeText: false))
+        #expect(!clippedEqualPrefix.confirms(final29, in: visibleEqualPrefix, requireWholeText: true))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

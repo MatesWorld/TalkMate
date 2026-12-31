@@ -205,7 +205,8 @@ public final class DictationDraft {
             let unreplaced = (original.before + priorShown).utf16
             if prefix.count >= unreplaced.count {
                 if prefix.suffix(unreplaced.count).elementsEqual(unreplaced) { return true }
-            } else if prefix.count != origBefore.count, unreplaced.suffix(prefix.count).elementsEqual(prefix) {
+            } else if prefix.count != origBefore.count || observedContextClipping,
+                      unreplaced.suffix(prefix.count).elementsEqual(prefix) {
                 return true
             }
         }
@@ -214,7 +215,8 @@ public final class DictationDraft {
             let prev = priorField.before.utf16
             if prefix.count >= prev.count {
                 if prefix.suffix(prev.count).elementsEqual(prev) { return true }
-            } else if prefix.count != origBefore.count, prev.suffix(prefix.count).elementsEqual(prefix) {
+            } else if prefix.count != origBefore.count || observedContextClipping,
+                      prev.suffix(prefix.count).elementsEqual(prefix) {
                 return true
             }
         }

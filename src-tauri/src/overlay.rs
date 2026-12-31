@@ -734,18 +734,74 @@ fn windows_overlay_target(
     let state = placement_state(state);
     let monitor = get_monitor_with_cursor(app_handle)?;
     let side = overlay_side(state, settings::get_settings(app_handle).overlay_position);
-    let (x, y, width, height) = windows_overlay_bounds(
+    Some(windows_overlay_rect(
         overlay_area(&monitor, side),
         monitor.scale_factor(),
+        (logical_width, logical_height),
+        state,
+        side,
+    ))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_overlay_rect(
+    area: Area,
+    scale: f64,
+    (logical_width, logical_height): (f64, f64),
+    state: &str,
+    side: OverlayPosition,
+) -> CursorRect {
+    let (x, y, width, height) = windows_overlay_bounds(
+        area,
+        scale,
         logical_width,
         logical_height,
         side,
         overlay_edge_offset(state, side),
     );
-    Some((
+    (
         PhysicalPosition::new(x, y),
         PhysicalSize::new(width as u32, height as u32),
-    ))
+    )
+}
+
+/// The area and scale of the display under `cursor`, as `overlay_area` and
+/// Tauri give them, but read from Windows on the calling thread: Tauri asks
+/// the main thread. None when the cursor is on no display.
+#[cfg(target_os = "windows")]
+fn windows_area_at(cursor: (i32, i32)) -> Option<(Area, f64)> {
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONULL,
+    };
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+
+    let (x, y) = cursor;
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut dpi, mut vertical) = (0, 0);
+    unsafe {
+        let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL);
+        if monitor.is_invalid() || !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return None;
+        }
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut vertical).ok()?;
+    }
+    let area = |rect: RECT| Area {
+        x: rect.left as f64,
+        y: rect.top as f64,
+        width: (rect.right - rect.left) as f64,
+        height: (rect.bottom - rect.top) as f64,
+    };
+    let full = area(info.rcMonitor);
+    let area = if full_screen_app_covers(full) {
+        full
+    } else {
+        area(info.rcWork)
+    };
+    Some((area, f64::from(dpi) / 96.0))
 }
 
 /// Moves and sizes the overlay with native SetWindowPos, bypassing tao's
@@ -1715,7 +1771,13 @@ fn place_bar(window: &tauri::webview::WebviewWindow, layout: BarLayout) {
     let rect = place_at_capsule_spot(window, size, "bar", edge, Reveal::Rest);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     if let Ok(mut current) = BAR_PLACEMENT.lock() {
-        *current = Some(BarPlacement { layout, size, rect });
+        *current = Some(BarPlacement {
+            layout,
+            size,
+            #[cfg(target_os = "windows")]
+            edge,
+            rect,
+        });
     }
     #[cfg(target_os = "linux")]
     let _ = rect;
@@ -1766,39 +1828,67 @@ pub fn set_bar_layout(app_handle: &AppHandle, layout: BarLayout) {
     });
 }
 
-/// While the TalkMate Bar rests, polls the global cursor (~20 Hz): pushes
-/// where it is over the bar to the page as `bar-pointer` (null once it
-/// leaves), since the non-activating macOS panel gets no hover events, and
-/// keeps the bar in its place as the cursor changes display or the taskbar
-/// or Dock comes and goes. Linux has no watcher: Wayland reports no cursor,
-/// and the page's own hover events work there. Each rest starts a new
-/// watcher, which retires the previous one.
+/// How long the bar's watcher waits before it reads the cursor again.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn bar_poll(over_bar: bool, still_for: Duration) -> Duration {
+    Duration::from_millis(if !over_bar && still_for >= Duration::from_secs(1) {
+        150
+    } else {
+        50
+    })
+}
+
+/// While the TalkMate Bar rests, polls the global cursor (~20 Hz, slower while
+/// it is still and elsewhere): pushes where it is over the bar to the page as
+/// `bar-pointer` (null once it leaves), since the non-activating macOS panel
+/// gets no hover events, and keeps the bar in its place as the cursor changes
+/// display or the taskbar or Dock comes and goes. Linux has no watcher:
+/// Wayland reports no cursor, and the page's own hover events work there. Each
+/// rest starts a new watcher, which retires the previous one.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn start_bar_hover_watch(app_handle: &AppHandle) {
     use std::time::{Duration, Instant};
-    // How often the bar's place is checked: a hop to the main thread.
+    // How often the bar's place is checked: on macOS, a hop to the main thread.
     const PLACE_INTERVAL: Duration = Duration::from_millis(300);
     let generation = BAR_WATCH_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app_handle.clone();
     std::thread::spawn(move || {
         let mut last_point: Option<Option<BarPoint>> = None;
         let mut last_placed: Option<Instant> = None;
+        let mut last_cursor = None;
+        let mut last_moved = Instant::now();
         while OVERLAY_BAR.load(Ordering::SeqCst)
             && BAR_WATCH_GENERATION.load(Ordering::SeqCst) == generation
         {
             let placement = BAR_PLACEMENT.lock().ok().and_then(|current| *current);
+            let mut over_bar = false;
             if let Some(cursor) = crate::input::get_cursor_position(&app) {
+                if last_cursor != Some(cursor) {
+                    last_cursor = Some(cursor);
+                    last_moved = Instant::now();
+                }
                 let point = placement.and_then(|p| p.point(cursor));
+                over_bar = point.is_some();
                 if last_point != Some(point) {
                     last_point = Some(point);
                     let _ = app.emit_to("recording_overlay", "bar-pointer", point);
                 }
                 if last_placed.is_none_or(|at| at.elapsed() >= PLACE_INTERVAL) {
                     last_placed = Some(Instant::now());
-                    keep_bar_in_place(&app);
+                    // Windows can tell here that the bar is still in place,
+                    // so the main thread is asked only when it may not be.
+                    #[cfg(target_os = "windows")]
+                    let in_place = placement
+                        .zip(windows_area_at(cursor))
+                        .is_some_and(|(placement, (area, scale))| placement.fits(area, scale));
+                    #[cfg(not(target_os = "windows"))]
+                    let in_place = false;
+                    if !in_place {
+                        keep_bar_in_place(&app);
+                    }
                 }
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(bar_poll(over_bar, last_moved.elapsed()));
         }
     });
 }
@@ -2077,6 +2167,9 @@ struct BarPlacement {
     layout: BarLayout,
     /// The bar's window, in logical units.
     size: (f64, f64),
+    /// The side of the screen it was placed against.
+    #[cfg(target_os = "windows")]
+    edge: OverlayPosition,
     /// The bar's window, in cursor space.
     rect: Option<CursorRect>,
 }
@@ -2091,6 +2184,13 @@ struct BarPoint {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 impl BarPlacement {
+    /// Whether the bar is where it belongs on a display with this area.
+    #[cfg(target_os = "windows")]
+    fn fits(&self, area: Area, scale: f64) -> bool {
+        let side = overlay_side("bar", self.edge);
+        self.rect == Some(windows_overlay_rect(area, scale, self.size, "bar", side))
+    }
+
     /// Where `cursor` is over the bar's window; None when it is elsewhere.
     fn point(&self, cursor: (i32, i32)) -> Option<BarPoint> {
         let (pos, size) = self.rect?;
@@ -2412,6 +2512,62 @@ mod tests {
         assert_eq!(bounds(OverlayPosition::Top, 4.0), (3648, 6, 384, 81));
         assert_eq!(bounds(OverlayPosition::Left, 0.0), (1920, 1040, 384, 81));
         assert_eq!(bounds(OverlayPosition::Right, 0.0), (5376, 1040, 384, 81));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_bar_is_placed_again_whenever_its_spot_moves() {
+        let area = |x: i32, y: i32, width: u32, height: u32| {
+            Area::new(
+                PhysicalPosition::new(x, y),
+                PhysicalSize::new(width, height),
+            )
+        };
+        let work = area(0, 0, 1920, 1032);
+        for edge in [
+            OverlayPosition::Top,
+            OverlayPosition::Bottom,
+            OverlayPosition::Left,
+            OverlayPosition::Right,
+        ] {
+            for layout in [BarLayout::Idle, BarLayout::Open, BarLayout::Recent] {
+                let size = layout.size(edge);
+                let placed = |rect| BarPlacement {
+                    layout,
+                    size,
+                    edge,
+                    rect,
+                };
+                let bar = placed(Some(windows_overlay_rect(work, 1.0, size, "bar", edge)));
+                assert!(bar.fits(work, 1.0));
+                // Another display, and another scale.
+                assert!(!bar.fits(area(1920, 0, 1920, 1032), 1.0));
+                assert!(!bar.fits(area(-2560, -200, 2560, 1392), 1.0));
+                assert!(!bar.fits(work, 1.5));
+                // A placement that failed is tried again.
+                assert!(!placed(None).fits(work, 1.0));
+            }
+        }
+        // An app goes full screen, or the taskbar moves to the left.
+        let size = BarLayout::Idle.size(OverlayPosition::Bottom);
+        let rect = windows_overlay_rect(work, 1.0, size, "bar", OverlayPosition::Bottom);
+        let bar = BarPlacement {
+            layout: BarLayout::Idle,
+            size,
+            edge: OverlayPosition::Bottom,
+            rect: Some(rect),
+        };
+        assert!(!bar.fits(area(0, 0, 1920, 1080), 1.0));
+        assert!(!bar.fits(area(48, 0, 1872, 1080), 1.0));
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn the_bar_watcher_slows_only_for_a_still_cursor_elsewhere() {
+        let (still, moving) = (Duration::from_secs(1), Duration::from_millis(999));
+        assert_eq!(bar_poll(false, still), Duration::from_millis(150));
+        assert_eq!(bar_poll(false, moving), Duration::from_millis(50));
+        assert_eq!(bar_poll(true, still), Duration::from_millis(50));
     }
 
     #[cfg(target_os = "windows")]

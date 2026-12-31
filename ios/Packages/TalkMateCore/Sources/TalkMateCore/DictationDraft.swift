@@ -279,9 +279,11 @@ public final class DictationDraft {
 
     /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
     /// (`isSelection: true`). During `.marked`, a single-use selection allowance
-    /// is granted ONLY once BOTH `selectionWillChange` and `textWillChange` have
-    /// opened while `pending == true`, and any open `selectionWillChange` remains
-    /// unresolved across polling until `selectionDidChange` arrives, blocking `finish()`.
+    /// is granted ONLY when `selectionWillChange` opens first and is immediately
+    /// paired with `textWillChange` while `pending == true`; a selection change
+    /// arriving after `textWillChange` is ambiguous with a user tap and receives
+    /// no allowance. Any open `selectionWillChange` remains unresolved across
+    /// polling until `selectionDidChange` arrives, blocking `finish()`.
     public func noteHostWillChange(isSelection: Bool) {
         guard active else { return }
         if isSelection {
@@ -294,11 +296,10 @@ public final class DictationDraft {
                 if case .probing = phase {
                     pendingSelectionState = .armed
                     expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
-                } else if pendingTextBracketed {
-                    pendingSelectionState = .armed
-                    expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
-                } else {
+                } else if !pendingTextBracketed {
                     pendingSelectionState = .opened
+                } else {
+                    pendingSelectionState = .consumed
                 }
             }
         } else if pending, !pendingTextBracketed {

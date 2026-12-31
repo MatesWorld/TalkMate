@@ -467,6 +467,26 @@ struct DictationDraftTests {
         #expect(!secondTapBeforeText.active)
         #expect(!secondTapBeforeText.verify(markedOhHi, now: t0 + .milliseconds(15)))
         #expect(!secondTapBeforeText.finish(in: markedOhHi, now: t0 + .milliseconds(16)))
+
+        // Ambiguous first-tap order: advanceCaret opens textWillChange only, then user taps the
+        // preview's end (selectionWillChange + selectionDidChange) before textDidChange arrives.
+        // The tap must NOT receive a selection allowance, and delayed textDidChange cannot confirm.
+        let tapAfterTextWillChange = DictationDraft(shortStart)
+        _ = try #require(tapAfterTextWillChange.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        tapAfterTextWillChange.noteHostWillChange(isSelection: true)
+        tapAfterTextWillChange.noteHostWillChange(isSelection: false)
+        #expect(tapAfterTextWillChange.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(tapAfterTextWillChange.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        _ = try #require(tapAfterTextWillChange.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
+        tapAfterTextWillChange.noteHostWillChange(isSelection: false)
+        // User tap arrives before textDidChange.
+        tapAfterTextWillChange.noteHostWillChange(isSelection: true)
+        #expect(!tapAfterTextWillChange.verify(markedOhHi, now: t0 + .milliseconds(11)))
+        #expect(!tapAfterTextWillChange.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
+        #expect(!tapAfterTextWillChange.active)
+        // Delayed textDidChange cannot resurrect ownership.
+        #expect(!tapAfterTextWillChange.noteHostChange(isSelection: false, in: markedOhHi, now: t0 + .milliseconds(13)))
+        #expect(!tapAfterTextWillChange.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

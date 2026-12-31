@@ -378,7 +378,8 @@ struct DictationDraftTests {
         #expect(!tapDuringAdvance.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
 
         // Even if polling runs between a standalone tap's selectionWillChange and selectionDidChange
-        // (without textWillChange), polling must NOT preserve a selection allowance.
+        // (without textWillChange), polling must NOT confirm or preserve a selection allowance, and
+        // calling finish() before selectionDidChange must fail.
         let polledTapDuringAdvance = DictationDraft(shortStart)
         _ = try #require(polledTapDuringAdvance.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
         polledTapDuringAdvance.noteHostWillChange(isSelection: true)
@@ -387,10 +388,24 @@ struct DictationDraftTests {
         #expect(polledTapDuringAdvance.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
         _ = try #require(polledTapDuringAdvance.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
         polledTapDuringAdvance.noteHostWillChange(isSelection: true)
-        #expect(polledTapDuringAdvance.verify(markedOhHi, now: t0 + .milliseconds(11)))
+        #expect(!polledTapDuringAdvance.verify(markedOhHi, now: t0 + .milliseconds(11)))
         #expect(!polledTapDuringAdvance.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
         #expect(!polledTapDuringAdvance.active)
         #expect(!polledTapDuringAdvance.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
+
+        // Final delivery arriving after selectionWillChange + polling, BEFORE selectionDidChange:
+        // finish() must reject because the selection change is still unresolved.
+        let finishBeforeSelectionDidChange = DictationDraft(shortStart)
+        _ = try #require(finishBeforeSelectionDidChange.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        finishBeforeSelectionDidChange.noteHostWillChange(isSelection: true)
+        finishBeforeSelectionDidChange.noteHostWillChange(isSelection: false)
+        #expect(finishBeforeSelectionDidChange.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(finishBeforeSelectionDidChange.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        _ = try #require(finishBeforeSelectionDidChange.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
+        finishBeforeSelectionDidChange.noteHostWillChange(isSelection: true)
+        #expect(!finishBeforeSelectionDidChange.verify(markedOhHi, now: t0 + .milliseconds(11)))
+        #expect(!finishBeforeSelectionDidChange.finish(in: markedOhHi, now: t0 + .milliseconds(12)))
+        #expect(!finishBeforeSelectionDidChange.active)
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

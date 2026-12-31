@@ -85,6 +85,7 @@ public final class DictationDraft {
     private var expectedSelectionEchoes = 0
     private var pendingSelectionBracketed = false
     private var pendingTextBracketed = false
+    private var unresolvedSelectionChange = false
     private var hostSendsSelectionForMark = false
     private var observedContextClipping = false
     private var markConfirmedAt: ContinuousClock.Instant?
@@ -270,13 +271,15 @@ public final class DictationDraft {
     }
 
     /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
-    /// (`isSelection: true`) while a write is still `pending`. During `.marked`,
-    /// a selection allowance is granted ONLY once BOTH `selectionWillChange` and
-    /// `textWillChange` have opened for the same write, so a standalone tap
-    /// never creates an allowance even if polling runs before `selectionDidChange`.
+    /// (`isSelection: true`). During `.marked`, a selection allowance is granted
+    /// ONLY once BOTH `selectionWillChange` and `textWillChange` have opened while
+    /// `pending == true`, and any open `selectionWillChange` remains unresolved
+    /// across polling until `selectionDidChange` arrives, blocking `finish()`.
     public func noteHostWillChange(isSelection: Bool) {
-        guard active, pending else { return }
+        guard active else { return }
         if isSelection {
+            if marked { unresolvedSelectionChange = true }
+            guard pending else { return }
             if case .probing = phase {
                 hostSendsSelectionForMark = true
             }
@@ -288,7 +291,7 @@ public final class DictationDraft {
                     expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
                 }
             }
-        } else if !pendingTextBracketed {
+        } else if pending, !pendingTextBracketed {
             pendingTextBracketed = true
             if case .marked = phase, hostSendsSelectionForMark, pendingSelectionBracketed {
                 expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
@@ -321,6 +324,9 @@ public final class DictationDraft {
 
     private func verifyInternal(_ field: Field?, now: ContinuousClock.Instant, fromHostChange: Bool) -> Bool {
         guard active else { return false }
+        if !fromHostChange, unresolvedSelectionChange, expectedSelectionEchoes == 0 {
+            return false
+        }
         guard let field else {
             active = false
             return false
@@ -378,6 +384,7 @@ public final class DictationDraft {
     public func noteHostChange(isSelection: Bool, in field: Field?,
                                now: ContinuousClock.Instant = .now) -> Bool {
         guard active else { return false }
+        if isSelection { unresolvedSelectionChange = false }
         if pending {
             if isSelection {
                 if case .probing = previousPhase, let field, field == previousField {
@@ -500,7 +507,7 @@ public final class DictationDraft {
 
     public func finish(in field: Field?, now: ContinuousClock.Instant = .now) -> Bool {
         defer { active = false }
-        guard verify(field, now: now) else { return false }
+        guard !unresolvedSelectionChange, verify(field, now: now) else { return false }
         committedFromField = field
         return true
     }

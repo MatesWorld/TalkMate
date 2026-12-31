@@ -74,6 +74,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private var showingShortcut = false
     private var announcedShortcut: String?
     private let message = UILabel()
+    private let autoFillHint = UIStackView()
+    private let autoFillLabel = UILabel()
+    var showsAutoFillHint = false {
+        didSet { if showsAutoFillHint != oldValue { updateVisibility() } }
+    }
     private var flashText: String?
     private var isSetupHint = false
     /// Actionable two-line notice with a trailing pill button (such as Allow Paste › Settings).
@@ -197,6 +202,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         message.isAccessibilityElement = true
         message.accessibilityTraits = .staticText
 
+        autoFillLabel.text = "Hold field for AutoFill"
+        autoFillLabel.font = message.font
+        autoFillLabel.adjustsFontForContentSizeCategory = true
+        autoFillLabel.adjustsFontSizeToFitWidth = true
+        autoFillLabel.minimumScaleFactor = 0.7
+        let key = UIImageView(image: UIImage(systemName: "key"))
+        key.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: message.font)
+        key.isAccessibilityElement = false
+        autoFillHint.alignment = .center
+        autoFillHint.spacing = 6
+        autoFillHint.addArrangedSubview(key)
+        autoFillHint.addArrangedSubview(autoFillLabel)
+
         let undoConfig = Self.capsule("Undo dictation", font: .systemFont(ofSize: 14.5, weight: .medium),
                                       symbol: "arrow.uturn.backward", inset: 13)
         undoButton.configuration = undoConfig
@@ -263,14 +281,14 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         actionNoticeRow.addArrangedSubview(actionNoticeButton)
 
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
+        for view in [optionsButton, slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
         // Taller suggestions and notices can extend above the buttons. Move just those
         // controls down far enough to clear the edge of the keyboard extension.
-        let centered = [slots, message, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
+        let centered = [slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
             [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
@@ -310,6 +328,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             message.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 4),
             message.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -4),
             message.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
+            autoFillHint.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
+            autoFillHint.widthAnchor.constraint(lessThanOrEqualTo: middleBand.widthAnchor, constant: -8),
             actionNoticeRow.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 6),
             actionNoticeRow.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -6),
             actionNoticeRow.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
@@ -618,7 +638,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private enum Middle {
-        case deselect, flash, actionNotice, notice, undo, clipboard, slots, emoji, empty
+        case deselect, flash, actionNotice, notice, undo, clipboard, slots, emoji, autoFill, empty
     }
 
     private var activeMiddle: Middle {
@@ -630,6 +650,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         if clipboardOffer != nil { return .clipboard }
         if emojiStrip != nil { return .emoji }
         if buttons.contains(where: \.isEnabled) { return .slots }
+        if showsAutoFillHint { return .autoFill }
         return .empty
     }
 
@@ -645,6 +666,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         deselectButton.isHidden = active != .deselect
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
+        autoFillHint.isHidden = active != .autoFill
         emojiStrip?.isHidden = active != .emoji
         slots.isHidden = active != .slots
     }
@@ -655,6 +677,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         for divider in dividers { divider.backgroundColor = line }
         // Built in, Apple's gray suggestion text: (74, 74, 76) in light, (163, 163, 164) in dark.
         let suggestion = KeyboardAppearance.color(.suggestion, dark: dark)
+        autoFillHint.tintColor = suggestion
+        autoFillLabel.textColor = suggestion
         let pillFill = KeyboardAppearance.color(.pill, dark: dark)
         for button in buttons {
             let color = button.tag == 1 ? UIColor.label : suggestion

@@ -33,6 +33,7 @@ final class TypedKeyboard {
         var spellCheckingType = UITextSpellCheckingType.default
         var keyboardType = UIKeyboardType.default
         var textContentType: UITextContentType! = nil
+        var isSecureTextEntry = false
         func adjustTextPosition(byCharacterOffset offset: Int) {
             let value = contents
             let position = String.Index(utf16Offset: text.utf16.count + offset, in: value)
@@ -922,6 +923,44 @@ struct TypingParityTests {
         #expect(keyboard.field.text == "andMary ")
     }
 
+    @Test func autoFillHintFollowsEmptyEmailAndUsernameFields() throws {
+        let keyboard = try TypedKeyboard(contentType: .username)
+        let field = keyboard.field
+        #expect(keyboard.bar.showsAutoFillHint)
+        keyboard.type("a")
+        #expect(!keyboard.bar.showsAutoFillHint)
+        keyboard.delete()
+        #expect(keyboard.bar.showsAutoFillHint)
+
+        field.textContentType = nil
+        keyboard.controller.textDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.textContentType = .emailAddress
+        keyboard.controller.textDidChange(nil)
+        #expect(keyboard.bar.showsAutoFillHint)
+        field.textContentType = nil
+        field.keyboardType = .emailAddress
+        keyboard.controller.textDidChange(nil)
+        #expect(keyboard.bar.showsAutoFillHint)
+        field.documentContextAfterInput = "already filled"
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.documentContextAfterInput = nil
+        field.selectedText = "selected"
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.selectedText = nil
+        for type: UITextContentType in [.oneTimeCode, .password, .newPassword, .URL] {
+            field.textContentType = type
+            keyboard.controller.textDidChange(nil)
+            #expect(!keyboard.bar.showsAutoFillHint)
+        }
+        field.textContentType = .username
+        field.isSecureTextEntry = true
+        keyboard.controller.textDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+    }
+
     @Test func vocabularyStaysOutOfTheJournal() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -963,6 +1002,33 @@ struct TypingParityTests {
 
 @MainActor
 struct KeyboardSpacingTests {
+    @Test(arguments: [320, 393, 820, 1024])
+    func autoFillHintUsesOnlyTheFreeSpaceBetweenTheButtons(width: CGFloat) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.isPhone = width < 768
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        bar.showsAutoFillHint = true
+        let hint = try #require(bar.subviews.compactMap { $0 as? UIStackView }.first {
+            $0.arrangedSubviews.contains { ($0 as? UILabel)?.text == "Hold field for AutoFill" }
+        })
+        for leftHanded in [false, true] {
+            bar.leftHanded = leftHanded
+            bar.layoutIfNeeded()
+            #expect(!hint.isHidden)
+            #expect(abs(hint.frame.midX - bar.bounds.midX) < 1)
+            #expect(hint.frame.minX > KeyboardBarView.buttonInset + KeyboardBarView.buttonSize)
+            #expect(hint.bounds.height > 0 && hint.bounds.height <= KeyboardBarView.rowHeight)
+        }
+        bar.clipboardOffer = .paste
+        #expect(hint.isHidden)
+        bar.clipboardOffer = nil
+        #expect(!hint.isHidden)
+        bar.notice = "Try again"
+        #expect(hint.isHidden)
+        bar.notice = nil
+        #expect(!hint.isHidden)
+    }
+
     @Test func extraHostHeightDoesNotMoveTalkOrChangeTheRequestedHeight() throws {
         let keyboard = try TypedKeyboard()
         let input = try #require(keyboard.controller.view)

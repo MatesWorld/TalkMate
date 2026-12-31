@@ -250,6 +250,7 @@ test("Antigravity's code connects it for speech and cleanup", async ({
   );
   await button(page, "Sign in").click();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Paste code")).toHaveValue("");
   await page.getByPlaceholder("Paste code").fill("a-code");
   await button(page, "Finish").click();
   await expect(heading(page)).toHaveText("Gemini is ready.");
@@ -340,6 +341,30 @@ test("a choice made while another is being saved is the only one used", async ({
     .toBe("function");
   await brandRow(page, "Claude").click();
   await page.evaluate(() => (window as any).release());
+  await expect(heading(page)).toHaveText("Claude is ready.");
+  expect(await settings(page)).toMatchObject({
+    cleanup: "claude_code",
+    speech: "local",
+  });
+});
+
+test("going back to the one in use undoes a switch still being saved", async ({
+  page,
+}) => {
+  await mountStep(page, newComputer({ claude_code: signedIn }));
+  await brandRow(page, "Claude").click();
+  await expect(heading(page)).toHaveText("Claude is ready.");
+  await page.evaluate(() => ((window as any).held = "change_cloud_speech"));
+  await brandRow(page, "Gemini").click();
+  await button(page, "API key").click();
+  await page.getByPlaceholder("Enter API key").fill("a-test-key");
+  await button(page, "Save").click();
+  await expect
+    .poll(() => page.evaluate(() => typeof (window as any).release))
+    .toBe("function");
+  await brandRow(page, "Claude").click();
+  await page.evaluate(() => (window as any).release());
+  await expect(page.locator(".setup-ai-ways")).toHaveCount(0);
   await expect(heading(page)).toHaveText("Claude is ready.");
   expect(await settings(page)).toMatchObject({
     cleanup: "claude_code",

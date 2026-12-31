@@ -59,6 +59,8 @@ export function AiStep({
   // Counts what the user started. A step that finishes late, after another
   // choice or once this screen is gone, changes nothing.
   const attempt = useRef(0);
+  /** The attempt whose choice is still being saved, or was not saved whole. */
+  const unsaved = useRef(0);
   useEffect(
     () => () => {
       attempt.current++;
@@ -103,7 +105,9 @@ export function AiStep({
   const finish = (id: string) =>
     begin(id, async (current) => {
       setDoing({ step: "checking" });
+      const mine = (unsaved.current = attempt.current);
       const error = await connectProvider(id, current);
+      if (!error && unsaved.current === mine) unsaved.current = 0;
       // The headline and the row's tick follow the status.
       if (!error)
         await untilAiModels(
@@ -225,7 +229,7 @@ export function AiStep({
     setOpen(id);
     setDoing(IDLE);
     setProblem(null);
-    if (id === connected) return;
+    if (id === connected && !unsaved.current) return;
     if (providerNow(id)?.ready) void finish(id);
     else if (isMissing(providerNow(id)) && isInstalling(providerNow(id)))
       void connect(id);
@@ -288,9 +292,10 @@ export function AiStep({
             </div>
           )}
         </div>
-        {shown && (shown !== connected || doing.step !== "idle") && (
+        {shown && (shown !== connected || doing.step !== "idle" || problem) && (
           <Controls
-            key={shown}
+            // Each sign-in page starts with an empty field.
+            key={doing.step === "code" ? doing.page : shown}
             provider={providerNow(shown)}
             name={`${name} ${methodName(shown, t)}`}
             doing={doing}

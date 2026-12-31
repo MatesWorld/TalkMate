@@ -125,7 +125,8 @@ struct OnboardingView: View {
     /// iOS shows Paste from Other Apps in TalkMate's settings only once TalkMate has read something
     /// copied in another app. With nothing to read, the step would point at a row that isn't there.
     private var pasteSettingAvailable: Bool {
-        if requestedPasteAccess { return true }
+        // iOS can hide the clipboard until TalkMate is active, and `resume` checks again then.
+        if requestedPasteAccess || scenePhase != .active { return true }
         let snapshot = KeyboardClipboardTracker.snapshot(bypassCache: true)
         return snapshot.hasStrings && snapshot.holdsPasteableText
     }

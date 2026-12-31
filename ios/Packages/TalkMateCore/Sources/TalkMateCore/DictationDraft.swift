@@ -96,6 +96,7 @@ public final class DictationDraft {
     private var hostSendsSelectionForMark = false
     private var observedContextClipping = false
     private var markConfirmedAt: ContinuousClock.Instant?
+    private var selectionArmedAt: ContinuousClock.Instant?
     /// True if the host placed a `(0, 0)` probe before the caret (plain insertion)
     /// or duplicated text when advancing the caret, proving marked-text replacement
     /// is unsupported in this field.
@@ -268,6 +269,7 @@ public final class DictationDraft {
         pendingSelectionState = .none
         pendingTextBracketed = false
         expectedSelectionEchoes = 0
+        selectionArmedAt = nil
         let recentText = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(300) } ?? false
         if !recentText {
             expectedTextEchoes = 0
@@ -282,7 +284,7 @@ public final class DictationDraft {
     /// receives no allowance. Any open `selectionWillChange` remains unresolved
     /// across polling until `selectionDidChange` arrives, deferring `advanceCaret()`
     /// and `preview()` and blocking `finish()` and `cancel()`.
-    public func noteHostWillChange(isSelection: Bool) {
+    public func noteHostWillChange(isSelection: Bool, now: ContinuousClock.Instant = .now) {
         guard active else { return }
         if isSelection {
             if marked { unresolvedSelectionChanges += 1 }
@@ -300,6 +302,7 @@ public final class DictationDraft {
             if hostSendsSelectionForMark, pendingSelectionState == .opened {
                 pendingSelectionState = .armed
                 expectedSelectionEchoes = 1
+                selectionArmedAt = now
             }
         }
     }
@@ -494,12 +497,17 @@ public final class DictationDraft {
     }
 
     /// Whether a bracketed `selectionDidChange` for our latest write has not
-    /// yet closed, so final delivery should defer briefly (within the 25 ms
-    /// echo window) rather than failing `finish()` prematurely.
+    /// yet closed (either while the bracketed write is still pending or right
+    /// after `textDidChange` confirmed it), so final delivery or cancellation
+    /// should defer briefly (within the 25 ms echo window) instead of failing prematurely.
     public func awaitingSelectionClose(at now: ContinuousClock.Instant = .now) -> Bool {
-        guard active, !pending, unresolvedSelectionChanges > 0,
+        guard active, unresolvedSelectionChanges > 0,
               expectedSelectionEchoes > 0,
               unresolvedSelectionChanges <= expectedSelectionEchoes else { return false }
+        if pending {
+            guard pendingSelectionState == .armed else { return false }
+            return selectionArmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
+        }
         return markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
     }
 

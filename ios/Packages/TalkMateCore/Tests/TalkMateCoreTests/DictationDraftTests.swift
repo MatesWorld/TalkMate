@@ -252,6 +252,40 @@ struct DictationDraftTests {
         #expect(!timedOutCancel.awaitingSelectionClose(at: t0 + .milliseconds(35)))
         #expect(timedOutCancel.cancel(in: probed(tcFirst.text)) == nil)
         #expect(!timedOutCancel.active)
+
+        // Earlier cancellation window: selectionWillChange + textWillChange have opened on a pending
+        // write and Cancel arrives BEFORE textDidChange. awaitingSelectionClose(at:) defers within
+        // the 25 ms window until the closing callbacks arrive (Order A & Order B) and restores "old".
+        let pendingCancelOrderA = DictationDraft(field("old"))
+        let pcaFirst = try #require(pendingCancelOrderA.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        pendingCancelOrderA.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(4))
+        pendingCancelOrderA.noteHostWillChange(isSelection: false, now: t0 + .milliseconds(4))
+        #expect(pendingCancelOrderA.pending)
+        #expect(pendingCancelOrderA.awaitingSelectionClose(at: t0 + .milliseconds(5)))
+        #expect(!pendingCancelOrderA.awaitingSelectionClose(at: t0 + .milliseconds(35)))
+        // Order A closes: textDidChange then selectionDidChange -> now cancel restores "old".
+        #expect(pendingCancelOrderA.noteHostChange(isSelection: false, in: probed(pcaFirst.text), now: t0 + .milliseconds(6)))
+        #expect(pendingCancelOrderA.awaitingSelectionClose(at: t0 + .milliseconds(7)))
+        #expect(pendingCancelOrderA.noteHostChange(isSelection: true, in: probed(pcaFirst.text), now: t0 + .milliseconds(8)))
+        #expect(!pendingCancelOrderA.awaitingSelectionClose(at: t0 + .milliseconds(9)))
+        #expect(pendingCancelOrderA.cancel(in: probed(pcaFirst.text)) == "old")
+
+        // Order B closes: selectionDidChange arrives first (still pending) -> cancel restores "old".
+        let pendingCancelOrderB = DictationDraft(field("old"))
+        let pcbFirst = try #require(pendingCancelOrderB.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        pendingCancelOrderB.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(4))
+        pendingCancelOrderB.noteHostWillChange(isSelection: false, now: t0 + .milliseconds(4))
+        #expect(pendingCancelOrderB.awaitingSelectionClose(at: t0 + .milliseconds(5)))
+        #expect(!pendingCancelOrderB.noteHostChange(isSelection: true, in: probed(pcbFirst.text), now: t0 + .milliseconds(6)))
+        #expect(!pendingCancelOrderB.awaitingSelectionClose(at: t0 + .milliseconds(7)))
+        #expect(pendingCancelOrderB.cancel(in: probed(pcbFirst.text)) == "old")
+
+        // Unbracketed selectionWillChange (no textWillChange) while pending must NOT defer cancel.
+        let pendingTapCancel = DictationDraft(field("old"))
+        let ptcFirst = try #require(pendingTapCancel.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        pendingTapCancel.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(4))
+        #expect(!pendingTapCancel.awaitingSelectionClose(at: t0 + .milliseconds(5)))
+        #expect(pendingTapCancel.cancel(in: probed(ptcFirst.text)) == nil)
     }
 
     @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {

@@ -154,15 +154,15 @@ struct DictationDraftTests {
         let draft = DictationDraft(field())
         let first = try #require(draft.preview("Hello world", milliseconds: nil, in: field(), now: t0))
         // Nested UIKit batch (Order A): selectionWillChange + textWillChange -> textDidChange -> selectionDidChange.
-        draft.noteHostWillChange(isSelection: true)
-        draft.noteHostWillChange(isSelection: false)
+        draft.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(8))
+        draft.noteHostWillChange(isSelection: false, now: t0 + .milliseconds(8))
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(10)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(12)))
         // Advance caret to end; selection-first UIKit batch (Order B):
         // selectionWillChange + textWillChange -> selectionDidChange (waits for text) -> textDidChange (confirms).
         _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(15)))
-        draft.noteHostWillChange(isSelection: true)
-        draft.noteHostWillChange(isSelection: false)
+        draft.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(20))
+        draft.noteHostWillChange(isSelection: false, now: t0 + .milliseconds(20))
         #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(25)))
         #expect(draft.active)
         #expect(draft.pending)
@@ -286,6 +286,31 @@ struct DictationDraftTests {
         pendingTapCancel.noteHostWillChange(isSelection: true, now: t0 + .milliseconds(4))
         #expect(!pendingTapCancel.awaitingSelectionClose(at: t0 + .milliseconds(5)))
         #expect(pendingTapCancel.cancel(in: probed(ptcFirst.text)) == nil)
+
+        // Late closing selectionDidChange past the original 25 ms armed deadline (e.g., at 27 ms,
+        // before the 30 ms fallback timer fires) must invalidate in BOTH Order A and Order B
+        // instead of authorizing cancel() restoration.
+        let lateOrderA = DictationDraft(field("old"))
+        let laFirst = try #require(lateOrderA.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        lateOrderA.noteHostWillChange(isSelection: true, now: t0)
+        lateOrderA.noteHostWillChange(isSelection: false, now: t0)
+        #expect(lateOrderA.awaitingSelectionClose(at: t0 + .milliseconds(1)))
+        #expect(lateOrderA.noteHostChange(isSelection: false, in: probed(laFirst.text), now: t0 + .milliseconds(15)))
+        #expect(lateOrderA.awaitingSelectionClose(at: t0 + .milliseconds(16)))
+        #expect(!lateOrderA.noteHostChange(isSelection: true, in: probed(laFirst.text), now: t0 + .milliseconds(27)))
+        #expect(!lateOrderA.active)
+        #expect(!lateOrderA.awaitingSelectionClose(at: t0 + .milliseconds(27)))
+        #expect(lateOrderA.cancel(in: probed(laFirst.text)) == nil)
+
+        let lateOrderB = DictationDraft(field("old"))
+        let lbFirst = try #require(lateOrderB.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        lateOrderB.noteHostWillChange(isSelection: true, now: t0)
+        lateOrderB.noteHostWillChange(isSelection: false, now: t0)
+        #expect(lateOrderB.awaitingSelectionClose(at: t0 + .milliseconds(1)))
+        #expect(!lateOrderB.noteHostChange(isSelection: true, in: probed(lbFirst.text), now: t0 + .milliseconds(27)))
+        #expect(!lateOrderB.active)
+        #expect(!lateOrderB.awaitingSelectionClose(at: t0 + .milliseconds(27)))
+        #expect(lateOrderB.cancel(in: probed(lbFirst.text)) == nil)
     }
 
     @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {

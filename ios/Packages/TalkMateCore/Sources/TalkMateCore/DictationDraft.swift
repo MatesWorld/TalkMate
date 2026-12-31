@@ -398,10 +398,11 @@ public final class DictationDraft {
                 // Never confirm `.probing` or `.marked` on a standalone `selectionDidChange`,
                 // since a user tap at the start or end of the preview commits the mark with
                 // the exact same caret and text. Only tolerate a single `selectionDidChange`
-                // when UIKit opened `selectionWillChange` then `textWillChange` for this write,
+                // within 25 ms of `selectionWillChange` + `textWillChange` opening for this write,
                 // leaving `pending == true` until `textDidChange` confirms.
+                let withinArmedWindow = selectionArmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
                 if hostSendsSelectionForMark, pendingSelectionState == .armed,
-                   expectedSelectionEchoes > 0, let field, matchesExpected(field) {
+                   expectedSelectionEchoes > 0, withinArmedWindow, let field, matchesExpected(field) {
                     expectedSelectionEchoes -= 1
                     pendingSelectionState = .consumed
                     return false
@@ -425,7 +426,8 @@ public final class DictationDraft {
             return verifyInternal(field, now: now, fromHostChange: true)
         }
         if isSelection {
-            let withinSelectionWindow = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
+            let selectionAnchor = selectionArmedAt ?? markConfirmedAt
+            let withinSelectionWindow = selectionAnchor.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
             if withinSelectionWindow, expectedSelectionEchoes > 0 {
                 expectedSelectionEchoes -= 1
                 return verifyInternal(field, now: now, fromHostChange: true)
@@ -504,11 +506,9 @@ public final class DictationDraft {
         guard active, unresolvedSelectionChanges > 0,
               expectedSelectionEchoes > 0,
               unresolvedSelectionChanges <= expectedSelectionEchoes else { return false }
-        if pending {
-            guard pendingSelectionState == .armed else { return false }
-            return selectionArmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
-        }
-        return markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
+        if pending, pendingSelectionState != .armed { return false }
+        let selectionAnchor = selectionArmedAt ?? markConfirmedAt
+        return selectionAnchor.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
     }
 
     public func finish(in field: Field?, now: ContinuousClock.Instant = .now) -> Bool {

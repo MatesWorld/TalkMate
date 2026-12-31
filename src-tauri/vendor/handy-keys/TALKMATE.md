@@ -12,6 +12,8 @@ Windows changes for TalkMate:
   hotkey must not leak its release and activate the target app's menu.
 - Let Draw claim a physical Ctrl+V only while its copy is current. The
   listener passes injected keys through so a paste cannot trigger itself.
+- Sleep until a hook call, a window message or a stop request arrives. The
+  hook thread no longer wakes every 10 ms to check for shutdown.
 
 All platforms (`manager.rs`):
 
@@ -28,6 +30,9 @@ All platforms (`manager.rs`):
 - A keyed hotkey that saw a modifier event while pressed treats its next
   matching key-down as a fresh press (Released, then Pressed), so a missed
   key-up cannot leave it stuck and swallow the next press.
+- `new_with_blocking_handler` hands events to a closure, so TalkMate can wait
+  for shortcuts and commands on one channel. The manager stops by dropping
+  its listener rather than by checking a flag every 100 ms.
 
 macOS listener:
 

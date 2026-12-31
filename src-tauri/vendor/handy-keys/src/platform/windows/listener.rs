@@ -1,15 +1,17 @@
 //! Windows low-level keyboard hook implementation
 
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WAIT_FAILED, WPARAM};
 use windows::Win32::System::RemoteDesktop::{
     WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
 };
+use windows::Win32::System::Threading::{CreateEventW, SetEvent, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU,
@@ -25,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_XBUTTONUP, WNDCLASSW,
 };
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::platform::state::{
     release_events, should_block_hotkey, stale_modifiers, BlockingHotkeys, ConditionalHotkey,
     RECONCILABLE,
@@ -33,8 +35,6 @@ use crate::platform::state::{
 use crate::types::{Key, KeyEvent, Modifiers};
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
-
-const HOOK_LOOP_TIMEOUT_MS: u32 = 10;
 
 /// Modifiers whose lone press-and-release makes the shell activate a menu:
 /// Win opens the Start menu, Alt focuses the active window's menu bar.
@@ -175,10 +175,38 @@ fn drain_thread_messages(msg: &mut MSG) -> DrainOutcome {
     outcome
 }
 
-/// Wait for new input/messages or until timeout expires.
-fn wait_for_message_or_timeout(timeout_ms: u32) {
-    unsafe {
-        let _ = MsgWaitForMultipleObjects(None, false, timeout_ms, QS_ALLINPUT);
+/// Wakes the hook thread to stop. An event stays set, so a stop requested
+/// before the thread first waits is not lost.
+pub(crate) struct StopEvent(OwnedHandle);
+
+impl StopEvent {
+    fn new() -> Result<Self> {
+        let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }
+            .map_err(|e| Error::Platform(format!("Failed to create stop event: {e}")))?;
+        Ok(Self(unsafe { OwnedHandle::from_raw_handle(event.0) }))
+    }
+
+    fn handle(&self) -> HANDLE {
+        HANDLE(self.0.as_raw_handle())
+    }
+
+    pub(crate) fn set(&self) {
+        unsafe {
+            let _ = SetEvent(self.handle());
+        }
+    }
+}
+
+/// Sleep until a hook call, a window message or a stop request arrives. Sent
+/// messages count too, so a resume from sleep reaches `watcher_wndproc`.
+/// The message queue must be drained first: messages already seen by
+/// PeekMessageW do not end the wait.
+fn wait_for_message_or_stop(stop: &StopEvent) {
+    let result =
+        unsafe { MsgWaitForMultipleObjects(Some(&[stop.handle()]), false, INFINITE, QS_ALLINPUT) };
+    if result == WAIT_FAILED {
+        // Should not happen. Keep the hooks served without spinning.
+        thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
@@ -422,6 +450,7 @@ pub(crate) struct WindowsListenerState {
     pub event_receiver: mpsc::Receiver<KeyEvent>,
     pub thread_handle: Option<JoinHandle<()>>,
     pub running: Arc<AtomicBool>,
+    pub stop: Arc<StopEvent>,
     pub blocking_hotkeys: Option<BlockingHotkeys>,
 }
 
@@ -433,6 +462,8 @@ pub(crate) fn spawn(
     let (tx, rx) = mpsc::channel();
     let running = Arc::new(AtomicBool::new(true));
     let thread_running = Arc::clone(&running);
+    let stop = Arc::new(StopEvent::new()?);
+    let thread_stop = Arc::clone(&stop);
     let thread_blocking = blocking_hotkeys.clone();
 
     let handle = thread::spawn(move || {
@@ -486,7 +517,6 @@ pub(crate) fn spawn(
         let watcher_hwnd = unsafe { create_watcher_window() };
 
         // Message loop - required for low-level hooks to function.
-        // Keep the short timeout so shutdown polling behavior remains unchanged.
         let mut msg = MSG::default();
         loop {
             // Check if we should stop
@@ -522,9 +552,7 @@ pub(crate) fn spawn(
                 }
             }
 
-            // Wait for messages or timeout — unlike thread::sleep, this returns
-            // immediately when a message arrives, so hook callbacks are never delayed.
-            wait_for_message_or_timeout(HOOK_LOOP_TIMEOUT_MS);
+            wait_for_message_or_stop(&thread_stop);
         }
 
         // Clean up the watcher window, then the hooks
@@ -548,6 +576,7 @@ pub(crate) fn spawn(
         event_receiver: rx,
         thread_handle: Some(handle),
         running,
+        stop,
         blocking_hotkeys,
     })
 }
@@ -918,7 +947,7 @@ fn send_menu_mask() {
 pub(crate) mod tests {
     use super::*;
     use std::time::{Duration, Instant};
-    use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostQuitMessage, SendMessageW};
 
     fn test_context(hotkey: Option<crate::Hotkey>) -> (HookContext, mpsc::Receiver<KeyEvent>) {
         let (tx, rx) = mpsc::channel();
@@ -1222,16 +1251,62 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn wait_times_out_when_no_messages() {
+    fn wait_sleeps_until_stopped_and_remembers_an_early_stop() {
         clear_message_queue();
+        let stop = Arc::new(StopEvent::new().unwrap());
         let start = Instant::now();
-        wait_for_message_or_timeout(20);
-        let elapsed = start.elapsed();
-        assert!(
-            elapsed >= Duration::from_millis(8),
-            "expected wait to block close to timeout, elapsed={elapsed:?}"
-        );
-        clear_message_queue();
+        let stopper = {
+            let stop = Arc::clone(&stop);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(100));
+                stop.set();
+            })
+        };
+        wait_for_message_or_stop(&stop);
+        assert!(start.elapsed() >= Duration::from_millis(80));
+        stopper.join().unwrap();
+        // Already set before this wait begins.
+        wait_for_message_or_stop(&stop);
+    }
+
+    /// Lock, unlock and sleep arrive while the thread rests. Nothing else
+    /// would wake it to re-arm the hooks.
+    #[test]
+    fn session_and_power_changes_wake_a_resting_listener() {
+        for (message, event, sent) in [
+            (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, true),
+            (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, true),
+            (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, false),
+        ] {
+            let (tx, rx) = mpsc::channel();
+            let (done, rearmed) = mpsc::channel();
+            let stop = Arc::new(StopEvent::new().unwrap());
+            let thread_stop = Arc::clone(&stop);
+            let resting = thread::spawn(move || {
+                let hwnd = unsafe { create_watcher_window() }.expect("watcher window");
+                let mut msg = MSG::default();
+                drain_thread_messages(&mut msg);
+                tx.send(hwnd.0 as isize).unwrap();
+                wait_for_message_or_stop(&thread_stop);
+                let outcome = drain_thread_messages(&mut msg);
+                done.send(take_reinstall_request() || outcome.reinstall_hooks)
+                    .unwrap();
+                unsafe { destroy_watcher_window(hwnd) };
+            });
+            let hwnd = HWND(rx.recv().unwrap() as *mut _);
+            thread::sleep(Duration::from_millis(50));
+            unsafe {
+                if sent {
+                    SendMessageW(hwnd, message, WPARAM(event), LPARAM(0));
+                } else {
+                    PostMessageW(hwnd, message, WPARAM(event), LPARAM(0)).unwrap();
+                }
+            }
+            let woke = rearmed.recv_timeout(Duration::from_secs(5));
+            stop.set();
+            resting.join().unwrap();
+            assert_eq!(woke, Ok(true), "message {message:#x}, sent {sent}");
+        }
     }
 
     #[test]
@@ -1240,13 +1315,8 @@ pub(crate) mod tests {
         unsafe {
             PostQuitMessage(0);
         }
-        let start = Instant::now();
-        wait_for_message_or_timeout(200);
-        let elapsed = start.elapsed();
-        assert!(
-            elapsed < Duration::from_millis(100),
-            "expected pending message to wake wait early, elapsed={elapsed:?}"
-        );
+        // Would never return if the message did not end the wait.
+        wait_for_message_or_stop(&StopEvent::new().unwrap());
         clear_message_queue();
     }
 

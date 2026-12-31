@@ -1,7 +1,7 @@
 //! Platform-agnostic hotkey manager built on top of KeyboardListener
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
@@ -176,8 +176,9 @@ impl ManagerState {
 pub struct HotkeyManager {
     state: Arc<Mutex<ManagerState>>,
     event_receiver: Receiver<HotkeyEvent>,
+    /// Dropping it stops the event loop.
+    listener: Option<KeyboardListener>,
     _thread_handle: Option<JoinHandle<()>>,
-    running: Arc<std::sync::atomic::AtomicBool>,
     /// Shared set of hotkeys to block
     blocking_hotkeys: Option<BlockingHotkeys>,
 }
@@ -187,26 +188,12 @@ impl HotkeyManager {
     ///
     /// On macOS, this will check for accessibility permissions and fail if not granted.
     pub fn new() -> Result<Self> {
-        let listener = KeyboardListener::new()?;
-
         let (tx, rx) = mpsc::channel();
-        let state = Arc::new(Mutex::new(ManagerState::new()));
-        let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
-
-        let thread_state = Arc::clone(&state);
-        let thread_running = Arc::clone(&running);
-
-        let handle = thread::spawn(move || {
-            Self::event_loop(listener, thread_state, tx, thread_running);
+        let mut manager = Self::start(KeyboardListener::new()?, None, move |event| {
+            let _ = tx.send(event);
         });
-
-        Ok(Self {
-            state,
-            event_receiver: rx,
-            _thread_handle: Some(handle),
-            running,
-            blocking_hotkeys: None,
-        })
+        manager.event_receiver = rx;
+        Ok(manager)
     }
 
     /// Create a new HotkeyManager with blocking support
@@ -217,59 +204,57 @@ impl HotkeyManager {
     /// Note: On Linux, blocking requires write access to `/dev/uinput`
     /// and this fails with an actionable error without it.
     pub fn new_with_blocking() -> Result<Self> {
-        let blocking_hotkeys: BlockingHotkeys = Arc::new(Mutex::new(HashSet::new()));
-        let listener = KeyboardListener::new_with_blocking(blocking_hotkeys.clone())?;
-
         let (tx, rx) = mpsc::channel();
-        let state = Arc::new(Mutex::new(ManagerState::new()));
-        let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
-
-        let thread_state = Arc::clone(&state);
-        let thread_running = Arc::clone(&running);
-
-        let handle = thread::spawn(move || {
-            Self::event_loop(listener, thread_state, tx, thread_running);
-        });
-
-        Ok(Self {
-            state,
-            event_receiver: rx,
-            _thread_handle: Some(handle),
-            running,
-            blocking_hotkeys: Some(blocking_hotkeys),
-        })
+        let mut manager = Self::new_with_blocking_handler(move |event| {
+            let _ = tx.send(event);
+        })?;
+        manager.event_receiver = rx;
+        Ok(manager)
     }
 
-    /// Event processing loop
-    fn event_loop(
-        listener: KeyboardListener,
-        state: Arc<Mutex<ManagerState>>,
-        sender: Sender<HotkeyEvent>,
-        running: Arc<std::sync::atomic::AtomicBool>,
-    ) {
-        const RECV_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(100);
+    /// Like `new_with_blocking`, but hands each event to `on_event` instead of
+    /// `recv` and `try_recv`. A caller that also waits for other work can send
+    /// both to one channel rather than poll. The handler must not block or
+    /// call back into the manager.
+    pub fn new_with_blocking_handler(
+        on_event: impl Fn(HotkeyEvent) + Send + 'static,
+    ) -> Result<Self> {
+        let blocking_hotkeys: BlockingHotkeys = Arc::new(Mutex::new(HashSet::new()));
+        let listener = KeyboardListener::new_with_blocking(blocking_hotkeys.clone())?;
+        Ok(Self::start(listener, Some(blocking_hotkeys), on_event))
+    }
 
-        while running.load(std::sync::atomic::Ordering::SeqCst) {
-            // Block until we receive an event or timeout (to check running flag)
-            match listener.recv_timeout(RECV_TIMEOUT) {
-                Ok(key_event) => {
-                    if let Ok(mut state) = state.lock() {
-                        let hotkey_events = state.process_event(&key_event);
-                        for event in hotkey_events {
-                            if sender.send(event).is_err() {
-                                // Receiver dropped, exit
-                                return;
-                            }
-                        }
-                    }
-                }
-                Err(crate::error::Error::Timeout) => {
-                    // No event received, loop continues to check running flag
-                }
-                Err(_) => {
-                    // Listener disconnected, exit
-                    return;
-                }
+    fn start(
+        mut listener: KeyboardListener,
+        blocking_hotkeys: Option<BlockingHotkeys>,
+        on_event: impl Fn(HotkeyEvent) + Send + 'static,
+    ) -> Self {
+        let events = listener.take_events();
+        let state = Arc::new(Mutex::new(ManagerState::new()));
+        let thread_state = Arc::clone(&state);
+        let handle = thread::spawn(move || Self::event_loop(events, thread_state, on_event));
+
+        Self {
+            state,
+            event_receiver: mpsc::channel().1,
+            listener: Some(listener),
+            _thread_handle: Some(handle),
+            blocking_hotkeys,
+        }
+    }
+
+    /// Event processing loop. Ends when the listener stops.
+    fn event_loop(
+        events: Receiver<KeyEvent>,
+        state: Arc<Mutex<ManagerState>>,
+        on_event: impl Fn(HotkeyEvent),
+    ) {
+        for key_event in events {
+            if let Ok(mut state) = state.lock() {
+                state
+                    .process_event(&key_event)
+                    .into_iter()
+                    .for_each(&on_event);
             }
         }
     }
@@ -392,8 +377,7 @@ impl HotkeyManager {
 
 impl Drop for HotkeyManager {
     fn drop(&mut self) {
-        self.running
-            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.listener = None;
         // Join the thread to ensure clean shutdown
         if let Some(handle) = self._thread_handle.take() {
             let _ = handle.join();
@@ -428,6 +412,48 @@ mod tests {
         }
     }
 
+    /// Nothing polls for shutdown any more, so a missed wake would hang here.
+    #[cfg(windows)]
+    #[test]
+    fn a_manager_stops_while_resting_and_right_after_it_starts() {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            for rest in [0, 0, 0, 0, 0, 1, 20, 300] {
+                let manager = HotkeyManager::new_with_blocking_handler(|_| {}).unwrap();
+                manager.register("ctrl+alt+f13".parse().unwrap()).unwrap();
+                thread::sleep(std::time::Duration::from_millis(rest));
+                drop(manager);
+            }
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(20)).is_ok());
+    }
+
+    #[test]
+    fn the_handler_gets_every_event_in_order_until_the_listener_stops() {
+        let state = Arc::new(Mutex::new(ManagerState::new()));
+        state.lock().unwrap().hotkeys.insert(
+            HotkeyId(0),
+            Hotkey::new(Modifiers::empty(), Key::F13).unwrap(),
+        );
+        let (keys, events) = mpsc::channel();
+        for down in [true, false, true] {
+            keys.send(make_key_event(Modifiers::empty(), Some(Key::F13), down))
+                .unwrap();
+        }
+        drop(keys);
+        let (tx, rx) = mpsc::channel();
+        HotkeyManager::event_loop(events, state, move |event| tx.send(event.state).unwrap());
+        assert_eq!(
+            rx.iter().collect::<Vec<_>>(),
+            [
+                HotkeyState::Pressed,
+                HotkeyState::Released,
+                HotkeyState::Pressed
+            ]
+        );
+    }
+
     mod manager_state {
         use super::*;
 
@@ -437,8 +463,8 @@ mod tests {
                 let manager = HotkeyManager {
                     state: Arc::new(Mutex::new(ManagerState::new())),
                     event_receiver: mpsc::channel().1,
+                    listener: None,
                     _thread_handle: None,
-                    running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
                     blocking_hotkeys: Some(Arc::new(Mutex::new(HashSet::new()))),
                 };
                 let hold = manager

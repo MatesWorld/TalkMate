@@ -168,6 +168,9 @@ pub struct HistoryManager {
     stats: Mutex<Option<StatsCache>>,
     pending_saves: Arc<PendingSaves>,
     draining: AtomicBool,
+    /// The connection sync stores dictations with, open from its first look
+    /// until TalkMate quits: see [`HistoryManager::sync_mark`].
+    sync_connection: Mutex<Option<Connection>>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -319,6 +322,7 @@ impl HistoryManager {
             stats: Mutex::new(None),
             pending_saves: Arc::new(PendingSaves::default()),
             draining: AtomicBool::new(false),
+            sync_connection: Mutex::new(None),
         };
 
         manager.init_database()?;
@@ -960,6 +964,26 @@ impl HistoryManager {
         Ok(entry)
     }
 
+    fn with_sync_connection<T>(
+        &self,
+        action: impl FnOnce(&mut Connection) -> Result<T>,
+    ) -> Result<T> {
+        let mut connection = self
+            .sync_connection
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if connection.is_none() {
+            *connection = Some(self.get_connection()?);
+        }
+        action(connection.as_mut().expect("just opened"))
+    }
+
+    /// Sync: a number that changes when anything but [`Self::apply_synced`]
+    /// writes to the database.
+    pub fn sync_mark(&self) -> Result<i64> {
+        self.with_sync_connection(|connection| data_version(connection))
+    }
+
     /// Sync: every dictation with text as (sync id, version), oldest first,
     /// which is the order sync sends them in.
     pub fn sync_versions(&self) -> Result<Vec<(String, String)>> {
@@ -983,13 +1007,10 @@ impl HistoryManager {
             return Ok(Vec::new());
         }
         let mut stats = self.stats.lock().unwrap_or_else(|error| error.into_inner());
-        let stored = apply_synced(
-            &mut self.get_connection()?,
-            &self.recordings_dir()?,
-            &self.screenshots_dir()?,
-            incoming,
-            removed,
-        )?;
+        let (recordings, screenshots) = (self.recordings_dir()?, self.screenshots_dir()?);
+        let stored = self.with_sync_connection(|connection| {
+            apply_synced(connection, &recordings, &screenshots, incoming, removed)
+        })?;
         // Rebuilt from the table on the next read.
         *stats = None;
         if let Err(error) = HistoryUpdatePayload::Synced.emit(&self.app_handle) {
@@ -1025,6 +1046,12 @@ fn remove_recording(directory: &Path, file_name: &str) -> Result<()> {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
     }
+}
+
+/// Changes when another connection commits, and not for this one's commits.
+/// SQLite numbers it per connection, so only one connection's compare.
+fn data_version(conn: &Connection) -> Result<i64> {
+    Ok(conn.pragma_query_value(None, "data_version", |row| row.get(0))?)
 }
 
 /// A dictation still waiting for its text has nothing to sync yet.
@@ -1488,6 +1515,61 @@ mod tests {
         // The ids are permanent: a later launch leaves them alone.
         migrations.to_latest(&mut conn).unwrap();
         assert_eq!(read(&conn), rows);
+    }
+
+    #[test]
+    fn syncs_mark_moves_for_every_write_but_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || {
+            let conn = Connection::open(dir.path().join("history.db")).unwrap();
+            conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+            conn
+        };
+        let mut sync = open();
+        Migrations::new(MIGRATIONS.to_vec())
+            .to_latest(&mut sync)
+            .unwrap();
+        let mut mark = data_version(&sync).unwrap();
+        let mut moved = |sync: &Connection| {
+            let now = data_version(sync).unwrap();
+            std::mem::replace(&mut mark, now) != now
+        };
+
+        let dictation = |id: &str| SyncedDictation {
+            id: id.into(),
+            timestamp: 1,
+            text: "hello".into(),
+            cleaned_text: None,
+            cleanup_requested: false,
+        };
+        let both = [dictation("a"), dictation("b")];
+        apply_synced(&mut sync, dir.path(), dir.path(), &both, &[]).unwrap();
+        apply_synced(&mut sync, dir.path(), dir.path(), &both, &["a".into()]).unwrap();
+        assert!(!moved(&sync));
+
+        // Each of TalkMate's own writes opens a connection of its own.
+        for write in [
+            "UPDATE transcription_history SET updated_at = updated_at + 1",
+            "DELETE FROM transcription_history",
+        ] {
+            let other = open();
+            other.execute(write, []).unwrap();
+            assert!(moved(&sync), "{write}");
+            assert!(!moved(&sync));
+            // Also when that write is the last before both are read.
+            drop(other);
+            assert!(!moved(&sync));
+        }
+
+        // One not committed yet is not seen, and is once it is.
+        let mut other = open();
+        let transaction = other.transaction().unwrap();
+        transaction
+            .execute("CREATE TABLE later (id INTEGER)", [])
+            .unwrap();
+        assert!(!moved(&sync));
+        transaction.commit().unwrap();
+        assert!(moved(&sync));
     }
 
     #[test]

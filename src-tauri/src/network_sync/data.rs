@@ -10,6 +10,9 @@ use talkmate_core::sync::merge::Kind;
 /// `talkmate_core`'s [`LocalData`], with futures that can move between
 /// threads, as the server's do.
 pub trait Data: Clone + Send + Sync + 'static {
+    fn mark(&self, _kind: Kind) -> impl Future<Output = anyhow::Result<Option<i64>>> + Send {
+        std::future::ready(Ok(None))
+    }
     fn versions(
         &self,
         kind: Kind,
@@ -32,6 +35,10 @@ pub struct Local<'a, D>(pub &'a D);
 
 impl<D: Data> LocalData for Local<'_, D> {
     type Error = anyhow::Error;
+
+    async fn mark(&self, kind: Kind) -> anyhow::Result<Option<i64>> {
+        self.0.mark(kind).await
+    }
 
     async fn versions(&self, kind: Kind) -> anyhow::Result<Vec<(String, String)>> {
         self.0.versions(kind).await

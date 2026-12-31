@@ -117,21 +117,25 @@ fn announce_assistive_access(pid: i32, announced: &Arc<Mutex<HashSet<i32>>>) {
 
 /// The focused target now. `with_destination` also reads the app and, in a
 /// browser, the website's host name, for Automatic styling.
-pub fn capture(with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-    with_frontmost_application(move |pid| capture_in_application(pid, with_destination))
+pub fn capture(
+    with_destination: bool,
+    with_text: bool,
+) -> Result<Option<FocusedInsertionSnapshot>> {
+    with_frontmost_application(move |pid| capture_in_application(pid, with_destination, with_text))
         .ok_or_else(|| anyhow::anyhow!("No frontmost application"))?
 }
 
 fn capture_in_application(
     pid: i32,
     with_destination: bool,
+    with_text: bool,
 ) -> Result<Option<FocusedInsertionSnapshot>> {
     let Some(element) = checked_text_input(pid)? else {
         return Ok(None);
     };
     let secure = field_security(&element)?;
     super::while_focused(
-        || capture_field(&element, pid, with_destination, secure),
+        || capture_field(&element, pid, with_destination, with_text, secure),
         || Ok(secure || still_focused(&element, pid)?),
     )
 }
@@ -207,6 +211,7 @@ fn capture_field(
     element: &CFRetained<AXUIElement>,
     pid: i32,
     with_destination: bool,
+    with_text: bool,
     secure: bool,
 ) -> Result<Option<FocusedInsertionSnapshot>> {
     if !secure && !accepts_paste(element, pid) {
@@ -216,7 +221,9 @@ fn capture_field(
     let target_identifier = target_identifier(element)?;
     // Selection and nearby text are best effort: a focused text input that
     // does not expose them is still a paste target.
-    let mut selection = (!secure).then(|| selected_range(element)).flatten();
+    let mut selection = (with_text && !secure)
+        .then(|| selected_range(element))
+        .flatten();
     let value = (!secure && selection.is_some())
         .then(|| string_attribute(element, "AXValue"))
         .flatten();

@@ -87,9 +87,14 @@ impl WindowsAutomationWorker {
         }
     }
 
-    pub fn capture(&self, with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
+    pub fn capture(
+        &self,
+        with_destination: bool,
+        with_text: bool,
+    ) -> Result<Option<FocusedInsertionSnapshot>> {
         self.request(|reply| WorkerRequest::Capture {
             with_destination,
+            with_text,
             reply,
         })?
         .into_snapshot()
@@ -170,6 +175,7 @@ enum WorkerRequest {
     },
     Capture {
         with_destination: bool,
+        with_text: bool,
         reply: SyncSender<Result<CaptureOutcome>>,
     },
     ObservationValue {
@@ -219,10 +225,12 @@ fn run_worker(receiver: Receiver<WorkerRequest>) {
             }
             WorkerRequest::Capture {
                 with_destination,
+                with_text,
                 reply,
             } => {
-                let result = worker_automation(&automation)
-                    .and_then(|uia| with_capture_retry(|| capture_with(uia, with_destination)));
+                let result = worker_automation(&automation).and_then(|uia| {
+                    with_capture_retry(|| capture_with(uia, with_destination, with_text))
+                });
                 let _ = reply.send(result);
             }
             WorkerRequest::ObservationValue { expected, reply } => {
@@ -333,7 +341,11 @@ impl CaptureOutcome {
     }
 }
 
-fn capture_with(automation: &IUIAutomation, with_destination: bool) -> Result<CaptureOutcome> {
+fn capture_with(
+    automation: &IUIAutomation,
+    with_destination: bool,
+    with_text: bool,
+) -> Result<CaptureOutcome> {
     unsafe {
         let focused = automation
             .GetFocusedElement()
@@ -361,7 +373,16 @@ fn capture_with(automation: &IUIAutomation, with_destination: bool) -> Result<Ca
         }
         let target = resolve_paste_target(automation, focused.clone())?;
         super::while_focused(
-            || capture_focused(automation, &focused, &target, snapshot, with_destination),
+            || {
+                capture_focused(
+                    automation,
+                    &focused,
+                    &target,
+                    snapshot,
+                    with_destination,
+                    with_text,
+                )
+            },
             || {
                 let now = automation.GetFocusedElement()?;
                 Ok(still_public(&target, &now, |element| {
@@ -395,6 +416,7 @@ fn capture_focused(
     target: &PasteTarget<IUIAutomationElement>,
     mut snapshot: FocusedInsertionSnapshot,
     with_destination: bool,
+    with_text: bool,
 ) -> Result<CaptureOutcome> {
     unsafe {
         // Keep the actual focused element's identity for correction tracking.
@@ -428,12 +450,14 @@ fn capture_focused(
         // surrounding document for cleanup, formatting or correction.
         if !snapshot.secure && !snapshot.unverified {
             snapshot.numeric = numeric_input(editor);
-            let text = (|| {
-                let pattern =
-                    editor.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
-                capture_text(&pattern, snapshot.secure)
-            })();
-            apply_optional_text(&mut snapshot, text);
+            if with_text {
+                let text = (|| {
+                    let pattern = editor
+                        .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
+                    capture_text(&pattern, snapshot.secure)
+                })();
+                apply_optional_text(&mut snapshot, text);
+            }
         }
         debug!(
             "Focused insertion snapshot captured: selection={} context={} secure={} unverified={}",
@@ -1510,6 +1534,80 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved(result), ("unrecognized", Some(0)));
+    }
+
+    /// Real edit controls in a window that is never shown or focused.
+    #[test]
+    fn leaving_out_the_text_keeps_every_other_field_detail() {
+        use windows::core::w;
+        use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DispatchMessageW, GetMessageW, PostMessageW, ES_NUMBER, ES_PASSWORD,
+            MSG, WINDOW_STYLE, WM_QUIT, WS_CHILD, WS_POPUP,
+        };
+        let (send, receive) = mpsc::channel();
+        // Its own thread answers UI Automation while this one asks.
+        let windows = thread::spawn(move || unsafe {
+            let create = |style, parent| {
+                CreateWindowExW(
+                    Default::default(),
+                    w!("EDIT"),
+                    w!("123"),
+                    style,
+                    0,
+                    0,
+                    100,
+                    30,
+                    parent,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let parent = create(WS_POPUP, None);
+            let fields = [0, ES_NUMBER, ES_PASSWORD]
+                .map(|style| create(WS_CHILD | WINDOW_STYLE(style as u32), Some(parent)));
+            send.send(fields.map(|field| field.0 as isize)).unwrap();
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+                DispatchMessageW(&message);
+            }
+        });
+        let fields = receive.recv().unwrap();
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
+            {
+                let automation: IUIAutomation =
+                    CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+                for (index, field) in fields.into_iter().enumerate() {
+                    let element = automation.ElementFromHandle(HWND(field as _)).unwrap();
+                    let target = PasteTarget::Editable(element.clone());
+                    let read = |with_text| {
+                        let CaptureOutcome::Captured(start) = capture_element(&element).unwrap()
+                        else {
+                            panic!("field unavailable")
+                        };
+                        capture_focused(&automation, &element, &target, start, false, with_text)
+                            .unwrap()
+                            .into_snapshot()
+                            .unwrap()
+                            .unwrap()
+                    };
+                    let mut full = read(true);
+                    let bare = read(false);
+                    assert_eq!(full.context.is_some(), index != 2);
+                    assert_eq!(full.numeric.is_some(), index == 1);
+                    assert_eq!(full.secure, index == 2);
+                    full.selection = None;
+                    full.context = None;
+                    assert_eq!(bare, full);
+                }
+            }
+            CoUninitialize();
+            PostMessageW(Some(HWND(fields[0] as _)), WM_QUIT, WPARAM(0), LPARAM(0)).unwrap();
+        }
+        windows.join().unwrap();
     }
 
     #[test]

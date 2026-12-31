@@ -1140,7 +1140,7 @@ pub(crate) fn check_paste_target(
 ) -> Result<(), String> {
     let focused = app
         .state::<std::sync::Arc<crate::insertion::FocusedInsertionService>>()
-        .capture(false)
+        .capture_target()
         .map_err(|error| error.to_string())?;
     if !focused
         .as_ref()

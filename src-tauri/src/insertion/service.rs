@@ -82,16 +82,33 @@ impl FocusedInsertionService {
     pub fn capture(&self, with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
         #[cfg(target_os = "windows")]
         {
-            self.windows_worker.capture(with_destination)
+            self.windows_worker.capture(with_destination, true)
         }
         #[cfg(target_os = "macos")]
         {
-            super::macos::capture(with_destination)
+            super::macos::capture(with_destination, true)
         }
         #[cfg(target_os = "linux")]
         {
             // Linux only needs a field identity. It never reads the field's contents.
             let _ = with_destination;
+            Ok(super::linux::capture())
+        }
+    }
+
+    /// The focused target without the text around its cursor, which can be
+    /// slow to read. Every focus, password and field type check still runs.
+    pub fn capture_target(&self) -> Result<Option<FocusedInsertionSnapshot>> {
+        #[cfg(target_os = "windows")]
+        {
+            self.windows_worker.capture(false, false)
+        }
+        #[cfg(target_os = "macos")]
+        {
+            super::macos::capture(false, false)
+        }
+        #[cfg(target_os = "linux")]
+        {
             Ok(super::linux::capture())
         }
     }

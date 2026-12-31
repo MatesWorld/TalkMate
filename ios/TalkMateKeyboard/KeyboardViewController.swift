@@ -420,7 +420,7 @@ final class KeyboardViewController: UIInputViewController {
         rebuildKeys()
         updateSurfaces()
         local.keyboardAppeared(in: view) { [weak self] in self?.typingRecently == true }
-        refreshClipboardOffer()
+        refreshFieldOffers()
         openStore()
         // Tells TalkMate the keyboard is added and has Full Access, so Home stops asking for setup.
         if fullAccess { KeyboardPreferences.markKeyboardReady() }
@@ -566,6 +566,7 @@ final class KeyboardViewController: UIInputViewController {
         clearSuggestions()
         hideUndo()
         hideAllowPasteNotice()
+        bar.showsAutoFillHint = false
         bar.clipboardOffer = nil
         keptShortcutAt = nil
         revert = nil
@@ -617,7 +618,7 @@ final class KeyboardViewController: UIInputViewController {
         dictionary.touch?.learner.hostChanged(before: textDocumentProxy.documentContextBeforeInput)
         if let swipedWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(swipedWord.word) != true { self.swipedWord = nil }
         reconcileUndo()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         if replacement?.anchor != typingAnchor() { refreshSuggestions() }
         dismissRetryIfFieldChanged()
@@ -639,7 +640,7 @@ final class KeyboardViewController: UIInputViewController {
         reconcileUndo()
         if let swipedWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(swipedWord.word) != true { self.swipedWord = nil }
         dictionary.touch?.learner.hostChanged(before: textDocumentProxy.documentContextBeforeInput)
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         refreshSuggestions()
     }
@@ -1083,7 +1084,7 @@ final class KeyboardViewController: UIInputViewController {
                 self?.hideUndo()
             }
         }
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -1113,7 +1114,7 @@ final class KeyboardViewController: UIInputViewController {
         dictionary.touch?.learner.forget()
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         refreshSuggestions()
     }
 
@@ -1205,7 +1206,7 @@ final class KeyboardViewController: UIInputViewController {
         checkDraft()
         observeDictation()
         deliverLocal()
-        if fieldIsEmpty { refreshClipboardOffer() }
+        if fieldIsEmpty || bar.showsAutoFillHint { refreshFieldOffers() }
         prepareIfIdle()
         updateDictation()
     }
@@ -1252,6 +1253,7 @@ final class KeyboardViewController: UIInputViewController {
             suspendLingoboard()
             hideUndo()
             hideAllowPasteNotice()
+            bar.showsAutoFillHint = false
             bar.clipboardOffer = nil
             bar.dictationStarted()
             // An open Options Screen or emoji keyboard hides the Talk and Cancel Buttons, so a dictation closes it.
@@ -1262,7 +1264,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if wasActive, !dictationActive {
             stopWhenRecording = false
             reconcileNeuralLM()
-            refreshClipboardOffer()
+            refreshFieldOffers()
             syncNeuralTypingLM(debounced: true)
             refreshSuggestions()
             // A field change during dictation may have rebuilt the hidden
@@ -1778,7 +1780,7 @@ final class KeyboardViewController: UIInputViewController {
         reconcileUndo()
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         refreshSuggestions()
     }
@@ -2119,7 +2121,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2204,7 +2206,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         updateShift()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2471,7 +2473,7 @@ final class KeyboardViewController: UIInputViewController {
         retroactiveState.suppress(wrong: unit.wrong, right: unit.right)
         if fieldLearns { dictionary.recordRetroactiveUndone(wrong: unit.wrong, right: unit.right) }
         retroactiveState.reapplyUnit = unit
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         showRetroactiveBar()
         return true
@@ -2492,7 +2494,7 @@ final class KeyboardViewController: UIInputViewController {
         if !edit.insertText.isEmpty { textDocumentProxy.insertText(edit.insertText) }
         retroactiveState.unsuppress(wrong: unit.wrong, right: unit.right)
         retroactiveState.liveUndo = unit
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         showRetroactiveBar()
         return true
@@ -2633,7 +2635,7 @@ final class KeyboardViewController: UIInputViewController {
         revert = .init(anchor: typingAnchor(), original: match.typed, correction: match.replacement,
                        inserted: inserted, learns: false, shortcut: true)
         if !fieldKind.isNumberPad { keyboardPage = .letters }
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2905,7 +2907,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if emoji != nil { emojiHistory.record(choice) }
         lastSpace = .distantPast
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2938,7 +2940,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             clearSuggestions()
             restoreOriginal(edit)
-            updateShift(); rebuildKeys(); refreshClipboardOffer()
+            updateShift(); rebuildKeys(); refreshFieldOffers()
             syncNeuralTypingLM()
             refreshSuggestions()
             return
@@ -2997,7 +2999,7 @@ final class KeyboardViewController: UIInputViewController {
             if learn, fieldLearns { dictionary.recordPicked(typed: word.word, final: chosen) } else { dictionary.didFinish(nil) }
         }
         lastSpace = .distantPast
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
     }
 
@@ -3124,7 +3126,7 @@ final class KeyboardViewController: UIInputViewController {
                 + candidates.dropFirst().map { self.dictionary.textReplacement(for: $0) ?? $0 }
             for item in readings where item != first && !alternatives.contains(item) { alternatives.append(item) }
             self.swipedWord = SwipedWord(inserted: inserted, word: first, alternatives: Array(alternatives.prefix(3)))
-            self.updateShift(); self.rebuildKeys(); self.refreshClipboardOffer()
+            self.updateShift(); self.rebuildKeys(); self.refreshFieldOffers()
             self.syncNeuralTypingLM()
             self.refreshSuggestions()
             self.drainDeferredInputs()
@@ -3265,14 +3267,14 @@ final class KeyboardViewController: UIInputViewController {
         let route = KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType)
         keyboardPage = route.initialPage == .numbers ? .numbers : .letters
         emojiPicker?.showResults([])
-        updateSurfaces(); updateShift(); rebuildKeys(); refreshClipboardOffer(); refreshSuggestions()
+        updateSurfaces(); updateShift(); rebuildKeys(); refreshFieldOffers(); refreshSuggestions()
     }
 
     private func insertEmoji(_ emoji: String, preferredBase: String? = nil) {
         guard isVisible else { return }
         clearSuggestions(); hideUndo(); hideAllowPasteNotice(); revert = nil; retroactiveState.cursorMoved(); finishedWord = nil; wordTaps = []; swipedWord = nil
         dictionary.touch?.learner.forget(); textDocumentProxy.insertText(emoji)
-        refreshClipboardOffer()
+        refreshFieldOffers()
         guard !secureField else { return }
         // The emoji keyboard's recent emoji update the next time it opens, as on Apple's keyboard.
         emojiHistory.record(emoji, preferredBase: preferredBase)
@@ -3442,7 +3444,7 @@ final class KeyboardViewController: UIInputViewController {
         let route = KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType)
         keyboardPage = route.initialPage == .numbers ? .numbers : .letters
         capsLock = false
-        updateSurfaces(); updateShift(); rebuildKeys(); refreshClipboardOffer(); refreshSuggestions()
+        updateSurfaces(); updateShift(); rebuildKeys(); refreshFieldOffers(); refreshSuggestions()
     }
 
     // MARK: Recent Dictations actions
@@ -3498,20 +3500,25 @@ final class KeyboardViewController: UIInputViewController {
             && (textDocumentProxy.selectedText ?? "").isEmpty
     }
 
-    /// Updates the Keyboard Bar's Paste and Code from Messages buttons using pasteboard metadata
-    /// only (never reads `.string` until Paste is tapped).
-    private func refreshClipboardOffer() {
+    /// Empty-field actions and guidance share the same visibility and text checks.
+    /// Paste only needs pasteboard metadata until the user taps it.
+    private func refreshFieldOffers() {
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive else {
+            bar.showsAutoFillHint = false
             bar.clipboardOffer = nil
             return
         }
         let proxy = textDocumentProxy
         let contentType: UITextContentType? = proxy.textContentType ?? nil
+        let empty = fieldIsEmpty
+        let loginField = contentType == .username || contentType == .emailAddress
+            || (contentType?.rawValue.isEmpty != false && proxy.keyboardType == .emailAddress)
+        bar.showsAutoFillHint = empty && loginField && proxy.isSecureTextEntry != true
         bar.clipboardOffer = clipboardTracker.offer(
             textContentType: contentType,
             keyboardType: proxy.keyboardType,
             autocorrectionType: proxy.autocorrectionType,
-            fieldIsEmpty: fieldIsEmpty,
+            fieldIsEmpty: empty,
             hasFullAccess: fullAccess
         )
     }
@@ -3525,7 +3532,7 @@ final class KeyboardViewController: UIInputViewController {
         let pasteboard = UIPasteboard.general
         let snap = KeyboardClipboardTracker.snapshot(of: pasteboard, bypassCache: true)
         guard snap.holdsPasteableText else {
-            refreshClipboardOffer()
+            refreshFieldOffers()
             return
         }
         let start = ProcessInfo.processInfo.systemUptime
@@ -3536,7 +3543,7 @@ final class KeyboardViewController: UIInputViewController {
         let pointsToSetting = clipboardTracker.shouldPointToAllowPaste(readDuration: readDuration, refused: refused)
         guard let text, pasteboard.changeCount == snap.changeCount else {
             if pointsToSetting { showAllowPasteNotice() }
-            refreshClipboardOffer()
+            refreshFieldOffers()
             return
         }
         let changeCount = snap.changeCount
@@ -3558,7 +3565,7 @@ final class KeyboardViewController: UIInputViewController {
         updateShift()
         rebuildKeys()
         if pointsToSetting { showAllowPasteNotice() }
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -3825,7 +3832,7 @@ final class KeyboardViewController: UIInputViewController {
         initialDeletedText = nil
         isDeleting = false
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         refreshSuggestions()
     }
 }

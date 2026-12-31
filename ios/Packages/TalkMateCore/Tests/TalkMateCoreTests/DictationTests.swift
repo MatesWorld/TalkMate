@@ -104,9 +104,11 @@ import Testing
 }
 
 @Test func wordsAreTheTextBetweenWhitespace() {
-    let ascii = (0..<128).map { String(UnicodeScalar(UInt8($0))) }
-    let texts = ascii + ascii.map { "a\($0)b" } + ascii.map { "\($0)a\($0)\($0)b\($0)" } + [
-        "", " ", "one", " one  two\r\nthree\n\n", "it’s — fine", "a\u{A0}b", "a \u{301}b c", "你好 世界", "👋 hi", "plain then café au lait"
+    // Every ASCII and Latin character, the general punctuation with its unusual spaces, and marks that join.
+    let characters = [0..<0x250, 0x300..<0x310, 0x2000..<0x2070, 0xFE00..<0xFE10].joined()
+        .compactMap { UnicodeScalar(UInt32($0)).map { String($0) } }
+    let texts = characters.flatMap { ["\($0)", "a\($0)b", " \($0) ", "\($0)a\($0)\($0)b\($0)", "é \($0)’", "\r\n\($0)\n—\($0)\r\n"] } + [
+        "", " ", "one", " one  two\r\nthree\n\n", "“It’s” — fine…", "café – déjà vu", "a \u{301}b c", "你好 世界", "👋 hi", "👩‍👩‍👧 ok"
     ]
     for text in texts {
         #expect(DictationStats.wordCount(text) == text.split(whereSeparator: \.isWhitespace).count, "\(text.debugDescription)")

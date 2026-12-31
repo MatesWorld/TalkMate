@@ -67,15 +67,21 @@ public struct DictationStats: Equatable, Sendable {
         bestStreak = best
     }
 
-    /// The runs of text between whitespace. A text that is all ASCII is counted by its
-    /// bytes, which is much faster and gives the same count.
+    /// The runs of text between whitespace. Splitting reads whole characters, which is slow, so text
+    /// made only of characters that are one scalar each is counted by its scalars, with the same count.
     static func wordCount(_ text: String) -> Int {
         var words = 0, inWord = false
-        for byte in text.utf8 {
-            guard byte < 0x80 else { return text.split(whereSeparator: \.isWhitespace).count }
-            let isSpace = byte == 0x20 || (0x09...0x0D).contains(byte)
-            if !isSpace, !inWord { words += 1 }
-            inWord = !isSpace
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x20, 0x09...0x0D:
+                inWord = false
+            // ASCII, the accented Latin letters, and dashes, curly quotes, bullets and the ellipsis.
+            case 0..<0x80, 0xC0...0x24F, 0x2010...0x2027:
+                if !inWord { words += 1 }
+                inWord = true
+            default:
+                return text.split(whereSeparator: \.isWhitespace).count
+            }
         }
         return words
     }

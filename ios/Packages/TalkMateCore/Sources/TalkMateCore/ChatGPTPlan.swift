@@ -38,7 +38,7 @@ public enum ChatGPTPlan {
     /// The name Usage keeps these requests under, as ServeMate names the same plan.
     public static let provider = "chatgpt"
     /// What Settings and the logs call it.
-    public static let name = "ChatGPT plan"
+    public static let name = "ChatGPT subscription"
 
     /// A new name for this installation, kept for as long as it lasts and sent with every
     /// sign-in. It says nothing about the user or the device.
@@ -135,9 +135,9 @@ public enum ChatGPTFailure: String, Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .signIn: "ChatGPT needs you to sign in again."
-        case .notEligible: "This ChatGPT account can’t use its plan in TalkMate."
-        case .usageLimit: "Usage limit reached. Review your plan or TalkMate’s limit in ChatGPT settings."
-        case .unavailable: "ChatGPT couldn’t check your plan. Try again later."
+        case .notEligible: "This ChatGPT account can’t use its subscription in TalkMate."
+        case .usageLimit: "Usage limit reached. Review your subscription or TalkMate’s limit in ChatGPT settings."
+        case .unavailable: "ChatGPT couldn’t check your subscription. Try again later."
         case .notAllowed: "ChatGPT didn’t allow this request."
         case .timedOut: "ChatGPT took too long to answer."
         case .failed: "ChatGPT did not answer as expected."
@@ -496,7 +496,7 @@ public enum ChatGPTSignInFailure: Error, Equatable, Sendable {
         switch self {
         case .cancelled: nil
         case .declined: "ChatGPT wasn’t connected."
-        case .planNotAllowed: "TalkMate needs your permission to use your ChatGPT plan. Try again and allow it."
+        case .planNotAllowed: "TalkMate needs your permission to use your ChatGPT subscription. Try again and allow it."
         case .otherAccount: "That’s a different ChatGPT account from the one connected before. To connect it, choose Use a different account."
         case .offline: "Couldn’t reach ChatGPT. Check your connection and try again."
         case .failed: "Couldn’t connect ChatGPT. Try again."

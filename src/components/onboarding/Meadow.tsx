@@ -79,6 +79,7 @@ const SHAPES = {
   back: "M20 12H4m7-7-7 7 7 7",
   done: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0M8 12l3 3 5-6",
   open: "M8 5H4v15h15v-4M13 4h7v7m0-7L9 15",
+  down: "m6 9 6 6 6-6",
 };
 
 /** The Meadow's line icons. The arrows point the way the language reads. */
@@ -105,10 +106,20 @@ export function MeadowIcon({ shape }: { shape: keyof typeof SHAPES }) {
 export const plain = (text: string) => text.replace(/<\/?\d+>/g, "");
 
 /** A screen's headline. `<0>…</0>` in the translation is its serif accent. */
-export function Heading({ i18nKey }: { i18nKey: string }) {
+export function Heading({
+  i18nKey,
+  values,
+}: {
+  i18nKey: string;
+  values?: Record<string, string>;
+}) {
   return (
     <h1 className="setup-heading" aria-live="polite">
-      <Trans i18nKey={i18nKey} components={[<em key="accent" />]} />
+      <Trans
+        i18nKey={i18nKey}
+        values={values}
+        components={[<em key="accent" />]}
+      />
     </h1>
   );
 }
@@ -119,7 +130,7 @@ export function Copy({
   children,
   ...data
 }: {
-  layout?: "welcome" | "split" | "testing" | "lesson";
+  layout?: "welcome" | "split" | "testing" | "lesson" | "ai";
   children: ReactNode;
   style?: CSSProperties;
   "data-state"?: string;

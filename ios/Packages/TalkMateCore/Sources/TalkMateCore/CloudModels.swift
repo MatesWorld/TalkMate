@@ -64,7 +64,7 @@ public struct SignedList: Sendable {
         modelsUpdated = list.modelsUpdated
         var providers: [String: APIModels] = [:]
         for provider in list.providers {
-            providers[provider.id] = APIModels(provider.models.map { APIModel($0.id, $0.name) }, standard: provider.default)
+            providers[provider.id] = APIModels(provider.models.map { APIModel($0.id, $0.name, fast: $0.fast) }, standard: provider.default)
         }
         self.providers = providers
         chatInstructions = list.chatInstructions
@@ -123,9 +123,10 @@ public enum CloudModels {
     /// The built-in models, the standard one first, as ServeMate lists them.
     static func builtIn(_ provider: APIProvider) -> APIModels {
         let models: [APIModel] = switch provider {
-        case .openai: [.init("gpt-6.3-astra", "GPT-6.3 Astra"), .init("gpt-6.2-sol", "GPT-6.2 Sol"), .init("gpt-6.1-terra", "GPT-6.1 Terra")]
-        case .claude: [.init("claude-haiku-5-5", "Haiku 5.5"), .init("claude-opus-5-5", "Opus 5.5"),
-                       .init("claude-sonnet-5-5", "Sonnet 5.5"), .init("claude-fable-5-2", "Fable 5.2")]
+        case .openai: [.init("gpt-6.3-astra", "GPT-6.3 Astra", fast: true), .init("gpt-6.2-sol", "GPT-6.2 Sol", fast: true),
+                       .init("gpt-6.1-terra", "GPT-6.1 Terra", fast: true)]
+        case .claude: [.init("claude-haiku-5-5", "Haiku 5.5"), .init("claude-opus-5-5", "Opus 5.5", fast: true),
+                       .init("claude-sonnet-5-5", "Sonnet 5.5"), .init("claude-fable-5-2", "Fable 5.2", fast: true)]
         case .gemini: [.init("gemini-3.8-flash", "Gemini 3.8 Flash"), .init("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite")]
         }
         return APIModels(models, standard: nil)!

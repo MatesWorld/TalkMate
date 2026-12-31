@@ -372,6 +372,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Zpřístupnění",
         "input": "Psaní",
+        "ai": "Vaše AI",
         "practice": "Nácvik"
       },
       "welcome": {
@@ -399,6 +400,15 @@
         "ask": "Nechte TalkMate <0>psát za vás.</0>",
         "help": "Povolte vstup z klávesnice, aby TalkMate mohl psát tam, kde máte kurzor.",
         "allow": "Povolit"
+      },
+      "ai": {
+        "ask": "Použijte <0>vlastní AI.</0>",
+        "ready": "{{name}} je <0>připraveno.</0>",
+        "installAndSignIn": "Nainstalovat a přihlásit se",
+        "waiting": "Čekání na prohlížeč…",
+        "pasteCode": "Vložte kód",
+        "openAgain": "Znovu otevřít prohlížeč",
+        "connected": "Připojeno"
       },
       "download": {
         "downloading": "Připravujeme <0>diktování.</0>",

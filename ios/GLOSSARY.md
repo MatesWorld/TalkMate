@@ -84,6 +84,9 @@ _Avoid_: Add to Vocabulary
 
 ## Settings
 
+**Your AI**:
+The step of setup headed "Bring your own AI", as in the root glossary. ChatGPT connects with the **ChatGPT subscription** or an OpenAI key, Claude and Gemini with a key (**API keys**). An OpenAI or Gemini key does speech and cleanup; the subscription and Claude only clean. The last one connected is the one used.
+
 **Finish setup**:
 The dark banner at the top of Settings while a model this iPhone needs is still to download or the keyboard is not set up, and the page it opens, which lists only what is left. The banner goes once nothing is left. A job that a provider does with the user's **API keys** needs no model, and neither does cleanup while AI Text Cleanup is off.
 
@@ -116,21 +119,21 @@ _Avoid_: Disconnect, Unpair
 ## API keys
 
 **API keys**:
-The page in Settings where the user adds and removes their own OpenAI, Gemini or Claude key. It says what uses each key; the **Model Picker** chooses what uses it. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider.
+The page in Settings where the user adds and removes their own OpenAI, Gemini or Claude key. It says what uses each key; the **Model Picker** chooses what uses it. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider. Cleanup is always asked to run Fast on a model that offers it, which the provider charges more for.
 _Avoid_: personal API, BYOK (in what the user reads)
 
 **Model Picker**:
-The sheet that opens from Speech model in Settings › Dictation or from Model in Settings › AI Text Cleanup. It lists the iPhone's own models under On this iPhone, then, for cleanup, the **ChatGPT plan** under With your ChatGPT plan, then the **Provider Cards** under With your API key. One card is chosen among them all. While a provider is chosen, the iPhone's own saved model runs if the provider fails. Choosing one of the iPhone's own models stops using the provider for that job only.
+The sheet that opens from Speech model in Settings › Dictation or from Model in Settings › AI Text Cleanup. It lists the iPhone's own models under On this iPhone, then, for cleanup, the **ChatGPT subscription** under With your ChatGPT subscription, then the **Provider Cards** under With your API key. One card is chosen among them all. While a provider is chosen, the iPhone's own saved model runs if the provider fails. Choosing one of the iPhone's own models stops using the provider for that job only.
 
 **Provider Card**:
 OpenAI, Gemini or Claude in a **Model Picker**. Claude is only for cleanup. Without a key, it opens **Add key**. The chosen card shows **Live** for speech or the provider's model for cleanup. Gemini speech also shows **Transcription**.
 
-**ChatGPT plan**:
-The plan of the ChatGPT account the user signs in to, used for **AI Text Cleanup** in place of an API key. It is offered only in a build with `CHATGPT_SIGN_IN` on. The user connects it from its card in the cleanup **Model Picker** or from **API keys**: **Connect ChatGPT** says what is sent, then OpenAI's own page signs them in. Only text goes to it, never a recording, and nothing goes through TalkMate's servers. The sign-in is kept in this device's Keychain, shared with the keyboard so a dictation can be cleaned, and is never synced. Cleanup counts towards the plan's usage, which the user sees and limits at OpenAI through Manage usage. A cleanup it cannot do falls back to the iPhone's own model, never to an API key. Disconnect in **API keys** signs out on this device at once, online or not, asks OpenAI to end the sign-in and changes nothing else. When OpenAI cannot confirm it, API keys says so with the way to ChatGPT's own settings. After a disconnect only the IDs OpenAI gave the connection stay, never a token or the address, so the same account connects again without a new registration at OpenAI.
-_Avoid_: ChatGPT key, ChatGPT login, subscription (in what the user reads)
+**ChatGPT subscription**:
+The subscription of the ChatGPT account the user signs in to, used for **AI Text Cleanup** in place of an API key. It is offered only in a build with `CHATGPT_SIGN_IN` on. The user connects it from its card in the cleanup **Model Picker** or from **API keys**: **Connect ChatGPT** opens OpenAI's own page, which signs them in. Only text goes to it, never a recording, and nothing goes through TalkMate's servers. The sign-in is kept in this device's Keychain, shared with the keyboard so a dictation can be cleaned, and is never synced. Cleanup counts towards the subscription's usage, which the user sees and limits at OpenAI through Manage usage. A cleanup it cannot do falls back to the iPhone's own model, never to an API key. Disconnect in **API keys** signs out on this device at once, online or not, asks OpenAI to end the sign-in and changes nothing else. When OpenAI cannot confirm it, API keys says so with the way to ChatGPT's own settings. After a disconnect only the IDs OpenAI gave the connection stay, never a token or the address, so the same account connects again without a new registration at OpenAI.
+_Avoid_: ChatGPT key, ChatGPT login, ChatGPT plan (in what the user reads, except where OpenAI's guidelines give the words: "You’re using your ChatGPT plan" on the first sign-in, and the label beside Manage usage)
 
 **Connect ChatGPT**:
-The sheet that connects the **ChatGPT plan**. It says what goes to OpenAI before anything is sent. Continue with ChatGPT opens OpenAI's sign-in in the system browser. When this device was connected before, it signs in to that account again, and Use a different account connects any other in its place. Signed in, the plan cleans up. The first time, the sheet says so with Got it; later sign-ins close it. Closed, declined or failed, nothing changes.
+The sheet that connects the **ChatGPT subscription**. Continue with ChatGPT opens OpenAI's sign-in in the system browser. When this device was connected before, it signs in to that account again, and Use a different account connects any other in its place. Signed in, the subscription cleans up. The first time, the sheet says so with Got it; later sign-ins close it. Closed, declined or failed, nothing changes.
 
 **Transcription**:
 How Gemini handles live speech and recordings. **Smart** is the default. Gemini cleans up the words and can follow spoken edits in the same request. **Verbatim** lets the user choose a separate cleanup model or turn off **AI Text Cleanup**. A **Connected Computer** uses its own choice.

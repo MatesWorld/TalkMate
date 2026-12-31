@@ -56,7 +56,6 @@ const names: Record<string, string> = {
   gemini_api: "Gemini",
 };
 const methods: Record<string, string> = {
-  chatgpt: "Regular",
   codex: "Codex",
   claude_code: "Claude Code",
   antigravity: "Antigravity",
@@ -74,17 +73,23 @@ export const combined = (
   (route === "openai_api" && realtime);
 export const available = (p: Provider, speech: boolean) =>
   p.ready && (!speech || api(p.id) || !!p.dictation_model);
-const groups = [
+/** Each brand's ways to connect, the plan before the API key. */
+export const groups = [
   ["chatgpt", "codex", "openai_api"],
   ["claude_code", "claude_api"],
   ["antigravity", "gemini_api"],
 ];
+/** What a way to connect is called beside its brand's others. */
+export const methodName = (id: string, t: (key: string) => string) =>
+  methods[id] ??
+  t(api(id) ? "settings.aiModels.cloud.key" : "usage.subscription");
 export function useRoutes<P extends Provider>(
   providers: P[],
   speech: boolean,
   active: string | null | undefined,
   choose: (id: string) => void,
 ) {
+  const { t } = useTranslation();
   const [browsing, setBrowsing] = useState<Record<string, string>>({});
   useEffect(() => setBrowsing({}), [active]);
   const extra = speech
@@ -113,9 +118,10 @@ export function useRoutes<P extends Provider>(
         routes[0];
       const switcher = routes.length > 1 && (
         <Segments
+          byText
           label={name}
           value={provider.id}
-          options={routes.map((p) => [p.id, methods[p.id] ?? "API"])}
+          options={routes.map((p) => [p.id, methodName(p.id, t)])}
           change={(id) => {
             setBrowsing({ ...browsing, [name]: id });
             if (routes.some((p) => p.id === id && available(p, speech)))
@@ -142,6 +148,7 @@ function Segments({
   disabled,
   labelledBy,
   describedBy,
+  byText,
 }: {
   label: string;
   options: [string, string][];
@@ -151,6 +158,9 @@ function Segments({
   /** A visible label and explanation, when not in a settings row. */
   labelledBy?: string;
   describedBy?: string;
+  /** Shares the width by the length of each name, not equally, so a long
+      one such as "Subscription" fits. */
+  byText?: boolean;
 }) {
   const helpId = useContext(RowHelpId);
   return (
@@ -168,7 +178,7 @@ function Segments({
     >
       {options.map(([id, label]) => (
         <ToggleGroupItem
-          className="min-w-0 px-1 text-small"
+          className={`min-w-0 px-1 text-small ${byText ? "flex-auto" : ""}`}
           key={id}
           value={id}
           disabled={disabled === id}

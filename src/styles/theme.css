@@ -33,6 +33,9 @@
   --dark-color-surface: #171414;
   --light-color-surface-raised: #f1f1f1;
   --dark-color-surface-raised: #201d1d;
+  /* The chosen segment on a raised card */
+  --light-color-surface-selected: #ffffff;
+  --dark-color-surface-selected: #322e2e;
   /* Modal panels and their text fields */
   --light-color-modal: #ffffff;
   --dark-color-modal: #201d1d;
@@ -203,6 +206,7 @@
   --color-canvas: var(--light-color-canvas);
   --color-surface: var(--light-color-surface);
   --color-surface-raised: var(--light-color-surface-raised);
+  --color-surface-selected: var(--light-color-surface-selected);
   --color-modal: var(--light-color-modal);
   --color-modal-field: var(--light-color-modal-field);
   --color-surface-field: var(--light-color-surface-field);
@@ -260,6 +264,7 @@
     --color-canvas: var(--dark-color-canvas);
     --color-surface: var(--dark-color-surface);
     --color-surface-raised: var(--dark-color-surface-raised);
+    --color-surface-selected: var(--dark-color-surface-selected);
     --color-modal: var(--dark-color-modal);
     --color-modal-field: var(--dark-color-modal-field);
     --color-surface-field: var(--dark-color-surface-field);
@@ -317,6 +322,7 @@
   --color-canvas: var(--dark-color-canvas);
   --color-surface: var(--dark-color-surface);
   --color-surface-raised: var(--dark-color-surface-raised);
+  --color-surface-selected: var(--dark-color-surface-selected);
   --color-modal: var(--dark-color-modal);
   --color-modal-field: var(--dark-color-modal-field);
   --color-surface-field: var(--dark-color-surface-field);

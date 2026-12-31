@@ -363,6 +363,7 @@
         "microphone": "מיקרופון",
         "accessibility": "נגישות",
         "input": "הקלדה",
+        "ai": "ה-AI שלכם",
         "practice": "תרגול"
       },
       "welcome": {
@@ -390,6 +391,15 @@
         "ask": "תן ל-TalkMate <0>להקליד בשבילך.</0>",
         "help": "אפשר קלט מקלדת כדי ש-TalkMate יוכל להקליד במקום שבו נמצא הסמן.",
         "allow": "אפשר"
+      },
+      "ai": {
+        "ask": "השתמשו <0>ב-AI שלכם.</0>",
+        "ready": "{{name}} <0>מוכן.</0>",
+        "installAndSignIn": "התקנה והתחברות",
+        "waiting": "ממתין לדפדפן…",
+        "pasteCode": "הדביקו את הקוד",
+        "openAgain": "פתיחת הדפדפן שוב",
+        "connected": "מחובר"
       },
       "download": {
         "downloading": "מכין את <0>ההכתבה.</0>",

@@ -32,6 +32,12 @@ struct OnboardingView: View {
             case .welcome: Welcome(start: start)
             case .keyboard: keyboard
             case .microphone: microphone
+            case .ai:
+                ChooseAI(next: {
+                    advance(from: .ai)
+                    // Another choice may have stopped a download this one needs.
+                    startDownload()
+                })
             case .firstDictation:
                 FirstDictation(coordinator: coordinator, first: firstSample, openSettings: openSettings, skip: finish) {
                     triedOffline = $0
@@ -167,7 +173,7 @@ struct OnboardingView: View {
     }
 
     #if DEBUG
-    /// `-onboardingPreview welcome|keyboard|microphone|firstDictation|done` opens a screen directly for
+    /// `-onboardingPreview welcome|keyboard|microphone|ai|firstDictation|done` opens a screen directly for
     /// screenshots, `-onboardingDenied` shows the microphone turned off, and `-onboardingSpoken` and
     /// `-onboardingWritten` fill in a dictation's result. `-onboardingPhase` picks that screen's phase:
     /// `switch|downloading|failed|speak`, `-onboardingSample` which sentence
@@ -183,6 +189,7 @@ struct OnboardingView: View {
         case "welcome": step = .welcome
         case "keyboard": step = .keyboard
         case "microphone": step = .microphone
+        case "ai": step = .ai
         case "firstDictation": step = .firstDictation
         case "done": step = .done
         default: break
@@ -728,6 +735,126 @@ private struct KeyboardSteps: View {
 
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds))
+    }
+}
+
+// MARK: Your AI
+
+/// Offers the user's own AI in place of this device's models. Each row opens a sheet that connects
+/// it. What it is then used for is never asked (`PersonalAPIChoice.setUp`).
+private struct ChooseAI: View {
+    let next: () -> Void
+    @State private var connected: APIProvider?
+    @State private var connecting: APIProvider?
+
+    private static let providers: [APIProvider] = [.openai, .claude, .gemini]
+
+    var body: some View {
+        SetupPage(step: .ai, title: SetupHeading("Bring your", "own\u{00A0}AI"), detail: nil) {
+            VStack(spacing: 0) {
+                ForEach(Self.providers) { provider in
+                    if provider != Self.providers.first { Divider().padding(.horizontal, 16) }
+                    row(provider)
+                }
+            }
+            .setupCard()
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        } actions: {
+            if connected == nil {
+                Button("Not now", action: next).buttonStyle(SetupLinkStyle())
+                    .frame(maxWidth: .infinity, minHeight: 54)
+            } else {
+                Button("Continue", action: next).buttonStyle(SetupButtonStyle())
+            }
+        }
+        .onAppear { connected = PersonalAPI.choice.connected }
+        .onReceive(NotificationCenter.default.publisher(for: APIKeys.changed).receive(on: RunLoop.main)) { _ in
+            connected = PersonalAPI.choice.connected
+        }
+        .sheet(item: $connecting) { provider in
+            ConnectAI(provider: provider) { connecting = nil }.preferredColorScheme(.dark)
+        }
+    }
+
+    private func row(_ provider: APIProvider) -> some View {
+        Button { connecting = provider } label: {
+            HStack(spacing: 14) {
+                Icon(provider.icon, size: 24)
+                Text(provider == .openai ? "ChatGPT" : provider.name).font(.sans(.body, .semibold))
+                Spacer(minLength: 0)
+                if provider == connected {
+                    Icon(.checkmarkCircle, size: 22).foregroundStyle(SetupInk.added)
+                } else {
+                    Icon(.chevronRight, size: 18).foregroundStyle(SetupInk.quiet)
+                }
+            }
+            .foregroundStyle(Palette.onInk)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(provider == connected ? "Connected" : "")
+    }
+}
+
+/// Connects one AI in setup: with a key, or for ChatGPT with the user's subscription where this
+/// build offers it.
+private struct ConnectAI: View {
+    let provider: APIProvider
+    let close: () -> Void
+    @State private var subscription: Bool
+    @State private var step = ChatGPTSignInStep.asking
+    /// Enough for the buttons at any text size. The rest scrolls, or the sheet is pulled up.
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 300
+
+    init(provider: APIProvider, close: @escaping () -> Void) {
+        (self.provider, self.close) = (provider, close)
+        _subscription = State(initialValue: provider == .openai && ChatGPT.offered)
+    }
+
+    private var choosesMethod: Bool { provider == .openai && ChatGPT.offered }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if step == .connected { ChatGPTConnected(close: close) } else {
+                        if choosesMethod {
+                            SegmentedChoice(selection: $subscription, options: [true, false], title: { $0 ? "Subscription" : "API key" })
+                                .disabled(step == .signingIn)
+                        }
+                        if subscription {
+                            ChatGPTSignInForm(step: $step, use: { $0 = $0.setUp(with: .openai, subscription: true) }, close: close)
+                        } else {
+                            APIKeyForm(provider: provider) { key in
+                                guard APIKeys.save(key, for: provider) else { return false }
+                                PersonalAPI.change { $0 = $0.setUp(with: provider) }
+                                return true
+                            } saved: {
+                                close()
+                            } extra: {
+                                EmptyView()
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 24)
+                .readableWidth()
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Palette.sheet.ignoresSafeArea())
+            .navigationTitle(provider == .openai ? "ChatGPT" : "\(provider.name) API key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if step != .connected {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close).disabled(step == .signingIn) }
+                }
+            }
+        }
+        .tint(Palette.accent)
+        .interactiveDismissDisabled(step == .signingIn)
+        .presentationDetents([.height(height), .large])
     }
 }
 

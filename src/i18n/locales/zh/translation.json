@@ -354,6 +354,7 @@
         "microphone": "麦克风",
         "accessibility": "辅助功能",
         "input": "输入",
+        "ai": "你的 AI",
         "practice": "练习"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "让 TalkMate <0>替你打字。</0>",
         "help": "允许键盘输入，TalkMate 才能在光标所在位置打字。",
         "allow": "允许"
+      },
+      "ai": {
+        "ask": "使用你<0>自己的 AI。</0>",
+        "ready": "{{name}} 已<0>就绪。</0>",
+        "installAndSignIn": "安装并登录",
+        "waiting": "正在等待浏览器…",
+        "pasteCode": "粘贴代码",
+        "openAgain": "重新打开浏览器",
+        "connected": "已连接"
       },
       "download": {
         "downloading": "正在准备<0>听写。</0>",

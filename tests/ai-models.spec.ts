@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { reactBoot } from "./reactBoot";
 import { test, expect, type Page } from "@playwright/test";
 import {
@@ -592,7 +593,7 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
 
   // Direct ChatGPT stays separate and selectable for text-only cleanup too.
   const listAgain = await openModels(page, "Cleanup");
-  await listAgain.getByText("Regular", { exact: true }).click();
+  await listAgain.getByText("Subscription", { exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "Cleanup", exact: true }),
   ).toHaveText("ChatGPT");
@@ -806,7 +807,7 @@ test("installed CLI providers show action-only Refresh and Update now UI without
 });
 
 test(
-  "compact action-only provider header fits untruncated name and icons in 216px pane, omits version/status labels, and keeps keyboard access",
+  "compact action-only provider header fits untruncated name and icons in 260px pane, omits version/status labels, and keeps keyboard access",
   { tag: "@webkit" },
   async ({ page }) => {
     const status = aiModelsStatus();
@@ -855,7 +856,7 @@ test(
 
     // 1. Speech dropdown — ChatGPT:
     //    minimal single-row header with untruncated title + Refresh & Sign out icons
-    //    inside 216px pane, no version strings, no signed-in/account text or dot.
+    //    inside 260px pane, no version strings, no signed-in/account text or dot.
     const speechList = await openModels(page, "Speech");
     await speechList
       .getByRole("option", { name: "ChatGPT", exact: true })
@@ -896,7 +897,7 @@ test(
     const refreshBox = (await speechRefresh.boundingBox())!;
     const signOutBox = (await speechSignOut.boundingBox())!;
 
-    expect(Math.round(paneBox.width)).toBe(216);
+    expect(Math.round(paneBox.width)).toBe(260);
     expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(metersBox.y + 1);
     // Title, Refresh, and Sign out sit on the same line, within the pane, untruncated.
     expect(refreshBox.x).toBeGreaterThanOrEqual(
@@ -978,7 +979,7 @@ test(
       cleanupHeader.getByRole("button", { name: "Sign out" }),
     ).toHaveAttribute("title", "Sign out");
 
-    // Codex in Cleanup: untruncated title + Refresh & Sign out on one line in 216px pane.
+    // Codex in Cleanup: untruncated title + Refresh & Sign out on one line in 260px pane.
     await cleanupList
       .getByRole("option", { name: "ChatGPT", exact: true })
       .hover();
@@ -1000,7 +1001,7 @@ test(
     const ccHeadingBox = (await cleanupCodexHeading.boundingBox())!;
     const ccRefreshBox = (await cleanupCodexRefresh.boundingBox())!;
     const ccSignOutBox = (await cleanupCodexSignOut.boundingBox())!;
-    expect(Math.round(ccPaneBox.width)).toBe(216);
+    expect(Math.round(ccPaneBox.width)).toBe(260);
     expect(ccHeaderBox.y + ccHeaderBox.height).toBeLessThanOrEqual(
       ccMetersBox.y + 1,
     );
@@ -1021,7 +1022,7 @@ test(
       ),
     ).toBe(true);
 
-    await cleanupDetails.getByText("Regular", { exact: true }).click();
+    await cleanupDetails.getByText("Subscription", { exact: true }).click();
     // Direct ChatGPT icon sign-out calls sign_out_chatgpt directly without confirmation.
     await cleanupList
       .getByRole("option", { name: "ChatGPT", exact: true })
@@ -2228,7 +2229,7 @@ test("GPT live, recorded speech and Gemini modes keep the standalone cleanup cho
   const list = await openModels(page, "Speech");
   await list.getByRole("option", { name: "Gemini", exact: true }).hover();
   await expect(list.getByRole("heading", { name: "Gemini" })).toBeVisible();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await expect(list.getByText("Stored key")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker("Speech model")).toHaveText("Gemini Transcribe Live 1");
@@ -2323,7 +2324,7 @@ test("one ChatGPT row selects Codex cleanup models and supported effort independ
   await mountAiModels(page, status);
   const list = await openModels(page, "Cleanup");
   await expect(list.getByRole("option", { name: "ChatGPT" })).toHaveCount(1);
-  for (const label of ["Regular", "Codex", "API"])
+  for (const label of ["Subscription", "Codex", "API key"])
     await expect(list.getByText(label, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const model = page.getByRole("combobox", { name: "Cleanup model" });
@@ -2342,11 +2343,44 @@ test("one ChatGPT row selects Codex cleanup models and supported effort independ
   await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   await expect(effort).toHaveCount(0);
   await openModels(page, "Speech");
-  await speech.getByText("API", { exact: true }).click();
+  await speech.getByText("API key", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(model).toHaveText("GPT-6 Luna");
   await expect(effort).toHaveText("High");
 });
+test("the names of a provider's sign-in methods fit in every language", async ({
+  page,
+}) => {
+  await mountAiModels(page, cloudFixture());
+  const list = await openModels(page, "Cleanup");
+  await list.getByRole("option", { name: "ChatGPT", exact: true }).hover();
+  const languages = readdirSync("src/i18n/locales");
+  expect(languages.length).toBeGreaterThan(20);
+  const cut: string[] = [];
+  for (const language of languages) {
+    await page.evaluate(async (language) => {
+      const { default: i18n } = await import("/src/i18n/index.ts" as string);
+      await i18n.changeLanguage(language);
+    }, language);
+    const codex = list.getByText("Codex", { exact: true });
+    await expect(codex).toBeVisible();
+    cut.push(
+      ...(await codex.evaluate(
+        (codex, language) =>
+          [...codex.closest("button")!.parentElement!.children]
+            .filter((one) => {
+              const text = document.createRange();
+              text.selectNodeContents(one);
+              return text.getBoundingClientRect().width > one.clientWidth;
+            })
+            .map((one) => `${language}: ${one.textContent}`),
+        language,
+      )),
+    );
+  }
+  expect(cut).toEqual([]);
+});
+
 for (const [allowed, refused, explanation] of [
   [true, false, "Fast uses Claude usage credits."],
   [false, true, "Claude did not allow Fast on this account."],
@@ -2428,7 +2462,7 @@ test("API keys stay masked and only eligible Claude models offer Fast", async ({
   await mountAiModels(page, cloudFixture());
   const list = await openModels(page, "Cleanup");
   await list.getByRole("option", { name: "Claude" }).hover();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await list.getByText("Enter API key").click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("input[type=password]").fill("example-test-key");
@@ -2477,7 +2511,7 @@ test("API keys stay masked and only eligible Claude models offer Fast", async ({
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(list.getByRole("option", { name: "Claude" })).toBeFocused();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await expect(list.getByText("Enter API key")).toBeVisible();
 });
 
@@ -2487,7 +2521,7 @@ test("a new API key is saved and chosen only after its provider accepts it", asy
   await mountAiModels(page, cloudFixture());
   const list = await openModels(page, "Cleanup");
   await list.getByRole("option", { name: "Claude" }).hover();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await list.getByText("Enter API key").click();
   const dialog = page.getByRole("dialog");
   const input = dialog.locator("input[type=password]");
@@ -2557,7 +2591,7 @@ test("a stored key is kept when its replacement is refused, and removing it need
   await mountAiModels(page, cloudFixture());
   let list = await openModels(page, "Cleanup");
   await list.getByRole("option", { name: "Claude" }).hover();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await list.getByText("Enter API key").click();
   const dialog = page.getByRole("dialog");
   const input = dialog.locator("input[type=password]");
@@ -2604,7 +2638,7 @@ test("a speech API key can be corrected and retried after a failed check", async
   await mountAiModels(page, status);
   const list = await openModels(page, "Speech");
   await list.getByRole("option", { name: "ChatGPT", exact: true }).hover();
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await list.getByText("Enter API key").click();
   const dialog = page.getByRole("dialog");
   const input = dialog.locator("input[type=password]");
@@ -2648,7 +2682,7 @@ test("a stored key needs an explicit API choice when Codex is signed out", async
     "true",
   );
   expect(await calls(page)).not.toContain("change_cloud_speech:openai_api");
-  await list.getByText("API", { exact: true }).click();
+  await list.getByText("API key", { exact: true }).click();
   await expect(list.getByText("Stored key")).toBeVisible();
   await expect(
     page.getByRole("combobox", { name: "Speech model", exact: true }),

@@ -354,6 +354,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Hjälpmedel",
         "input": "Skrivning",
+        "ai": "Din AI",
         "practice": "Öva"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Låt TalkMate <0>skriva åt dig.</0>",
         "help": "Tillåt tangentbordsinmatning så att TalkMate kan skriva där markören står.",
         "allow": "Tillåt"
+      },
+      "ai": {
+        "ask": "Använd din <0>egen AI.</0>",
+        "ready": "{{name}} är <0>redo.</0>",
+        "installAndSignIn": "Installera och logga in",
+        "waiting": "Väntar på webbläsaren…",
+        "pasteCode": "Klistra in koden",
+        "openAgain": "Öppna webbläsaren igen",
+        "connected": "Ansluten"
       },
       "download": {
         "downloading": "Förbereder <0>diktering.</0>",

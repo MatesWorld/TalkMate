@@ -443,6 +443,30 @@ struct DictationDraftTests {
         #expect(!secondStale.active)
         #expect(!secondStale.verify(markedOhHi, now: t0 + .milliseconds(8)))
         #expect(!secondStale.finish(in: markedOhHi, now: t0 + .milliseconds(9)))
+
+        // Single-use selection allowance per pending write: after advanceCaret consumes its paired
+        // selectionDidChange (Order B) and BEFORE textDidChange arrives, a second selection pair
+        // from a user tap must NOT reuse pendingTextBracketed to grant a fresh allowance.
+        let secondTapBeforeText = DictationDraft(shortStart)
+        _ = try #require(secondTapBeforeText.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        secondTapBeforeText.noteHostWillChange(isSelection: true)
+        secondTapBeforeText.noteHostWillChange(isSelection: false)
+        #expect(secondTapBeforeText.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(secondTapBeforeText.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        _ = try #require(secondTapBeforeText.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
+        secondTapBeforeText.noteHostWillChange(isSelection: true)
+        secondTapBeforeText.noteHostWillChange(isSelection: false)
+        // Expected selectionDidChange arrives and consumes the single allowance for this write.
+        #expect(!secondTapBeforeText.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
+        #expect(secondTapBeforeText.active)
+        #expect(secondTapBeforeText.pending)
+        // Before textDidChange arrives, user taps the preview's end (second selectionWillChange + selectionDidChange).
+        secondTapBeforeText.noteHostWillChange(isSelection: true)
+        #expect(!secondTapBeforeText.verify(markedOhHi, now: t0 + .milliseconds(13)))
+        #expect(!secondTapBeforeText.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(14)))
+        #expect(!secondTapBeforeText.active)
+        #expect(!secondTapBeforeText.verify(markedOhHi, now: t0 + .milliseconds(15)))
+        #expect(!secondTapBeforeText.finish(in: markedOhHi, now: t0 + .milliseconds(16)))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

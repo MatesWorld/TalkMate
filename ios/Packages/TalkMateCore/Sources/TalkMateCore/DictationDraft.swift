@@ -46,6 +46,13 @@ public final class DictationDraft {
         case marked(String)
     }
 
+    private enum PendingSelectionState {
+        case none
+        case opened
+        case armed
+        case consumed
+    }
+
     /// A skipped or failed local pass must not replace a longer reading
     /// with just its cached prefix. That would reset the word timers.
     public static func reading(windows: [SpeechSeams.Span], completedWindow: Bool,
@@ -83,7 +90,7 @@ public final class DictationDraft {
     ///   during `.marked` invalidates ownership even while a write is pending.
     private var expectedTextEchoes = 0
     private var expectedSelectionEchoes = 0
-    private var pendingSelectionBracketed = false
+    private var pendingSelectionState: PendingSelectionState = .none
     private var pendingTextBracketed = false
     private var unresolvedSelectionChanges = 0
     private var hostSendsSelectionForMark = false
@@ -258,7 +265,7 @@ public final class DictationDraft {
     }
 
     private func armEchoes(now: ContinuousClock.Instant) {
-        pendingSelectionBracketed = false
+        pendingSelectionState = .none
         pendingTextBracketed = false
         let recentText = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(300) } ?? false
         if !recentText {
@@ -271,10 +278,10 @@ public final class DictationDraft {
     }
 
     /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
-    /// (`isSelection: true`). During `.marked`, a selection allowance is granted
-    /// ONLY once BOTH `selectionWillChange` and `textWillChange` have opened while
-    /// `pending == true`, and any open `selectionWillChange` remains unresolved
-    /// across polling until `selectionDidChange` arrives, blocking `finish()`.
+    /// (`isSelection: true`). During `.marked`, a single-use selection allowance
+    /// is granted ONLY once BOTH `selectionWillChange` and `textWillChange` have
+    /// opened while `pending == true`, and any open `selectionWillChange` remains
+    /// unresolved across polling until `selectionDidChange` arrives, blocking `finish()`.
     public func noteHostWillChange(isSelection: Bool) {
         guard active else { return }
         if isSelection {
@@ -283,17 +290,21 @@ public final class DictationDraft {
             if case .probing = phase {
                 hostSendsSelectionForMark = true
             }
-            if hostSendsSelectionForMark, !pendingSelectionBracketed {
-                pendingSelectionBracketed = true
+            if hostSendsSelectionForMark, pendingSelectionState == .none {
                 if case .probing = phase {
+                    pendingSelectionState = .armed
                     expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
                 } else if pendingTextBracketed {
+                    pendingSelectionState = .armed
                     expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+                } else {
+                    pendingSelectionState = .opened
                 }
             }
         } else if pending, !pendingTextBracketed {
             pendingTextBracketed = true
-            if case .marked = phase, hostSendsSelectionForMark, pendingSelectionBracketed {
+            if case .marked = phase, hostSendsSelectionForMark, pendingSelectionState == .opened {
+                pendingSelectionState = .armed
                 expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
             }
         }
@@ -345,7 +356,7 @@ public final class DictationDraft {
                 if !fromHostChange {
                     self.expectedTextEchoes = min(self.expectedTextEchoes + 1, 2)
                 }
-                self.pendingSelectionBracketed = false
+                self.pendingSelectionState = .none
                 self.pendingTextBracketed = false
                 return true
             }
@@ -360,7 +371,7 @@ public final class DictationDraft {
             active = false
             self.previousField = nil
             self.previousPhase = nil
-            self.pendingSelectionBracketed = false
+            self.pendingSelectionState = .none
             self.pendingTextBracketed = false
             return false
         }
@@ -387,7 +398,7 @@ public final class DictationDraft {
         if isSelection, unresolvedSelectionChanges > 0 { unresolvedSelectionChanges -= 1 }
         if pending {
             if isSelection {
-                let currentWriteSelectionAllowance = (pendingSelectionBracketed && pendingTextBracketed) ? 1 : 0
+                let currentWriteSelectionAllowance = pendingSelectionState == .armed ? 1 : 0
                 if case .probing = previousPhase,
                    expectedSelectionEchoes > currentWriteSelectionAllowance,
                    let field, field == previousField {
@@ -399,18 +410,18 @@ public final class DictationDraft {
                     // Never confirm `.marked` (including `advanceCaret`) on a standalone
                     // `selectionDidChange`, since a user tap at the end of the preview
                     // commits the mark with the exact same caret and text. Only tolerate
-                    // `selectionDidChange` when UIKit already opened BOTH `selectionWillChange`
-                    // and `textWillChange` for this same batch, leaving `pending == true` until `textDidChange`.
-                    if hostSendsSelectionForMark, pendingSelectionBracketed, pendingTextBracketed,
+                    // a single `selectionDidChange` when UIKit opened BOTH `selectionWillChange`
+                    // and `textWillChange` for this write, leaving `pending == true` until `textDidChange`.
+                    if hostSendsSelectionForMark, pendingSelectionState == .armed,
                        expectedSelectionEchoes > 0, let field, matchesExpected(field) {
                         expectedSelectionEchoes -= 1
-                        pendingSelectionBracketed = false
+                        pendingSelectionState = .consumed
                         return false
                     }
                     active = false
                     previousField = nil
                     previousPhase = nil
-                    pendingSelectionBracketed = false
+                    pendingSelectionState = .none
                     pendingTextBracketed = false
                     return false
                 }
@@ -503,7 +514,7 @@ public final class DictationDraft {
         previousField = nil
         expectedTextEchoes = 0
         expectedSelectionEchoes = 0
-        pendingSelectionBracketed = false
+        pendingSelectionState = .none
         pendingTextBracketed = false
         stopped = true
     }

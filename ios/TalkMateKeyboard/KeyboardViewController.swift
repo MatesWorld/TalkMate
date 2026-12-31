@@ -57,7 +57,7 @@ final class KeyboardViewController: UIInputViewController {
     var readSettings = { Set(KeyboardSetting.allCases.filter(\.isOn)) }
     /// `hasFullAccess` is an IPC to the privacy daemon, so read it once per appearance rather than per poll.
     /// iOS restarts the keyboard when the user changes Full Access.
-    private var fullAccess = false
+    var fullAccess = false
     private let stack = UIStackView()
     private let keys = TypingKeyboardView()
     private let assistant = TypingAssistant()
@@ -148,7 +148,7 @@ final class KeyboardViewController: UIInputViewController {
     private var emojiGeneration = UUID()
     private var replacement: SuggestedReplacement?
     private var revert: AutocorrectionRevert?
-    private var typedShortcuts = TypedShortcuts([])
+    var typedShortcuts = TypedShortcuts([])
     /// A shortcut explicitly kept or restored must bypass Apple's replacements and autocorrect too.
     private var keptShortcutAt: TypingAnchor?
     /// The taps that typed the word at the cursor, for Spatial autocorrect. Used only while they
@@ -367,6 +367,8 @@ final class KeyboardViewController: UIInputViewController {
         #endif
         fullAccess = hasFullAccess
         settings = readSettings()
+        bar.leftHanded = settings.contains(.leftHanded)
+        screen?.leftHanded = bar.leftHanded
         if !settings.contains(.lingoboard) || !settings.contains(.autocorrect) { suspendLingoboard() }
         if !settings.contains(.capsLock) { capsLock = false }
         keys.hapticsEnabled = fullAccess && settings.contains(.haptics)
@@ -709,7 +711,7 @@ final class KeyboardViewController: UIInputViewController {
         updateDictation()
     }
 
-    /// The Dictation Screen's top right button: Done, Retry with the same recording, Talk to try
+    /// The Dictation Screen's button over Talk: Done, Retry with the same recording, Talk to try
     /// again, or Open at a setup step.
     private func screenAction() {
         if dictationActive { return tapDictation() }
@@ -1137,7 +1139,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// The Talk Button starts dictation, and the Dictation Screen's Done Button stops it. When Talk
-    /// cannot dictate, the Dictation Screen says why, and its top right button opens TalkMate at the
+    /// cannot dictate, the Dictation Screen says why, and its button over Talk opens TalkMate at the
     /// setup step or tries again.
     private func tapDictation(computerAsked: Bool = false) {
         if dictationActive {
@@ -1278,6 +1280,7 @@ final class KeyboardViewController: UIInputViewController {
     private func ensureScreen() -> DictationScreenView {
         if let screen { return screen }
         let created = DictationScreenView()
+        created.leftHanded = bar.leftHanded
         created.onCancel = { [weak self] in self?.cancelDictation() }
         created.onAction = { [weak self] in self?.screenAction() }
         created.onSend = { [weak self] in
@@ -1628,11 +1631,17 @@ final class KeyboardViewController: UIInputViewController {
             let anchor = typingAnchor()
             if keptShortcutAt == anchor {
                 resetShortcutTyping()
-                type(" ")
+                insertSpace()
                 return
             }
             if let match = shortcutMatch(at: anchor) {
-                commitShortcut(match)
+                if EmojiText.isOnlyEmoji(match.replacement) {
+                    // Only a tap puts an emoji in place of what was typed.
+                    resetShortcutTyping()
+                    insertSpace()
+                } else {
+                    commitShortcut(match)
+                }
                 return
             }
         }
@@ -2599,7 +2608,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let match = shortcutMatch(at: anchor) else { return false }
         showSuggestions(.init(anchor: anchor, word: nil, slots: [
             (.init(title: match.typed, kind: .typed), .keep),
-            (.init(title: match.replacement, kind: .shortcut), .replace(match.replacement, learn: false))
+            (.init(title: match.replacement, kind: EmojiText.isOnlyEmoji(match.replacement) ? .emoji : .shortcut), .replace(match.replacement, learn: false))
         ], shortcut: match))
         return true
     }
@@ -2729,16 +2738,18 @@ final class KeyboardViewController: UIInputViewController {
                                   .replace(candidate, learn: result.learns)))
                 }
             }
-            if completing, allowsInlineEmoji, swipedWord == nil,
-               word.word.count >= 2, word.word.allSatisfy(\.isLetter),
-               !(autocorrection.map { $0.caseInsensitiveCompare(word.word) != .orderedSame } ?? false),
-               let library = EmojiLibrary.shared,
-               let entry = EmojiSuggester.forWord(EmojiText.fold(word.word), library: library, limit: 1).first {
+            var emojiSlot: (KeyboardBarView.Suggestion, SuggestedReplacement.Choice)?
+            if let emoji = result.emoji {
+                emojiSlot = (.init(title: emoji, kind: .emoji), .replace(emoji, learn: false))
+            } else if completing, allowsInlineEmoji, swipedWord == nil,
+                      word.word.count >= 2, word.word.allSatisfy(\.isLetter),
+                      !(autocorrection.map { $0.caseInsensitiveCompare(word.word) != .orderedSame } ?? false),
+                      let library = EmojiLibrary.shared,
+                      let entry = EmojiSuggester.forWord(EmojiText.fold(word.word), library: library, limit: 1).first {
                 let symbol = library.preferred(library.entries[entry].emoji, tones: emojiHistory.tones)
-                let emojiSlot: (KeyboardBarView.Suggestion, SuggestedReplacement.Choice) = (
-                    .init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)),
-                    .emoji(symbol)
-                )
+                emojiSlot = (.init(title: symbol, kind: .emoji, accessibilityLabel: library.name(of: entry)), .emoji(symbol))
+            }
+            if let emojiSlot {
                 if slots.isEmpty {
                     slots = [(.init(title: word.word, kind: .typed), .keep), emojiSlot]
                 } else if slots.count < 3 {
@@ -3128,7 +3139,9 @@ final class KeyboardViewController: UIInputViewController {
         // The likeliest in the centre, as on Apple's bar.
         let ordered = swiped.alternatives.count >= 2 ? [swiped.alternatives[1], swiped.alternatives[0]] + swiped.alternatives.dropFirst(2)
                                                      : swiped.alternatives
-        let slots = ordered.map { (KeyboardBarView.Suggestion(title: $0, kind: .normal), SuggestedReplacement.Choice.swiped($0)) }
+        let slots = ordered.map {
+            (KeyboardBarView.Suggestion(title: $0, kind: EmojiText.isOnlyEmoji($0) ? .emoji : .normal), SuggestedReplacement.Choice.swiped($0))
+        }
         showSuggestions(.init(anchor: anchor, word: word, slots: slots))
     }
     /// Puts another of the swipe's readings in its word's place; the word joins the others.

@@ -1232,7 +1232,7 @@ extension KeyboardSetting {
     var group: SettingsGroup {
         switch self {
         case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions, .smartPunctuation,
-             .periodShortcut: .typing
+             .periodShortcut, .leftHanded: .typing
         case .slideToType, .characterPreview, .returnSelection: .gestures
         case .sounds, .haptics: .feedback
         }

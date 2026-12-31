@@ -7,11 +7,11 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
+The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
-The four-square grid at the leading end of the **Keyboard Bar**. It changes to ✕ when the **Options Menu** opens and back to the grid when it closes. Tap ✕ or outside the menu to close it.
+The four-square grid at the left end of the **Keyboard Bar**, or the right in **Left-handed mode**. It changes to ✕ when the **Options Menu** opens and back to the grid when it closes. Tap ✕ or outside the menu to close it.
 _Avoid_: More, menu button
 
 **Options Menu**:
@@ -27,24 +27,27 @@ The keyboard list of saved shortcuts. Tap a phrase to insert its replacement. Ta
 The round button with three lines immediately left of the **Search Button** in **Recents**. It stays beside the **Search Field** while you type. Tap it to open a dropdown below the button. A checkmark shows the current filter. Choosing Clipboard or Dictations keeps the query. Choose All to see both sources again.
 
 **Talk Button**:
-The round button with a six-bar waveform at the trailing end of the **Keyboard Bar**. Tap for hands-free dictation or hold to dictate until you lift your finger. The **Dictation Screen** takes over while you dictate. If Talk cannot start, tap it to see why and how to continue.
+The round button with a six-bar waveform at the right end of the **Keyboard Bar**, or the left in **Left-handed mode**. Tap for hands-free dictation or hold to dictate until you lift your finger. The **Dictation Screen** takes over while you dictate. If Talk cannot start, tap it to see why and how to continue.
 _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 
 **Suggestions**:
-Up to three word guesses in the middle of the **Keyboard Bar**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
+Up to three guesses in the middle of the **Keyboard Bar**. Words start beside the **Options Button** and emoji beside the **Talk Button**. Space, punctuation and Return never put an emoji in place of a word, not even from iOS's Text Replacement or a **Shortcut**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
+
+**Left-handed mode**:
+The switch in Settings › Keyboard, off by default. On, the **Talk Button** is on the left and the **Options Button** on the right. The **Suggestions** and the **Dictation Screen**'s top buttons mirror with them. The keys, the globe, the **Options Screens** and the emoji keyboard stay as they are.
 
 ## While dictating
 
 **Dictation Screen**:
-What takes the whole keyboard, at its height, while a dictation is active: the **Cancel Button** top left, one round button top right (a spinner, the **Done Button**, Talk to try again, Retry to transcribe the same recording again after no speech model could hear it, or Open at a setup step), the waveform's ten dots in the middle, two lines under them saying what is happening, and the globe bottom left where iOS shows none. When the dictation ends, the keys come back.
+What takes the whole keyboard, at its height, while a dictation is active: the **Cancel Button** top left, one round button top right (a spinner, the **Done Button**, Talk to try again, Retry to transcribe the same recording again after no speech model could hear it, or Open at a setup step), the waveform's ten dots in the middle, two lines under them saying what is happening, and the globe bottom left where iOS shows none. **Left-handed mode** swaps the top buttons. When the dictation ends, the keys come back.
 _Avoid_: Dictation Capsule (the old waveform in the **Keyboard Bar**), floating overlay, Live Transcript (removed)
 
 **Cancel Button**:
-The ✕ at the top left of the **Dictation Screen**, in place of the **Options Button**. It throws the dictation away or closes a message and brings the keys back.
+The ✕ at the top left of the **Dictation Screen**, or top right in **Left-handed mode**, in place of the **Options Button**. It throws the dictation away or closes a message and brings the keys back.
 _Avoid_: Cancel dictation
 
 **Done Button**:
-The ✓ in the accent colour at the top right of the **Dictation Screen** while listening, right over the **Talk Button**. It stops the dictation and inserts the text.
+The ✓ in the accent colour at the top right of the **Dictation Screen** while listening, or top left in **Left-handed mode**, right over the **Talk Button**. It stops the dictation and inserts the text.
 _Avoid_: Stop button, Stop dictation
 
 **Send Button**:

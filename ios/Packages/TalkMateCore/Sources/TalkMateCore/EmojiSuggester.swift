@@ -558,6 +558,31 @@ public final class EmojiLibrary: @unchecked Sendable {
 
 /// Folding and word splitting matching Hex's `emoji-index-en.txt` builder.
 public enum EmojiText {
+    /// Whether `text` is drawn as emoji and nothing else, whatever invisible characters came with it.
+    /// Digits, # and * can begin one but aren't one.
+    public static func isOnlyEmoji(_ text: String) -> Bool {
+        let symbols = text.filter {
+            !$0.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0.properties.isDefaultIgnorableCodePoint }
+        }
+        return !symbols.isEmpty && symbols.allSatisfy { symbol in
+            let asText = symbol.unicodeScalars.contains("\u{FE0E}")
+            return symbol.unicodeScalars.contains {
+                let isNewerThanThisSystem = $0.properties.generalCategory == .unassigned && (0x1F000...0x1FAFF).contains($0.value)
+                return $0 == "\u{FE0F}" || $0 == "\u{20E3}" || isNewerThanThisSystem
+                    || (!(asText && hasTextForm($0)) && ($0.properties.isEmojiPresentation || ($0.properties.isEmoji && ($0.value >= 0x2600 || drawnAsEmoji.contains($0)))))
+            }
+        }
+    }
+
+    /// Older symbols that iOS draws as emoji even without U+FE0F. The other ones, like © and ↔, are text.
+    private static let drawnAsEmoji = Set("‼⁉ℹ↕↩↪⌨⏭⏮⏯⏱⏲⏸⏹⏺▪▫◻◼".unicodeScalars)
+
+    /// Whether Apple's fonts can draw `scalar` as text when U+FE0E asks for it. The rest stay emoji.
+    private static func hasTextForm(_ scalar: Unicode.Scalar) -> Bool {
+        let isColourOnly = scalar.properties.isEmojiPresentation && ((0x2700...0x27BF).contains(scalar.value) || scalar.value == 0x2B55)
+        return scalar.value < 0x10000 && !isColourOnly
+    }
+
     /// A modifier replaces the presentation selector on text-default symbols (✌️ → ✌🏽).
     /// Restore it without loading the whole catalog when the keyboard reads its history.
     public static func withoutSkinTone(_ symbol: String) -> String {

@@ -50,6 +50,78 @@ struct KeyboardAutocorrectTests {
         #expect(dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection == nil)
     }
 
+    @Test func typingNeverReplacesAWordWithAnEmoji() throws {
+        let keyboard = try TypedKeyboard("I want ")
+        let dictionary = keyboard.controller.dictionary
+        dictionary.setLexicon([("pizza", "🍕"), ("hbd", "🎂"), ("ily", "I love you ❤️")])
+        keyboard.type("pizza ")
+        #expect(keyboard.field.text == "I want pizza ")
+        keyboard.type("hbd.")
+        #expect(keyboard.field.text == "I want pizza hbd.")
+        keyboard.type(" ily ")
+        #expect(keyboard.field.text == "I want pizza hbd. I love you ❤️ ")
+        for (word, emoji) in [("pizza", "🍕"), ("hbd", "🎂")] {
+            let suggestions = dictionary.suggestions(for: word, completing: true)
+            #expect(suggestions.emoji == emoji)
+            #expect(suggestions.autocorrection == nil)
+        }
+        #expect(dictionary.textReplacement(for: "Pizza") == "🍕")
+    }
+
+    @Test func aShortcutForAnEmojiNeedsATap() throws {
+        let keyboard = try TypedKeyboard("I want ")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: "🍕"), .init(phrase: "sig", replacement: "Thanks, Anshy")])
+        keyboard.type("pizza sig ")
+        #expect(keyboard.field.text == "I want pizza Thanks, Anshy ")
+        keyboard.type("pizza")
+        keyboard.bar.onSuggestion?(1)
+        #expect(keyboard.field.text == "I want pizza Thanks, Anshy 🍕 ")
+    }
+
+    @Test(arguments: ["🍕", "🍕\u{200B}"], [false, true])
+    func aDoubleSpaceStillEndsASentenceAfterAnEmojiShortcut(replacement: String, keptWithATap: Bool) throws {
+        let keyboard = try TypedKeyboard("I want ")
+        keyboard.controller.readSettings = { [.shortcuts, .periodShortcut] }
+        keyboard.controller.viewWillAppear(false)
+        keyboard.controller.fullAccess = true
+        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: replacement)])
+        keyboard.type("pizza")
+        if keptWithATap { keyboard.bar.onSuggestion?(0) }
+        keyboard.type("  ")
+        #expect(keyboard.field.text == "I want pizza. ")
+    }
+
+    /// The keyboard goes by the character alone. Check it against what iOS draws. A symbol that can be
+    /// either, like a plain ♥, may wait for a tap too.
+    @Test func everySymbolDrawnAsEmojiNeedsATap() {
+        let font = UIFont.systemFont(ofSize: 17)
+        func isDrawnAsEmoji(_ text: String) -> Bool {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            return (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).contains {
+                let drawn = (CTRunGetAttributes($0) as NSDictionary)[kCTFontAttributeName] as? UIFont
+                return drawn?.fontName.contains("Emoji") == true
+            }
+        }
+        #expect(isDrawnAsEmoji("🍕") && !isDrawnAsEmoji("a"))
+        let symbols = (0x80...0x1FAFF).compactMap(Unicode.Scalar.init).filter(\.properties.isEmoji)
+        let missed = symbols.flatMap { symbol in ["", "\u{FE0E}", "\u{FE0F}"].map { "\(symbol)\($0)" } }
+            .filter { isDrawnAsEmoji($0) && !EmojiText.isOnlyEmoji($0) }
+        #expect(missed == [])
+    }
+
+    @Test func anUndoneTextReplacementStaysUndone() throws {
+        let keyboard = try TypedKeyboard("ok ")
+        keyboard.controller.dictionary.setLexicon([("omw", "On my way!")])
+        keyboard.type("omw ")
+        #expect(keyboard.field.text == "ok On my way! ")
+        keyboard.delete()
+        keyboard.bar.onSuggestion?(0)
+        #expect(keyboard.field.text == "ok omw")
+        keyboard.type(" omw ")
+        #expect(keyboard.field.text == "ok omw omw ")
+    }
+
     @Test func dismissingTheKeyboardEndsRetroactiveSuppression() throws {
         let keyboard = try TypedKeyboard()
         keyboard.controller.readSettings = { [.autocorrect, .spatialAutocorrect] }

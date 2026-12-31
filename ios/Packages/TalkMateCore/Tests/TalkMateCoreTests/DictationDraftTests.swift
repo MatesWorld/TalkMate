@@ -249,6 +249,35 @@ struct DictationDraftTests {
         #expect(!filledPreview.active)
         #expect(!filledPreview.finish(in: filledWindow))
         #expect(!filledPreview.confirms("Hello world ", in: filledWindow, requireWholeText: true))
+
+        // Longer preview ending with original.before ("Hi " + preview "Oh Hi " + appended "there ")
+        // clipped to a 12-char window ("Oh Hi there ") has prefix longer than original.before that is
+        // a suffix of original.before + shown; verify, finish, and confirms must all reject it.
+        let shortStart = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: nil)
+        let extraPrefix = DictationDraft(shortStart)
+        let probedOhHi = DictationDraft.Field(document: document, before: "Hi ", selection: nil, after: "Oh Hi ")
+        let markedOhHi = DictationDraft.Field(document: document, before: "Hi Oh Hi ", selection: nil, after: nil)
+        _ = try #require(extraPrefix.preview("Oh Hi", milliseconds: nil, in: shortStart))
+        #expect(extraPrefix.verify(probedOhHi))
+        _ = try #require(extraPrefix.advanceCaret(in: probedOhHi))
+        #expect(extraPrefix.verify(markedOhHi))
+        #expect(extraPrefix.finish(in: markedOhHi))
+        let clippedAppended = DictationDraft.Field(document: document, before: "Oh Hi there ", selection: nil, after: nil)
+        #expect(!extraPrefix.confirms("there ", in: clippedAppended, requireWholeText: false))
+        #expect(!extraPrefix.confirms("there ", in: clippedAppended, requireWholeText: true))
+        let cleanShort = DictationDraft.Field(document: document, before: "Hi there ", selection: nil, after: nil)
+        #expect(extraPrefix.confirms("there ", in: cleanShort, requireWholeText: true))
+
+        let liveExtraPrefix = DictationDraft(shortStart)
+        _ = liveExtraPrefix.preview("Oh Hi friend", milliseconds: 0, in: shortStart)
+        _ = try #require(liveExtraPrefix.preview("Oh Hi friend", milliseconds: 300, in: shortStart))
+        #expect(liveExtraPrefix.verify(probedOhHi))
+        _ = try #require(liveExtraPrefix.advanceCaret(in: probedOhHi))
+        #expect(liveExtraPrefix.verify(markedOhHi))
+        _ = try #require(liveExtraPrefix.preview("there", milliseconds: nil, in: markedOhHi))
+        #expect(!liveExtraPrefix.verify(clippedAppended))
+        #expect(!liveExtraPrefix.active)
+        #expect(!liveExtraPrefix.finish(in: clippedAppended))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

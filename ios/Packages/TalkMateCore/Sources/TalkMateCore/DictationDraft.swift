@@ -198,12 +198,11 @@ public final class DictationDraft {
             return !currentLineOnly
         }
         if skipUnchangedPrefixCheck { return false }
-        let clippedPrefix = prefix.count < origBefore.count
         if let priorShown, !priorShown.isEmpty {
             let unreplaced = (original.before + priorShown).utf16
             if prefix.count >= unreplaced.count {
                 if prefix.suffix(unreplaced.count).elementsEqual(unreplaced) { return true }
-            } else if clippedPrefix, unreplaced.suffix(prefix.count).elementsEqual(prefix) {
+            } else if prefix.count != origBefore.count, unreplaced.suffix(prefix.count).elementsEqual(prefix) {
                 return true
             }
         }
@@ -212,7 +211,7 @@ public final class DictationDraft {
             let prev = priorField.before.utf16
             if prefix.count >= prev.count {
                 if prefix.suffix(prev.count).elementsEqual(prev) { return true }
-            } else if clippedPrefix, prev.suffix(prefix.count).elementsEqual(prefix) {
+            } else if prefix.count != origBefore.count, prev.suffix(prefix.count).elementsEqual(prefix) {
                 return true
             }
         }
@@ -226,9 +225,13 @@ public final class DictationDraft {
         case .probing(let text):
             return matchesAfterCaret(text, in: field)
         case .marked(let text):
-            if case .marked(let prior) = previousPhase,
-               hasAppendedAfterShown(text, in: field, priorShown: prior, priorField: previousField, requireWholeText: false) {
-                return false
+            switch previousPhase {
+            case .probing(let prior), .marked(let prior):
+                if hasAppendedAfterShown(text, in: field, priorShown: prior, priorField: previousField, requireWholeText: false) {
+                    return false
+                }
+            case .idle, nil:
+                break
             }
             return matchesBeforeCaret(text, in: field, requireWholeText: false, allowDroppedPrefix: false)
         }

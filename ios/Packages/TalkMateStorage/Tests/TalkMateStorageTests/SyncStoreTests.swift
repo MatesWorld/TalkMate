@@ -166,7 +166,88 @@ private func temporaryStore() throws -> TransportStore {
     #expect(try await store.versions(.note) == applied.stored)
 }
 
+/// What sync reads from a store that has read it before, against a store opened just now.
+private func expectFreshVersions(_ store: TransportStore, _ url: URL, _ step: Comment) async throws {
+    let fresh = try TransportStore(url: url)
+    for kind in SyncKind.allCases {
+        let versions = try await store.versions(kind)
+        #expect(versions == (try await fresh.versions(kind)), step)
+        // What is sent carries the version that was listed.
+        let sent = try await store.payloads(kind, ids: versions.map(\.id) + ["missing"])
+        #expect(Set(sent.map(\.id)) == Set(versions.map(\.id)) && sent.count == versions.count, step)
+        for item in sent { #expect(versions.contains(SyncVersion(id: item.id, version: item.version)), step) }
+    }
+}
+
+@Test func versionsFollowEveryChangeWhoeverMadeIt() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = try TransportStore(url: url), keyboard = try TransportStore(url: url)
+    let now = Date()
+    func dictation(_ text: String, _ age: TimeInterval, id: UUID = UUID(), outcome: CleanupOutcome = .raw) -> HistoryEntry {
+        HistoryEntry(id: id, createdAt: now.addingTimeInterval(-age), rawText: text, finalText: text, outcome: outcome)
+    }
+    let note = Note(html: "<p>One</p>", id: "a", createdAt: "2026-11-01T00:00:00.000Z")
+    let words = dictation("hello", 60), old = dictation("old", HistoryEntry.retention - 60)
+    let recording = HistoryEntry.noTranscript(id: UUID(), createdAt: now)
+    try await app.saveNote(note)
+    try await app.saveNote(Note(html: "<p>Two</p>", id: "b", createdAt: note.createdAt))
+    for entry in [words, old, recording] { try await app.saveHistory(entry) }
+    try await app.updateSettings { $0.vocabulary = [VocabularyTerm("TalkMate")]; $0.shortcuts = [VoiceShortcut(phrase: "sig", replacement: "Thanks")] }
+    try await expectFreshVersions(app, url, "first read")
+    try await expectFreshVersions(app, url, "nothing changed")
+
+    // The same length and date, so only the bytes tell.
+    let before = try await app.versions(.note)
+    try await keyboard.saveNote(Note(html: "<p>Uno</p>", id: "a", createdAt: note.createdAt))
+    #expect(try await app.versions(.note) != before)
+    try await expectFreshVersions(app, url, "note edited")
+    try await app.saveNote(note)
+    #expect(Set(try await app.versions(.note).map(\.version)) == Set(before.map(\.version)))
+    try await expectFreshVersions(app, url, "note put back")
+
+    try await keyboard.updateHistory(dictation("hallo", 60, id: words.id))
+    try await expectFreshVersions(app, url, "dictation edited in the keyboard")
+    try await keyboard.updateHistory(dictation("hallo", 60, id: words.id, outcome: .failed))
+    try await expectFreshVersions(app, url, "only the outcome changed")
+    try await keyboard.saveHistory(dictation("at last", 0, id: recording.id))
+    #expect(try await app.versions(.dictation).count == 3)
+    try await expectFreshVersions(app, url, "recording has words")
+
+    try await keyboard.deleteNote("b")
+    try await app.deleteHistory(words.id)
+    try await expectFreshVersions(app, url, "deleted")
+    #expect(try await app.readVersions[.note]?.keys.sorted() == ["a"])
+    try await app.prune(now: now.addingTimeInterval(120))
+    #expect(try await app.versions(.dictation).map(\.id) == [recording.id.uuidString.lowercased()])
+    try await expectFreshVersions(app, url, "expired")
+
+    // A change that was rolled back is not one.
+    await #expect(throws: CancellationError.self) { try await app.failingWrite(Note(html: "<p>Lost</p>", id: "a", createdAt: note.createdAt)) }
+    try await expectFreshVersions(app, url, "rolled back")
+    try await app.forgetPeer("last", last: true)
+    #expect(await app.readVersions.isEmpty)
+}
+
+@Test func theListsTheKeyboardSyncsKeepNoCopies() async throws {
+    let store = try temporaryStore()
+    try await store.saveNote(Note(html: "<p>One</p>"))
+    try await store.updateSettings { $0.vocabulary = [VocabularyTerm("TalkMate")] }
+    let phone = PeerHello(id: "phone", name: "iPhone", system: "iOS")
+    let answer = #"{"answer":{"kinds":["shortcut","vocabulary"],"epoch":"e","changes":[],"upto":0,"more":false,"read":1000}}"#
+    let result = try await PeerSyncEngine.run(ledger: PeerSyncEngine.newLedger(device: "phone"), computer: "desk", phone: phone,
+                                              kinds: [.shortcut, .vocabulary], local: store) { _ in Data(answer.utf8) }
+    #expect(result.done)
+    #expect(await store.readVersions.isEmpty)
+}
+
 private extension TransportStore {
+    func failingWrite(_ note: Note) throws {
+        try transaction {
+            try saveNote(note)
+            _ = try versions(.note)
+            throw CancellationError()
+        }
+    }
     func damageRows(note: String, dictation: UUID) throws {
         try connection.execute("UPDATE notes SET payload=zeroblob(0) WHERE id=?", [.text(note)])
         try connection.execute("UPDATE history SET payload=x'FF' WHERE id=?", [.text(dictation.uuidString)])

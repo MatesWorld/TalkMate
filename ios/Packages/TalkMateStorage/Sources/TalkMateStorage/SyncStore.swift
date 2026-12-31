@@ -45,6 +45,7 @@ extension TransportStore: PeerSyncLocal {
         try transaction {
             try beginPeerSync()
             if last {
+                readVersions = [:]
                 try connection.execute("DELETE FROM records WHERE key='peerLedger'")
                 try connection.execute("DELETE FROM peer_expired")
             } else if let updated = PeerSyncEngine.forget(id, in: try peerLedger()) {
@@ -55,32 +56,64 @@ extension TransportStore: PeerSyncLocal {
 
     // MARK: This device's items
 
+    /// A note or dictation is read again only when its stored bytes changed, whoever wrote them. The
+    /// keyboard syncs only the lists, so it never holds these copies.
     public func versions(_ kind: SyncKind) throws -> [SyncVersion] {
-        try outgoing(kind).map { SyncVersion(id: $0.id, version: $0.version) }
+        if let items = try listed(kind) { return items.map { SyncVersion(id: $0.id, version: $0.version) } }
+        let rows = try connection.rows(kind == .note ? "SELECT id, payload FROM notes" : "SELECT id, payload FROM history ORDER BY created")
+        let known = readVersions[kind] ?? [:]
+        // Only the rows still stored, so deleted text is not kept.
+        var current: [String: ReadVersion] = [:]
+        current.reserveCapacity(rows.count)
+        let versions = try rows.compactMap { row in
+            let version: SyncVersion?
+            if let read = known[row.id], read.payload == row.payload {
+                version = read.version
+            } else {
+                // Display reads can skip a damaged row. Sync would send its absence as a deletion.
+                version = try (kind == .note ? outgoing(note: row.payload) : outgoing(dictation: row.payload))
+                    .map { SyncVersion(id: $0.id, version: $0.version) }
+            }
+            current[row.id] = (row.payload, version)
+            return version
+        }
+        readVersions[kind] = current
+        return versions
     }
 
     public func payloads(_ kind: SyncKind, ids: [String]) throws -> [SyncOutgoing] {
         let wanted = Set(ids)
-        return try outgoing(kind).filter { wanted.contains($0.id) }
+        if let items = try listed(kind) { return items.filter { wanted.contains($0.id) } }
+        if kind == .note {
+            return try connection.blobs("SELECT payload FROM notes")
+                .map { try decoder.decode(Note.self, from: $0) }
+                .filter { wanted.contains($0.id) }
+                .map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
+        }
+        return try wanted.compactMap { id in
+            // History files a dictation under its id in uppercase.
+            try connection.blobs("SELECT payload FROM history WHERE id=?", [.text(id.uppercased())]).first.flatMap(outgoing(dictation:))
+        }.filter { wanted.contains($0.id) }
     }
 
-    /// Pruning records expired dictation IDs separately so peers can distinguish expiry from a delete.
-    private func outgoing(_ kind: SyncKind) throws -> [SyncOutgoing] {
+    private func outgoing(note payload: Data) throws -> SyncOutgoing? {
+        let note = try decoder.decode(Note.self, from: payload)
+        return SyncOutgoing(id: note.id, payload: note.syncPayload)
+    }
+
+    /// As on desktop, recordings stay on this device. Send the dictation once it has words.
+    private func outgoing(dictation payload: Data) throws -> SyncOutgoing? {
+        let entry = try decoder.decode(HistoryEntry.self, from: payload)
+        return entry.hasTranscript ? SyncOutgoing(id: entry.syncID, payload: entry.syncPayload) : nil
+    }
+
+    /// The items kept together as one saved list. Nil for notes and dictations, which have a row each.
+    private func listed(_ kind: SyncKind) throws -> [SyncOutgoing]? {
         switch kind {
         case .shortcut: try savedSettings().shortcuts.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
         case .vocabulary: try savedSettings().vocabulary.map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
-        // Display reads can skip a damaged row. Sync would send its absence as a deletion.
-        case .note:
-            try connection.blobs("SELECT payload FROM notes")
-                .map { try decoder.decode(Note.self, from: $0) }
-                .map { SyncOutgoing(id: $0.id, payload: $0.syncPayload) }
-        case .dictation:
-            try connection.blobs("SELECT payload FROM history ORDER BY created")
-                .map { try decoder.decode(HistoryEntry.self, from: $0) }
-                // As on desktop, recordings stay on this device. Send the dictation once it has words.
-                .filter(\.hasTranscript)
-                .map { SyncOutgoing(id: $0.syncID, payload: $0.syncPayload) }
         case .clipboard: try clipboard().map { SyncOutgoing(id: $0.syncID, payload: $0.syncPayload) }
+        case .note, .dictation: nil
         }
     }
 

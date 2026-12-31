@@ -8,7 +8,7 @@ import TalkMateCore
 /// Apple's keyboard default, which the keyboard also uses when it cannot read the group.
 enum KeyboardSetting: String, CaseIterable, Identifiable {
     case autoCapitalization, autocorrect, lingoboard, spatialAutocorrect, learnHowIType, capsLock, predictiveText, shortcuts, emojiSuggestions, smartPunctuation, slideToType,
-         characterPreview, returnSelection, periodShortcut, sounds, haptics
+         characterPreview, returnSelection, periodShortcut, leftHanded, sounds, haptics
 
     var id: String { rawValue }
     var key: String { "keyboard.\(rawValue)" }
@@ -28,12 +28,13 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
         case .characterPreview: "Character preview"
         case .returnSelection: "Hold Return or Send to select text"
         case .periodShortcut: "Double-space period"
+        case .leftHanded: "Left-handed mode"
         case .sounds: "Sounds"
         case .haptics: "Haptic feedback"
         }
     }
-    /// Return keeps its normal action until the user opts into selection.
-    var appleDefault: Bool { self != .haptics && self != .returnSelection }
+    /// Return keeps its normal action until the user opts into selection, and Talk stays on the right.
+    var appleDefault: Bool { ![.haptics, .returnSelection, .leftHanded].contains(self) }
     var isOn: Bool { KeyboardPreferences.store?.object(forKey: key) as? Bool ?? appleDefault }
 }
 

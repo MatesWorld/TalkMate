@@ -178,9 +178,9 @@ final class ChangeFeed<Value: Wire.Value> {
         }
     }
 
-    /// Looks again whenever `publisher` sends.
+    /// Looks again whenever `publisher` sends, on whichever thread it sends.
     func follow<P: Publisher>(_ publisher: P) where P.Failure == Never {
-        publisher.sink { [weak self] _ in Task { @MainActor [weak self] in self?.changed() } }.store(in: &following)
+        publisher.sink { @Sendable [weak self] _ in Task { @MainActor [weak self] in self?.changed() } }.store(in: &following)
     }
 
     /// Looks again whenever `name` is posted.

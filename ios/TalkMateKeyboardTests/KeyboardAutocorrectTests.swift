@@ -92,6 +92,24 @@ struct KeyboardAutocorrectTests {
         #expect(keyboard.field.text == "I want pizza. ")
     }
 
+    /// The keyboard goes by the character alone. Check it against what iOS draws. A symbol that can be
+    /// either, like a plain ♥, may wait for a tap too.
+    @Test func everySymbolDrawnAsEmojiNeedsATap() {
+        let font = UIFont.systemFont(ofSize: 17)
+        func isDrawnAsEmoji(_ text: String) -> Bool {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            return (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).contains {
+                let drawn = (CTRunGetAttributes($0) as NSDictionary)[kCTFontAttributeName] as? UIFont
+                return drawn?.fontName.contains("Emoji") == true
+            }
+        }
+        #expect(isDrawnAsEmoji("🍕") && !isDrawnAsEmoji("a"))
+        let symbols = (0x80...0x1FAFF).compactMap(Unicode.Scalar.init).filter(\.properties.isEmoji)
+        let missed = symbols.flatMap { symbol in ["", "\u{FE0E}", "\u{FE0F}"].map { "\(symbol)\($0)" } }
+            .filter { isDrawnAsEmoji($0) && !EmojiText.isOnlyEmoji($0) }
+        #expect(missed == [])
+    }
+
     @Test func anUndoneTextReplacementStaysUndone() throws {
         let keyboard = try TypedKeyboard("ok ")
         keyboard.controller.dictionary.setLexicon([("omw", "On my way!")])

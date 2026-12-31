@@ -178,25 +178,28 @@ struct DictationDraftTests {
         #expect(draft.preview("Hello world again", milliseconds: nil, in: marked(first.text), now: t0 + .milliseconds(60)) == nil)
         #expect(!draft.finish(in: marked(first.text), now: t0 + .milliseconds(60)))
 
-        // Synchronous advanceCaret inside nested textDidChange tolerates the probe's closing selectionDidChange.
-        let chained = DictationDraft(field())
-        let chainedFirst = try #require(chained.preview("Hello", milliseconds: nil, in: field(), now: t0))
-        chained.noteHostWillChange(isSelection: true)
-        chained.noteHostWillChange(isSelection: false)
-        #expect(chained.noteHostChange(isSelection: false, in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
-        _ = try #require(chained.advanceCaret(in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
-        // Probe's closing selectionDidChange arrives while advanceCaret is still in flight (stale snapshot).
-        #expect(!chained.noteHostChange(isSelection: true, in: probed(chainedFirst.text), now: t0 + .milliseconds(6)))
-        #expect(chained.active)
-        #expect(chained.pending)
-        // Advance's own UIKit batch arrives next.
-        chained.noteHostWillChange(isSelection: true)
-        chained.noteHostWillChange(isSelection: false)
-        #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(10)))
-        #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(11)))
-        #expect(chained.active)
-        #expect(!chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(20)))
-        #expect(!chained.active)
+        // Caret advancement defers until the probe's closing selectionDidChange arrives, preventing
+        // the probe's selection callback from colliding with advanceCaret (regardless of caret timing).
+        let deferred = DictationDraft(field())
+        let deferredFirst = try #require(deferred.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        deferred.noteHostWillChange(isSelection: true)
+        deferred.noteHostWillChange(isSelection: false)
+        #expect(deferred.noteHostChange(isSelection: false, in: probed(deferredFirst.text), now: t0 + .milliseconds(5)))
+        // Probe's selectionDidChange has not closed yet: advanceCaret and preview must wait.
+        #expect(deferred.advanceCaret(in: probed(deferredFirst.text), now: t0 + .milliseconds(5)) == nil)
+        #expect(deferred.preview("Hello world", milliseconds: nil, in: probed(deferredFirst.text), now: t0 + .milliseconds(5)) == nil)
+        #expect(deferred.active)
+        // Probe's closing selectionDidChange arrives: now advanceCaret fires cleanly.
+        #expect(deferred.noteHostChange(isSelection: true, in: probed(deferredFirst.text), now: t0 + .milliseconds(6)))
+        let deferredAdvance = try #require(deferred.advanceCaret(in: probed(deferredFirst.text), now: t0 + .milliseconds(6)))
+        #expect(deferredAdvance.selectedRange == NSRange(location: deferredFirst.text.utf16.count, length: 0))
+        // Advance's own UIKit batch completes cleanly and finish() succeeds.
+        deferred.noteHostWillChange(isSelection: true)
+        deferred.noteHostWillChange(isSelection: false)
+        #expect(deferred.noteHostChange(isSelection: false, in: marked(deferredFirst.text), now: t0 + .milliseconds(10)))
+        #expect(deferred.noteHostChange(isSelection: true, in: marked(deferredFirst.text), now: t0 + .milliseconds(11)))
+        #expect(deferred.active)
+        #expect(deferred.finish(in: marked(deferredFirst.text), now: t0 + .milliseconds(15)))
     }
 
     @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {
@@ -408,41 +411,25 @@ struct DictationDraftTests {
         #expect(!finishBeforeSelectionDidChange.active)
 
         // Overlapping selection changes: probe opens selectionWillChange, probe textDidChange
-        // synchronously starts advanceCaret, a second standalone selectionWillChange opens,
-        // probe's first selectionDidChange closes -> the second change must stay unresolved,
-        // blocking both polling and finish().
+        // defers advanceCaret while selection is open, a second standalone selectionWillChange opens,
+        // probe's first selectionDidChange closes -> the second change stays unresolved, blocking
+        // advanceCaret, polling, and finish(), and the second selectionDidChange invalidates.
         let overlapping = DictationDraft(shortStart)
         _ = try #require(overlapping.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
         overlapping.noteHostWillChange(isSelection: true)
         overlapping.noteHostWillChange(isSelection: false)
         #expect(overlapping.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
-        _ = try #require(overlapping.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(overlapping.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(5)) == nil)
         // Second (standalone tap) selectionWillChange begins while probe's selection change is still open.
         overlapping.noteHostWillChange(isSelection: true)
-        // First (probe's) selectionDidChange closes with the stale probed snapshot.
-        #expect(!overlapping.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
-        // Second selection change is still unresolved: polling and finish() must both fail.
-        #expect(!overlapping.verify(markedOhHi, now: t0 + .milliseconds(7)))
-        #expect(!overlapping.finish(in: markedOhHi, now: t0 + .milliseconds(8)))
+        // First (probe's) selectionDidChange closes.
+        #expect(overlapping.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        // Second selection change is still unresolved: advanceCaret, polling, and finish() must all fail.
+        #expect(overlapping.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(6)) == nil)
+        #expect(!overlapping.verify(probedOhHi, now: t0 + .milliseconds(7)))
+        #expect(!overlapping.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(7)))
         #expect(!overlapping.active)
-
-        // Extending the overlapping sequence with a second stale probe selectionDidChange once no
-        // expected probe callback remains must immediately invalidate instead of clearing the counter.
-        let secondStale = DictationDraft(shortStart)
-        _ = try #require(secondStale.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
-        secondStale.noteHostWillChange(isSelection: true)
-        secondStale.noteHostWillChange(isSelection: false)
-        #expect(secondStale.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
-        _ = try #require(secondStale.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(5)))
-        secondStale.noteHostWillChange(isSelection: true)
-        // First stale probe selectionDidChange consumes the single probe echo.
-        #expect(!secondStale.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
-        #expect(secondStale.active)
-        // Second stale probe selectionDidChange has no expected probe echo left: must invalidate.
-        #expect(!secondStale.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(7)))
-        #expect(!secondStale.active)
-        #expect(!secondStale.verify(markedOhHi, now: t0 + .milliseconds(8)))
-        #expect(!secondStale.finish(in: markedOhHi, now: t0 + .milliseconds(9)))
+        #expect(!overlapping.finish(in: probedOhHi, now: t0 + .milliseconds(8)))
 
         // Single-use selection allowance per pending write: after advanceCaret consumes its paired
         // selectionDidChange (Order B) and BEFORE textDidChange arrives, a second selection pair

@@ -267,13 +267,10 @@ public final class DictationDraft {
     private func armEchoes(now: ContinuousClock.Instant) {
         pendingSelectionState = .none
         pendingTextBracketed = false
+        expectedSelectionEchoes = 0
         let recentText = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(300) } ?? false
         if !recentText {
             expectedTextEchoes = 0
-        }
-        let recentSelection = markConfirmedAt.map { $0.duration(to: now) <= .milliseconds(25) } ?? false
-        if !recentSelection {
-            expectedSelectionEchoes = 0
         }
     }
 
@@ -283,7 +280,8 @@ public final class DictationDraft {
     /// and is paired with `textWillChange` while `pending == true`; a selection
     /// change arriving after `textWillChange` is ambiguous with a user tap and
     /// receives no allowance. Any open `selectionWillChange` remains unresolved
-    /// across polling until `selectionDidChange` arrives, blocking `finish()` and `cancel()`.
+    /// across polling until `selectionDidChange` arrives, deferring `advanceCaret()`
+    /// and `preview()` and blocking `finish()` and `cancel()`.
     public func noteHostWillChange(isSelection: Bool) {
         guard active else { return }
         if isSelection {
@@ -301,7 +299,7 @@ public final class DictationDraft {
             pendingTextBracketed = true
             if hostSendsSelectionForMark, pendingSelectionState == .opened {
                 pendingSelectionState = .armed
-                expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+                expectedSelectionEchoes = 1
             }
         }
     }
@@ -394,14 +392,6 @@ public final class DictationDraft {
         if isSelection, unresolvedSelectionChanges > 0 { unresolvedSelectionChanges -= 1 }
         if pending {
             if isSelection {
-                let currentWriteSelectionAllowance = pendingSelectionState == .armed ? 1 : 0
-                if case .probing = previousPhase,
-                   expectedSelectionEchoes > currentWriteSelectionAllowance,
-                   let field, field == previousField {
-                    // Closing selection echo from the `(0, 0)` probe's `selectionWillChange`.
-                    expectedSelectionEchoes -= 1
-                    return false
-                }
                 // Never confirm `.probing` or `.marked` on a standalone `selectionDidChange`,
                 // since a user tap at the start or end of the preview commits the mark with
                 // the exact same caret and text. Only tolerate a single `selectionDidChange`
@@ -448,11 +438,12 @@ public final class DictationDraft {
         return false
     }
 
-    /// Once the initial `(0, 0)` probe is confirmed, moves the caret to the end
-    /// `(length, 0)` via `setMarkedText` to both keep the caret trailing and
-    /// verify in-place replacement.
+    /// Once the initial `(0, 0)` probe is confirmed and its selection batch (if any)
+    /// has closed, moves the caret to the end `(length, 0)` via `setMarkedText` to
+    /// both keep the caret trailing and verify in-place replacement.
     public func advanceCaret(in field: Field?, now: ContinuousClock.Instant = .now) -> Write? {
-        guard active, !pending, case .probing(let text) = phase,
+        guard active, !pending, unresolvedSelectionChanges == 0,
+              case .probing(let text) = phase,
               verify(field, now: now), let field else { return nil }
         previousPhase = phase
         previousField = field
@@ -465,7 +456,7 @@ public final class DictationDraft {
     /// can never move the field back to a listening draft.
     public func preview(_ text: String, milliseconds: UInt64?, in field: Field?,
                         now: ContinuousClock.Instant = .now) -> Write? {
-        guard verify(field, now: now), let field else { return nil }
+        guard unresolvedSelectionChanges == 0, verify(field, now: now), let field else { return nil }
         let next: String
         if let milliseconds {
             guard !stopped, let stable = words.hear(text: text, milliseconds: milliseconds) else { return nil }

@@ -195,9 +195,15 @@ mod tests {
     fn earlier_comma_does_not_delay_subsequent_words_to_revision_threshold() {
         let mut draft = Draft::default();
         assert_eq!(draft.hear("Hello world foo", 0), None);
-        assert_eq!(draft.hear("Hello world foo", 300).as_deref(), Some("Hello world"));
+        assert_eq!(
+            draft.hear("Hello world foo", 300).as_deref(),
+            Some("Hello world")
+        );
         // Comma added after "Hello" and a new word "bar" arrives.
-        assert_eq!(draft.hear("Hello, world foo bar", 400).as_deref(), Some("Hello, world foo"));
+        assert_eq!(
+            draft.hear("Hello, world foo bar", 400).as_deref(),
+            Some("Hello, world foo")
+        );
         // Next word "bar" needs only 300 ms (at 700 ms), not 700 ms.
         assert_eq!(draft.hear("Hello, world foo bar baz", 650), None);
         assert_eq!(

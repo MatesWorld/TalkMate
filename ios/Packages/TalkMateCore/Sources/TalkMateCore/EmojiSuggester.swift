@@ -563,7 +563,7 @@ public enum EmojiText {
         let symbols = text.filter { !$0.isWhitespace }
         return !symbols.isEmpty && symbols.allSatisfy {
             $0.unicodeScalars.contains {
-                $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || ($0.properties.isEmoji && $0.value >= 0x2600)
+                $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || $0 == "\u{20E3}" || ($0.properties.isEmoji && $0.value >= 0x2600)
             }
         }
     }

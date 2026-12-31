@@ -1638,7 +1638,7 @@ final class KeyboardViewController: UIInputViewController {
                 if EmojiText.isOnlyEmoji(match.replacement) {
                     // Only a tap puts an emoji in place of what was typed.
                     resetShortcutTyping()
-                    type(" ")
+                    insertSpace()
                 } else {
                     commitShortcut(match)
                 }

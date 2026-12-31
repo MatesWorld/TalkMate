@@ -1165,6 +1165,26 @@ struct KeyboardSpacingTests {
         #expect(item?.accessibilityLabel == "Recents")
     }
 
+    @Test(arguments: [false, true], [1, 30])
+    func emojiSearchStartsBesideTalk(leftHanded: Bool, count: Int) throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: 393, height: KeyboardBarView.height)
+        bar.leftHanded = leftHanded
+        // The second search reuses the row after it was scrolled.
+        for symbol in ["🍍", "🍕"] {
+            bar.show((0..<count).map { _ in .init(title: symbol, kind: .emoji) }, emojiSearch: true)
+            keyboard.layoutIfNeeded()
+            let strip = try #require(bar.subviews.compactMap { $0 as? InlineEmojiStrip }.first)
+            strip.layoutIfNeeded()
+            let best = try #require(strip.cellForItem(at: [0, 0]))
+            let frame = best.convert(best.bounds, to: bar)
+            #expect(leftHanded ? abs(frame.minX - strip.frame.minX) < 1 : abs(frame.maxX - strip.frame.maxX) < 1)
+            if count > 1 { strip.scrollToItem(at: [0, count - 1], at: .centeredHorizontally, animated: false) }
+        }
+    }
+
     @Test func reopeningTheKeyboardReadsLeftHandedMode() throws {
         #expect(!KeyboardSetting.leftHanded.appleDefault)
         let keyboard = try TypedKeyboard()

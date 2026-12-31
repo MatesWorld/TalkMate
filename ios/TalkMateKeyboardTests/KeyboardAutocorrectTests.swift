@@ -79,6 +79,16 @@ struct KeyboardAutocorrectTests {
         #expect(keyboard.field.text == "I want pizza Thanks, Anshy 🍕 ")
     }
 
+    @Test func aDoubleSpaceStillEndsASentenceAfterAnEmojiShortcut() throws {
+        let keyboard = try TypedKeyboard("I want ")
+        keyboard.controller.readSettings = { [.periodShortcut] }
+        keyboard.controller.viewWillAppear(false)
+        keyboard.controller.fullAccess = true
+        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: "🍕")])
+        keyboard.type("pizza  ")
+        #expect(keyboard.field.text == "I want pizza. ")
+    }
+
     @Test func anUndoneTextReplacementStaysUndone() throws {
         let keyboard = try TypedKeyboard("ok ")
         keyboard.controller.dictionary.setLexicon([("omw", "On my way!")])

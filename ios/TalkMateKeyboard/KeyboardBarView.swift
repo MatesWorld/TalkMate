@@ -44,6 +44,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             NSLayoutConstraint.deactivate(leftHanded ? talkRight : talkLeft)
             NSLayoutConstraint.activate(leftHanded ? talkLeft : talkRight)
             slots.semanticContentAttribute = leftHanded ? .forceRightToLeft : .unspecified
+            endEmojiSearch()
         }
     }
     private var talkRight: [NSLayoutConstraint] = []
@@ -440,7 +441,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
                 isSetupHint = false
             }
             if emojiStrip == nil {
-                let strip = InlineEmojiStrip()
+                let strip = InlineEmojiStrip(startsAtRight: !leftHanded)
                 strip.onSelect = { [weak self] index in
                     self?.onPress?()
                     self?.onSuggestion?(index)
@@ -679,7 +680,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 }
 
-/// The live results for :name fit between Options and Talk, without moving the keys.
+/// The live results for :name fit between Options and Talk, without moving the keys. The best
+/// match is beside Talk.
 @MainActor
 final class InlineEmojiStrip: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegate {
     var onSelect: ((Int) -> Void)?
@@ -687,17 +689,25 @@ final class InlineEmojiStrip: UICollectionView, UICollectionViewDataSource, UICo
         didSet {
             guard matches != oldValue else { return }
             reloadData()
-            setContentOffset(.zero, animated: false)
+            layoutIfNeeded()
+            if !matches.isEmpty { scrollToItem(at: [0, 0], at: startsAtRight ? .right : .left, animated: false) }
         }
     }
+    private let startsAtRight: Bool
 
-    init() {
-        let layout = UICollectionViewFlowLayout()
+    private final class Layout: UICollectionViewFlowLayout {
+        override var flipsHorizontallyInOppositeLayoutDirection: Bool { true }
+    }
+
+    init(startsAtRight: Bool) {
+        self.startsAtRight = startsAtRight
+        let layout = Layout()
         layout.scrollDirection = .horizontal
         layout.minimumLineSpacing = 0
         layout.minimumInteritemSpacing = 0
         layout.itemSize = CGSize(width: 40, height: KeyboardBarView.controlHeight)
         super.init(frame: .zero, collectionViewLayout: layout)
+        semanticContentAttribute = startsAtRight ? .forceRightToLeft : .forceLeftToRight
         backgroundColor = .clear
         showsHorizontalScrollIndicator = false
         topEdgeEffect.isHidden = true

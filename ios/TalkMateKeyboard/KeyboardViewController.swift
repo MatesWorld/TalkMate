@@ -167,6 +167,9 @@ final class KeyboardViewController: UIInputViewController {
     private var dictationWatch = DictationEditWatch()
     /// The dictation "Undo dictation" can take back for 12 seconds after insertion.
     private var lastDictation: DictationUndo?
+    var generateWriting: @MainActor (String, String) async throws -> String = PersonalAPI.rewrite
+    private var writingTask: Task<Void, Never>?
+    private var writingOriginal: String?
     private var undoHideTask: Task<Void, Never>?
     /// Tracks fresh copies and Allow Paste prompt hints for the Keyboard Bar's Paste / Code buttons.
     private let clipboardTracker = KeyboardClipboardTracker(defaults: KeyboardPreferences.store)
@@ -286,6 +289,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         bar.onSuggestion = { [weak self] index in self?.acceptSuggestion(index) }
         bar.onPage = { [weak self] page in self?.openOptionsScreen(page) }
+        bar.onCancelWriting = { [weak self] in self?.cancelWriting() }
+        bar.onWrite = { [weak self] action in self?.write(action) }
         bar.onHide = { [weak self] in self?.dismissKeyboard() }
         bar.onDeselect = { [weak self] in
             self?.finishReturnMark()
@@ -526,6 +531,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        cancelWriting()
         filterMenu?.removeFromSuperview()
         bar.closeOptions()
         cancelReturnSelection()
@@ -660,6 +666,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A press on a ready Talk starts dictating at once, so holding it loses none of the first words.
     private func talkDown() {
+        cancelWriting()
         cancelReturnSelection()
         bar.closeOptions()
         talkPressedAt = Date()
@@ -1082,17 +1089,104 @@ final class KeyboardViewController: UIInputViewController {
                 after: after,
                 documentID: draft.original.document
             )
-            bar.showsUndo = true
+            bar.undoState = .dictation
             undoHideTask?.cancel()
             undoHideTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(12))
                 guard !Task.isCancelled else { return }
-                self?.hideUndo()
+                self?.clearUndo()
             }
         }
         refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
+    }
+
+    private func cancelWriting() {
+        guard let writingTask else { return }
+        writingTask.cancel()
+        finishWriting()
+    }
+
+    private func finishWriting() {
+        writingTask = nil
+        reconcileUndo()
+        bar.undoState = lastDictation.map { _ in writingOriginal == nil ? .dictation : .writing }
+    }
+
+    private func write(_ action: WritingAction) {
+        cancelWriting()
+        guard fullAccess else { bar.flash("Turn on Full Access for writing tools"); return }
+        guard isVisible, !secureField, !dictationActive, let documentID else {
+            bar.flash("Can’t edit this field")
+            return
+        }
+        let anchor = typingAnchor()
+        let target: WritingTarget
+        do {
+            target = try WritingTarget(document: documentID, before: anchor.before ?? "",
+                                       selection: anchor.selection ?? "", after: anchor.after ?? "")
+        } catch {
+            bar.flash((error as? WritingTarget.Failure)?.rawValue ?? "Can’t edit this field")
+            return
+        }
+        bar.undoState = .processing(action.label)
+        writingTask = Task { [weak self, generateWriting] in
+            do {
+                let reply = try await generateWriting(target.text, action.instructions)
+                guard let self, !Task.isCancelled else { return }
+                finishWriting()
+                guard isVisible, fullAccess, !secureField, !dictationActive, !optionsScreenOpen, !emojiOpen,
+                      typingAnchor() == anchor else {
+                    bar.flash("Text changed. Try again.")
+                    return
+                }
+                guard let output = target.replacement(reply) else {
+                    bar.flash("Couldn’t edit the text. Try again.")
+                    return
+                }
+                guard output != target.text else { bar.flash("No changes needed"); return }
+                applyWriting(output, to: target, action: action)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                finishWriting()
+                if error is PersonalAPI.WritingError {
+                    bar.flash("Connect a chat model in TalkMate", seconds: 5)
+                } else {
+                    bar.flash("Couldn’t edit the text. Try again.")
+                }
+            }
+        }
+    }
+
+    private func applyWriting(_ output: String, to target: WritingTarget, action: WritingAction) {
+        clearUndo()
+        cancelPendingSwipe()
+        clearSuggestions()
+        dictationWatch.cancel()
+        revert = nil
+        retroactiveState.cursorMoved()
+        finishedWord = nil
+        wordTaps = []
+        swipedWord = nil
+        dictionary.touch?.learner.forget()
+        returnMark = nil
+        for _ in 0..<target.deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(output)
+        lastDictation = DictationUndo(text: output, before: target.before, after: target.after, documentID: target.document)
+        writingOriginal = target.text
+        bar.undoState = .writing
+        if case .translate(let language) = action {
+            bar.lastTranslation = language
+            let store = KeyboardPreferences.store
+            let key = "keyboard.translationRecents"
+            let previous = store?.stringArray(forKey: key) ?? []
+            store?.set(Array(([language] + previous.filter { $0 != language }).prefix(3)), forKey: key)
+        }
+        updateShift()
+        rebuildKeys()
+        refreshSuggestions()
+        UIAccessibility.post(notification: .announcement, argument: "Text updated. Undo available.")
     }
 
     private func undoDictation() {
@@ -1107,6 +1201,7 @@ final class KeyboardViewController: UIInputViewController {
         ) {
             if plan.toEnd != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: plan.toEnd) }
             for _ in 0..<plan.delete { textDocumentProxy.deleteBackward() }
+            if let writingOriginal { textDocumentProxy.insertText(writingOriginal) }
             if plan.back != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: plan.back) }
             dictationWatch.cancel()
             UIAccessibility.post(notification: .announcement, argument: "Undone")
@@ -1125,10 +1220,20 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func hideUndo() {
+        writingTask?.cancel()
+        writingTask = nil
+        clearUndo()
+    }
+
+    private func clearUndo() {
+        if writingOriginal != nil {
+            writingOriginal = nil
+            bar.lastTranslation = nil
+        }
         undoHideTask?.cancel()
         undoHideTask = nil
-        if lastDictation != nil { lastDictation = nil }
-        bar.showsUndo = false
+        lastDictation = nil
+        if writingTask == nil { bar.undoState = nil }
     }
 
     private func reconcileUndo() {
@@ -1141,7 +1246,7 @@ final class KeyboardViewController: UIInputViewController {
             selected: textDocumentProxy.selectedText,
             documentID: documentID
         ) == nil {
-            hideUndo()
+            clearUndo()
         }
     }
 
@@ -1586,7 +1691,8 @@ final class KeyboardViewController: UIInputViewController {
                              needsGlobe: needsInputModeSwitchKey,
                              variant: emojiSearchOpen || optionsScreenOpen ? .emojiSearch : variant,
                              fieldKind: emojiOpen || optionsScreenOpen ? .text : fieldKind,
-                             dictating: dictationActive))
+                             dictating: dictationActive,
+                             holdForNumbers: settings.contains(.holdForNumbers)))
     }
     private var variant: KeyboardVariant {
         switch textDocumentProxy.keyboardType {

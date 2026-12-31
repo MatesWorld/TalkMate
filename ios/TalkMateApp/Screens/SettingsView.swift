@@ -1210,7 +1210,7 @@ extension KeyboardPreferences {
 extension KeyboardSetting {
     /// iPad keys have no slide to type or character preview, as on Apple's docked iPad keyboard.
     @MainActor static let available = KeyboardSetting.allCases.filter {
-        UIDevice.current.userInterfaceIdiom == .phone || ($0 != .slideToType && $0 != .characterPreview)
+        UIDevice.current.userInterfaceIdiom == .phone || ![.slideToType, .characterPreview, .holdForNumbers].contains($0)
     }
 
     @MainActor static func shown(in group: SettingsGroup, autocorrect: Bool) -> [KeyboardSetting] {
@@ -1233,7 +1233,7 @@ extension KeyboardSetting {
         switch self {
         case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions, .smartPunctuation,
              .periodShortcut, .leftHanded: .typing
-        case .slideToType, .characterPreview, .returnSelection: .gestures
+        case .slideToType, .characterPreview, .returnSelection, .holdForNumbers: .gestures
         case .sounds, .haptics: .feedback
         }
     }

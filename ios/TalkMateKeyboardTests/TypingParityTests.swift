@@ -109,7 +109,7 @@ final class TypedKeyboard {
     let bar: KeyboardBarView
 
     init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil,
-         lingoboard: Bool = false, returnSelection: Bool = false) throws {
+         lingoboard: Bool = false, returnSelection: Bool = false, holdForNumbers: Bool = false) throws {
         _ = Self.installed
         Self.fields[ObjectIdentifier(controller)] = field
         field.text = text
@@ -119,6 +119,7 @@ final class TypedKeyboard {
         controller.readSettings = {
             var settings = Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
             if returnSelection { settings.insert(.returnSelection) }
+            if holdForNumbers { settings.insert(.holdForNumbers) }
             return settings
         }
         let view = try #require(controller.view)
@@ -1540,5 +1541,136 @@ struct LivePreviewMarkedTextTests {
         textView.unmarkText()
         #expect(textView.markedTextRange == nil)
         #expect(textView.text == "Before old after")
+    }
+}
+
+@MainActor
+struct KeyboardWritingTests {
+    @Test(arguments: [false, true])
+    func digitsComeBeforeAllExistingVariants(shifted: Bool) {
+        let plain = TypingKeyboardView.rows(for: .init(shifted: shifted))
+        let held = TypingKeyboardView.rows(for: .init(shifted: shifted, holdForNumbers: true))
+        #expect(held.count == 4)
+        #expect(held.map { $0.map(\.kind) } == plain.map { $0.map(\.kind) })
+        for (index, digit) in "1234567890".enumerated() {
+            #expect(held[0][index].secondary == String(digit))
+            #expect(held[0][index].alternates == [String(digit)] + plain[0][index].alternates)
+        }
+        #expect(held.dropFirst().joined().allSatisfy { $0.secondary == nil })
+    }
+
+    @Test func downwardFlickTypesTheDigitWhileATapStillTypesTheLetter() throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        keyboard.tap(keyboard.centre("r"))
+        let touch = keyboard.press(keyboard.centre("r"))
+        touch.point.y += 40
+        keyboard.keys.touchesMoved([touch], with: nil)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we r4")
+    }
+
+    @Test func holdingOSelectsNineAndSlidingStillSelectsAnAccent() async throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        for slide in [false, true] {
+            let touch = keyboard.press(keyboard.centre("o"))
+            try await Task.sleep(for: .milliseconds(550))
+            let popup = try #require(keys.subviews.first { !resting.contains($0) })
+            let labels = popup.subviews.compactMap { $0 as? UILabel }
+            if slide {
+                let accent = try #require(labels.first { $0.text == "ó" })
+                touch.point = keys.convert(accent.center, from: popup)
+                keys.touchesMoved([touch], with: nil)
+            }
+            keys.touchesEnded([touch], with: nil)
+        }
+        #expect(keyboard.field.text == "we 9ó")
+    }
+
+    @Test(arguments: [false, true])
+    func processingAndWritingUndoReuseTheCenteredDictationButton(leftHanded: Bool) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.frame = CGRect(x: 0, y: 0, width: 320, height: KeyboardBarView.height)
+        bar.leftHanded = leftHanded
+        bar.undoState = .dictation
+        bar.layoutIfNeeded()
+        let button = try #require(bar.subviews.first { $0.accessibilityLabel == "Undo dictation" } as? UIButton)
+        let center = button.center
+        for state in [KeyboardBarView.UndoState.processing("Chinese (Simplified)"), .processing("Polishing"),
+                      .processing("Email"), .writing, .dictation] {
+            bar.undoState = state
+            bar.layoutIfNeeded()
+            #expect(!button.isHidden)
+            #expect(abs(button.center.x - center.x) < 1)
+            #expect(abs(button.center.y - center.y) < 1)
+            #expect(abs(button.center.x - bar.bounds.midX) < 1)
+            if case .processing(let name) = state {
+                #expect(button.configuration?.showsActivityIndicator == true)
+                #expect(button.accessibilityLabel == name)
+            } else {
+                #expect(button.configuration?.showsActivityIndicator == false)
+                #expect(button.accessibilityLabel == (state == .writing ? "Undo" : "Undo dictation"))
+            }
+        }
+    }
+
+    private func waitForResult(_ bar: KeyboardBarView) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while case .processing = bar.undoState, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func rewriteOnlyReplacesTheSelectionAndUndoRestoresIt() async throws {
+        let keyboard = try TypedKeyboard("Keep ")
+        keyboard.field.selectedText = "this"
+        keyboard.field.documentContextAfterInput = " too"
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { text, instructions in
+            #expect(text == "this")
+            #expect(instructions.contains("punctuation"))
+            return "that"
+        }
+        keyboard.bar.onWrite?(.polish)
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.field.contents == "Keep that too")
+        #expect(keyboard.bar.showsUndo)
+        keyboard.bar.onUndoDictation?()
+        #expect(keyboard.field.contents == "Keep this too")
+        #expect(!keyboard.bar.showsUndo)
+    }
+
+    @Test(arguments: ["unchanged", "failure", "cancel"])
+    func secondEditKeepsUndoUntilItSucceeds(_ outcome: String) async throws {
+        let keyboard = try TypedKeyboard("hey sam")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { _, _ in "Hey Sam!" }
+        keyboard.bar.onWrite?(.rewrite(try #require(WritingPreset.all.first)))
+        try await waitForResult(keyboard.bar)
+        try #require(keyboard.field.contents == "Hey Sam!")
+        keyboard.controller.generateWriting = { text, _ in
+            if outcome == "failure" { throw APIFailure.failed }
+            return outcome == "cancel" ? "Too late" : text
+        }
+        keyboard.bar.onWrite?(.polish)
+        if outcome == "cancel" { keyboard.bar.onCancelWriting?() }
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.bar.undoState == .writing)
+        keyboard.bar.onUndoDictation?()
+        #expect(keyboard.field.contents == "hey sam")
+    }
+
+    @Test func lateReplyCannotOverwriteNewText() async throws {
+        let keyboard = try TypedKeyboard("hey sam")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { [field = keyboard.field] _, _ in
+            field.insertText(" and alex")
+            return "Hey Sam."
+        }
+        keyboard.bar.onWrite?(.polish)
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.field.contents == "hey sam and alex")
+        #expect(!keyboard.bar.showsUndo)
     }
 }

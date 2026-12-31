@@ -35,31 +35,36 @@ impl Draft {
                 (key, since)
             })
             .collect();
+        let shown_words: Vec<String> = self.shown.unicode_words().map(str::to_lowercase).collect();
         let mut next = "";
-        for (&(start, word), (_, since)) in words
+        let mut next_word_count = 0;
+        let mut diverged = false;
+        let mut accepted_divergence = false;
+        for (i, (&(start, word), (key, since))) in words
             .iter()
             .zip(&self.words)
             .take(words.len().saturating_sub(1))
+            .enumerate()
         {
-            let candidate = &text[..start + word.len()];
-            let revising =
-                !self.shown.starts_with(candidate) && !candidate.starts_with(&self.shown);
-            if now - since < if revising { 700 } else { 300 } {
+            if i < shown_words.len() && shown_words[i] != *key {
+                diverged = true;
+            }
+            if now - *since < if diverged { 700 } else { 300 } {
                 break;
             }
-            next = candidate;
+            if diverged {
+                accepted_divergence = true;
+            }
+            next = &text[..start + word.len()];
+            next_word_count = i + 1;
         }
         if next.is_empty() || self.shown.starts_with(next) {
             return None;
         }
         // A pause often toggles commas or capitals on every pass. Keep
-        // those alone until the final transcript or the next addition.
-        if self
-            .shown
-            .unicode_words()
-            .map(str::to_lowercase)
-            .eq(next.unicode_words().map(str::to_lowercase))
-        {
+        // those alone until the final transcript or the next addition,
+        // and never shrink back to a prefix of the already-shown words.
+        if !accepted_divergence && next_word_count <= shown_words.len() {
             return None;
         }
         self.shown = next.to_owned();
@@ -176,9 +181,53 @@ mod tests {
             Some("Hi 👩🏽‍💻 there")
         );
         assert_eq!(draft.hear("Hi, 👩🏽‍💻 there friend", 800), None);
+        // Earlier punctuation or casing changes must not stall new words to 700 ms.
+        assert_eq!(
+            draft.hear("Hi, 👩🏽‍💻 there friend today", 900).as_deref(),
+            Some("Hi, 👩🏽‍💻 there friend")
+        );
         let mut draft = Draft::default();
         draft.hear("你好世界。", 100);
         assert_eq!(draft.hear("你好世界。", 400).as_deref(), Some("你好世"));
+    }
+
+    #[test]
+    fn earlier_comma_does_not_delay_subsequent_words_to_revision_threshold() {
+        let mut draft = Draft::default();
+        assert_eq!(draft.hear("Hello world foo", 0), None);
+        assert_eq!(
+            draft.hear("Hello world foo", 300).as_deref(),
+            Some("Hello world")
+        );
+        // Comma added after "Hello" and a new word "bar" arrives.
+        assert_eq!(
+            draft.hear("Hello, world foo bar", 400).as_deref(),
+            Some("Hello, world foo")
+        );
+        // Next word "bar" needs only 300 ms (at 700 ms), not 700 ms.
+        assert_eq!(draft.hear("Hello, world foo bar baz", 650), None);
+        assert_eq!(
+            draft.hear("Hello, world foo bar baz", 700).as_deref(),
+            Some("Hello, world foo bar")
+        );
+    }
+
+    #[test]
+    fn capitalization_change_with_unstable_revision_never_erases_displayed_words() {
+        let mut draft = Draft::default();
+        assert_eq!(draft.hear("Hello world today", 0), None);
+        assert_eq!(
+            draft.hear("Hello world today", 300).as_deref(),
+            Some("Hello world")
+        );
+        // Capitalization flips on "Hello" while "there" has not reached 700 ms yet.
+        assert_eq!(draft.hear("hello there friend", 400), None);
+        assert_eq!(draft.hear("hello there friend", 1099), None);
+        // Once "there" passes 700 ms, the revision applies cleanly.
+        assert_eq!(
+            draft.hear("hello there friend", 1100).as_deref(),
+            Some("hello there")
+        );
     }
 
     #[test]

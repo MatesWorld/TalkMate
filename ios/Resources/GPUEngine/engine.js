@@ -16,7 +16,7 @@
 // page is hidden, and a call during which the page was hidden, or after which the GPU no longer
 // answers, keeps nothing.
 import { GPUDeviceLostError, GPUExecutionError, GPUUnsupportedError, initWebGPU, verifyGPUExecution } from "./gpu.js";
-import { DEFAULT_DEC_BITS, WebGPUCohere } from "./cohere.js";
+import { DEFAULT_DEC_BITS, MAX_SAMPLES, WebGPUCohere } from "./cohere.js";
 import { WebGPULLM } from "./llm.js";
 
 const SPEECH_DIR = "models/cohere-transcribe-2.0-nano";
@@ -26,6 +26,7 @@ let device = null;
 let lost = null;
 let speech = null;
 const previews = new Map();
+let previewSession = null; // { key, samples: Float32Array, length, tokens }
 let cleanup = null; // { llm, file }
 let visible = false;
 let hideEpoch = 0;
@@ -83,7 +84,7 @@ async function guarded(label, work, discard = async () => {}) {
   } catch (e) {
     await discard().catch(() => {});
     if (lost || e instanceof GPUDeviceLostError) return answer(lost ?? e, "dead");
-    if (!stillVisible()) return answer(new Interrupted(label), "interrupted");
+    if (!stillVisible() || e instanceof Interrupted || e?.name === "AbortError") return answer(e, "interrupted");
     if (e instanceof GPUExecutionError) return answer(e, "dead");
     if (e instanceof GPUUnsupportedError) return answer(e, "modelUnsupported");
     return answer(e, "failed");
@@ -101,6 +102,32 @@ async function dropCleanup() {
   const c = cleanup;
   cleanup = null;
   if (c) await c.llm.destroy().catch(() => {});
+}
+
+function resolvePreviewAudio(key, incoming, appendOffset) {
+  if (appendOffset > 0) {
+    if (!previewSession || previewSession.key !== key || previewSession.length !== appendOffset) {
+      throw new Interrupted(`preview audio offset mismatch (${appendOffset} vs ${previewSession?.length ?? "none"})`);
+    }
+    const nextLen = previewSession.length + incoming.length;
+    if (nextLen > MAX_SAMPLES) {
+      throw new RangeError(`Preview audio exceeds ${MAX_SAMPLES} samples`);
+    }
+    if (nextLen > previewSession.samples.length) {
+      const grown = new Float32Array(Math.min(MAX_SAMPLES, Math.max(nextLen, previewSession.samples.length * 2)));
+      grown.set(previewSession.samples.subarray(0, previewSession.length));
+      previewSession.samples = grown;
+    }
+    previewSession.samples.set(incoming, previewSession.length);
+    previewSession.length = nextLen;
+  } else {
+    const cap = Math.min(MAX_SAMPLES, Math.max(incoming.length, 16000 * 8));
+    const buf = new Float32Array(cap);
+    buf.set(incoming);
+    const keepTokens = previewSession && previewSession.key === key ? previewSession.tokens : [];
+    previewSession = { key, samples: buf, length: incoming.length, tokens: keepTokens };
+  }
+  return previewSession;
 }
 
 window.tm = {
@@ -183,16 +210,29 @@ window.tm = {
   },
 
   // Transcribes one window of 16 kHz mono Float32 samples, sent as base64.
-  async transcribe({ samples, previewID }) {
+  // Live previews with `previewKey` reuse the window's buffered samples and previous
+  // tokens (`draftTokens`) so each pass verifies existing words in batched steps.
+  async transcribe({ samples, previewID, previewKey, appendOffset = 0 }) {
     if (!speech) return answer(new Error("the speech model is not loaded"), "failed");
     const preview = previewID ? new AbortController() : null;
     if (preview) previews.set(previewID, preview);
     try {
       return await guarded("transcribe", async () => {
+        const incoming = base64ToFloats(samples);
+        if (preview && previewKey) {
+          const session = resolvePreviewAudio(previewKey, incoming, appendOffset);
+          const draftTokens = session.tokens.length ? session.tokens : null;
+          const options = { signal: preview.signal, batchSteps: 8, draftTokens };
+          const r = await speech.transcribe(session.samples.subarray(0, session.length), options);
+          session.tokens = r.tokens;
+          return { text: r.text, finish: r.finishReason, ms: r.totalMS, melMS: r.melMS, encMS: r.encMS, decMS: r.decMS,
+                   calls: r.calls, tokens: r.tokens.length, cachedLength: session.length };
+        }
+        previewSession = null;
         // Submitted GPU commands cannot be recalled. Only previews use
         // small batches so Stop can interrupt a long decode between them.
         const options = preview ? { signal: preview.signal, batchSteps: 8 } : {};
-        const r = await speech.transcribe(base64ToFloats(samples), options);
+        const r = await speech.transcribe(incoming, options);
         return { text: r.text, finish: r.finishReason, ms: r.totalMS, melMS: r.melMS, encMS: r.encMS, decMS: r.decMS,
                  calls: r.calls, tokens: r.tokens.length };
       });

@@ -897,8 +897,10 @@ final class KeyboardDictation {
                 return
             }
         }
+        let step = pageLoaded ? SpeechWindow.sampleRate / 10
+            : (!computerSpeech ? SpeechWindow.sampleRate / 2 : SpeechWindow.sampleRate)
         let total = recording.pcmFile.sampleCount
-        guard total - recording.aheadOffset >= SpeechWindow.sampleRate else { return }
+        guard total - recording.aheadOffset >= step else { return }
         let offset = recording.aheadOffset
         guard let samples = try? recording.pcmFile.readSamples(from: offset, count: total - offset), !samples.isEmpty else { return }
         if !computerSpeech, !pageLoaded, localLoaded { speechGuard.begin() }
@@ -912,7 +914,7 @@ final class KeyboardDictation {
         self.recording?.ahead = Task { [weak self, speech] in
             await previous?.value
             guard self?.recording?.id == id else { return }
-            let live = self?.phase == .recording ? preview : nil
+            let live = (self?.phase == .recording && self?.canPreview?() == true) ? preview : nil
             await speech.transcribeAhead(samples, from: offset, id: id, directory: directory, page: page, preview: live)
         }
     }

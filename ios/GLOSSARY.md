@@ -31,7 +31,7 @@ The round button with a six-bar waveform at the trailing end of the **Keyboard B
 _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 
 **Suggestions**:
-Up to three guesses in the middle of the **Keyboard Bar**. Words start beside the **Options Button** and emoji beside the **Talk Button**. Space, punctuation and Return never put an emoji in place of a word, not even from iOS's Text Replacement. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
+Up to three guesses in the middle of the **Keyboard Bar**. Words start beside the **Options Button** and emoji beside the **Talk Button**. Space, punctuation and Return never put an emoji in place of a word, not even from iOS's Text Replacement or a **Shortcut**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
 
 **Left-handed mode**:
 The switch in Settings › Keyboard, off by default. On, the **Talk Button** is on the left and the **Options Button** on the right. The **Suggestions** and the **Dictation Screen**'s top buttons mirror with them. The keys, the globe, the **Options Screens** and the emoji keyboard stay as they are.

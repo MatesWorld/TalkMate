@@ -68,7 +68,7 @@ final class TypingDictionary {
     var touch: TouchLearning? { didSet { decisionCache = nil } }
     /// The user's Text Replacements and contact names, from the system supplementary lexicon.
     private var replacements: [String: String] = [:]
-    /// Text replacements that give an emoji. The bar offers them, but typing never puts one in place
+    /// Text replacements that give only emoji. The bar offers them, but typing never puts one in place
     /// of a word: iOS doesn't say which entries the user made.
     private var emojiReplacements: [String: String] = [:]
     private var knownWords = Set<String>()
@@ -172,7 +172,7 @@ final class TypingDictionary {
             if entry.input == entry.text {
                 knownWords.insert(entry.text.lowercased())
                 lexiconTerms.append(entry.text)
-            } else if EmojiText.containsEmoji(entry.text) {
+            } else if EmojiText.isOnlyEmoji(entry.text) {
                 // The word itself stays as typed.
                 knownWords.insert(entry.input.lowercased())
                 emojiReplacements[entry.input.lowercased()] = entry.text

@@ -53,17 +53,30 @@ struct KeyboardAutocorrectTests {
     @Test func typingNeverReplacesAWordWithAnEmoji() throws {
         let keyboard = try TypedKeyboard("I want ")
         let dictionary = keyboard.controller.dictionary
-        dictionary.setLexicon([("pizza", "🍕"), ("hbd", "🎂"), ("omw", "On my way!")])
+        dictionary.setLexicon([("pizza", "🍕"), ("hbd", "🎂"), ("ily", "I love you ❤️")])
         keyboard.type("pizza ")
         #expect(keyboard.field.text == "I want pizza ")
         keyboard.type("hbd.")
         #expect(keyboard.field.text == "I want pizza hbd.")
+        keyboard.type(" ily ")
+        #expect(keyboard.field.text == "I want pizza hbd. I love you ❤️ ")
         for (word, emoji) in [("pizza", "🍕"), ("hbd", "🎂")] {
             let suggestions = dictionary.suggestions(for: word, completing: true)
             #expect(suggestions.emoji == emoji)
             #expect(suggestions.autocorrection == nil)
         }
         #expect(dictionary.textReplacement(for: "Pizza") == "🍕")
+    }
+
+    @Test func aShortcutForAnEmojiNeedsATap() throws {
+        let keyboard = try TypedKeyboard("I want ")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.typedShortcuts = .init([.init(phrase: "pizza", replacement: "🍕"), .init(phrase: "sig", replacement: "Thanks, Anshy")])
+        keyboard.type("pizza sig ")
+        #expect(keyboard.field.text == "I want pizza Thanks, Anshy ")
+        keyboard.type("pizza")
+        keyboard.bar.onSuggestion?(1)
+        #expect(keyboard.field.text == "I want pizza Thanks, Anshy 🍕 ")
     }
 
     @Test func anUndoneTextReplacementStaysUndone() throws {

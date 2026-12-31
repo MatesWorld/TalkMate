@@ -57,7 +57,7 @@ final class KeyboardViewController: UIInputViewController {
     var readSettings = { Set(KeyboardSetting.allCases.filter(\.isOn)) }
     /// `hasFullAccess` is an IPC to the privacy daemon, so read it once per appearance rather than per poll.
     /// iOS restarts the keyboard when the user changes Full Access.
-    private var fullAccess = false
+    var fullAccess = false
     private let stack = UIStackView()
     private let keys = TypingKeyboardView()
     private let assistant = TypingAssistant()
@@ -148,7 +148,7 @@ final class KeyboardViewController: UIInputViewController {
     private var emojiGeneration = UUID()
     private var replacement: SuggestedReplacement?
     private var revert: AutocorrectionRevert?
-    private var typedShortcuts = TypedShortcuts([])
+    var typedShortcuts = TypedShortcuts([])
     /// A shortcut explicitly kept or restored must bypass Apple's replacements and autocorrect too.
     private var keptShortcutAt: TypingAnchor?
     /// The taps that typed the word at the cursor, for Spatial autocorrect. Used only while they
@@ -1635,7 +1635,13 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             if let match = shortcutMatch(at: anchor) {
-                commitShortcut(match)
+                if EmojiText.isOnlyEmoji(match.replacement) {
+                    // Only a tap puts an emoji in place of what was typed.
+                    resetShortcutTyping()
+                    type(" ")
+                } else {
+                    commitShortcut(match)
+                }
                 return
             }
         }
@@ -2602,7 +2608,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let match = shortcutMatch(at: anchor) else { return false }
         showSuggestions(.init(anchor: anchor, word: nil, slots: [
             (.init(title: match.typed, kind: .typed), .keep),
-            (.init(title: match.replacement, kind: .shortcut), .replace(match.replacement, learn: false))
+            (.init(title: match.replacement, kind: EmojiText.isOnlyEmoji(match.replacement) ? .emoji : .shortcut), .replace(match.replacement, learn: false))
         ], shortcut: match))
         return true
     }
@@ -3134,7 +3140,7 @@ final class KeyboardViewController: UIInputViewController {
         let ordered = swiped.alternatives.count >= 2 ? [swiped.alternatives[1], swiped.alternatives[0]] + swiped.alternatives.dropFirst(2)
                                                      : swiped.alternatives
         let slots = ordered.map {
-            (KeyboardBarView.Suggestion(title: $0, kind: EmojiText.containsEmoji($0) ? .emoji : .normal), SuggestedReplacement.Choice.swiped($0))
+            (KeyboardBarView.Suggestion(title: $0, kind: EmojiText.isOnlyEmoji($0) ? .emoji : .normal), SuggestedReplacement.Choice.swiped($0))
         }
         showSuggestions(.init(anchor: anchor, word: word, slots: slots))
     }

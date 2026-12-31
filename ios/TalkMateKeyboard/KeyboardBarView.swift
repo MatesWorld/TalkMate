@@ -16,6 +16,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onPage: ((OptionsScreenModel.Page) -> Void)?
     var onHide: (() -> Void)?
     var onUndoDictation: (() -> Void)?
+    var onCancelWriting: (() -> Void)?
     var onDeselect: (() -> Void)?
     var showsDeselect = false {
         didSet { if showsDeselect != oldValue { updateVisibility() } }
@@ -57,7 +58,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         messageTask?.cancel()
         flashText = nil
         actionNotice = nil
-        showsUndo = false
+        undoState = nil
         updateVisibility()
     }
 
@@ -96,13 +97,40 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             updateColors()
         }
     }
-    /// Centered "Undo dictation" pill offered briefly after inserting a dictation.
-    var showsUndo = false {
+    /// Progress and both kinds of undo share the existing centered button.
+    enum UndoState: Equatable {
+        case dictation, writing, processing(String)
+    }
+
+    var undoState: UndoState? {
         didSet {
-            guard showsUndo != oldValue else { return }
+            guard undoState != oldValue else { return }
+            var config = undoButton.configuration ?? .plain()
+            config.showsActivityIndicator = false
+            switch undoState {
+            case .processing(let label):
+                messageTask?.cancel()
+                flashText = nil
+                config.title = label
+                config.showsActivityIndicator = true
+                undoButton.accessibilityHint = "Cancel editing"
+                UIAccessibility.post(notification: .announcement, argument: label)
+            case .writing:
+                config.title = "Undo"
+                undoButton.accessibilityHint = "Restores the original text"
+            case .dictation, nil:
+                config.title = "Undo dictation"
+                undoButton.accessibilityHint = "Removes the dictation just inserted"
+            }
+            undoButton.configuration = config
+            undoButton.accessibilityLabel = config.title
             updateVisibility()
         }
     }
+
+    var showsUndo: Bool { undoState == .dictation || undoState == .writing }
+    var onWrite: ((WritingAction) -> Void)?
+    var lastTranslation: String?
     /// Empty-field clipboard / one-time-code buttons ("Paste" and/or "Code from Messages").
     var clipboardOffer: KeyboardClipboardOffer? {
         didSet {
@@ -215,13 +243,17 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         autoFillHint.addArrangedSubview(key)
         autoFillHint.addArrangedSubview(autoFillLabel)
 
-        let undoConfig = Self.capsule("Undo dictation", font: .systemFont(ofSize: 14.5, weight: .medium),
+        var undoConfig = Self.capsule("Undo dictation", font: .systemFont(ofSize: 14.5, weight: .medium),
                                       symbol: "arrow.uturn.backward", inset: 13)
+        undoConfig.titleLineBreakMode = .byTruncatingTail
         undoButton.configuration = undoConfig
         undoButton.accessibilityLabel = "Undo dictation"
         undoButton.accessibilityHint = "Removes the dictation just inserted"
         undoButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
-        undoButton.addAction(UIAction { [weak self] _ in self?.onUndoDictation?() }, for: .touchUpInside)
+        undoButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if case .processing = undoState { onCancelWriting?() } else { onUndoDictation?() }
+        }, for: .touchUpInside)
 
         var deselectConfig = undoConfig
         deselectConfig.title = "Deselect"
@@ -563,8 +595,21 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         updateOptionsButton()
     }
 
+    private enum Menu { case options, rewrite, translate, languages }
+
     private func toggleOptions() {
-        guard optionsMenu == nil, let keyboard = superview else { closeOptions(); return }
+        guard optionsMenu == nil else { closeOptions(); return }
+        showMenu(.options)
+    }
+
+    private func write(_ action: WritingAction) {
+        closeOptions()
+        onWrite?(action)
+    }
+
+    private func showMenu(_ page: Menu) {
+        guard let keyboard = superview else { return }
+        closeOptions()
         let menu = KeyboardDropdown()
         optionsMenu = menu
         menu.onDismiss = { [weak self] in
@@ -573,16 +618,58 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             UIAccessibility.post(notification: .layoutChanged, argument: optionsButton)
         }
         menu.onPress = onPress
-        for itemID in KeyboardAppearance.look.optionsRow {
-            let page: OptionsScreenModel.Page = itemID == .shortcuts ? .shortcuts : .recents
-            menu.addItem(page.title, icon: page.icon) { [weak self] in
-                self?.closeOptions()
-                self?.onPage?(page)
+        switch page {
+        case .options:
+            for item in KeyboardAppearance.look.optionsRow {
+                let screen: OptionsScreenModel.Page = item == .shortcuts ? .shortcuts : .recents
+                menu.addItem(screen.title, icon: screen.icon) { [weak self] in
+                    self?.closeOptions()
+                    self?.onPage?(screen)
+                }
+            }
+            menu.addItem("Polish", icon: .sparkle) { [weak self] in self?.write(.polish) }
+            menu.addItem("Translate", symbol: "translate", next: true) { [weak self] in self?.showMenu(.translate) }
+            menu.addItem("Rewrite", icon: .edit, next: true) { [weak self] in self?.showMenu(.rewrite) }
+        case .rewrite:
+            menu.back("Rewrite") { [weak self] in self?.showMenu(.options) }
+            let symbols = ["Formal": "briefcase", "Friendly": "face.smiling", "Email": "envelope", "List": "list.bullet"]
+            for preset in WritingPreset.all {
+                menu.addItem(preset.name, symbol: symbols[preset.name]) { [weak self] in self?.write(.rewrite(preset)) }
+            }
+        case .translate, .languages:
+            let recent = KeyboardPreferences.store?.stringArray(forKey: "keyboard.translationRecents") ?? []
+            let all = page == .languages || recent.isEmpty
+            menu.back(page == .languages ? "More languages" : "Translate") { [weak self] in
+                self?.showMenu(page == .languages ? .translate : .options)
+            }
+            let preferred = Locale(identifier: "en").localizedString(forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "English"
+            let suggested = lastTranslation != nil && lastTranslation != preferred && !all ? [preferred] : []
+            if !suggested.isEmpty { menu.heading("Suggested") }
+            for language in suggested {
+                menu.addItem(language) { [weak self] in self?.write(.translate(language)) }
+            }
+            let choices = all ? Self.languages : recent.filter { !suggested.contains($0) && $0 != lastTranslation }
+            if !choices.isEmpty { menu.heading(all ? "All languages" : "Recent") }
+            for language in choices {
+                menu.addItem(language) { [weak self] in self?.write(.translate(language)) }
+            }
+            if !all {
+                menu.addItem("More languages", symbol: "globe", next: true) { [weak self] in self?.showMenu(.languages) }
             }
         }
         menu.present(in: keyboard, below: optionsButton.convert(optionsButton.bounds, to: keyboard))
         updateOptionsButton()
     }
+
+    private static let languages = [
+        "Arabic", "Bengali", "Bulgarian", "Catalan", "Chinese (Simplified)", "Chinese (Traditional)",
+        "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian", "Filipino", "Finnish", "French",
+        "German", "Greek", "Gujarati", "Hebrew", "Hindi", "Hungarian", "Indonesian", "Irish", "Italian",
+        "Japanese", "Kannada", "Korean", "Latvian", "Lithuanian", "Malay", "Malayalam", "Marathi", "Nepali",
+        "Norwegian", "Persian", "Polish", "Portuguese", "Punjabi", "Romanian", "Russian", "Serbian",
+        "Slovak", "Slovenian", "Spanish", "Swahili", "Swedish", "Tamil", "Telugu", "Thai", "Turkish",
+        "Ukrainian", "Urdu", "Vietnamese", "Welsh"
+    ]
 
     /// Keep the margin beside Options tappable. A gap above or below a suggestion
     /// goes to the control in line with it.
@@ -642,11 +729,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     private var activeMiddle: Middle {
+        if case .processing = undoState { return .undo }
         if showsDeselect { return .deselect }
         if flashText != nil { return .flash }
+        if undoState == .writing { return .undo }
         if actionNotice != nil { return .actionNotice }
         if notice != nil { return .notice }
-        if showsUndo { return .undo }
+        if undoState == .dictation { return .undo }
         if clipboardOffer != nil { return .clipboard }
         if emojiStrip != nil { return .emoji }
         if buttons.contains(where: \.isEnabled) { return .slots }
@@ -773,19 +862,48 @@ final class KeyboardDropdown: UIControl {
     var onPress: (() -> Void)?
     private let rows = UIStackView()
 
-    func addItem(_ title: String, icon: IconName, selected: Bool = false, action: @escaping () -> Void) {
+    private var header: UIButton?
+
+    func back(_ title: String, action: @escaping () -> Void) {
         var config = UIButton.Configuration.plain()
-        config.image = icon.image(filled: true, size: 22)
+        config.title = title
+        config.image = UIImage(systemName: "chevron.left")
+        config.imagePadding = 12
+        config.baseForegroundColor = .label
+        let button = UIButton(configuration: config)
+        button.accessibilityHint = "Back to the previous menu"
+        button.contentHorizontalAlignment = .leading
+        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        header = button
+    }
+
+    func heading(_ title: String) {
+        let label = UILabel()
+        label.text = "    " + title
+        label.font = .preferredFont(forTextStyle: .caption1)
+        label.textColor = .secondaryLabel
+        label.accessibilityTraits = .header
+        label.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        rows.addArrangedSubview(label)
+    }
+
+    func addItem(_ title: String, icon: IconName? = nil, symbol: String? = nil, selected: Bool = false,
+                 next: Bool = false, action: @escaping () -> Void) {
+        var config = UIButton.Configuration.plain()
+        config.image = icon?.image(filled: true, size: 22) ?? symbol.flatMap {
+            UIImage(systemName: $0) ?? UIImage(systemName: "pencil")
+        }
         config.title = title
         config.baseForegroundColor = .label
         config.imagePadding = 12
-        config.contentInsets = .init(top: 0, leading: 18, bottom: 0, trailing: selected ? 40 : 18)
+        config.contentInsets = .init(top: 0, leading: 18, bottom: 0, trailing: selected || next ? 36 : 12)
         let item = UIButton(configuration: config)
         item.accessibilityLabel = title
         item.contentHorizontalAlignment = .leading
-        if selected {
-            item.accessibilityTraits.insert(.selected)
-            let check = UIImageView(image: IconName.checkmark.image(filled: true, size: 18))
+        item.titleLabel?.lineBreakMode = .byTruncatingTail
+        if selected || next {
+            if selected { item.accessibilityTraits.insert(.selected) }
+            let check = UIImageView(image: (next ? IconName.chevronRight : .checkmark).image(filled: true, size: 18))
             check.isAccessibilityElement = false
             check.tintColor = .label
             check.translatesAutoresizingMaskIntoConstraints = false
@@ -797,8 +915,7 @@ final class KeyboardDropdown: UIControl {
         }
         item.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         item.addAction(UIAction { _ in action() }, for: .touchUpInside)
-        // The three filters may need a little less room on a landscape iPhone.
-        item.heightAnchor.constraint(equalToConstant: 46).withPriority(.init(999)).isActive = true
+        item.heightAnchor.constraint(equalToConstant: 46).isActive = true
         rows.addArrangedSubview(item)
     }
 
@@ -819,9 +936,22 @@ final class KeyboardDropdown: UIControl {
         panel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(panel)
         rows.axis = .vertical
-        rows.distribution = .fillEqually
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView.addSubview(scroll)
+        let content = scroll.contentLayoutGuide
         rows.translatesAutoresizingMaskIntoConstraints = false
-        panel.contentView.addSubview(rows)
+        scroll.addSubview(rows)
+        if let header {
+            header.translatesAutoresizingMaskIntoConstraints = false
+            panel.contentView.addSubview(header)
+            NSLayoutConstraint.activate([
+                header.topAnchor.constraint(equalTo: panel.contentView.topAnchor),
+                header.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor, constant: 6),
+                header.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor),
+                header.heightAnchor.constraint(equalToConstant: 44)
+            ])
+        }
 
         let left = anchor.midX < bounds.midX
         let edge = left
@@ -831,14 +961,21 @@ final class KeyboardDropdown: UIControl {
             edge,
             panel.topAnchor.constraint(equalTo: topAnchor, constant: anchor.maxY + 7),
             panel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
-            panel.widthAnchor.constraint(equalToConstant: 204),
-            rows.topAnchor.constraint(equalTo: panel.contentView.topAnchor, constant: 6),
-            rows.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: -6),
-            rows.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor),
-            rows.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor)
+            panel.widthAnchor.constraint(equalToConstant: header == nil ? 204 : 244),
+            scroll.topAnchor.constraint(equalTo: header?.bottomAnchor ?? panel.contentView.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor),
+            scroll.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 12).withPriority(.init(999)),
+            rows.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            rows.topAnchor.constraint(equalTo: content.topAnchor, constant: 6),
+            rows.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -6),
+            rows.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: content.trailingAnchor)
         ])
         layoutIfNeeded()
-        UIAccessibility.post(notification: .layoutChanged, argument: rows.arrangedSubviews.first)
+        UIAccessibility.post(notification: .layoutChanged, argument: header ?? rows.arrangedSubviews.first)
+        scroll.flashScrollIndicators()
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         panel.transform = CGAffineTransform(translationX: left ? -14 : 14, y: -12).scaledBy(x: 0.8, y: 0.8)
         UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0,

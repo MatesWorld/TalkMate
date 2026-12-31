@@ -151,14 +151,14 @@ enum ChatGPT {
     /// AI Text Cleanup with the plan, under TalkMate's own rules (`core/`). Only the text and the
     /// lines around the cursor that cleanup works from are sent, never a recording. A failure is
     /// thrown, and the caller cleans on this device instead: nothing else paid is asked.
-    static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
+    static func generate(_ raw: String, task: PersonalAPI.TextTask,
                       model: String) async throws -> (String, CleanupOutcome) {
         if let until = pausedUntil {
             guard until <= Date() else { throw lastFailure ?? ChatGPTFailure.usageLimit }
             pausedUntil = nil
         }
         do {
-            let cleaned = try await PersonalAPI.turns(raw, settings: settings, context: context) { calls, instructions, input in
+            let cleaned = try await PersonalAPI.turns(raw, task: task) { calls, instructions, input in
                 let reply = try ChatGPT.client(calls).respond(model: model, instructions: instructions, input: input)
                 SharedContainer.record(.cleanup(provider: ChatGPTPlan.provider, model: model, reported: reply.usage,
                                                 instructions: instructions, input: input, output: reply.text))

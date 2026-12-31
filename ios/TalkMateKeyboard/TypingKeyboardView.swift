@@ -32,7 +32,7 @@ struct KeyModel {
     var selectsText = false
     /// iPad keys: the frame's width in key pitches. Nil takes the rest of the row, as the space bar does.
     var units: CGFloat? = nil
-    /// iPad keys: the character typed by pulling the key down, drawn above the label.
+    /// The character typed by pulling the key down, drawn above the label.
     var secondary: String? = nil
     /// Draws the secondary as large as the label, one above the other, as on Apple's punctuation keys.
     var stacked = false
@@ -167,6 +167,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         /// While dictating, an iPad's Hide keyboard key waits, as the iPhone bar's swipe does:
         /// text reaches the field only while the keyboard is open.
         var dictating = false
+        var holdForNumbers = false
     }
 
     var onAction: ((Action) -> Void)?
@@ -573,7 +574,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
 
     // MARK: Layout content
 
-    private static func rows(for configuration: Configuration) -> [[KeyModel]] {
+    static func rows(for configuration: Configuration) -> [[KeyModel]] {
         if configuration.family != .phone { return padRows(for: configuration) }
         if KeyboardFieldRouting.showsNumberPad(
             field: configuration.fieldKind,
@@ -598,6 +599,12 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         switch configuration.page {
         case .letters:
             rows = [characters("qwertyuiop"), characters("asdfghjkl"), [shift] + characters("zxcvbnm") + [delete]]
+            if configuration.holdForNumbers {
+                for (index, digit) in "1234567890".enumerated() {
+                    rows[0][index].secondary = String(digit)
+                    rows[0][index].alternates.insert(String(digit), at: 0)
+                }
+            }
         case .numbers:
             rows = [characters("1234567890"), characters("-/:;()$&@\""),
                     [KeyModel(kind: .page(.symbols), label: "#+=", style: .utility)] + characters(".,?!'") + [delete]]
@@ -844,15 +851,16 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
                 track.selected = track.popup?.selected ?? 0
                 continue
             }
-            // An iPad key pulled down types the character drawn above its label. A downward pull
-            // never slides onto the key below.
-            if track.key.secondary != nil, track.key.kind == track.origin {
+            // A downward pull on the starting key types its hint. A word swipe
+            // already in progress can cross the same key without becoming a digit.
+            if !track.swiping, let secondary = track.key.secondary, track.key.kind == track.origin {
                 let across = abs(point.x - track.start.x), down = point.y - track.start.y
                 let flicked = down > Self.flickDistance && down > across
                 if flicked != track.flicked {
                     track.flicked = flicked
                     if flicked { track.timer?.cancel() }
                     cap(for: track.key)?.flicked = flicked
+                    track.popup?.showLetter(flicked ? secondary : track.key.label)
                 }
                 if down > across { continue }
             }
@@ -1038,7 +1046,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
 
     private func scheduleLongPress(_ track: TouchTrack) {
         track.timer?.cancel()
-        guard !isNumberPad, track.key.alternates.count > 1 else { return }
+        guard !isNumberPad, !track.key.alternates.isEmpty else { return }
         track.timer = Task { [weak self, weak track] in
             try? await Task.sleep(for: .milliseconds(420))
             guard !Task.isCancelled, let self, let track, !track.consumed, !track.swiping else { return }
@@ -1048,7 +1056,9 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             let popup = KeyPopupView(key: track.key, alternates: track.alternates, in: self.bounds, headroom: self.popupHeadroom, metrics: self.metrics, traits: self.traitCollection)
             self.insertSubview(popup, aboveSubview: self.popupLayerAnchor)
             track.popup = popup
-            if let last = track.points.last { popup.select(at: self.convert(last, to: popup)) }
+            if track.key.secondary == nil, let last = track.points.last {
+                popup.select(at: self.convert(last, to: popup))
+            }
             track.selected = popup.selected
             self.feedback()
         }
@@ -1108,7 +1118,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     /// body text, so the cursor keeps pace with the finger.
     private static let trackpadColumn: CGFloat = 9
     private static let trackpadLine: CGFloat = 22
-    /// How far an iPad key is pulled down before it types its secondary character.
+    /// How far a key is pulled down before it types its secondary character.
     private static let flickDistance: CGFloat = 18
 
     private func endTrackpad(cancelled: Bool) {
@@ -1297,6 +1307,9 @@ private final class KeyCapView: UIView {
         layoutLabels()
         accessibilityLabel = Self.accessibilityLabel(for: model)
         accessibilityHint = model.selectsText ? "Hold and slide to select text" : nil
+        if metrics.rowUnits == 10, let digit = model.secondary {
+            accessibilityHint = "Hold or swipe down for \(digit)"
+        }
         accessibilityValue = switch model.kind {
         case .shift: model.symbol == "capslock.fill" ? "Caps Lock" : (model.latched ? "On" : "Off")
         case .capsLock: model.latched ? "On" : "Off"
@@ -1396,6 +1409,9 @@ private final class KeyCapView: UIView {
             secondary.isHidden = true
             label.text = character
             label.font = .systemFont(ofSize: metrics.letterFont)
+        } else if model.secondary != nil, metrics.rowUnits == 10 {
+            secondary.font = .systemFont(ofSize: metrics.phoneLandscape ? 8 : 10)
+            secondary.frame = CGRect(x: bounds.width - 10, y: 0, width: 9, height: 12)
         } else if model.secondary != nil, model.stacked {
             // Apple's punctuation keys: the pulled character above the tapped one, the same size.
             label.font = .systemFont(ofSize: metrics.stackedFont)
@@ -1623,7 +1639,9 @@ private final class KeyPopupView: UIView {
         palette = KeyPalette(traits: traits)
         let cap = key.cap
         let options = alternates.isEmpty ? [key.label] : alternates
-        let optionWidth = alternates.isEmpty ? cap.width + 24 : max(cap.width, 30)
+        // Keep the first alternative over the held key, even for long rows of accents.
+        let room = cap.midX < bounds.midX ? bounds.width - cap.minX : cap.maxX
+        let optionWidth = alternates.isEmpty ? cap.width + 24 : min(max(cap.width, 30), (room - 6) / CGFloat(options.count))
         // A keyboard extension cannot draw above its own view, so top-row balloons shrink to fit.
         let balloonHeight = min(cap.height + (alternates.isEmpty ? 11 : 14), cap.minY + headroom - 8)
         var balloonWidth = optionWidth * CGFloat(options.count) + (alternates.isEmpty ? 0 : 8)
@@ -1650,7 +1668,7 @@ private final class KeyPopupView: UIView {
         shape.fillColor = palette.popup.cgColor
         highlight.isHidden = alternates.isEmpty
         optionsOrigin = balloon.minX + (alternates.isEmpty ? 0 : 4)
-        // Alternatives read away from the key, so the base character sits nearest the finger.
+        // Alternatives read away from the key, with the first choice nearest the finger.
         let ordered = !alternates.isEmpty && cap.midX >= bounds.midX ? Array(options.reversed()) : options
         for (index, text) in ordered.enumerated() {
             if index == labels.count {

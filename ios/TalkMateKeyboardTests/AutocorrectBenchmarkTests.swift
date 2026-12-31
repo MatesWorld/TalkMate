@@ -111,7 +111,7 @@ struct AutocorrectBenchmarkTests {
     }
 
     private enum Replay: String {
-        case all, sample, corrections, cleanWords = "clean-words"
+        case all, corrections, cleanWords = "clean-words"
     }
 
     @Test func englishTapBenchmark() async throws {
@@ -125,18 +125,18 @@ struct AutocorrectBenchmarkTests {
         standard.report("Lingoboard")
         for result in [basic, standard] {
             if mode != .cleanWords {
-                #expect(result.attempts == (mode == .sample ? 30 : 980))
-                #expect(result.retyped == (mode == .sample ? 4 : 80))
+                #expect(result.attempts == 980)
+                #expect(result.retyped == 80)
                 #expect(result.preserved == result.retyped)
             }
             if mode != .corrections {
-                #expect(result.clean == (mode == .sample ? 40 : 1050))
+                #expect(result.clean == 1050)
                 #expect(result.changed == 0)
             }
         }
         if mode != .cleanWords {
             // The full seeded replay scored 967/980 in PR #53. Allow seven variable decisions.
-            #expect(basic.correct >= (mode == .sample ? 29 : 960))
+            #expect(basic.correct >= 960)
         }
         if mode != .corrections {
             #expect(basic.probe != "muchas gracias ")
@@ -170,7 +170,6 @@ struct AutocorrectBenchmarkTests {
     }
 
     private func replay(_ mode: Replay, model: KeyboardNeuralLM?, lingoboard: Lingoboard? = nil) async throws -> Results {
-        let sample = mode == .sample
         let keyboard = try TypedKeyboard()
         let field = keyboard.field
         field.autocapitalizationType = .none
@@ -262,14 +261,8 @@ struct AutocorrectBenchmarkTests {
             ["small", "details", "matter", "more", "than", "speed"],
             ["keep", "those", "tickets", "inside", "your", "pocket"],
         ]
-        // Sample each kind of input on unrelated PRs. Main and local runs
-        // keep the original fixtures, tap order, seed and accuracy threshold.
-        func fixtures<T>(_ items: [T], _ count: Int) -> ArraySlice<T> {
-            items.prefix(sample ? count : items.count)
-        }
-        let rounds = mode == .cleanWords ? 0 : (sample ? 1 : 5)
-        for round in 0..<rounds {
-            for sentence in fixtures(sentences, 2) {
+        for round in 0..<5 where mode != .cleanWords {
+            for sentence in sentences {
                 reset("")
                 for word in sentence {
                     let prefix = field.text
@@ -309,7 +302,7 @@ struct AutocorrectBenchmarkTests {
             ("new", "iphnoe", "iphone"), ("on", "githbu", "github"), ("using", "opneai", "openai"),
         ]
         for jitter in [0.0, 2.5, -2.5] where mode != .cleanWords {
-            for item in fixtures(typoPairs, 3) {
+            for item in typoPairs {
                 let prefix = item.prev + " "
                 reset(prefix)
                 for ch in item.typed {
@@ -338,13 +331,13 @@ struct AutocorrectBenchmarkTests {
             ("a", "b", "out", "about"), ("mo", "v", "ing", "moving"),
             ("co", "m", "ing", "coming"), ("le", "v", "el", "level"),
         ]
-        for _ in 0..<(sample ? 1 : 3) where mode != .cleanWords {
-            for item in fixtures(splitPairs, 3) {
+        for _ in 0..<3 where mode != .cleanWords {
+            for item in splitPairs {
                 reset("we said ")
                 keyboard.type(item.typed)
                 try await commit(item.expected, after: "we said ")
             }
-            for item in fixtures(mergePairs, 2) {
+            for item in mergePairs {
                 reset("the ")
                 keyboard.type(item.first)
                 keyboard.tap(CGPoint(x: keyboard.centre(item.edgeUnder).x, y: space.minY + 1))
@@ -358,8 +351,8 @@ struct AutocorrectBenchmarkTests {
             "worktree", "runbook", "keycaps", "lockfile", "dotfiles", "webhooks", "flamegraph", "subtask",
             "sidecar", "viewports", "codebase", "toolchains",
         ]
-        for _ in 0..<(sample ? 1 : 4) where mode != .cleanWords {
-            for word in fixtures(retypeWords, 4) {
+        for _ in 0..<4 where mode != .cleanWords {
+            for word in retypeWords {
                 keyboard.controller.dictionary = TypingDictionary(journalURL: nil)
                 keyboard.controller.dictionary.neuralLM = model
                 reset("open ")
@@ -414,7 +407,7 @@ struct AutocorrectBenchmarkTests {
             "tundra", "steppe", "lagoon", "atoll", "fjord", "ravine", "gorge", "butte", "mesa", "plateau",
         ]
         for pass in 0..<2 {
-            for word in fixtures(commonCleanWords, 5) {
+            for word in commonCleanWords {
                 reset("they saw ")
                 for (i, ch) in word.enumerated() {
                     let c = keyboard.centre(ch)
@@ -427,7 +420,7 @@ struct AutocorrectBenchmarkTests {
         }
         let drifts: [(CGFloat, CGFloat)] = [(0, 0), (13.2, 4.0), (-13.2, -4.0), (12.5, -6.5)]
         for (dx, dy) in drifts {
-            for (index, word) in fixtures(tailAndInflectedValidWords, 5).enumerated() {
+            for (index, word) in tailAndInflectedValidWords.enumerated() {
                 let prefix = index.isMultiple(of: 2) ? "the " : "with "
                 reset(prefix)
                 for (i, ch) in word.enumerated() {
@@ -454,7 +447,7 @@ struct AutocorrectBenchmarkTests {
             "user@example.com", "admin@anoma.ly", "docs@github.com", "team@swift.org", "ops@cloudflare.com",
             "https://example.com", "https://github.com/org", "https://swift.org/blog", "https://anoma.ly/hex", "https://rust-lang.org",
         ]
-        for pass in 0..<(sample ? urlShards.count : 50) {
+        for pass in 0..<50 {
             let item = urlShards[pass % urlShards.count]
             field.keyboardType = item.contains("@") ? .emailAddress : .URL
             reset(item)

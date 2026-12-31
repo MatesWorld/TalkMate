@@ -2,6 +2,7 @@ name: "Playwright"
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     # Playwright runs the desktop UI in Vite with the native APIs mocked.
     paths:
       - "src/**"
@@ -24,6 +25,7 @@ concurrency:
 
 jobs:
   chromium:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     # Chromium accounts for about three quarters of the total test time.
     strategy:
@@ -61,6 +63,7 @@ jobs:
           retention-days: 3
 
   webkit:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     # Match @playwright/test in bun.lock. WebKit needs extra system libraries,
     # so keep the pinned image here to avoid waiting on apt mirrors.

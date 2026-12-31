@@ -26,6 +26,7 @@ on:
       - "scripts/release/**"
       - ".github/actions/desktop-saved-build/**"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "core/**"
       - "src-tauri/**"
@@ -50,7 +51,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
-  # The shared rules have no platform dependencies.
+  # The shared rules have no platform dependencies. Keep them on drafts.
   core-tests:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.repository.private)
     timeout-minutes: 10
@@ -59,6 +60,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            core
+            .cargo
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
@@ -76,12 +80,15 @@ jobs:
         if: always()
         run: df -h .
 
-  # The desktop suite builds the native app and ServeMate. Pull requests
-  # check it on Windows, where a machine is always free. On both platforms,
+  # The desktop suite builds the native app and ServeMate. Wait for review
+  # readiness before starting it on Windows. On both platforms,
   # omit debug symbols only for TalkMate itself. Keep assertions and the
   # dependency profile used by the shared build.
   rust-tests-windows:
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.repository.private &&
+       (github.event_name != 'pull_request' || !github.event.pull_request.draft))
     timeout-minutes: 90
     runs-on: windows-2025
     env:
@@ -119,15 +126,15 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "VULKAN_SDK=$sdk"
           Add-Content -Path $env:GITHUB_PATH -Value "$sdk\Bin"
 
-      # Updating a PR with main often brings in unrelated iPhone or CI changes.
-      # Include the merged desktop sources, build scripts, workflow and bundled
-      # resources. Git tree IDs include names, modes and the ServeMate pin.
+      # A follow-up UI edit on a mixed PR can reuse passing native tests.
+      # The desktop build reads tray translations and bundles font licences.
       - name: Identify the Windows test inputs
         id: inputs
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          files=$(git ls-tree HEAD -- core src-tauri server src scripts LICENSE ios/Resources \
+          files=$(git ls-tree HEAD -- core src-tauri server src/i18n/locales src/assets/fonts \
+            scripts/windows-ci.ps1 scripts/vulkan-sdk.ps1 LICENSE ios/Resources/Notices \
             .cargo .gitattributes .gitignore .gitmodules .github/actions/desktop-saved-build \
             .github/workflows/test.yml Cargo.lock Cargo.toml rust-toolchain rust-toolchain.toml \
             package.json bun.lock | git hash-object --stdin)

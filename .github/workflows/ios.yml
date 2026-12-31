@@ -8,11 +8,12 @@ on:
         description: "Rebuild from scratch, including the AI engine and screens"
         type: boolean
         default: false
-  # After a merge: the full build and tests, which also refresh the shared
-  # builds. GitHub cannot share a pull request's saved output with the next one.
+  # A release PR updates the app and keyboard versions together.
   push:
     branches: [main]
-    paths: &ios-paths
+    paths: ["ios/Configuration/App-Info.plist"]
+  pull_request:
+    paths:
       - "ios/**"
       # Contributor guidance only. The Markdown licenses under Resources ship.
       - "!ios/AGENTS.md"
@@ -25,30 +26,21 @@ on:
       - "src-tauri/tauri.conf.json"
       - ".github/workflows/ios.yml"
       - ".github/actions/prepare-ios/**"
-  pull_request:
-    # `labeled` starts the Mac check when the ios label is added.
-    types: [opened, synchronize, reopened, labeled]
-    paths: *ios-paths
 
 permissions:
   contents: read
 
 concurrency:
-  # A label other than ios starts a run that does nothing. It gets a group of
-  # its own, so that it cannot cancel a check in progress.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'ios' && format('-{0}', github.run_id) || '' }}
+  group: ios-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Run screen tests once, on Linux. Only labelled PRs also need the Macs.
+  # Pull requests only need Linux. TestFlight still needs a full pass on main.
   screens-code:
-    if: github.event.action != 'labeled' || github.event.label.name == 'ios'
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     outputs:
-      mac-key: ${{ steps.inputs.outputs.key }}
-      mac-passed: ${{ steps.previous.outputs.cache-hit }}
-      benchmark: ${{ steps.inputs.outputs.benchmark }}
+      candidate: ${{ steps.version.outputs.candidate }}
     defaults:
       run:
         working-directory: ios/AppScreens
@@ -58,42 +50,26 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      # Linux can't see the Mac image revision. Limit reuse to this PR and
-      # UTC day, including the runner label and pinned Xcode in the inputs.
-      - name: Identify the iOS inputs
-        id: inputs
-        if: contains(github.event.pull_request.labels.*.name, 'ios')
+      # Ignore unrelated Info.plist changes. A multi-commit push can put the
+      # previous tip outside this shallow checkout. Run the full check if unsure.
+      - name: Check for a new iOS version or build number
+        id: version
+        if: github.event_name == 'push'
         working-directory: .
-        shell: bash
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        shell: python
         run: |
-          # Compare the tested merge with its base, including earlier PR commits.
-          # Missing history or any diff error keeps the full replay.
-          benchmark=full
-          if git diff --quiet "$BASE" HEAD -- ios/TalkMateKeyboard ios/TalkMateKeyboardTests \
-            ios/Packages/TalkMateCore ios/Configuration/SharedContainer.swift \
-            ios/Scripts/prepare-lingoboard.sh ios/Scripts/check.sh ios/TalkMate.xcodeproj \
-            .github/workflows/ios.yml .github/actions/prepare-ios; then
-            benchmark=sample
-          fi
-          echo "benchmark=$benchmark" >> "$GITHUB_OUTPUT"
-          files=$(git ls-tree HEAD -- ios core .cargo src-tauri/tauri.conf.json \
-            .github/workflows/ios.yml .github/actions/prepare-ios .gitattributes .gitignore | git hash-object --stdin)
-          echo "key=ios-passed-$GITHUB_REF_NAME-$(date -u +%F)-$benchmark-$files" >> "$GITHUB_OUTPUT"
-
-      - name: Check for a previous Mac pass
-        id: previous
-        if: steps.inputs.outputs.key != '' && github.event.action == 'synchronize' && github.run_attempt == 1
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: .github/workflows/ios.yml
-          key: ${{ steps.inputs.outputs.key }}
-          lookup-only: true
-
-      - name: Report reused result
-        if: steps.previous.outputs.cache-hit == 'true'
-        run: echo "The iOS inputs already passed on this PR today. Re-run all jobs to test again." >> "$GITHUB_STEP_SUMMARY"
+          import os, plistlib, subprocess
+          path = "ios/Configuration/App-Info.plist"
+          previous = subprocess.run(["git", "show", os.environ["BEFORE"] + ":" + path], capture_output=True)
+          def version(data):
+              info = plistlib.loads(data)
+              return info["CFBundleShortVersionString"], info["CFBundleVersion"]
+          with open(path, "rb") as current:
+              if previous.returncode or version(previous.stdout) != version(current.read()):
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                      print("candidate=true", file=output)
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -114,23 +90,16 @@ jobs:
           bun test --parallel=2 -t "^(?!$export_test)"
           wait "$export_pid"
 
-  # Keep the full replay on main, manual builds and keyboard PRs. Run the
-  # correction cases separately from clean words and the remaining tests.
+  # Split the full replay across Macs. The clean-words job also runs the
+  # other simulator tests. A manual clean run builds dependencies only once.
   native:
     needs: screens-code
-    if: >-
-      github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'ios') &&
-       (github.run_attempt > 1 || needs.screens-code.outputs.mac-passed != 'true'))
+    if: github.event_name == 'workflow_dispatch' || needs.screens-code.outputs.candidate == 'true'
     timeout-minutes: 120
     runs-on: xcode-27
     strategy:
       matrix:
-        # A manual clean run builds every dependency from scratch just once.
-        target: >-
-          ${{ fromJSON(inputs.clean && '["all"]' ||
-            needs.screens-code.outputs.benchmark == 'sample' && '["device","sample"]' ||
-            '["device","corrections","clean-words"]') }}
+        target: ${{ fromJSON(inputs.clean && '["all"]' || '["device","corrections","clean-words"]') }}
     env:
       # The standard hosted Mac has three processors.
       TALKMATE_CI_JOBS: "3"
@@ -164,18 +133,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Report iOS checks
-        env:
-          BENCHMARK: ${{ needs.screens-code.outputs.benchmark || 'full' }}
-        run: echo "Device build, Swift packages and simulator tests passed ($BENCHMARK typing replay)." >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.screens-code.outputs.mac-key != ''
-        with:
-          persist-credentials: false
-
-      - name: Remember the passing check
-        if: needs.screens-code.outputs.mac-key != ''
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: .github/workflows/ios.yml
-          key: ${{ needs.screens-code.outputs.mac-key }}
+        run: echo "Device build, Swift packages and full simulator tests passed." >> "$GITHUB_STEP_SUMMARY"

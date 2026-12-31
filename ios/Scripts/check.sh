@@ -4,18 +4,28 @@ cd "$(dirname "$0")/.."
 build_root="$PWD/.build-support"
 # The Mac check wrapper sets this, and so does CI.
 jobs="${TALKMATE_CI_JOBS:-}"
-# In CI prepare-ios has already supplied all three packages.
+# CI prepares the packages separately. Keyboard development only needs the
+# standalone simulator tests. Xcode still resolves all local Swift packages.
+case "${1:-}" in
+    "") target=all ;;
+    --keyboard) target=keyboard ;;
+    --prepared) target="${2:-all}" ;;
+    *) echo "Usage: check.sh [--keyboard]" >&2; exit 1 ;;
+esac
 if [ "${1:-}" != --prepared ]; then
     Scripts/prepare-llama.sh
     bash Scripts/prepare-lingoboard.sh
     Scripts/build-bridge.sh
-    Scripts/build-screens.sh
-    (cd AppScreens && bun run typecheck && bun test)
+    if [ "$target" = keyboard ]; then
+        [ -f Packages/TalkMateScreens/Package.swift ] || Scripts/build-screens.sh
+    else
+        Scripts/build-screens.sh
+        (cd AppScreens && bun run typecheck && bun test)
+    fi
 fi
 # CI runs the screens on Linux, the device and simulator jobs on separate Macs.
-target="${2:-all}"
 case "$target" in
-    device|sample|corrections|clean-words|all) ;;
+    device|keyboard|corrections|clean-words|all) ;;
     *) echo "Unknown check target: $target" >&2; exit 1 ;;
 esac
 if [ "$target" = device ] || [ "$target" = all ]; then
@@ -38,7 +48,9 @@ fi
 # Build the simulator app and keyboard once. The second Mac needs only the
 # standalone test bundle, which compiles the keyboard sources directly.
 scheme=TalkMate
-if [ "$target" = corrections ]; then scheme=TalkMateTests; fi
+replay="$target"
+if [ "$target" = keyboard ]; then replay=all; fi
+if [ "$target" = corrections ] || [ "$target" = keyboard ]; then scheme=TalkMateTests; fi
 # Hosted Macs are disposable. Locally, always create a private test device.
 choice="$(xcrun simctl list -j | node Scripts/pick-simulator.mjs "$(xcrun --sdk iphonesimulator --show-sdk-version)")"
 read -r sim_runtime sim_type _ <<<"$choice"
@@ -53,15 +65,13 @@ if [ -z "$device" ]; then
     device="$(xcrun simctl create "TalkMate tests" "$sim_type" "$sim_runtime")"
     trap 'xcrun simctl delete "$device"' EXIT
 fi
-if [ "$target" != all ]; then
-    # Xcode forwards TEST_RUNNER_ variables to the test process without the prefix.
-    export TEST_RUNNER_TALKMATE_TAP_REPLAY="$target"
-fi
+# Xcode forwards TEST_RUNNER_ variables to the test process without the prefix.
+export TEST_RUNNER_TALKMATE_TAP_REPLAY="$replay"
 simulator_tests=(xcodebuild ${jobs:+-jobs "$jobs"} -project TalkMate.xcodeproj -scheme "$scheme" -configuration Debug
     -destination "id=$device" -derivedDataPath "$build_root/SimulatorBuild" -parallel-testing-enabled NO
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 "${simulator_tests[@]}" build-for-testing
-if [ "$target" = corrections ]; then
+if [ "$scheme" = TalkMateTests ]; then
     # The clean-words Mac also runs every other simulator test.
     simulator_tests+=(-only-testing:TalkMateTests/AutocorrectBenchmarkTests)
 fi
@@ -80,8 +90,8 @@ for attempt in 1 2; do
     if kill -0 "$limit" 2>/dev/null; then
         pkill -P "$limit" 2>/dev/null || true
         kill "$limit" 2>/dev/null || true
-        if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$result" = 0 ] && ! grep -Fq "TalkMate replay complete: $target" "$log"; then
-            echo "Xcode did not report the expected $target keyboard replay." >&2
+        if [ "$result" = 0 ] && ! grep -Fq "TalkMate replay complete: $replay" "$log"; then
+            echo "Xcode did not report the expected $replay keyboard replay." >&2
             exit 1
         fi
         exit "$result"

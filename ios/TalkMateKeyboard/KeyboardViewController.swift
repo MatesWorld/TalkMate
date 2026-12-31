@@ -590,13 +590,9 @@ final class KeyboardViewController: UIInputViewController {
         keys.cancelTouches()
         wordTaps = []
     }
-    override func textWillChange(_ textInput: (any UITextInput)?) {
-        super.textWillChange(textInput)
-        draft?.noteHostWillChange(isSelection: false)
-    }
     override func selectionWillChange(_ textInput: (any UITextInput)?) {
         super.selectionWillChange(textInput)
-        draft?.noteHostWillChange(isSelection: true)
+        draft?.noteSelectionWillChange()
     }
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)

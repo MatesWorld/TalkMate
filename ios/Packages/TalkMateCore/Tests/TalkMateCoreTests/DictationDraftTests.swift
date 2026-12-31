@@ -153,9 +153,8 @@ struct DictationDraftTests {
         let t0 = ContinuousClock.now
         let draft = DictationDraft(field())
         let first = try #require(draft.preview("Hello world", milliseconds: nil, in: field(), now: t0))
-        // Nested UIKit batch: selectionWillChange + textWillChange -> textDidChange -> selectionDidChange.
-        draft.noteHostWillChange(isSelection: true)
-        draft.noteHostWillChange(isSelection: false)
+        // Nested UIKit batch: selectionWillChange -> textDidChange -> selectionDidChange.
+        draft.noteSelectionWillChange()
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(10)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(12)))
         // Advance caret to end; selection-first UIKit batch (selectionDidChange -> textDidChange).
@@ -166,7 +165,7 @@ struct DictationDraftTests {
 
         // User taps the end of the preview: the host commits the mark with identical text & caret
         // and fires an external selectionDidChange. Draft must immediately lose ownership.
-        draft.noteHostWillChange(isSelection: true)
+        draft.noteSelectionWillChange()
         #expect(!draft.noteHostChange(isSelection: true, in: marked(first.text), now: t0 + .milliseconds(35)))
         #expect(!draft.active)
         #expect(draft.preview("Hello world again", milliseconds: nil, in: marked(first.text), now: t0 + .milliseconds(60)) == nil)
@@ -175,8 +174,7 @@ struct DictationDraftTests {
         // Synchronous advanceCaret inside nested textDidChange tolerates the probe's closing selectionDidChange.
         let chained = DictationDraft(field())
         let chainedFirst = try #require(chained.preview("Hello", milliseconds: nil, in: field(), now: t0))
-        chained.noteHostWillChange(isSelection: true)
-        chained.noteHostWillChange(isSelection: false)
+        chained.noteSelectionWillChange()
         #expect(chained.noteHostChange(isSelection: false, in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
         _ = try #require(chained.advanceCaret(in: probed(chainedFirst.text), now: t0 + .milliseconds(5)))
         // Probe's closing selectionDidChange arrives while advanceCaret is still in flight (stale snapshot).
@@ -184,13 +182,85 @@ struct DictationDraftTests {
         #expect(chained.active)
         #expect(chained.pending)
         // Advance's own UIKit batch arrives next.
-        chained.noteHostWillChange(isSelection: true)
-        chained.noteHostWillChange(isSelection: false)
+        chained.noteSelectionWillChange()
         #expect(chained.noteHostChange(isSelection: false, in: marked(chainedFirst.text), now: t0 + .milliseconds(10)))
         #expect(chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(11)))
         #expect(chained.active)
         #expect(!chained.noteHostChange(isSelection: true, in: marked(chainedFirst.text), now: t0 + .milliseconds(20)))
         #expect(!chained.active)
+    }
+
+    @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {
+        let t0 = ContinuousClock.now
+        // Bounded 12-character host starting with "Opening. Hi ".
+        let start = DictationDraft.Field(document: document, before: "Opening. Hi ", selection: nil, after: nil)
+        let draft = DictationDraft(start)
+        _ = draft.preview("Hi again", milliseconds: 0, in: start, now: t0)
+        let first = try #require(draft.preview("Hi again", milliseconds: 300, in: start, now: t0 + .milliseconds(300)))
+        #expect(first.text == "Hi ")
+        let probedHi = DictationDraft.Field(document: document, before: "Opening. Hi ", selection: nil, after: "Hi ")
+        // Host confirms probe with textDidChange only (text-only host).
+        #expect(draft.noteHostChange(isSelection: false, in: probedHi, now: t0 + .milliseconds(305)))
+        _ = try #require(draft.advanceCaret(in: probedHi, now: t0 + .milliseconds(305)))
+        let markedBounded = DictationDraft.Field(document: document, before: "ning. Hi Hi ", selection: nil, after: nil)
+
+        // User taps the end of the preview BEFORE advanceCaret's textDidChange arrives.
+        draft.noteSelectionWillChange()
+        #expect(!draft.noteHostChange(isSelection: true, in: markedBounded, now: t0 + .milliseconds(308)))
+        #expect(!draft.active)
+        // Delayed textDidChange cannot resurrect ownership.
+        #expect(!draft.noteHostChange(isSelection: false, in: markedBounded, now: t0 + .milliseconds(310)))
+        #expect(!draft.finish(in: markedBounded, now: t0 + .milliseconds(315)))
+
+        // Defense in depth: in a 12-char bounded window, "Opening. Hi " + preview "Hi " +
+        // appended final "Hi there " clips to "Hi Hi there ", which is ambiguous with
+        // an unreplaced preview and must never confirm or authorize Send.
+        let bounded = DictationDraft(start)
+        _ = bounded.preview("Hi again", milliseconds: 0, in: start)
+        _ = try #require(bounded.preview("Hi again", milliseconds: 300, in: start))
+        #expect(bounded.verify(probedHi))
+        _ = try #require(bounded.advanceCaret(in: probedHi))
+        #expect(bounded.verify(markedBounded))
+        #expect(bounded.finish(in: markedBounded))
+
+        let ambiguousBounded = DictationDraft.Field(document: document, before: "Hi Hi there ", selection: nil, after: nil)
+        #expect(!bounded.confirms("Hi there ", in: ambiguousBounded, requireWholeText: false))
+        #expect(!bounded.confirms("Hi there ", in: ambiguousBounded, requireWholeText: true))
+
+        // Unambiguous replacement in the same 12-char window ("Opening. Hi there " -> "ng. Hi there ") still confirms.
+        let cleanBounded = DictationDraft.Field(document: document, before: "ng. Hi there ", selection: nil, after: nil)
+        #expect(bounded.confirms("there ", in: cleanBounded, requireWholeText: true))
+    }
+
+    @Test func pollingConfirmingBeforeDelayedTextCallbackKeepsDraftActive() throws {
+        let t0 = ContinuousClock.now
+        let draft = DictationDraft(field())
+        let first = try #require(draft.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        // Probe confirmed via textDidChange only.
+        #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(5)))
+        _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(5)))
+        // Polling (reconcile -> checkDraft -> verify) sees the updated proxy before textDidChange arrives.
+        #expect(draft.verify(marked(first.text), now: t0 + .milliseconds(10)))
+        #expect(draft.active)
+        #expect(!draft.pending)
+        // Delayed textDidChange from advanceCaret arrives 60 ms later: must be accepted as echo.
+        #expect(draft.noteHostChange(isSelection: false, in: marked(first.text), now: t0 + .milliseconds(70)))
+        #expect(draft.active)
+        // A second unexpected textDidChange or any selectionDidChange still invalidates immediately.
+        #expect(draft.finish(in: marked(first.text), now: t0 + .milliseconds(100)))
+        #expect(draft.confirms(first.text, in: marked(first.text), requireWholeText: true))
+
+        // Polling confirming the probe itself -> synchronous advanceCaret -> both delayed textDidChange callbacks arrive.
+        let polledProbe = DictationDraft(field())
+        let pFirst = try #require(polledProbe.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        #expect(polledProbe.verify(probed(pFirst.text), now: t0 + .milliseconds(5)))
+        _ = try #require(polledProbe.advanceCaret(in: probed(pFirst.text), now: t0 + .milliseconds(5)))
+        // Delayed probe textDidChange arrives after proxy already moved to marked; then advance's textDidChange arrives.
+        #expect(polledProbe.noteHostChange(isSelection: false, in: marked(pFirst.text), now: t0 + .milliseconds(12)))
+        #expect(polledProbe.noteHostChange(isSelection: false, in: marked(pFirst.text), now: t0 + .milliseconds(25)))
+        #expect(polledProbe.active)
+        #expect(!polledProbe.noteHostChange(isSelection: true, in: marked(pFirst.text), now: t0 + .milliseconds(30)))
+        #expect(!polledProbe.active)
     }
 
     @Test func textOnlyHostEarlyTapAndAppendedFinalNeverDuplicateOrAutoSend() throws {

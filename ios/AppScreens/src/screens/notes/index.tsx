@@ -72,7 +72,6 @@ function NotesList() {
         reopen: 'Show more about Notes',
         backdrop: 'notes',
         title: 'Think out loud, keep it',
-        message: 'Talk through an idea or a plan. TalkMate keeps it as a note.',
         children: (
           <FlowLayout>
             {starters.map((title) => (

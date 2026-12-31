@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { Day, HistoryEntry } from '../../../contract/bridge';
 import { groupHistory, matching, searchTexts } from './history';
-import { barHeight, dictationsText, heatLevel, monthLabels, rowLabels, weekColumns } from './numbers';
+import { barHeight, dictationsText, heatLevel, monthLabels, pairedCell, rowLabels, weekColumns } from './numbers';
 
 const entry = (id: string, at: Date, finalText: string, rawText = finalText): HistoryEntry => ({
   id,
@@ -102,4 +102,13 @@ test('a month is named over the first week that starts in it', () => {
   expect(named(new Date(2026, 11, 27))).toEqual([false, true, false, false, false]);
   // Weeks start 1, 8, 15, 22 and 29 March: every one in the same month.
   expect(named(new Date(2026, 2, 31))).toEqual([true, false, false, false, false]);
+});
+
+test('the calendar beside the other stats fits its card, and grows no larger than 40 points', () => {
+  // Inside a card: the page without its margins, the gap, and the card's padding and border.
+  const inside = (page: number) => (page - 32 - 16) / 2 - 42;
+  for (let page = 572; page <= 700; page += 1)
+    expect(18 + 8 + 5 * pairedCell(page) + 4 * 5).toBeLessThanOrEqual(inside(page));
+  // A portrait 10.2-inch, 10.9-inch and 11-inch iPad beside the sidebar.
+  expect([610, 620, 634].map(pairedCell)).toEqual([38, 39, 40]);
 });

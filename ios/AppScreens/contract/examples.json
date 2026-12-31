@@ -1102,12 +1102,12 @@
                 },
                 {
                   "id": "autocorrect",
-                  "title": "Auto-Correction",
+                  "title": "Auto-correction",
                   "on": true
                 },
                 {
                   "id": "lingoboard",
-                  "title": "AI Auto-Correction",
+                  "title": "AI auto-correction",
                   "on": true
                 },
                 {
@@ -2183,12 +2183,12 @@
               },
               {
                 "id": "autocorrect",
-                "title": "Auto-Correction",
+                "title": "Auto-correction",
                 "on": true
               },
               {
                 "id": "lingoboard",
-                "title": "AI Auto-Correction",
+                "title": "AI auto-correction",
                 "on": true
               },
               {

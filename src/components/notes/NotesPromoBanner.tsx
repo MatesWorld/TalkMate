@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { PromoBody, PromoSlab, HeadlineText } from "../shared/PromoSlab";
+import { PromoSlab, HeadlineText } from "../shared/PromoSlab";
 
 const STARTERS = ["meeting", "todo", "journal"] as const;
 
@@ -26,7 +26,6 @@ export const NotesPromoBanner: React.FC<{
       <h2 className="text-heading-1 text-text-on-ink">
         <HeadlineText text={t("talkmateUi.notes.promo.headline")} />
       </h2>
-      <PromoBody maxWidth={640}>{t("talkmateUi.notes.promo.body")}</PromoBody>
       <div className="flex flex-wrap gap-2.5 pt-6">
         {STARTERS.map((starter) => {
           const title = t(`talkmateUi.notes.starters.${starter}`);

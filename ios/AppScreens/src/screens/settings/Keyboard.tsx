@@ -18,18 +18,20 @@ import {
   Txt,
 } from '../../ui';
 import { Column, ReadyRow, useChange } from './parts';
+import { useDevice } from './shared';
 import { KeyboardSetupSteps } from './Setup';
 import { keyboardGroupTitles, removeModelTitle, wholeLineShowsModel, wholeLineStatus } from './words';
 
 export function Keyboard() {
   const bridge = useBridge();
   const change = useChange();
+  const { device } = useDevice();
   const keyboard = useSnapshot('keyboard.get', { changed: 'keyboard.changed' });
   if (!keyboard.data) return <LoadState of={[keyboard]} />;
   const { data } = keyboard;
   return (
     <Screen>
-      <Column gap={24} top={16} bottom={16}>
+      <Column gap={24}>
         {data.setUp ? (
           <SettingsCard>
             <ReadyRow text="The TalkMate keyboard is ready" />
@@ -74,7 +76,7 @@ export function Keyboard() {
             set: (on) => change(bridge.call('keyboard.setAdaptiveTouch', { on })),
             reset: () => change(bridge.call('keyboard.resetAdaptiveTouch')),
           })}
-          {wholeLineRows(data.wholeLine, (action) => change(bridge.call('keyboard.wholeLine', { action })))}
+          {wholeLineRows(data.wholeLine, device, (action) => change(bridge.call('keyboard.wholeLine', { action })))}
         </SettingsCard>
       </Column>
     </Screen>
@@ -106,14 +108,14 @@ function adaptiveTouchRows(
 type WholeLineAction = 'on' | 'off' | 'download' | 'cancel' | 'retry' | 'remove';
 
 /** Smart context autocorrect's switch, and its model's download under it. */
-function wholeLineRows(line: WholeLine, act: (action: WholeLineAction) => void) {
+function wholeLineRows(line: WholeLine, device: string, act: (action: WholeLineAction) => void) {
   const title = 'Smart context autocorrect';
   if (line.state === 'unsupported') {
     return [
       <View key="line" style={styles.unsupported}>
         <AccentSwitch label={title} value={false} disabled onChange={() => {}} />
         <Txt font={sans('footnote')} color={palette.muted}>
-          Needs an iPhone with 6 GB of memory
+          {`Needs an ${device} with 6 GB of memory`}
         </Txt>
       </View>,
     ];

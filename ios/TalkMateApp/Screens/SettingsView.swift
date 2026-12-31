@@ -36,7 +36,7 @@ struct SettingsView: View {
                     SettingsCard {
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
                         link(.apiKeys) { NavRow(icon: .lockClosed, title: "API keys", value: savedKeys) }
-                        link(.usage) { NavRow(icon: .histogram, title: "Usage", value: "Cloud transcription and cleanup") }
+                        link(.usage) { NavRow(icon: .histogram, title: "Usage") }
                         link(.about) { NavRow(icon: .info, title: "About", value: "Version \(Self.version)") }
                     }
                 }
@@ -385,11 +385,22 @@ private struct CleanupSettingsView: View {
                         }))
                     }
                     if api.usesRealtime {
-                        OpenAISpeechModelPicker(realtime: Binding(get: { api.openaiRealtime }, set: { realtime in
+                        OpenAISpeechModelPicker(label: "Speech model", realtime: Binding(get: { api.openaiRealtime }, set: { realtime in
                             PersonalAPI.change { $0.openaiRealtime = realtime }
                         }))
                     }
-                    if !api.usesCombined {
+                    if api.usesCombined {
+                        // The chosen speech model decides: a lock, and what set it.
+                        LabeledContent("Cleanup model") {
+                            HStack(spacing: 6) {
+                                Icon(.lockClosed, size: 15)
+                                Text("Set by \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")").font(.sans(.subheadline))
+                            }
+                            .foregroundStyle(Palette.muted)
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .combine)
+                    } else {
                         Toggle("AI Text Cleanup", isOn: coordinator.setting(\.cleanup))
                     }
                     if !api.usesCombined, coordinator.settings.cleanup {
@@ -400,16 +411,7 @@ private struct CleanupSettingsView: View {
                         .disabled(!coordinator.prepared)
                     }
                 }
-                if api.usesSmart {
-                    Text("Gemini Smart cleans up speech as you dictate. Choose Verbatim to use your own cleanup model and writing style.")
-                        .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-                } else {
-                    if api.usesRealtime {
-                        Text("GPT-Realtime-2.1 cleans up speech as you dictate using your format and writing style. Choose GPT-Transcribe to use a separate cleanup model.")
-                            .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-                    }
-                    if api.usesRealtime || coordinator.settings.cleanup { writingStyle }
-                }
+                if !api.usesSmart, api.usesRealtime || coordinator.settings.cleanup { writingStyle }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()
@@ -453,7 +455,6 @@ private struct CleanupSettingsView: View {
             Icon(.info, size: 20).foregroundStyle(Palette.text).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Lite doesn't use writing styles").font(.sans(.subheadline, .semibold)).foregroundStyle(Palette.text)
-                Text("Writing style and Format work with MiniDictate 01 or Precise.").font(.sans(.footnote)).foregroundStyle(Palette.secondary)
                 Button("Change model") { choosingModel = true }
                     .buttonStyle(CompactButtonStyle())
                     .disabled(!coordinator.prepared)
@@ -562,7 +563,7 @@ struct SegmentedChoice<Value: Hashable>: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: Corner.row, style: .continuous).fill(Palette.raised)
+                                RoundedRectangle(cornerRadius: Corner.row, style: .continuous).fill(Palette.segment)
                                     .shadow(color: Palette.shadowThumb, radius: 2, y: 1)
                             }
                         }
@@ -754,7 +755,8 @@ struct SettingPicker<Value: Hashable>: View {
     }
 }
 
-/// A row that goes somewhere: its title, then a quiet arrow.
+/// A row that goes somewhere: its title, then a quiet arrow. Its finger-sized target includes the
+/// space its card puts around it, so the row is as tall as the others.
 struct LinkRow: View {
     let title: String
     let icon: IconName
@@ -764,8 +766,8 @@ struct LinkRow: View {
             Spacer()
             Icon(icon, size: 15).foregroundStyle(Palette.whisper)
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        .padding(.vertical, 6).frame(minHeight: 44)
+        .contentShape(Rectangle()).padding(.vertical, -6)
     }
 }
 
@@ -774,7 +776,7 @@ struct LinkRow: View {
 struct NavRow: View {
     var icon: IconName?
     let title: String
-    let value: String
+    var value: String?
     var warning = false
     @Environment(\.isEnabled) private var isEnabled
 
@@ -784,7 +786,7 @@ struct NavRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 // A long value, such as a computer's name, is cut short rather than filling the page.
-                Text(value).font(.sans(.footnote)).foregroundStyle(Palette.muted).lineLimit(2)
+                if let value { Text(value).font(.sans(.footnote)).foregroundStyle(Palette.muted).lineLimit(2) }
             }
             Spacer(minLength: 0)
             if warning { Circle().fill(Palette.warning).frame(width: 8, height: 8).accessibilityHidden(true) }
@@ -819,7 +821,7 @@ private struct ModelPickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if let computer = ComputerStore.active {
-                        Text("While \(computer.name) is reachable, TalkMate uses its models.")
+                        Text("Using \(computer.name)")
                             .font(.sans(.footnote)).foregroundStyle(Palette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                     }
@@ -1055,7 +1057,7 @@ private struct ModelCardView: View {
                             .background(RoundedRectangle(cornerRadius: Corner.small, style: .continuous).fill(Palette.tile))
                             .layoutPriority(1)
                     }
-                    Text(state).font(.sans(.footnote))
+                    Text(state).font(.sans(.footnote)).foregroundStyle(download?.failure == nil ? Palette.muted : Palette.error)
                 }
                 .foregroundStyle(Palette.muted).padding(.leading, 28)
                 VStack(spacing: 4) {
@@ -1125,8 +1127,8 @@ struct ActionRow: View {
     var body: some View {
         Text(title).font(.sans(.subheadline, .medium)).foregroundStyle(color)
             .opacity(isEnabled ? 1 : 0.5)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            .padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle()).padding(.vertical, -6)
     }
 }
 
@@ -1181,7 +1183,7 @@ struct KeyboardSettingsView: View {
                     WholeLineTypingRows()
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()
         }
         .canvasBackground()
@@ -1294,7 +1296,7 @@ private struct WholeLineTypingRows: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("Smart context autocorrect", isOn: .constant(false))
                         .disabled(true)
-                    Text("Needs an iPhone with 6 GB of memory")
+                    Text("Needs an \(UIDevice.current.model) with 6 GB of memory")
                         .font(.sans(.footnote))
                         .foregroundStyle(Palette.muted)
                 }
@@ -1373,7 +1375,7 @@ struct KeyboardSetupView: View {
             .padding(16)
             .readableWidth()
         }
-        .canvasBackground()
+        .background(Palette.sheet.ignoresSafeArea())
         .navigationTitle("Set up keyboard")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: scenePhase) { _, phase in if phase == .active { ready = KeyboardPreferences.keyboardReady } }
@@ -1415,7 +1417,7 @@ private struct KeyboardSetupSteps: View {
 
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)").font(.sans(.footnote, .bold)).foregroundStyle(Palette.accent)
+            Text("\(number)").font(.sans(.footnote, .bold)).monospacedDigit().foregroundStyle(Palette.accent)
             Text(text).foregroundStyle(Palette.text)
         }
     }

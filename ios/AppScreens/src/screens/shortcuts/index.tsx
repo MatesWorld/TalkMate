@@ -53,7 +53,6 @@ function ShortcutsList() {
         reopen: 'Show more about Shortcuts',
         backdrop: 'shortcuts',
         title: 'Say or type a word, get a whole phrase',
-        message: 'Save the phrases you write over and over. Then say or type a word to drop them in.',
         children: (
           <View style={styles.starters}>
             {starters.map((starter) => (

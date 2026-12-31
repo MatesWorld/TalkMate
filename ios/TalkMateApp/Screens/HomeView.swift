@@ -292,7 +292,7 @@ private struct WeekBars: View {
             ForEach(days.indices, id: \.self) { index in
                 let day = days[index]
                 let today = index == days.count - 1
-                let fill = today ? Palette.chart : day.words > 0 ? Palette.chartMuted : Palette.barIdle
+                let fill = day.words == 0 ? Palette.barIdle : today ? Palette.chart : Palette.chartMuted
                 VStack(spacing: 9) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(fill)
@@ -474,11 +474,13 @@ private struct HistoryList: View {
         let stacked = typeSize.isAccessibilitySize
         let header = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
         VStack(alignment: .leading, spacing: 12) {
-            // Stays in one place across day groups, results, and empty states, keeping its focus.
-            header {
-                Eyebrow(text: title(for: groups.first?.day ?? Date()))
-                if !stacked { Spacer(minLength: 16) }
-                SearchField(prompt: "Search transcripts", text: $query).frame(width: stacked ? nil : 196)
+            // Stays in one place across day groups and results, keeping its focus. Appears with the first dictation.
+            if !entries.isEmpty {
+                header {
+                    Eyebrow(text: title(for: groups.first?.day ?? Date()))
+                    if !stacked { Spacer(minLength: 16) }
+                    SearchField(prompt: "Search transcripts", text: $query).frame(width: stacked ? nil : 196)
+                }
             }
             if groups.isEmpty {
                 if searching { EmptyState(title: "No matching transcripts") }
@@ -508,6 +510,7 @@ private struct HistoryList: View {
             }
         }
         .onChange(of: scenePhase) { if scenePhase != .active { playback.stop() } }
+        .onChange(of: entries.isEmpty) { if entries.isEmpty { query = "" } }
         .alert("This recording isn't available or is already in use", isPresented: $playback.failed) { Button("OK", role: .cancel) {} }
     }
 

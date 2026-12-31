@@ -1,5 +1,9 @@
 import { reactBoot } from "./reactBoot";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
+
+/** The prompt's button, once the update has downloaded. */
+const ready = (dialog: Locator) =>
+  dialog.getByRole("button", { name: "Update & restart" });
 
 async function mountUpdater(
   page: Page,
@@ -238,7 +242,7 @@ test(
     expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(
       1,
     );
-    await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+    await expect(ready(dialog)).toBeVisible();
     // It names no version, and a stray Enter installs nothing.
     await expect(dialog).not.toContainText("1.0.12");
     await page.keyboard.press("Enter");
@@ -513,7 +517,7 @@ test("manual check shows the download, then the ready update", async ({
   const dialog = page.getByRole("dialog", { name: "Update available" });
   await expect(dialog.getByText("Preparing...")).toBeVisible();
   await page.evaluate(() => (window as any).updaterTest.finishDownload());
-  await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+  await expect(ready(dialog)).toBeVisible();
 });
 
 for (const timing of ["before Later", "after Later", "before download ends"]) {
@@ -565,7 +569,7 @@ for (const timing of ["before Later", "after Later", "before download ends"]) {
     ).not.toContain("is_recording");
     await expect(dialog).toHaveCount(0);
     await page.getByRole("button", { name: "Check for updates" }).click();
-    await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+    await expect(ready(dialog)).toBeVisible();
   });
 }
 
@@ -828,7 +832,7 @@ test("an older prompt waiting for dictation cannot reopen a dismissed download",
   await page.clock.fastForward(5000);
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Check for updates" }).click();
-  await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+  await expect(ready(dialog)).toBeVisible();
 });
 
 test("the prompt never covers another dialog", async ({ page }) => {
@@ -852,16 +856,13 @@ test("the prompt never covers another dialog", async ({ page }) => {
 
 for (const theme of ["light", "dark"]) {
   test(
-    `${theme}: the prompt is the Hillside picture, two centred lines and two answers`,
+    `${theme}: the prompt is the Hillside picture, one centred line and two answers`,
     { tag: "@webkit" },
     async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await mountUpdater(page, { available: true, theme });
       const prompt = page.getByRole("dialog", { name: "Update available" });
       await expect(prompt).toBeVisible();
-      await expect(prompt).toHaveAccessibleDescription(
-        "It’s ready when you are.",
-      );
       const box = (await prompt.boundingBox())!;
       expect(box.width).toBe(440);
       // The picture runs edge to edge at the top, with nothing drawn over it.
@@ -904,7 +905,7 @@ test("a check by hand during an automatic download ends at the ready prompt", as
   const dialog = page.getByRole("dialog", { name: "Update available" });
   await expect(dialog.getByText("Preparing...")).toBeVisible();
   await page.evaluate(() => (window as any).updaterTest.finishDownload());
-  await expect(dialog.getByText("It’s ready when you are.")).toBeVisible();
+  await expect(ready(dialog)).toBeVisible();
 });
 
 test("a check by hand during an automatic check shows checking, then the result", async ({

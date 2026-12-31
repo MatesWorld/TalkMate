@@ -73,7 +73,7 @@ struct DevicesView: View {
                     }
                 }
                 if busy { ProgressView() }
-                if let problem { footnote(problem) }
+                if let problem { footnote(problem, color: Palette.error) }
                 if (!network.computers.isEmpty || !legacy.isEmpty) && offer == nil {
                     SettingsCard {
                         Button { adding.toggle(); problem = nil; digits = "" } label: {
@@ -118,8 +118,8 @@ struct DevicesView: View {
         }
     }
 
-    private func footnote(_ text: String) -> some View {
-        Text(text).font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+    private func footnote(_ text: String, color: Color = Palette.muted) -> some View {
+        Text(text).font(.sans(.footnote)).foregroundStyle(color).padding(.horizontal, 4)
     }
 
     private func scan() {
@@ -199,7 +199,7 @@ private struct DeviceSettings: View {
                 .padding(.horizontal, 16).padding(.top, 8).readableWidth()
                 .confirmationDialog("Remove \(computer.name)?", isPresented: $removing, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { dismiss(); Task { await network.remove(id) } }
-                } message: { Text("Saved items stay on both devices.") }
+                } message: { Text("Both devices keep their data.") }
             }
         }.canvasBackground()
         .task(id: phase) {

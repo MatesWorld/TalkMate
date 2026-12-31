@@ -3,7 +3,7 @@ import { page, sheet } from '../../nav';
 import type { Routes } from '../../nav';
 import { surface } from '../../ui';
 import { About, Notice, Notices } from './About';
-import { APIKeys, CostAndPrivacy } from './api';
+import { APIKeys } from './api';
 import { Cleanup } from './Cleanup';
 import { Computer, ComputerModels } from './computer';
 import { DeviceDetails, Devices } from './devices';
@@ -14,6 +14,7 @@ import { Overview } from './Overview';
 import type { SettingsRoutes } from './routes';
 import { FinishSetup, KeyboardSetup } from './Setup';
 import { Usage } from './usage';
+import { noticeTitle } from './words';
 
 const routes: Routes<SettingsRoutes> = {
   // The overview draws its own title, in line with its cards.
@@ -27,10 +28,9 @@ const routes: Routes<SettingsRoutes> = {
   cleanupModel: sheet(CleanupModelPicker, { title: 'Cleanup model' }),
   about: page(About, { title: 'About' }),
   notices: page(Notices, { title: 'Acknowledgements' }),
-  notice: page<SettingsRoutes['notice']>(Notice, { title: ({ name }) => name }),
+  notice: page<SettingsRoutes['notice']>(Notice, { title: ({ name }) => noticeTitle(name) }),
 
   apiKeys: page(APIKeys, { title: 'API keys' }),
-  cost: page(CostAndPrivacy, { title: 'Cost and privacy' }),
   devices: page(Devices, { title: 'Devices' }),
   device: page<SettingsRoutes['device']>(DeviceDetails, { title: (params) => params?.name ?? 'Device' }),
   computer: page(Computer, { title: 'Computer' }),

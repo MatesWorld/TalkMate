@@ -185,7 +185,6 @@ private struct SharedComputerSettings: View {
             .buttonStyle(.plain)
         }
         .disabled(shared.busy)
-        footnote("These are \(computer.name)’s own settings. A change here changes them for every device that uses it, and for the computer itself.")
         if let problem = shared.problem {
             Text(problem).font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
         }
@@ -210,11 +209,6 @@ private struct SharedComputerSettings: View {
             Task { await choose(choice) }
         })
     }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text).font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-            .fixedSize(horizontal: false, vertical: true)
-    }
 }
 
 /// The computer's speech and cleanup models that TalkMate lists: download one, stop a download, or
@@ -231,8 +225,6 @@ private struct ComputerModelsView: View {
                     section("Speech", status.speechChoices.filter { $0.kind == .model }, inUse: status.selectedLocalSpeech)
                     section("Cleanup", status.cleanupChoices.filter { $0.kind == .model }, inUse: status.cleanupChosen)
                 }
-                Text("Models download to \(computer.name) and run there, for every device that uses it.")
-                    .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
                 if let problem = shared.problem {
                     Text(problem).font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
                 }
@@ -252,7 +244,7 @@ private struct ComputerModelsView: View {
                 removing = nil
             }
         } message: {
-            Text("Every device that uses \(computer.name) loses this model. You can download it again later.")
+            Text("Every device that uses \(computer.name) loses this model.")
         }
     }
 
@@ -267,16 +259,18 @@ private struct ComputerModelsView: View {
                         }
                         Spacer(minLength: 8)
                         if model.downloading != nil {
-                            Button("Stop") { removing = model }.buttonStyle(CompactButtonStyle())
+                            Button("Stop") { removing = model }.buttonStyle(CompactButtonStyle(quiet: true))
                                 .accessibilityLabel("Stop downloading \(model.name)")
                         } else if !model.installed {
-                            Button("Download") { Task { await shared.download(model.id) } }.buttonStyle(CompactButtonStyle())
+                            Button("Download") { Task { await shared.download(model.id) } }.buttonStyle(CompactButtonStyle(quiet: true))
                                 .accessibilityLabel("Download \(model.name) to \(computer.name)")
                         } else if model.id != inUse {
-                            Button("Remove") { removing = model }.buttonStyle(CompactButtonStyle()).tint(Palette.error)
+                            Button { removing = model } label: { Text("Remove").foregroundStyle(Palette.error) }
+                                .buttonStyle(CompactButtonStyle(quiet: true))
                                 .accessibilityLabel("Remove \(model.name) from \(computer.name)")
                         }
                     }
+                    .padding(.vertical, 6).frame(minHeight: 50)
                 }
             }
         }

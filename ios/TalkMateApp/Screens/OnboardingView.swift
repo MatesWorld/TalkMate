@@ -134,8 +134,7 @@ struct OnboardingView: View {
 
     private var microphone: some View {
         SetupPage(step: step, title: microphoneDenied ? SetupHeading("Microphone is", "off") : SetupHeading("Allow the", "microphone"),
-                  detail: Text(microphoneDenied ? "Turn on Microphone in Settings."
-                               : "It only listens after you tap Talk. Your audio stays on this \(UIDevice.current.model) unless you connect a computer or choose an AI provider for speech."),
+                  detail: microphoneDenied ? Text("Turn on Microphone in Settings.") : nil,
                   skip: microphoneDenied ? finish : nil) {
             if !microphoneDenied {
                 MicrophoneArt().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,10 +220,6 @@ private struct Welcome: View {
                     .tracking(-1.2)
                     .textRenderer(HandDrawnUnderline())
                     .accessibilityAddTraits(.isHeader)
-                Text("Your voice, typed wherever you need it.")
-                    .font(.sans(.title3))
-                    .foregroundStyle(SetupInk.secondary)
-                    .padding(.top, 20)
                 Button("Get started", action: start)
                     .buttonStyle(SetupButtonStyle())
                     .padding(.top, 32)
@@ -254,7 +249,7 @@ private struct GettingReady: View {
     let progress: Double
     let status: (left: String, right: String)
     let skip: (() -> Void)?
-    var detail = "Finishing the download so TalkMate can hear you."
+    var detail: String?
     var retry: (() -> Void)?
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 48
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -289,11 +284,13 @@ private struct GettingReady: View {
                     .minimumScaleFactor(0.6)
                     .textRenderer(HandDrawnUnderline())
                     .accessibilityAddTraits(.isHeader)
-                Text(detail)
-                    .font(.sans(.title3))
-                    .foregroundStyle(SetupInk.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
+                if let detail {
+                    Text(detail)
+                        .font(.sans(.title3))
+                        .foregroundStyle(SetupInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 16)
+                }
                 ProgressView(value: progress)
                     .tint(TalkMateBrand.accentDark)
                     .padding(.top, 32)

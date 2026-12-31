@@ -30,8 +30,7 @@
       "empty": "尚無詞語",
       "suggestedBadge": "TalkMate 根據你的聽寫建議",
       "promo": {
-        "learns": " 會學習*你的*用詞",
-        "body": "名字、術語和縮寫只要新增一次，之後 TalkMate 都會寫對。",
+        "headline": "新增名字、*術語*和縮寫",
         "addThisTerm": "新增這個詞語",
         "reopen": "進一步瞭解詞彙"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "換個關鍵字試試。",
       "promo": {
         "headline": "說出或輸入一個詞，插入整段文字",
-        "body": "儲存經常輸入的文字。之後只要說出或輸入一個詞，就能插入整段文字。",
         "addThisShortcut": "加入這個快捷詞組",
         "reopen": "進一步瞭解快捷詞組"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "尚無筆記",
       "promo": {
         "headline": "*說*出想法，隨手留住",
-        "body": "把想法或計畫說出來，TalkMate 會存成筆記。",
         "startThisNote": "開始這則筆記",
         "reopen": "進一步瞭解筆記"
       },
@@ -241,7 +238,6 @@
     "share": "占比",
     "empty": "此期間沒有雲端活動。",
     "error": "無法載入用量，請重新整理。",
-    "rates": "以標準 API 費率按美元估算，不含訂閱和未定價的模型。",
     "pastDay": "過去 24 小時",
     "period": "期間",
     "metric": "指標",
@@ -249,7 +245,6 @@
     "allProviders": "所有供應商",
     "noProviders": "沒有供應商",
     "close": "關閉 (Esc)",
-    "about": "關於 API 估算",
     "subscription": "訂閱",
     "tokenCount": "{{value}} 個權杖",
     "audioMinuteCount": "{{value}} 音訊分鐘",
@@ -453,7 +448,6 @@
       "title": "一般",
       "privacy": "隱私權",
       "privacyPolicy": "隱私權政策",
-      "dailyCount": "為統計每日活躍安裝數，TalkMate 會將隨機識別碼傳送至 gettalkmate.com。Cloudflare 會將識別碼與傳送時間保留三個月。統計不包含聽寫內容或公司資訊。",
       "shortcut": {
         "errors": {
           "set": "無法設定快捷鍵: {{error}}"
@@ -476,8 +470,7 @@
         "more": "還有 {{count}} 張"
       },
       "learnVocabulary": {
-        "title": "從修正中學習",
-        "description": "使用雲端模型整理時，可能會將修正內容傳送給供應商並消耗額度。"
+        "title": "從修正中學習"
       },
       "contextAwareness": {
         "title": "情境感知",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "傳送目前視窗畫面",
-        "description": "使用 GPT-Realtime-2.1 時，將目前視窗的記憶體畫面傳送給 OpenAI（開啟螢幕文字時也包含 Write for me）。會略過密碼欄與偵測到的機密資訊。"
+        "description": "僅限 GPT-Realtime-2.1。"
       },
       "showTalkmateBar": "始終顯示 TalkMate Bar",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "保留錄音",
-        "description": "轉錄文字會一直保留。",
         "options": {
           "one_day": "1 天",
           "three_days": "3 天",
@@ -547,10 +539,7 @@
         "title": "輸入時使用快捷詞組",
         "off": "關閉",
         "suggest_only": "僅顯示建議",
-        "expand_on_space": "按空白鍵展開",
-        "offDescription": "只有說話時才能使用快捷詞組。",
-        "suggest_onlyDescription": "按一下建議即可插入。",
-        "expand_on_spaceDescription": "按空白鍵或按一下建議即可插入。"
+        "expand_on_space": "按空白鍵展開"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "結束聽寫，貼上後按 Enter 鍵"
       },
       "alwaysPasteAndSend": {
-        "title": "一律貼上並傳送",
-        "description": "每次聽寫後按 Enter 鍵"
+        "title": "一律貼上並傳送"
       },
       "add": "加入另一個快速鍵",
       "changeShortcut": "變更快速鍵",
@@ -715,14 +703,12 @@
         "speechModel": "語音模型",
         "cleanupModel": "Cleanup 模型",
         "effort": "推理強度",
-        "geminiTiming": "「即時」會在你說話時顯示文字，最長 10 分鐘。錄音較長時，請選擇 Gemini Transcribe 1，在錄音結束後轉錄。",
-        "timing": "即時模型會在你說話時顯示文字，其他模型則在錄音結束後轉錄。",
+        "geminiTiming": "「即時」最長 10 分鐘。",
         "transcription": "轉錄",
-        "smartTip": "「逐字」保留你的原話，並可自選 Cleanup。「智慧」會替你整理文字。",
         "verbatim": "逐字",
         "smart": "智慧",
         "delay": "即時文字延遲",
-        "delayTip": "越低，文字出現得越快；越高，準確度可能越好。",
+        "delayTip": "越高，準確度可能越好。",
         "minimal": "最低",
         "low": "低",
         "medium": "中",
@@ -742,17 +728,14 @@
         "replace": "取代",
         "enter": "輸入 API 金鑰",
         "key": "API 金鑰",
-        "billing": "API 用量另外計費。額度用完後可能會產生費用。",
-        "confirmRemove": "要從這台電腦移除此金鑰嗎？這會影響語音和 Cleanup。",
+        "confirmRemove": "要移除此金鑰嗎？",
         "remove": "移除",
         "cancel": "取消",
         "save": "儲存",
         "checking": "正在向 {{provider}} 驗證金鑰…",
         "checkingShort": "驗證中…",
         "keptKey": "已儲存的金鑰沒有變更。",
-        "locked": "GPT-6.3 Astra 以「低」強度同時完成轉錄和整理。",
-        "realtimeLocked": "GPT-Realtime-2.1 會結合你的詞彙表、開啟情境感知時的目前視窗文字，以及僅在同時開啟「傳送目前視窗畫面」時的記憶體視窗畫面，一步完成聽寫與整理。",
-        "gem": "Antigravity 會同時完成轉錄和整理。"
+        "setBy": "由 {{model}} 決定"
       },
       "title": "AI 模型",
       "speech": "語音",
@@ -769,7 +752,6 @@
       "onThisComputer": "這台電腦上",
       "fromYourSubscription": "來自你的訂閱",
       "off": "關閉",
-      "offDetails": "你怎麼說，文字就怎麼寫。",
       "languagesCount_one": "{{count}} 種語言",
       "languagesCount_other": "{{count}} 種語言",
       "advanced": "進階設定",
@@ -796,13 +778,6 @@
         "Writing style": "寫作風格",
         "Varies": "不固定"
       },
-      "speedNotes": {
-        "emberon2": "預估速度 · 短樣本約 40 毫秒，依電腦而異。",
-        "s1Mini": "預估速度 · 短樣本約 52 毫秒，依電腦而異。",
-        "chatgpt": "預估速度 · 短樣本約 2 秒，依模型和連線而異。",
-        "codex": "預估速度 · 短樣本約 4.5 秒，依模型和連線而異。",
-        "chatPlan": "預估速度，依模型和連線而異。"
-      },
       "problems": {
         "failed": "發生錯誤",
         "starting": "AI 模型仍在啟動，請稍後再試。",
@@ -826,7 +801,6 @@
           "message": "這台電腦上的 Claude Code 也會一併登出。"
         },
         "cleanupLocked": "若要切換 Cleanup，請先變更語音。",
-        "codexEstimateNote": "GPT‑6.3 Astra 預估 · 10 段英語短音訊 · 約 4.6 秒 · 143 個字中錯 2 個。速度依連線而異。",
         "codexTestedLanguages": "已測試的語言",
         "update": {
           "action": "立即更新",
@@ -891,7 +865,7 @@
         "remove": "移除",
         "removeDevice": "移除 {{name}}",
         "confirmRemove": "要移除 {{name}} 嗎？",
-        "removeNote": "兩台裝置上的資料都會保留。若要再次同步，請用新代碼重新配對。"
+        "removeNote": "兩台裝置上的資料都會保留。"
       },
       "state": {
         "waiting": "等待同步",
@@ -962,7 +936,6 @@
     "installedVersion": "已安裝 TalkMate {{version}}。",
     "upToDateMessage": "TalkMate {{version}} 已是最新版本。",
     "updateReadyMessage": "TalkMate {{version}} 已準備好安裝。",
-    "updateReadyWhenYouAre": "已準備就緒，隨時可以安裝。",
     "downloading": "下載中... {{progress}}%",
     "installing": "安裝中...",
     "preparing": "準備中...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate 已暫停",
-    "description": "在你繼續之前，快速鍵和麥克風都會保持關閉。",
     "resume": "繼續"
   },
   "licence": {

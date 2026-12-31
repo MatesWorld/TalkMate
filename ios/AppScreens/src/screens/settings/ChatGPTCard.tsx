@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ChatGPT } from '../../../contract/bridge';
 import { useBridge } from '../../bridge';
 import { palette, sans } from '../../theme';
-import { Icon, Press, SettingPicker, Txt } from '../../ui';
+import { Icon, LinkRow, Press, SettingPicker, Txt } from '../../ui';
 import { planAction, planUsagePage, planUsageWords } from './api/words';
 import { useChange } from './parts';
 import { ProviderChoice } from './ProviderCard';
@@ -44,23 +44,22 @@ export function ChatGPTCard({ plan }: { plan: ChatGPT }) {
   );
 }
 
-/** Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI. */
-export function PlanUsage({ plan }: { plan: Pick<ChatGPT, 'limitReached'> }) {
+/**
+ * Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI. Under a
+ * card that already names the plan, `bare` leaves only the way there until the limit is reached.
+ */
+export function PlanUsage({ plan, bare = false }: { plan: Pick<ChatGPT, 'limitReached'>; bare?: boolean }) {
   const bridge = useBridge();
   const run = useChange();
+  const manage = () => run(bridge.call('app.openURL', { url: planUsagePage }));
+  if (bare && !plan.limitReached) return <LinkRow title="Manage usage" icon="open" onPress={manage} />;
   return (
     // Large text moves the link under the words, where both stay whole.
     <View style={styles.usage}>
       <Txt font={sans('subheadline')} color={plan.limitReached ? palette.warning : palette.muted}>
         {planUsageWords(plan)}
       </Txt>
-      <Press
-        feel="plain"
-        dim={0.6}
-        onPress={() => run(bridge.call('app.openURL', { url: planUsagePage }))}
-        accessibilityRole="link"
-        style={styles.link}
-      >
+      <Press feel="plain" dim={0.6} onPress={manage} accessibilityRole="link" style={styles.link}>
         <Txt font={sans('subheadline', 'medium')} color={palette.accent}>
           Manage usage
         </Txt>

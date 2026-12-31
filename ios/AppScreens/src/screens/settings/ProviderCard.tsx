@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { API, APIPatch, GeminiMode, ModelKind } from '../../../contract/bridge';
 import { useBridge } from '../../bridge';
-import { palette, sans } from '../../theme';
+import { sans } from '../../theme';
 import { AccentSwitch, CompactButtonFace, Divider, Icon, Press, SettingPicker, Txt } from '../../ui';
 import { ChoiceCard, Radio, useChange } from './parts';
 
@@ -27,13 +27,15 @@ export function GeminiModePicker({ mode, onChange }: { mode: GeminiMode; onChang
 export function OpenAISpeechModelPicker({
   realtime,
   onChange,
+  label = 'Model',
 }: {
   realtime: boolean;
   onChange: (realtime: boolean) => void;
+  label?: string;
 }) {
   return (
     <SettingPicker
-      label="Model"
+      label={label}
       value={realtime ? 'realtime' : 'transcribe'}
       options={openAISpeechModels}
       onChange={(id) => onChange(id === 'realtime')}
@@ -72,11 +74,7 @@ export function ProviderCard({ provider, kind, api }: { provider: Provider; kind
                 realtime={api.choice.openaiRealtime}
                 onChange={(openaiRealtime) => change({ openaiRealtime })}
               />
-              {api.choice.openaiRealtime ? (
-                <Txt font={sans('footnote')} color={palette.muted}>
-                  GPT-Realtime-2.1 streams speech and cleans it up in one step using your writing style and vocabulary.
-                </Txt>
-              ) : (
+              {api.choice.openaiRealtime ? null : (
                 <>
                   <Divider />
                   <AccentSwitch
@@ -100,10 +98,6 @@ export function ProviderCard({ provider, kind, api }: { provider: Provider; kind
                 <>
                   <Divider />
                   <GeminiModePicker mode={api.choice.geminiMode} onChange={(geminiMode) => change({ geminiMode })} />
-                  <Txt font={sans('footnote')} color={palette.muted}>
-                    Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets
-                    you choose AI Text Cleanup.
-                  </Txt>
                 </>
               ) : null}
             </>

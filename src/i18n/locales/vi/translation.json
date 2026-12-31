@@ -30,8 +30,7 @@
       "empty": "Chưa có từ nào",
       "suggestedBadge": "TalkMate gợi ý từ nội dung bạn đọc",
       "promo": {
-        "learns": " học từ ngữ *của bạn*",
-        "body": "Thêm tên riêng, thuật ngữ và từ viết tắt một lần. Từ đó TalkMate luôn viết đúng như vậy.",
+        "headline": "Thêm tên riêng, *thuật ngữ* và từ viết tắt",
         "addThisTerm": "Thêm thuật ngữ này",
         "reopen": "Xem thêm về Vocabulary"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Hãy thử từ khóa khác.",
       "promo": {
         "headline": "Nói hoặc gõ một từ để chèn cả cụm từ",
-        "body": "Lưu các cụm từ bạn thường viết. Sau đó, chỉ cần nói hoặc gõ một từ để chèn chúng.",
         "addThisShortcut": "Thêm lối tắt này",
         "reopen": "Tìm hiểu thêm về lối tắt"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "Chưa có ghi chú nào",
       "promo": {
         "headline": "Nghĩ *thành tiếng*, giữ lại ngay",
-        "body": "Hãy nói ra một ý tưởng hay kế hoạch. TalkMate sẽ lưu lại thành ghi chú.",
         "startThisNote": "Bắt đầu ghi chú này",
         "reopen": "Xem thêm về Ghi chú"
       },
@@ -241,7 +238,6 @@
     "share": "Tỷ lệ",
     "empty": "Không có hoạt động đám mây trong khoảng này.",
     "error": "Không tải được mức sử dụng. Hãy thử làm mới.",
-    "rates": "USD theo giá API tiêu chuẩn. Không gồm gói đăng ký và mô hình chưa có giá.",
     "pastDay": "24 giờ qua",
     "period": "Khoảng thời gian",
     "metric": "Chỉ số",
@@ -249,7 +245,6 @@
     "allProviders": "Tất cả nhà cung cấp",
     "noProviders": "Không có nhà cung cấp",
     "close": "Đóng (Esc)",
-    "about": "Về ước tính API",
     "subscription": "Gói đăng ký",
     "tokenCount": "{{value}} token",
     "audioMinuteCount": "{{value}} phút âm thanh",
@@ -453,7 +448,6 @@
       "title": "Chung",
       "privacy": "Quyền riêng tư",
       "privacyPolicy": "Chính sách quyền riêng tư",
-      "dailyCount": "Để đếm số bản cài đặt hoạt động mỗi ngày, TalkMate gửi một mã định danh ngẫu nhiên đến gettalkmate.com. Cloudflare lưu mã này và thời điểm gửi trong ba tháng. Số liệu không bao gồm nội dung đọc chính tả hoặc thông tin công ty.",
       "shortcut": {
         "errors": {
           "set": "Không thể đặt phím tắt: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} nữa"
       },
       "learnVocabulary": {
-        "title": "Học từ các lần sửa",
-        "description": "Chỉnh sửa văn bản qua đám mây có thể gửi các lần sửa đến nhà cung cấp của bạn và dùng tín dụng."
+        "title": "Học từ các lần sửa"
       },
       "contextAwareness": {
         "title": "Nhận biết ngữ cảnh",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Gửi ảnh cửa sổ đang mở",
-        "description": "Gửi ảnh trong bộ nhớ của cửa sổ đang mở tới OpenAI khi dùng GPT-Realtime-2.1 (kể cả trong Write for me khi bật văn bản màn hình). Bỏ qua ô mật khẩu và thông tin bí mật được phát hiện."
+        "description": "Chỉ với GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Luôn hiện TalkMate Bar",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Giữ bản ghi âm",
-        "description": "Văn bản đã phiên âm vẫn được lưu.",
         "options": {
           "one_day": "1 ngày",
           "three_days": "3 ngày",
@@ -547,10 +539,7 @@
         "title": "Lối tắt khi gõ",
         "off": "Tắt",
         "suggest_only": "Chỉ gợi ý",
-        "expand_on_space": "Mở rộng bằng phím cách",
-        "offDescription": "Lối tắt chỉ hoạt động khi bạn nói.",
-        "suggest_onlyDescription": "Nhấp vào gợi ý để chèn.",
-        "expand_on_spaceDescription": "Nhấn phím cách hoặc nhấp vào gợi ý để chèn."
+        "expand_on_space": "Mở rộng bằng phím cách"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "Kết thúc đọc chính tả và nhấn Enter sau khi dán"
       },
       "alwaysPasteAndSend": {
-        "title": "Luôn dán và gửi",
-        "description": "Nhấn Enter sau mỗi lần đọc chính tả"
+        "title": "Luôn dán và gửi"
       },
       "add": "Thêm phím tắt khác",
       "changeShortcut": "Đổi phím tắt",
@@ -715,14 +703,12 @@
         "speechModel": "Mô hình giọng nói",
         "cleanupModel": "Mô hình chỉnh sửa",
         "effort": "Mức suy luận",
-        "geminiTiming": "Live hiện chữ ngay khi bạn nói, tối đa 10 phút. Với bản ghi dài hơn, hãy chọn Gemini Transcribe 1 để phiên âm sau khi ghi.",
-        "timing": "Mô hình Live hiện chữ ngay khi bạn nói. Các mô hình khác phiên âm sau khi ghi.",
+        "geminiTiming": "Live giới hạn trong 10 phút.",
         "transcription": "Phiên âm",
-        "smartTip": "“Nguyên văn” giữ đúng lời bạn nói và cho bạn chọn Chỉnh sửa văn bản. “Thông minh” tự chỉnh sửa văn bản giúp bạn.",
         "verbatim": "Nguyên văn",
         "smart": "Thông minh",
         "delay": "Độ trễ văn bản trực tiếp",
-        "delayTip": "Thấp hơn thì chữ hiện sớm hơn. Cao hơn có thể chính xác hơn.",
+        "delayTip": "Cao hơn có thể chính xác hơn.",
         "minimal": "Tối thiểu",
         "low": "Thấp",
         "medium": "Trung bình",
@@ -742,17 +728,14 @@
         "replace": "Thay thế",
         "enter": "Nhập API key",
         "key": "API key",
-        "billing": "Việc dùng API được tính phí riêng. Có thể phát sinh phí khi hết tín dụng.",
-        "confirmRemove": "Xóa API key này khỏi máy tính này? Việc này ảnh hưởng đến Giọng nói và Chỉnh sửa văn bản.",
+        "confirmRemove": "Xóa API key này?",
         "remove": "Xóa",
         "cancel": "Hủy",
         "save": "Lưu",
         "checking": "Đang kiểm tra API key với {{provider}}…",
         "checkingShort": "Đang kiểm tra…",
         "keptKey": "API key đã lưu vẫn giữ nguyên.",
-        "locked": "GPT-6.3 Astra phiên âm và chỉnh sửa cùng lúc ở mức suy luận Thấp.",
-        "realtimeLocked": "GPT-Realtime-2.1 chuyển lời nói thành văn bản và làm sạch cùng lúc bằng từ vựng của bạn, văn bản cửa sổ đang mở khi bật Nhận biết ngữ cảnh, và ảnh cửa sổ trong bộ nhớ chỉ khi cũng bật Gửi ảnh cửa sổ đang mở.",
-        "gem": "Antigravity phiên âm và chỉnh sửa cùng lúc."
+        "setBy": "Do {{model}} quyết định"
       },
       "title": "Mô hình AI",
       "speech": "Giọng nói",
@@ -769,7 +752,6 @@
       "onThisComputer": "Trên máy tính này",
       "fromYourSubscription": "Từ gói đăng ký của bạn",
       "off": "Tắt",
-      "offDetails": "Lời bạn nói được nhập đúng như bạn đã nói.",
       "languagesCount_one": "{{count}} ngôn ngữ",
       "languagesCount_other": "{{count}} ngôn ngữ",
       "advanced": "Cài đặt nâng cao",
@@ -796,13 +778,6 @@
         "Writing style": "Phong cách viết",
         "Varies": "Thay đổi"
       },
-      "speedNotes": {
-        "emberon2": "Tốc độ ước tính · khoảng 40 ms với mẫu ngắn. Thay đổi tùy máy tính.",
-        "s1Mini": "Tốc độ ước tính · khoảng 52 ms với mẫu ngắn. Thay đổi tùy máy tính.",
-        "chatgpt": "Tốc độ ước tính · khoảng 2 giây với mẫu ngắn. Thay đổi tùy mô hình và kết nối.",
-        "codex": "Tốc độ ước tính · khoảng 4,5 giây với mẫu ngắn. Thay đổi tùy mô hình và kết nối.",
-        "chatPlan": "Tốc độ ước tính. Thay đổi tùy mô hình và kết nối."
-      },
       "problems": {
         "failed": "Đã xảy ra lỗi",
         "starting": "Các mô hình AI vẫn đang khởi động. Hãy thử lại sau giây lát.",
@@ -826,7 +801,6 @@
           "message": "Bạn cũng sẽ bị đăng xuất khỏi Claude Code trên máy tính này."
         },
         "cleanupLocked": "Hãy đổi Giọng nói để đổi cách chỉnh sửa văn bản.",
-        "codexEstimateNote": "Ước tính cho GPT‑6.3 Astra · 10 đoạn tiếng Anh ngắn · khoảng 4,6 giây · sai 2 từ trong 143 từ. Tốc độ thay đổi tùy kết nối.",
         "codexTestedLanguages": "Ngôn ngữ đã thử nghiệm",
         "update": {
           "action": "Cập nhật ngay",
@@ -891,7 +865,7 @@
         "remove": "Xóa",
         "removeDevice": "Xóa {{name}}",
         "confirmRemove": "Xóa {{name}}?",
-        "removeNote": "Cả hai thiết bị vẫn giữ dữ liệu của mình. Để đồng bộ lại, hãy ghép đôi bằng mã mới."
+        "removeNote": "Cả hai thiết bị vẫn giữ dữ liệu của mình."
       },
       "state": {
         "waiting": "Đang chờ đồng bộ",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} đã được cài đặt.",
     "upToDateMessage": "TalkMate {{version}} là phiên bản mới nhất.",
     "updateReadyMessage": "TalkMate {{version}} đã sẵn sàng để cài đặt.",
-    "updateReadyWhenYouAre": "Sẵn sàng bất cứ khi nào bạn muốn.",
     "downloading": "Đang tải... {{progress}}%",
     "installing": "Đang cài đặt...",
     "preparing": "Đang chuẩn bị...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate đang tạm dừng",
-    "description": "Phím tắt và micrô tắt cho đến khi bạn tiếp tục.",
     "resume": "Tiếp tục"
   },
   "licence": {

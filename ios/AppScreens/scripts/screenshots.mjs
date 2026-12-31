@@ -43,7 +43,6 @@ const views = [
   { name: 'settings-about', query: 'surface=settings&route=about' },
   { name: 'settings-notices', query: 'surface=settings&route=about/notices' },
   { name: 'settings-api-keys', query: 'surface=settings&route=apiKeys' },
-  { name: 'settings-cost', query: 'surface=settings&route=apiKeys/cost' },
   { name: 'settings-devices', query: 'surface=settings&route=devices' },
   { name: 'settings-computer', query: 'surface=settings&route=computer', whole: true },
   { name: 'settings-computer-models', query: 'surface=settings&route=computer/models' },

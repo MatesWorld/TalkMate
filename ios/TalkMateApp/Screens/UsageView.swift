@@ -72,8 +72,6 @@ struct UsageView: View {
                         totals(usage.total)
                         breakdown(usage)
                     }
-                    Text("Only completed cloud requests from TalkMate and its keyboard on this device are included. API costs use standard USD rates and exclude subscriptions and unpriced models.")
-                        .font(.sans(.footnote)).foregroundStyle(Palette.muted)
                     // A connected ChatGPT plan is limited at OpenAI, so the page leads there.
                     if ChatGPT.status == .connected { ChatGPTUsageRow() }
                 } else if !failed {
@@ -229,10 +227,6 @@ struct UsageView: View {
                 if total.input + total.output > 0 {
                     Divider().overlay(Palette.border)
                     tokenDetails(total)
-                    if total.estimated {
-                        Text("≈ includes text token estimates where the provider didn’t return counts.")
-                            .font(.sans(.footnote)).foregroundStyle(Palette.muted)
-                    }
                 }
             }
             .padding(16).card()

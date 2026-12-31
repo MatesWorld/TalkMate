@@ -131,7 +131,6 @@ struct SearchField: View {
 struct PromoBanner<Content: View>: View {
     let backdrop: String
     let title: Text
-    let message: String
     let close: () -> Void
     @ViewBuilder let content: Content
 
@@ -150,7 +149,6 @@ struct PromoBanner<Content: View>: View {
                 .buttonStyle(.pressIcon)
                 .accessibilityLabel("Hide")
             }
-            Text(message).font(.sans(.subheadline)).foregroundStyle(Palette.onInk.opacity(0.72))
             content.padding(.top, 8)
         }
         .padding(20)
@@ -193,7 +191,8 @@ struct OnInkChip: View {
     }
 }
 
-/// One row of a collection card: tap to edit, with the desktop's pencil and trash.
+/// One row of a collection card: tap to edit, with the desktop's trash and, on iPad, its pencil.
+/// An iPhone gives the words the pencil's room.
 struct CollectionRow<Label: View>: View {
     /// Names the row for VoiceOver: "Edit TalkMate".
     let name: String
@@ -209,8 +208,10 @@ struct CollectionRow<Label: View>: View {
             // Finger-sized targets side by side. The row's trailing space is smaller by what they
             // add, so the bin stays in line with the card's padding.
             HStack(spacing: 0) {
-                Button(action: edit) { Icon(.edit, size: 17).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.pressIcon).accessibilityLabel("Edit \(name)")
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    Button(action: edit) { Icon(.edit, size: 17).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.pressIcon).accessibilityLabel("Edit \(name)")
+                }
                 Button(action: delete) { Icon(.delete, size: 17).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.pressIcon).accessibilityLabel("Delete \(name)")
             }

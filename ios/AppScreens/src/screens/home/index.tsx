@@ -14,6 +14,7 @@ import { Usage } from '../settings/usage';
 import { tell } from '../words';
 import { HeroCard, SetupBanner } from './Hero';
 import { HistoryList } from './HistoryList';
+import { pairedCell } from './numbers';
 import { StatsColumn } from './Stats';
 
 type HomeRoutes = { home: undefined; keyboardSetup: undefined; usage: undefined };
@@ -21,6 +22,8 @@ type HomeRoutes = { home: undefined; keyboardSetup: undefined; usage: undefined 
 /** The stats column, and the narrowest Home, inside the safe area, that keeps the main column as wide as on a 375-point iPhone. */
 const statsWidth = 300;
 const statsBesideFrom = 692;
+/** From here, stats above the history sit side by side: two cards, with a larger calendar that fits its card. */
+const statsPairedFrom = 572;
 
 function Home() {
   const bridge = useBridge();
@@ -42,7 +45,14 @@ function Home() {
 
   // Accessibility text sizes need the full width for the stats.
   const statsBeside = width >= statsBesideFrom && !text.accessibility;
-  const stats = <StatsColumn stats={history.data.stats} onUsage={() => nav.open('usage')} />;
+  const statsPaired = !statsBeside && width >= statsPairedFrom && !text.accessibility;
+  const stats = (
+    <StatsColumn
+      cell={statsPaired ? pairedCell(width) : undefined}
+      stats={history.data.stats}
+      onUsage={() => nav.open('usage')}
+    />
+  );
   return (
     <ListScreen readable={false} onWidth={setWidth}>
       <View style={styles.columns}>
@@ -74,7 +84,7 @@ function Home() {
 function KeyboardSetupSheet() {
   const nav = useNav();
   useEffect(() => nav.setTall(true), []);
-  return <KeyboardSetup />;
+  return <KeyboardSetup inSheet />;
 }
 
 const routes: Routes<HomeRoutes> = {

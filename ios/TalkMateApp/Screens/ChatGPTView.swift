@@ -10,14 +10,10 @@ struct ChatGPTConnectView: View {
     let close: () -> Void
     @State private var step = Step.asking
     @State private var problem: String?
-    /// The address the plan belongs to, once signed in.
-    @State private var email: String?
     /// The account this device was connected to before, which Continue signs in to again.
     @State private var known = ChatGPT.registration
 
     private enum Step { case asking, signingIn, connected }
-
-    private var device: String { UIDevice.current.model }
 
     var body: some View {
         NavigationStack {
@@ -41,14 +37,9 @@ struct ChatGPTConnectView: View {
     }
 
     @ViewBuilder private var asking: some View {
+        // App Review asks that the app says what it sends, and to whom, before it does.
         heading("Use your ChatGPT plan for AI Text Cleanup",
-                "TalkMate can clean up what you dictate with the ChatGPT plan you already have. No API key is needed.")
-        VStack(alignment: .leading, spacing: 14) {
-            fact("What is sent", "The text of each dictation, the text around the cursor, and your vocabulary, shortcuts and writing style. It goes from this \(device) straight to OpenAI, under your ChatGPT account.")
-            fact("What is not sent", "Your voice. Recordings never go to ChatGPT, and nothing goes through TalkMate’s servers.")
-            fact("Your plan", "Cleanup counts towards your ChatGPT plan’s usage. If ChatGPT can’t clean up, this \(device) does it instead. TalkMate never switches to paid API credits.")
-            fact("Your sign-in", "You sign in on OpenAI’s page. TalkMate keeps the sign-in in this \(device)’s Keychain and never syncs it. You can disconnect at any time in Settings, which removes it.")
-        }
+                "Your dictations, nearby text, vocabulary and shortcuts go to OpenAI.")
         VStack(alignment: .leading, spacing: 10) {
             Button { connect() } label: {
                 Text(step == .signingIn ? "Waiting for ChatGPT…" : "Continue with ChatGPT").frame(maxWidth: .infinity)
@@ -73,10 +64,10 @@ struct ChatGPTConnectView: View {
         }
     }
 
+    /// OpenAI's guidelines ask for this the first time only:
+    /// https://developers.openai.com/siwc/ui-ux-guidelines
     @ViewBuilder private var connected: some View {
-        let plan = email.map { "the plan of " + $0 } ?? "your ChatGPT plan"
-        heading("You’re using your ChatGPT plan",
-                "AI Text Cleanup now uses \(plan). You can see what TalkMate uses, or set a limit, in ChatGPT’s settings.")
+        heading("You’re using your ChatGPT plan", "AI Text Cleanup now counts towards your plan’s usage.")
         VStack(spacing: 6) {
             Button(action: close) { Text("Got it").frame(maxWidth: .infinity) }
                 .buttonStyle(PrimaryButtonStyle())
@@ -95,15 +86,6 @@ struct ChatGPTConnectView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func fact(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.sans(.subheadline, .semibold)).foregroundStyle(Palette.text)
-            Text(text).font(.sans(.subheadline)).foregroundStyle(Palette.secondary)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-    }
-
     private func connect(differentAccount: Bool = false) {
         guard step == .asking else { return }
         (step, problem) = (.signingIn, nil)
@@ -112,13 +94,11 @@ struct ChatGPTConnectView: View {
                 try await ChatGPTConnector.shared.connect(differentAccount: differentAccount)
                 // Only now, signed in, does anything about cleanup change.
                 PersonalAPI.change { $0.chatGPT = true }
-                // OpenAI asks that the plan's use is confirmed the first time only.
                 guard !ChatGPT.welcomed else {
                     AccessibilityNotification.Announcement("ChatGPT connected").post()
                     return close()
                 }
                 ChatGPT.welcomed = true
-                email = ChatGPT.account?.identity.email
                 step = .connected
                 AccessibilityNotification.Announcement("You’re using your ChatGPT plan").post()
             } catch {
@@ -245,7 +225,6 @@ struct ChatGPTUsageRow: View {
 struct ChatGPTAccountCard: View {
     @State private var status = ChatGPT.status
     @State private var email = ChatGPT.account?.identity.email
-    @State private var inUse = PersonalAPI.choice.chatGPT && !PersonalAPI.choice.usesCombined
     @State private var failure = ChatGPT.lastFailure
     @State private var signOut = ChatGPT.signOut
     @State private var connecting = false
@@ -257,8 +236,10 @@ struct ChatGPTAccountCard: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ChatGPT")
-                        Text(summary).font(.sans(.footnote)).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let summary {
+                            Text(summary).font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 8)
                     switch status {
@@ -277,7 +258,10 @@ struct ChatGPTAccountCard: View {
                             .accessibilityLabel("Disconnect ChatGPT")
                     }
                 }
-                if status != .notConnected { ChatGPTUsageRow() }
+                .padding(.vertical, 6).frame(minHeight: 50)
+                if status == .connected {
+                    Link(destination: ChatGPTPlan.usagePage) { LinkRow(title: "Manage usage", icon: .open) }.buttonStyle(.plain)
+                }
             }
             if status == .signInAgain {
                 Button("Disconnect ChatGPT") { disconnecting = true }
@@ -285,7 +269,7 @@ struct ChatGPTAccountCard: View {
                     .frame(minHeight: 44).padding(.horizontal, 4)
             }
             if status == .connected, let failure {
-                Text("Last request: \(failure.message)").font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                Text("Last request: \(failure.message)").font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if signOut == .unconfirmed { unconfirmed }
@@ -295,8 +279,6 @@ struct ChatGPTAccountCard: View {
         .sheet(isPresented: $connecting) { ChatGPTConnectView { connecting = false } }
         .confirmationDialog("Disconnect ChatGPT?", isPresented: $disconnecting, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { Task { await ChatGPT.disconnect() } }
-        } message: {
-            Text("AI Text Cleanup goes back to this \(UIDevice.current.model)’s own model. Your dictations, notes, keys and sync stay as they are.")
         }
     }
 
@@ -323,19 +305,17 @@ struct ChatGPTAccountCard: View {
         .padding(.horizontal, 4)
     }
 
-    private var summary: String {
+    private var summary: String? {
         switch status {
-        case .notConnected: signOut == .ending ? "Disconnecting…" : "AI Text Cleanup with the plan you already have"
+        case .notConnected: signOut == .ending ? "Disconnecting…" : nil
         case .signInAgain: "Sign in again to keep using your plan"
-        case .connected: (email.map { "Connected as " + $0 } ?? "Connected") + (inUse ? " · Used for cleanup" : " · Not in use")
+        case .connected: email.map { "Connected as " + $0 } ?? "Connected"
         }
     }
 
     private func refresh() {
         status = ChatGPT.status
         email = ChatGPT.account?.identity.email
-        let choice = PersonalAPI.choice
-        inUse = choice.chatGPT && !choice.usesCombined
         failure = ChatGPT.lastFailure
         signOut = ChatGPT.signOut
     }

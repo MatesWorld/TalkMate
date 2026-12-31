@@ -31,8 +31,7 @@
       "empty": "Nenhuma palavra ainda",
       "suggestedBadge": "Sugerido pelo TalkMate a partir do seu ditado",
       "promo": {
-        "learns": " aprende as *suas* palavras",
-        "body": "Adicione nomes, jargões e siglas uma vez só. Depois, o TalkMate os escreve sempre do mesmo jeito.",
+        "headline": "Adicione nomes, *jargões* e siglas",
         "addThisTerm": "Adicionar este termo",
         "reopen": "Mais sobre o Vocabulary"
       },
@@ -67,7 +66,6 @@
       "noMatchesMessage": "Tente outra busca.",
       "promo": {
         "headline": "Diga ou digite uma palavra para inserir uma frase inteira",
-        "body": "Salve as frases que você escreve com frequência. Depois, diga ou digite uma palavra para inseri-las.",
         "addThisShortcut": "Adicionar este atalho",
         "reopen": "Saiba mais sobre os atalhos"
       },
@@ -164,7 +162,6 @@
       "emptyTitle": "Nenhuma nota ainda",
       "promo": {
         "headline": "Pense em voz *alta* e guarde",
-        "body": "Fale sobre uma ideia ou um plano. O TalkMate guarda tudo como uma nota.",
         "startThisNote": "Começar esta nota",
         "reopen": "Mais sobre as Notas"
       },
@@ -245,7 +242,6 @@
     "share": "Parcela",
     "empty": "Nenhuma atividade na nuvem neste período.",
     "error": "Não foi possível carregar o uso. Tente atualizar.",
-    "rates": "USD pelas tarifas padrão da API. Exclui assinaturas e modelos sem preço.",
     "pastDay": "Últimas 24 h",
     "period": "Período",
     "metric": "Medida",
@@ -253,7 +249,6 @@
     "allProviders": "Todos os provedores",
     "noProviders": "Nenhum provedor",
     "close": "Fechar (Esc)",
-    "about": "Sobre a estimativa da API",
     "subscription": "Assinatura",
     "tokenCount": "{{value}} tokens",
     "audioMinuteCount": "{{value}} minutos de áudio",
@@ -462,7 +457,6 @@
       "title": "Geral",
       "privacy": "Privacidade",
       "privacyPolicy": "Política de privacidade",
-      "dailyCount": "Para contar as instalações ativas por dia, o TalkMate envia um ID aleatório para gettalkmate.com. A Cloudflare guarda o ID e a hora do envio por três meses. A contagem exclui ditados e dados da empresa.",
       "shortcut": {
         "errors": {
           "set": "Falha ao definir atalho: {{error}}"
@@ -485,8 +479,7 @@
         "more": "+{{count}} mais"
       },
       "learnVocabulary": {
-        "title": "Aprender com as correções",
-        "description": "O Cleanup na nuvem pode enviar correções ao seu provedor e usar créditos."
+        "title": "Aprender com as correções"
       },
       "contextAwareness": {
         "title": "Percepção de contexto",
@@ -498,7 +491,7 @@
       },
       "realtimeScreenImage": {
         "title": "Enviar imagem da janela ativa",
-        "description": "Envia uma imagem em memória da janela ativa para a OpenAI ao usar o GPT-Realtime-2.1 (incluindo no Write for me quando o texto da tela está ativado). Ignora campos de senha e segredos detectados."
+        "description": "Só com o GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Mostrar sempre a TalkMate Bar",
       "barPosition": {
@@ -542,7 +535,6 @@
       },
       "recordingRetention": {
         "label": "Manter gravações de áudio",
-        "description": "As transcrições continuam salvas.",
         "options": {
           "one_day": "1 dia",
           "three_days": "3 dias",
@@ -556,10 +548,7 @@
         "title": "Atalhos ao digitar",
         "off": "Desativados",
         "suggest_only": "Apenas sugerir",
-        "expand_on_space": "Inserir com Espaço",
-        "offDescription": "Os atalhos só funcionam quando você fala.",
-        "suggest_onlyDescription": "Clique em uma sugestão para inseri-la.",
-        "expand_on_spaceDescription": "Pressione Espaço ou clique em uma sugestão para inseri-la."
+        "expand_on_space": "Inserir com Espaço"
       }
     },
     "sound": {
@@ -710,8 +699,7 @@
         "description": "Encerra o ditado e pressiona Enter depois de colar"
       },
       "alwaysPasteAndSend": {
-        "title": "Sempre colar e enviar",
-        "description": "Pressionar Enter após cada ditado"
+        "title": "Sempre colar e enviar"
       },
       "add": "Adicionar outro atalho de teclado",
       "changeShortcut": "Alterar atalho de teclado",
@@ -724,14 +712,12 @@
         "speechModel": "Modelo de fala",
         "cleanupModel": "Modelo de Cleanup",
         "effort": "Esforço",
-        "geminiTiming": "O Live mostra as palavras enquanto você fala, por até 10 minutos. Para gravações mais longas, escolha o Gemini Transcribe 1 e transcreva depois de gravar.",
-        "timing": "Os modelos Live mostram as palavras enquanto você fala. Os outros transcrevem depois da gravação.",
+        "geminiTiming": "O Live tem limite de 10 minutos.",
         "transcription": "Transcrição",
-        "smartTip": "Literal mantém suas palavras e deixa você escolher o Cleanup. Inteligente ajusta o texto para você.",
         "verbatim": "Literal",
         "smart": "Inteligente",
         "delay": "Atraso do texto ao vivo",
-        "delayTip": "Menor mostra as palavras antes. Maior pode melhorar a precisão.",
+        "delayTip": "Maior pode melhorar a precisão.",
         "minimal": "Mínimo",
         "low": "Baixo",
         "medium": "Médio",
@@ -751,17 +737,14 @@
         "replace": "Substituir",
         "enter": "Inserir chave de API",
         "key": "Chave de API",
-        "billing": "O uso da API é cobrado à parte. Pode haver cobranças quando os créditos acabarem.",
-        "confirmRemove": "Remover esta chave deste computador? Isso afeta Fala e Cleanup.",
+        "confirmRemove": "Remover esta chave?",
         "remove": "Remover",
         "cancel": "Cancelar",
         "save": "Salvar",
         "checking": "Verificando a chave com {{provider}}…",
         "checkingShort": "Verificando…",
         "keptKey": "Sua chave salva não mudou.",
-        "locked": "O GPT-6.3 Astra transcreve e ajusta o texto de uma vez, com esforço Baixo.",
-        "realtimeLocked": "O GPT-Realtime-2.1 transcreve e limpa juntos usando seu vocabulário, o texto da janela ativa com a consciência de contexto ativada e uma imagem em memória apenas se Enviar imagem da janela ativa também estiver ativado.",
-        "gem": "O Antigravity transcreve e ajusta o texto de uma vez."
+        "setBy": "Definido por {{model}}"
       },
       "title": "Modelos de IA",
       "speech": "Fala",
@@ -778,7 +761,6 @@
       "onThisComputer": "Neste computador",
       "fromYourSubscription": "Da sua assinatura",
       "off": "Desativado",
-      "offDetails": "Suas palavras entram do jeito que você falou.",
       "languagesCount_one": "{{count}} idioma",
       "languagesCount_many": "{{count}} idiomas",
       "languagesCount_other": "{{count}} idiomas",
@@ -806,13 +788,6 @@
         "Writing style": "Estilo de escrita",
         "Varies": "Varia"
       },
-      "speedNotes": {
-        "emberon2": "Velocidade estimada · cerca de 40 ms em amostras curtas. Varia conforme o computador.",
-        "s1Mini": "Velocidade estimada · cerca de 52 ms em amostras curtas. Varia conforme o computador.",
-        "chatgpt": "Velocidade estimada · cerca de 2 s em amostras curtas. Varia conforme o modelo e a conexão.",
-        "codex": "Velocidade estimada · cerca de 4,5 s em amostras curtas. Varia conforme o modelo e a conexão.",
-        "chatPlan": "Velocidade estimada. Varia conforme o modelo e a conexão."
-      },
       "problems": {
         "failed": "Algo deu errado",
         "starting": "Os modelos de IA ainda estão iniciando. Tente de novo em instantes.",
@@ -836,7 +811,6 @@
           "message": "Você também sairá do Claude Code neste computador."
         },
         "cleanupLocked": "Altere Fala para trocar o Cleanup.",
-        "codexEstimateNote": "Estimativa do GPT‑6.3 Astra · 10 clipes curtos em inglês · cerca de 4,6 s · 2 palavras erradas em 143. A velocidade varia conforme a conexão.",
         "codexTestedLanguages": "Idiomas testados",
         "update": {
           "action": "Atualizar agora",
@@ -901,7 +875,7 @@
         "remove": "Remover",
         "removeDevice": "Remover {{name}}",
         "confirmRemove": "Remover {{name}}?",
-        "removeNote": "Os dois dispositivos mantêm seus dados. Para sincronizar de novo, pareie os dois com um novo código."
+        "removeNote": "Os dois dispositivos mantêm seus dados."
       },
       "state": {
         "waiting": "Aguardando para sincronizar",
@@ -972,7 +946,6 @@
     "installedVersion": "O TalkMate {{version}} está instalado.",
     "upToDateMessage": "O TalkMate {{version}} é a versão mais recente.",
     "updateReadyMessage": "O TalkMate {{version}} está pronto para ser instalado.",
-    "updateReadyWhenYouAre": "Está pronta quando você quiser.",
     "downloading": "Baixando... {{progress}}%",
     "installing": "Instalando...",
     "preparing": "Preparando...",
@@ -1067,7 +1040,6 @@
   },
   "pause": {
     "title": "O TalkMate está em pausa",
-    "description": "Os atalhos de teclado e o microfone ficam desligados até você retomar.",
     "resume": "Retomar"
   },
   "licence": {

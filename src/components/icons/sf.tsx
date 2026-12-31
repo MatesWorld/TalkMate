@@ -42,6 +42,7 @@ export const InfoSmallIcon = createIcon(glyphs.info, 14);
 export const PlusIcon = createIcon(glyphs.add, 16);
 export const ArrowRightIcon = createIcon(glyphs.arrowRight, 16);
 export const ArrowLeftIcon = createIcon(glyphs.arrowLeft, 16);
+export const LockIcon = createIcon(glyphs.lockClosed, 15);
 export const MicIcon = createIcon(glyphs.mic, 20);
 export const MicOffIcon = createIcon(glyphs.micOff, 20);
 export const ArrowTurnDownRightIcon = createIcon(glyphs.arrowTurnDownRight, 20);

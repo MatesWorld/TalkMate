@@ -15,7 +15,6 @@ import {
   useCompactWidth,
   useIsPad,
   useTextSize,
-  wash,
 } from '../theme';
 import type { IconName } from '../theme';
 import { Backdrop, Eyebrow } from './basics';
@@ -150,14 +149,12 @@ export function SearchField({
 export function PromoBanner({
   backdrop,
   title,
-  message,
   onClose,
   children,
 }: {
   backdrop: BackdropName;
   /** A string, or `Txt` pieces for a title with the wordmark in it. */
   title: React.ReactNode;
-  message: string;
   onClose: () => void;
   children?: React.ReactNode;
 }) {
@@ -173,9 +170,6 @@ export function PromoBanner({
           <Icon name="dismiss" size={14} color={palette.onInk} />
         </Press>
       </View>
-      <Txt font={sans('subheadline')} color={wash('onInk', 0.72)}>
-        {message}
-      </Txt>
       {children ? <View style={styles.promoContent}>{children}</View> : null}
     </View>
   );
@@ -224,7 +218,7 @@ export function OnInkChip({ text }: { text: string }) {
   );
 }
 
-/** One row of a collection card: tap to edit, with the pencil and the bin. */
+/** One row of a collection card: tap to edit, with the bin and, on iPad, the pencil. */
 export function CollectionRow({
   name,
   onEdit,
@@ -237,6 +231,8 @@ export function CollectionRow({
   onDelete: () => void;
   children: React.ReactNode;
 }) {
+  // On a phone the whole row opens the editor, so the words get the pencil's room.
+  const pad = useIsPad();
   return (
     <View style={styles.row}>
       <Press feel="plain" dim={0.6} onPress={onEdit} style={styles.rowLabel}>
@@ -244,7 +240,7 @@ export function CollectionRow({
       </Press>
       {/* Finger-sized targets side by side. The row's trailing space is smaller by what they
           add, so the bin stays in line with the card's padding. */}
-      <IconButton icon="edit" size={17} label={`Edit ${name}`} onPress={onEdit} />
+      {pad ? <IconButton icon="edit" size={17} label={`Edit ${name}`} onPress={onEdit} /> : null}
       <IconButton icon="delete" size={17} label={`Delete ${name}`} onPress={onDelete} />
     </View>
   );
@@ -261,9 +257,33 @@ export function MappedRow({
   typedVersion?: string | null;
 }) {
   const pad = useIsPad();
+  const large = useTextSize().accessibility;
+  if (large) {
+    return (
+      <View style={styles.mappedLarge}>
+        <Txt font={sans('subheadline', 'medium')} lines={2}>
+          {lead}
+        </Txt>
+        {typedVersion ? (
+          <View style={styles.typed} accessible accessibilityLabel={`When I type, ${typedVersion}`}>
+            <Icon name="keyboard" size={12} color={palette.secondary} />
+            <Txt font={sans('footnote')} color={palette.secondary} lines={1} style={styles.shrinks}>
+              {typedVersion}
+            </Txt>
+          </View>
+        ) : null}
+        <View style={styles.mapped}>
+          <Icon name="arrow-right" size={13} color={palette.whisper} />
+          <Txt font={sans('subheadline')} color={palette.secondary} lines={2} style={styles.fill}>
+            {trail}
+          </Txt>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.mapped}>
-      <View style={[styles.fill, typedVersion && pad ? styles.mappedPad : styles.mappedPhone]}>
+      <View style={[pad ? styles.fill : styles.lead, typedVersion && pad ? styles.mappedPad : styles.mappedPhone]}>
         <Txt font={sans('subheadline', 'medium')} lines={1} style={styles.shrinks}>
           {lead}
         </Txt>
@@ -281,7 +301,7 @@ export function MappedRow({
         ) : null}
       </View>
       <Icon name="arrow-right" size={13} color={palette.whisper} />
-      <Txt font={sans('subheadline')} color={palette.secondary} lines={1} style={styles.fill}>
+      <Txt font={sans('subheadline')} color={palette.secondary} lines={1} style={pad ? styles.fill : styles.trail}>
         {trail}
       </Txt>
     </View>
@@ -375,6 +395,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   rowLabel: { flex: 1, minHeight: 54, justifyContent: 'center', marginRight: 2 },
+  // Accessibility text sizes put what is inserted under what is said.
+  mappedLarge: { gap: 4, paddingVertical: 8 },
+  // A phone gives what is inserted more of the row.
+  lead: { flex: 2 },
+  trail: { flex: 3 },
   mapped: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mappedPhone: { gap: 1, alignItems: 'flex-start' },
   mappedPad: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -19,7 +19,6 @@ settings/keyboardSetup
 settings/about
 settings/about/notices
 settings/apiKeys
-settings/apiKeys/cost
 settings/devices
 settings/devices/device
 settings/computer

@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ComputerModel, ComputerPicker } from '../../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../../bridge';
 import { useNav } from '../../../nav';
-import { palette, sans } from '../../../theme';
+import { palette, sans, useTextSize } from '../../../theme';
 import { CompactButton, LinkRow, LoadState, Screen, SettingPicker, SettingsCard, Txt } from '../../../ui';
 import { confirm, LabeledRow, useWhenActive } from '../shared';
 import { Column, Footnote, useChange } from '../parts';
@@ -59,9 +59,6 @@ export function Computer() {
                 <LinkRow title="Models" icon="chevron-right" onPress={() => nav.open('models')} />
               </View>
             </SettingsCard>
-            <Footnote
-              text={`These are ${name}’s own settings. A change here changes them for every device that uses it, and for the computer itself.`}
-            />
             {computer.data.problem ? <Problem text={computer.data.problem} /> : null}
           </>
         ) : null}
@@ -113,6 +110,7 @@ export function ComputerModels() {
   const bridge = useBridge();
   const computer = useSnapshot('computer.get', { changed: 'computer.changed' });
   const change = useChange();
+  const large = useTextSize().accessibility;
   // The page keeps the name it opened with if the computer is forgotten elsewhere meanwhile.
   const known = useRef('');
   if (computer.data?.computer) known.current = computer.data.computer.name;
@@ -124,7 +122,7 @@ export function ComputerModels() {
   const remove = async (model: ComputerModel) => {
     const yes = await confirm(bridge, {
       title: `Remove ${model.name} from ${name}?`,
-      message: `Every device that uses ${name} loses this model. You can download it again later.`,
+      message: `Every device that uses ${name} loses this model.`,
       action: model.downloading !== null ? 'Stop download' : 'Remove',
     });
     if (yes) change(bridge.call('computer.removeModel', { id: model.id }));
@@ -136,8 +134,8 @@ export function ComputerModels() {
         {models.map((model) => {
           const action = modelAction(model);
           return (
-            <View key={model.id} style={styles.model}>
-              <View style={styles.name}>
+            <View key={model.id} style={[styles.model, large && styles.modelLarge]}>
+              <View style={large ? styles.nameLarge : styles.name}>
                 <Txt>{model.name}</Txt>
                 <Txt font={sans('footnote')} color={palette.muted}>
                   {modelState(model)}
@@ -146,6 +144,7 @@ export function ComputerModels() {
               {action === 'stop' ? (
                 <CompactButton
                   title="Stop"
+                  quiet
                   accessibilityLabel={`Stop downloading ${model.name}`}
                   disabled={busy}
                   onPress={() => void remove(model)}
@@ -153,6 +152,7 @@ export function ComputerModels() {
               ) : action === 'download' ? (
                 <CompactButton
                   title="Download"
+                  quiet
                   accessibilityLabel={`Download ${model.name} to ${name}`}
                   disabled={busy}
                   onPress={() => change(bridge.call('computer.downloadModel', { id: model.id }))}
@@ -160,6 +160,8 @@ export function ComputerModels() {
               ) : action === 'remove' ? (
                 <CompactButton
                   title="Remove"
+                  quiet
+                  destructive
                   accessibilityLabel={`Remove ${model.name} from ${name}`}
                   disabled={busy}
                   onPress={() => void remove(model)}
@@ -176,7 +178,6 @@ export function ComputerModels() {
       <Column gap={16}>
         {shared ? section('Speech', shared.speechModels) : null}
         {shared ? section('Cleanup', shared.cleanupModels) : null}
-        <Footnote text={`Models download to ${name} and run there, for every device that uses it.`} />
         {problem ? <Problem text={problem} /> : null}
       </Column>
     </Screen>
@@ -186,6 +187,9 @@ export function ComputerModels() {
 const styles = StyleSheet.create({
   off: { opacity: 0.5 },
   problem: { paddingHorizontal: 4 },
-  model: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  model: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 6 },
+  // Accessibility text sizes put the button under the words.
+  modelLarge: { flexDirection: 'column', alignItems: 'flex-start' },
+  nameLarge: { alignSelf: 'stretch', gap: 2 },
   name: { flex: 1, gap: 2 },
 });

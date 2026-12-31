@@ -47,8 +47,14 @@ struct KeyboardRetranscriptionTests {
         let microphone = KeyboardMicrophone(host: first)
         defer { microphone.tearDown() }
         let page = try #require(first.subviews.compactMap { $0 as? WKWebView }.first)
-        let timeout = ContinuousClock.now + .seconds(20)
-        while page.isLoading, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
+        // Starting WebKit on a cold simulator can take longer than the microphone test itself.
+        // Wait for each message independently and install the synthetic input only after navigation.
+        func waitFor(_ ready: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(120)
+            while !ready(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready())
+        }
+        try await waitFor { !page.isLoading }
         // Drive the recording page with a synthetic input so the test never opens a real mic.
         try await page.evaluateJavaScript("""
             window.track = { readyState: "live", getSettings: () => ({}), stop() { this.readyState = "ended"; } };
@@ -75,11 +81,12 @@ struct KeyboardRetranscriptionTests {
             }
         }
         microphone.start(preferredName: nil, builtInFallback: false)
-        while !started, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(started)
+        try await waitFor { started }
         try await page.evaluateJavaScript("sample()")
+        try await waitFor { currentBuffers.count == 1 }
         microphone.setHiddenDeadline(Date() + 15)
         try await page.evaluateJavaScript("sample(); window.queued = appearance; true")
+        try await waitFor { currentBuffers.count == 2 }
         microphone.attach(to: second)
         microphone.setHiddenDeadline(nil)
         // An old message arriving after reattachment still contributes audio, but it must
@@ -88,11 +95,11 @@ struct KeyboardRetranscriptionTests {
             post({ type: "pcm", appearance: queued, data: "AEA=" });
             sample();
             """)
+        try await waitFor { currentBuffers.count == 4 }
         #expect(page.superview === second)
         microphone.setHiddenDeadline(Date() - 1)
         try await page.evaluateJavaScript("if (node) sample()")
-        while !interrupted, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(interrupted)
+        try await waitFor { interrupted }
         #expect(currentBuffers == [true, true, false, true])
         let state = try await page.evaluateJavaScript("track.readyState") as? String
         #expect(state == "ended")

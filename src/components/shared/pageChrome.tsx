@@ -195,6 +195,46 @@ const RowIconButton: React.FC<{
   </button>
 );
 
+const FIRST_ROWS = 60;
+
+/** The rows of a long list, drawn as they are scrolled to: the first ones,
+    then twice as many each time the end comes near. */
+export function GrowingRows<T>({
+  items,
+  children,
+}: {
+  items: readonly T[];
+  children: (item: T) => React.ReactNode;
+}) {
+  const [count, setCount] = useState(FIRST_ROWS);
+  const nearEnd = useRef<HTMLDivElement>(null);
+  const hasMore = count < items.length;
+  useEffect(() => {
+    if (!hasMore || !nearEnd.current) return;
+    // Observed again after each growth, so an end still in view grows again.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setCount(count * 2);
+    });
+    observer.observe(nearEnd.current);
+    return () => observer.disconnect();
+  }, [hasMore, count]);
+  return (
+    <>
+      {items.slice(0, count).map(children)}
+      {hasMore && (
+        <div className="relative" aria-hidden="true">
+          {/* Reaches up over the last rows, so more are drawn before the end
+              shows. The observer's own margin does not work in a scroller. */}
+          <div
+            ref={nearEnd}
+            className="pointer-events-none absolute bottom-0 h-[800px] w-px"
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The card the rows sit in: the page's own shade, rounded, hairline-ringed. */
 export const RowCard: React.FC<{ children: React.ReactNode }> = ({
   children,

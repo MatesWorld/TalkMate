@@ -192,6 +192,12 @@ impl PreparationState {
         self.warmed_cleanup = None;
     }
 
+    /// Whether this is still the pause of `stretch`, not a later one, with
+    /// the same server and no load left to finish.
+    fn rests_since(&self, stretch: u64) -> bool {
+        self.stretch == stretch && self.loading.is_none()
+    }
+
     /// TalkMate paused: the server let go of its models, and a load that
     /// runs now counts for nothing.
     fn let_go(&mut self) {
@@ -425,8 +431,7 @@ pub fn free_graphics_memory(app: &AppHandle) {
         let readiness = app.state::<Arc<ModelReadiness>>();
         // Under the lock a resume takes to load the models.
         let state = readiness.state();
-        // Another stretch is another pause, or a server that ended by itself.
-        if idle && crate::pause::is_paused() && state.stretch == paused && state.loading.is_none() {
+        if idle && crate::pause::is_paused() && state.rests_since(paused) {
             app.state::<Arc<BundledServer>>().restart();
         }
     });
@@ -738,6 +743,25 @@ mod tests {
             }
         }
         status
+    }
+
+    #[test]
+    fn only_the_pause_that_lasts_restarts_the_server() {
+        let mut state = PreparationState::default();
+        state.let_go();
+        let first = state.stretch;
+        assert!(state.rests_since(first));
+        // Resumed and paused again: the first pause's wait counts for nothing.
+        state.let_go();
+        assert!(!state.rests_since(first));
+        let second = state.stretch;
+        state.loading = Some(SpeechModel::default());
+        assert!(!state.rests_since(second));
+        state.loading = None;
+        assert!(state.rests_since(second));
+        // The server ended by itself, so nothing is left to give back.
+        state.forget_server();
+        assert!(!state.rests_since(second));
     }
 
     #[test]

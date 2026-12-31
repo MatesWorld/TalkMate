@@ -574,7 +574,9 @@ pub(crate) mod tests {
             }])
         };
         assert!(status(serde_json::json!({ "text": text(false) })).may_restart());
-        let phone = serde_json::json!([{ "id": "a", "name": "Phone", "kind": "phone" }]);
+        let phone = serde_json::json!([{
+            "id": "a", "name": "Phone", "kind": "phone", "created": 0, "active": 0,
+        }]);
         for busy in [
             serde_json::json!({ "linked": true }),
             serde_json::json!({ "devices": phone }),

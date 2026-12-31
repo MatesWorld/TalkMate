@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRightIcon } from "../../icons/sf";
-import { PromoBody, PromoSlab, HeadlineText } from "../../shared/PromoSlab";
+import { PromoSlab, HeadlineText } from "../../shared/PromoSlab";
 
 /** One offered shortcut, plus the worked example the editor previews it with. */
 export interface ShortcutStarter {
@@ -50,9 +50,6 @@ export const VoiceShortcutPromoBanner: React.FC<{
       <h2 className="text-heading-1 text-text-on-ink">
         <HeadlineText text={t("talkmateUi.voiceShortcuts.promo.headline")} />
       </h2>
-      <PromoBody maxWidth={640}>
-        {t("talkmateUi.voiceShortcuts.promo.body")}
-      </PromoBody>
       <div className="grid grid-cols-[max-content_auto_minmax(0,max-content)] justify-start gap-x-3.5 gap-y-2.5 pt-6">
         {starters.map((starter) => (
           <button

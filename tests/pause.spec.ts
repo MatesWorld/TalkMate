@@ -90,9 +90,6 @@ test("a pause from the tray shows in the hero, and Resume takes it back", async 
 
   await page.evaluate(() => (window as any).native.setPaused(true));
   await expect(paused(page)).toBeVisible();
-  await expect(
-    page.getByText("Hotkeys and the microphone are off until you resume."),
-  ).toHaveCount(1);
   // The hero no longer offers a shortcut that does nothing.
   await expect(page.getByText(/key and speak/)).toHaveCount(0);
 
@@ -112,9 +109,7 @@ test("the pause banner on other pages offers Resume, which takes it back", async
 }) => {
   await mockNative(page, true, "Banner");
   await page.goto("/pause-test");
-  await expect(banner(page)).toContainText(
-    "Hotkeys and the microphone are off until you resume.",
-  );
+  await expect(banner(page)).toContainText("TalkMate is paused");
   // Resume is a compact outlined secondary button, not a primary action.
   await expect(resume(page)).toHaveCSS("min-height", "30px");
   await expect(resume(page)).toHaveCSS("border-top-width", "1px");

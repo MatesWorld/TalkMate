@@ -30,8 +30,7 @@
       "empty": "Ingen ord endnu",
       "suggestedBadge": "Foreslået af TalkMate ud fra din diktering",
       "promo": {
-        "learns": " lærer *dine* ord",
-        "body": "Tilføj navne, fagudtryk og forkortelser én gang. Derefter staver TalkMate dem ens hver gang.",
+        "headline": "Tilføj navne, *fagudtryk* og forkortelser",
         "addThisTerm": "Tilføj denne term",
         "reopen": "Vis mere om ordlisten"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Prøv en anden søgning.",
       "promo": {
         "headline": "Sig eller skriv ét ord for at indsætte en hel sætning",
-        "body": "Gem de sætninger, du skriver igen og igen. Sig eller skriv derefter et ord for at indsætte dem.",
         "addThisShortcut": "Tilføj denne genvej",
         "reopen": "Vis mere om genveje"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "Ingen noter endnu",
       "promo": {
         "headline": "Tænk *højt*, og gem det",
-        "body": "Tal dig igennem en idé eller en plan. TalkMate gemmer det som en note.",
         "startThisNote": "Start denne note",
         "reopen": "Vis mere om Noter"
       },
@@ -241,7 +238,6 @@
     "share": "Andel",
     "empty": "Ingen cloudaktivitet i denne periode.",
     "error": "Kunne ikke indlæse forbruget. Prøv at opdatere.",
-    "rates": "USD til normale API-priser. Ekskl. abonnementer og modeller uden pris.",
     "pastDay": "Seneste 24 t",
     "period": "Periode",
     "metric": "Mål",
@@ -249,7 +245,6 @@
     "allProviders": "Alle udbydere",
     "noProviders": "Ingen udbydere",
     "close": "Luk (Esc)",
-    "about": "Om API-estimatet",
     "subscription": "Abonnement",
     "tokenCount": "{{value}} tokens",
     "audioMinuteCount": "{{value}} lydminutter",
@@ -453,7 +448,6 @@
       "title": "Generelt",
       "privacy": "Privatliv",
       "privacyPolicy": "Privatlivspolitik",
-      "dailyCount": "For at tælle aktive installationer hver dag sender TalkMate et tilfældigt id til gettalkmate.com. Cloudflare gemmer id’et og tidspunktet i tre måneder. Diktater og virksomhedsoplysninger indgår ikke i optællingen.",
       "shortcut": {
         "errors": {
           "set": "Kunne ikke indstille genvej: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} mere"
       },
       "learnVocabulary": {
-        "title": "Lær af rettelser",
-        "description": "Cloud-cleanup kan sende rettelser til din udbyder og bruge kreditter."
+        "title": "Lær af rettelser"
       },
       "contextAwareness": {
         "title": "Kontekstbevidsthed",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Send billede af aktivt vindue",
-        "description": "Sender et billede af det aktive vindue fra hukommelsen til OpenAI ved brug af GPT-Realtime-2.1 (inklusive i Write for me, når skærmtekst er slået til). Springer adgangskodefelter og fundne hemmeligheder over."
+        "description": "Kun med GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Vis altid TalkMate Bar",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Behold lydoptagelser",
-        "description": "Transskriptioner forbliver gemt.",
         "options": {
           "one_day": "1 dag",
           "three_days": "3 dage",
@@ -547,10 +539,7 @@
         "title": "Genveje, når du skriver",
         "off": "Fra",
         "suggest_only": "Vis kun forslag",
-        "expand_on_space": "Indsæt med mellemrum",
-        "offDescription": "Genveje virker kun, når du taler.",
-        "suggest_onlyDescription": "Klik på et forslag for at indsætte det.",
-        "expand_on_spaceDescription": "Tryk på mellemrumstasten, eller klik på et forslag for at indsætte det."
+        "expand_on_space": "Indsæt med mellemrum"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "Afslut dikteringen, og tryk på Enter efter indsættelse"
       },
       "alwaysPasteAndSend": {
-        "title": "Indsæt og send altid",
-        "description": "Tryk på Enter efter hver diktering"
+        "title": "Indsæt og send altid"
       },
       "add": "Tilføj en tastaturgenvej mere",
       "changeShortcut": "Skift tastaturgenvej",
@@ -715,14 +703,12 @@
         "speechModel": "Talemodel",
         "cleanupModel": "Cleanup-model",
         "effort": "Indsats",
-        "geminiTiming": "Live viser ordene, mens du taler, i op til 10 minutter. Vælg Gemini Transcribe 1 til længere optagelser for at transskribere efter optagelsen.",
-        "timing": "Live-modeller viser ordene, mens du taler. Andre modeller transskriberer efter optagelsen.",
+        "geminiTiming": "Live er begrænset til 10 minutter.",
         "transcription": "Transskription",
-        "smartTip": "Ordret beholder dine formuleringer og lader dig vælge Cleanup. Smart retter teksten til for dig.",
         "verbatim": "Ordret",
         "smart": "Smart",
         "delay": "Forsinkelse af livetekst",
-        "delayTip": "Lavere viser ordene hurtigere. Højere kan give større nøjagtighed.",
+        "delayTip": "Højere kan være mere nøjagtigt.",
         "minimal": "Minimal",
         "low": "Lav",
         "medium": "Mellem",
@@ -742,17 +728,14 @@
         "replace": "Erstat",
         "enter": "Indtast API-nøgle",
         "key": "API-nøgle",
-        "billing": "API-forbrug faktureres separat. Der kan komme opkrævninger, når kreditterne er brugt op.",
-        "confirmRemove": "Fjern denne nøgle fra denne computer? Det påvirker Tale og Cleanup.",
+        "confirmRemove": "Fjern denne nøgle?",
         "remove": "Fjern",
         "cancel": "Annuller",
         "save": "Gem",
         "checking": "Tjekker nøglen hos {{provider}}…",
         "checkingShort": "Tjekker…",
         "keptKey": "Din gemte nøgle er uændret.",
-        "locked": "GPT-6.3 Astra transskriberer og retter til på én gang med lav indsats.",
-        "realtimeLocked": "GPT-Realtime-2.1 transskriberer og rydder op på én gang med dit ordforråd, tekst fra det aktive vindue når Kontekstbevidsthed er slået til, og et billede i hukommelsen kun hvis Send billede af aktivt vindue også er slået til.",
-        "gem": "Antigravity transskriberer og retter til på én gang."
+        "setBy": "Bestemt af {{model}}"
       },
       "title": "AI-modeller",
       "speech": "Tale",
@@ -769,7 +752,6 @@
       "onThisComputer": "På denne computer",
       "fromYourSubscription": "Fra dit abonnement",
       "off": "Fra",
-      "offDetails": "Dine ord indsættes, som du sagde dem.",
       "languagesCount_one": "{{count}} sprog",
       "languagesCount_other": "{{count}} sprog",
       "advanced": "Avancerede indstillinger",
@@ -796,13 +778,6 @@
         "Writing style": "Skrivestil",
         "Varies": "Varierer"
       },
-      "speedNotes": {
-        "emberon2": "Anslået hastighed · cirka 40 ms på korte eksempler. Varierer fra computer til computer.",
-        "s1Mini": "Anslået hastighed · cirka 52 ms på korte eksempler. Varierer fra computer til computer.",
-        "chatgpt": "Anslået hastighed · cirka 2 s på korte eksempler. Varierer efter model og forbindelse.",
-        "codex": "Anslået hastighed · cirka 4,5 s på korte eksempler. Varierer efter model og forbindelse.",
-        "chatPlan": "Anslået hastighed. Varierer efter model og forbindelse."
-      },
       "problems": {
         "failed": "Noget gik galt",
         "starting": "AI-modellerne er stadig ved at starte. Prøv igen om lidt.",
@@ -826,7 +801,6 @@
           "message": "Du bliver også logget ud af Claude Code på denne computer."
         },
         "cleanupLocked": "Skift Tale for at ændre cleanup.",
-        "codexEstimateNote": "Estimat for GPT‑6.3 Astra · 10 korte engelske klip · cirka 4,6 s · 2 ordfejl i 143 ord. Hastigheden varierer efter forbindelse.",
         "codexTestedLanguages": "Testede sprog",
         "update": {
           "action": "Opdater nu",
@@ -891,7 +865,7 @@
         "remove": "Fjern",
         "removeDevice": "Fjern {{name}}",
         "confirmRemove": "Fjern {{name}}?",
-        "removeNote": "Begge enheder beholder deres data. Par dem med en ny kode for at synkronisere igen."
+        "removeNote": "Begge enheder beholder deres data."
       },
       "state": {
         "waiting": "Venter på synkronisering",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} er installeret.",
     "upToDateMessage": "TalkMate {{version}} er den nyeste version.",
     "updateReadyMessage": "TalkMate {{version}} er klar til at blive installeret.",
-    "updateReadyWhenYouAre": "Den er klar, når du er.",
     "downloading": "Downloader... {{progress}}%",
     "installing": "Installerer...",
     "preparing": "Forbereder...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate er sat på pause",
-    "description": "Tastaturgenveje og mikrofonen er slået fra, indtil du genoptager.",
     "resume": "Genoptag"
   },
   "licence": {

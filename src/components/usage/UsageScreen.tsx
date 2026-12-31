@@ -12,12 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { commands, type CloudUsage } from "@/bindings";
 import { ToggleGroup, ToggleGroupItem } from "../shadcn/toggle-group";
-import {
-  ChevronRightIcon,
-  InfoSmallIcon,
-  RefreshIcon,
-  XmarkIcon,
-} from "../icons/sf";
+import { ChevronRightIcon, RefreshIcon, XmarkIcon } from "../icons/sf";
 import { ModalFrame } from "../ui/ModalFrame";
 import { Menu, MenuCheckItem, MenuPanel, MenuTrigger } from "../ui/Menu";
 import {
@@ -462,20 +457,10 @@ function UsageScreen({
                   <div className="text-[36px] leading-10 font-semibold tracking-[-0.015em]">
                     {cost ? dollars(all.cost) : tokens(all)}
                   </div>
-                  <div className="mt-1 flex items-center gap-1 text-small text-text-muted">
+                  <div className="mt-1 text-small text-text-muted">
                     {cost
                       ? `${requests(all.requests)} · ${t("usage.api")}`
                       : requests(all.requests)}
-                    {cost && (
-                      <button
-                        type="button"
-                        className="grid size-4 cursor-pointer place-items-center rounded-full hover:text-text-primary"
-                        aria-label={t("usage.about")}
-                        data-tip={t("usage.rates")}
-                      >
-                        <InfoSmallIcon size={12} />
-                      </button>
-                    )}
                   </div>
                 </div>
                 {shown.map((id) => {

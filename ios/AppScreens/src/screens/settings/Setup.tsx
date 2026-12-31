@@ -13,6 +13,7 @@ import {
   PrimaryButton,
   ProgressBar,
   Screen,
+  Sheet,
   SettingsCard,
   Txt,
 } from '../../ui';
@@ -81,7 +82,7 @@ function ModelDownloadCard({ dictation }: { dictation: Dictation }) {
       )}
       {/* Download and installation errors. */}
       {problem ? (
-        <Txt font={sans('footnote')} color={palette.muted}>
+        <Txt font={sans('footnote')} color={palette.error}>
           {problem}
         </Txt>
       ) : null}
@@ -89,13 +90,14 @@ function ModelDownloadCard({ dictation }: { dictation: Dictation }) {
   );
 }
 
-/** How to add the keyboard and allow Full Access. Home opens it as a sheet. */
-export function KeyboardSetup() {
+/** How to add the keyboard and allow Full Access. Home opens it as a sheet, on the sheet's own background. */
+export function KeyboardSetup({ inSheet = false }: { inSheet?: boolean }) {
+  const Body = inSheet ? Sheet : Screen;
   const keyboard = useSnapshot('keyboard.get', { changed: 'keyboard.changed' });
   if (!keyboard.data) return <LoadState of={[keyboard]} />;
   return (
-    <Screen>
-      <Column gap={16} top={16} bottom={16}>
+    <Body>
+      <Column gap={16} top={inSheet ? 0 : 8}>
         {keyboard.data.setUp ? (
           <SettingsCard>
             <ReadyRow text="The TalkMate keyboard is ready" />
@@ -103,7 +105,7 @@ export function KeyboardSetup() {
         ) : null}
         <KeyboardSetupSteps />
       </Column>
-    </Screen>
+    </Body>
   );
 }
 
@@ -127,9 +129,11 @@ export function KeyboardSetupSteps() {
 function Step({ number, text }: { number: number; text: string }) {
   return (
     <View style={styles.step}>
-      <Txt font={sans('footnote', 'bold')} color={palette.accent}>
-        {number}
-      </Txt>
+      <View style={styles.number}>
+        <Txt font={sans('footnote', 'bold')} color={palette.accent} tabular>
+          {number}
+        </Txt>
+      </View>
       <Txt style={styles.fill}>{text}</Txt>
     </View>
   );
@@ -139,5 +143,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   progress: { paddingTop: 6 },
   steps: { gap: 16 },
+  number: { minWidth: 10 },
   step: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
 });

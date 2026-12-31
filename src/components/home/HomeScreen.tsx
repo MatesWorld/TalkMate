@@ -151,12 +151,7 @@ const HeroCard = memo(function HeroCard({
           )}
         </h2>
         {paused && (
-          <>
-            <p className="-mt-2 text-body-sm text-text-on-ink/[0.72]">
-              {t("pause.description")}
-            </p>
-            <HeroButton onClick={onResume}>{t("pause.resume")}</HeroButton>
-          </>
+          <HeroButton onClick={onResume}>{t("pause.resume")}</HeroButton>
         )}
         {!listening && !paused && (
           <HeroButton onClick={retry}>{t("modelReadiness.retry")}</HeroButton>

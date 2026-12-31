@@ -15,8 +15,8 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .autoCapitalization: "Auto-capitalization"
-        case .autocorrect: "Auto-Correction"
-        case .lingoboard: "AI Auto-Correction"
+        case .autocorrect: "Auto-correction"
+        case .lingoboard: "AI auto-correction"
         case .spatialAutocorrect: "Spatial autocorrect"
         case .learnHowIType: "Learn how I type"
         case .capsLock: "Caps Lock"
@@ -145,6 +145,11 @@ enum KeyboardPreferences {
         guard let app = Bundle.main.bundleIdentifier else { return false }
         return UserDefaults.standard.stringArray(forKey: "AppleKeyboards")?.contains("\(app).keyboard") == true
     }
+
+    /// Settings › Dictation › Live transcription, off by default: the words appear in the text
+    /// field while the user speaks. Off, only the finished text goes in.
+    static let liveTranscriptionKey = "dictation.liveTranscription"
+    static var liveTranscription: Bool { store?.bool(forKey: liveTranscriptionKey) ?? false }
 
     /// Settings › Dictation › Auto-send, off by default: Return is pressed after every dictation,
     /// in a field whose Return key sends.

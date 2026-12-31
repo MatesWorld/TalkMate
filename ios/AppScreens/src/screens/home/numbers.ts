@@ -62,3 +62,13 @@ export function monthLabels(columns: readonly Day[][]): (string | null)[] {
     changes.includes(column) || (column === 0 && (changes[0] ?? weeks) >= 2) ? shortMonth.format(start) : null,
   );
 }
+
+/**
+ * The calendar's cell while two stats cards share a page this wide. What the page's margins, the
+ * gap between the cards, and a card's padding and border leave holds the weekday letters at the
+ * largest text size, the space after them, and five weeks with their gaps.
+ */
+export function pairedCell(page: number): number {
+  const inside = (page - 32 - 16) / 2 - 42;
+  return Math.min(40, Math.floor((inside - 18 - 8 - 4 * 5) / 5));
+}

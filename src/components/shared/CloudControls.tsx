@@ -196,6 +196,15 @@ function fixed(label: string, value: string) {
 const delayValues = ["minimal", "low", "medium", "high", "xhigh"];
 const astra = "GPT-6.3 Astra";
 const realtimeModel = "GPT-Realtime-2.1";
+/** What the user chose for Speech when it also cleans up (`combined`). */
+export const combinedModel = (route: string) =>
+  route === "codex"
+    ? astra
+    : route === "openai_api"
+      ? realtimeModel
+      : route === "gemini_api"
+        ? "Gemini Smart"
+        : methods[route];
 export function SpeechRows({
   route,
   cloud,
@@ -239,7 +248,7 @@ export function SpeechRows({
         : "live";
   return (
     <>
-      <Row sub title={t("model")} help={t(g ? "geminiTiming" : "timing")}>
+      <Row sub title={t("model")} help={g ? t("geminiTiming") : undefined}>
         <Picker
           label={t("speechModel")}
           value={value}
@@ -257,7 +266,7 @@ export function SpeechRows({
         />
       </Row>
       {g ? (
-        <Row sub title={t("transcription")} help={t("smartTip")}>
+        <Row sub title={t("transcription")}>
           <div style={{ width: CONTROL_WIDTH }}>
             <Segments
               label={t("transcription")}
@@ -288,26 +297,15 @@ export function SpeechRows({
 }
 
 export function CleanupRows({
-  locked,
-  route,
   provider: p,
   model,
   change,
 }: {
-  locked: boolean;
-  route?: string | null;
   provider?: Provider;
   model?: string | null;
   change: Change;
 }) {
   const t = useWords();
-  if (locked)
-    return route === "codex" || route === "openai_api" ? (
-      <>
-        {fixed(t("model"), route === "openai_api" ? realtimeModel : astra)}
-        {fixed(t("effort"), t("low"))}
-      </>
-    ) : null;
   if (!p || (!p.ready && !api(p.id)) || !p.models?.length || p.id === "local")
     return null;
   const selected = model ?? p.default_model ?? null;
@@ -513,10 +511,9 @@ export function KeyDialog({
           void submit(removing ? null : ref.current!.value.trim());
         }}
       >
-        <p className="text-caption text-text-muted">
-          {t(removing ? "confirmRemove" : "billing")}
-        </p>
-        {!removing && (
+        {removing ? (
+          <p className="text-caption text-text-muted">{t("confirmRemove")}</p>
+        ) : (
           <input
             ref={ref}
             type="password"
@@ -528,7 +525,7 @@ export function KeyDialog({
             aria-label={t("key")}
             aria-invalid={!!problem}
             placeholder={t("enter")}
-            className={fieldChrome}
+            className={`h-10 w-full px-3 text-body-sm text-text-primary outline-none placeholder:text-text-muted ${fieldChrome}`}
             onChange={() => setProblem(null)}
           />
         )}

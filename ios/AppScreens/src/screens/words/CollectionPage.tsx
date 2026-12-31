@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import type { IconName } from '../../theme';
 import { CollectionCount, CollectionHeader, EmptyState, PageTitle, PromoBanner, PromoReopenChip } from '../../ui';
 import type { BackdropName, CollectionOrder } from '../../ui';
@@ -35,7 +37,6 @@ export function CollectionPage<Item>({
     reopen: string;
     backdrop: BackdropName;
     title: string;
-    message: string;
     /** The promo's examples. */
     children: React.ReactNode;
   };
@@ -52,22 +53,24 @@ export function CollectionPage<Item>({
   keyOf: (item: Item) => string;
   row: (item: Item) => React.ReactElement;
 }) {
+  // The search row goes with the last item, so its words can't stay behind.
+  const hidden = count === null;
+  useEffect(() => {
+    if (hidden) onQuery('');
+  }, [hidden, onQuery]);
   return (
     <ListScreen>
       <PageTitle title={title} action={action} compactAction={compactAction} onAdd={onAdd} />
       {promo.hidden ? (
         <PromoReopenChip label={promo.reopen} onShow={() => promo.set(false)} />
       ) : (
-        <PromoBanner
-          backdrop={promo.backdrop}
-          title={promo.title}
-          message={promo.message}
-          onClose={() => promo.set(true)}
-        >
+        <PromoBanner backdrop={promo.backdrop} title={promo.title} onClose={() => promo.set(true)}>
           {promo.children}
         </PromoBanner>
       )}
-      <CollectionHeader prompt={prompt} query={query} onQuery={onQuery} order={order} onOrder={onOrder} />
+      {count ? (
+        <CollectionHeader prompt={prompt} query={query} onQuery={onQuery} order={order} onOrder={onOrder} />
+      ) : null}
       {count ? <CollectionCount text={count} /> : null}
       {items.length > 0 ? (
         <CardRows items={items} keyOf={keyOf} row={row} />

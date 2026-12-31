@@ -435,6 +435,7 @@ public enum Wire {
         public var microphoneOptions: [Option]
         public var keepRecordings: String
         public var keepRecordingsOptions: [Option]
+        public var liveTranscription: Bool
         public var autoSend: Bool
         public var stepsLeft: Int
         @Null public var computer: ComputerInUse?
@@ -443,12 +444,13 @@ public enum Wire {
         public init(cleanup: Bool, style: CleanupStyle, format: WritingFormat, fullStop: Bool, spokenFormatting: Bool,
                     speechTitle: String, cleanupTitle: String?, cleanupFollowsStyle: Bool, cleanupSummary: String, usesSmart: Bool,
                     microphone: String, microphoneOptions: [Option], keepRecordings: String, keepRecordingsOptions: [Option],
-                    autoSend: Bool, stepsLeft: Int, computer: ComputerInUse?, devices: [String], savedKeys: [String]) {
+                    liveTranscription: Bool, autoSend: Bool, stepsLeft: Int, computer: ComputerInUse?, devices: [String], savedKeys: [String]) {
             (self.cleanup, self.style, self.format, self.fullStop, self.spokenFormatting) = (cleanup, style, format, fullStop, spokenFormatting)
             (self.speechTitle, self.cleanupTitle, self.cleanupFollowsStyle) = (speechTitle, cleanupTitle, cleanupFollowsStyle)
             (self.cleanupSummary, self.usesSmart) = (cleanupSummary, usesSmart)
             (self.microphone, self.microphoneOptions) = (microphone, microphoneOptions)
             (self.keepRecordings, self.keepRecordingsOptions) = (keepRecordings, keepRecordingsOptions)
+            self.liveTranscription = liveTranscription
             (self.autoSend, self.stepsLeft, self.computer, self.devices, self.savedKeys) = (autoSend, stepsLeft, computer, devices, savedKeys)
         }
     }
@@ -461,6 +463,7 @@ public enum Wire {
         public var spokenFormatting: Bool?
         public var microphone: String?
         public var keepRecordings: String?
+        public var liveTranscription: Bool?
         public var autoSend: Bool?
     }
 

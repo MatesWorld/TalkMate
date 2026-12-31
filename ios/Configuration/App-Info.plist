@@ -58,11 +58,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>TalkMate scans the code your computer shows to connect to it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>TalkMate finds your paired computers to sync the items you choose or use their speech models.</string>
+	<string>TalkMate connects to your paired computers.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>TalkMate turns your speech into text on this device, on your connected computer or with a chosen AI provider.</string>
+	<string>TalkMate turns your speech into text.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>TalkMate uses on-device speech recognition to transcribe your voice while its speech model loads.</string>
+	<string>TalkMate turns your speech into text.</string>
 	<key>TalkMateAppGroup</key>
 	<string>$(TALKMATE_APP_GROUP)</string>
 	<key>TalkMateURLScheme</key>

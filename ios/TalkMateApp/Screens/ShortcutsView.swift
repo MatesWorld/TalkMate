@@ -39,7 +39,6 @@ struct ShortcutsView: View {
                     } else {
                         PromoBanner(backdrop: "backdrop-shortcuts.jpg",
                                     title: Text("Say or type a word, get a whole phrase"),
-                                    message: "Save the phrases you write over and over. Then say or type a word to drop them in.",
                                     close: { promoHidden = true }) {
                             VStack(spacing: 8) {
                                 ForEach(Self.starters, id: \.phrase) { starter in
@@ -65,14 +64,17 @@ struct ShortcutsView: View {
                             }
                         }
                     }
-                    CollectionHeader(prompt: "Search your shortcuts", query: $query, order: $order)
-                    if !shortcuts.isEmpty { CollectionCount(text: shown.count == 1 ? "1 shortcut" : "\(shown.count) shortcuts") }
+                    if !shortcuts.isEmpty {
+                        CollectionHeader(prompt: "Search your shortcuts", query: $query, order: $order)
+                        CollectionCount(text: shown.count == 1 ? "1 shortcut" : "\(shown.count) shortcuts")
+                    }
                     list
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
                 .readableWidth()
             }
             .canvasBackground()
+            .onChange(of: shortcuts.isEmpty) { if shortcuts.isEmpty { query = "" } }
             // The page draws its own title, with the button beside it.
             .navigationTitle("Shortcuts")
             .toolbar(.hidden, for: .navigationBar)

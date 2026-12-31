@@ -58,12 +58,7 @@ export function Overview() {
           value={savedKeysSummary(settings.data.savedKeys)}
           onPress={() => nav.open('apiKeys')}
         />
-        <NavRow
-          icon="histogram"
-          title="Usage"
-          value="Cloud transcription and cleanup"
-          onPress={() => nav.open('usage')}
-        />
+        <NavRow icon="histogram" title="Usage" onPress={() => nav.open('usage')} />
         <NavRow
           icon="info"
           title="About"

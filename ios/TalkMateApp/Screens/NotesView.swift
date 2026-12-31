@@ -60,7 +60,6 @@ struct NotesView: View {
                     } else {
                         PromoBanner(backdrop: "backdrop-notes.jpg",
                                     title: Text("Think out loud, keep it"),
-                                    message: "Talk through an idea or a plan. TalkMate keeps it as a note.",
                                     close: { promoHidden = true }) {
                             FlowLayout {
                                 ForEach(Self.starters, id: \.self) { title in
@@ -71,14 +70,17 @@ struct NotesView: View {
                             }
                         }
                     }
-                    CollectionHeader(prompt: "Search notes", query: $query, order: $order)
-                    if !visible.isEmpty { CollectionCount(text: shown.count == 1 ? "1 note" : "\(shown.count) notes") }
+                    if !visible.isEmpty {
+                        CollectionHeader(prompt: "Search notes", query: $query, order: $order)
+                        CollectionCount(text: shown.count == 1 ? "1 note" : "\(shown.count) notes")
+                    }
                     list
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
                 .readableWidth()
             }
             .canvasBackground()
+            .onChange(of: visible.isEmpty) { if visible.isEmpty { query = "" } }
             // The page draws its own title, with the button beside it. The name stays for the
             // editor's back button.
             .navigationTitle("Notes")

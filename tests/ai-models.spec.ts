@@ -95,6 +95,9 @@ async function mountAiModels(
 const calls = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as any).aiModels.calls);
 
+/** What stands in Cleanup's place while the speech model also cleans up. */
+const lockedCleanup = (page: Page) => page.getByText(/^Set by /);
+
 test("Codex in Speech installs, signs in without enabling early, locks Cleanup with Writing style, and restores on local switch", async ({
   page,
 }) => {
@@ -148,12 +151,6 @@ test("Codex in Speech installs, signs in without enabling early, locks Cleanup w
   await expect(details.getByRole("img", { name: "1/5" })).toBeVisible();
   await expect(details.getByRole("img", { name: "5/5" })).toBeVisible();
   await expect(
-    details.getByRole("img", { name: "1/5" }),
-  ).toHaveAccessibleDescription(/estimate/);
-  await expect(
-    details.getByRole("img", { name: "5/5" }),
-  ).toHaveAccessibleDescription(/estimate/);
-  await expect(
     details.getByRole("button", { name: /Languages/ }),
   ).toContainText("15+");
   await expect(details.locator("p")).toHaveCount(0);
@@ -203,7 +200,7 @@ test("Codex in Speech installs, signs in without enabling early, locks Cleanup w
   // English-only.
   await list.getByRole("option", { name: "ChatGPT", exact: true }).click();
   await expect(speech).toHaveText("ChatGPT");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   await expect(
     page.getByRole("combobox", { name: "Writing style" }),
   ).toBeVisible();
@@ -280,8 +277,7 @@ test("Antigravity signs in from Speech, switches from Codex, and restores local 
   await expect(speech).toHaveText("Gemini");
   await openModels(page, "Speech");
   await expect(list.getByText("Gemini 4 Neon")).toHaveCount(0);
-  await expect(cleanup).toBeDisabled();
-  await expect(cleanup).toHaveText("Gemini");
+  await expect(lockedCleanup(page)).toHaveText("Set by Antigravity");
   await list.getByRole("button", { name: "Sign out" }).click();
   await expect(speech).toHaveText("Fluid Speech Pro");
   await expect(cleanup).toHaveText("S1-mini");
@@ -325,27 +321,18 @@ test("Antigravity text access alone cannot enable speech", async ({ page }) => {
   expect(await calls(page)).toEqual([]);
 });
 
-test("Codex speech locks both models and effort without changing standalone cleanup", async ({
+test("Codex speech locks Cleanup and its own model without changing standalone cleanup", async ({
   page,
 }) => {
   const status = aiModelsStatus({ installed: ["fluid_speech_pro", "s1_mini"] });
   await mountAiModels(page, status, { cloudSpeech: "codex" });
   const cleanup = page.getByRole("combobox", { name: "Cleanup", exact: true });
-  await expect(cleanup).toBeDisabled();
+  await expect(cleanup).toHaveCount(0);
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   const model = page.getByRole("combobox", { name: "Model", exact: true });
-  await expect(model).toHaveText(["GPT-6.3 Astra", "GPT-6.3 Astra"]);
-  for (const item of await model.all()) await expect(item).toBeDisabled();
-  await expect(page.getByRole("combobox", { name: "Effort" })).toBeDisabled();
-  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText(
-    "Low",
-  );
-  const explanation =
-    "GPT-6.3 Astra transcribes and cleans up together at Low effort.";
-  await expect(page.getByText(explanation)).toBeVisible();
-  await expect(cleanup).toHaveAccessibleDescription(explanation);
-  await expect(
-    page.getByRole("button", { name: "More information" }),
-  ).toHaveCount(0);
+  await expect(model).toHaveText(["GPT-6.3 Astra"]);
+  await expect(model).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
   const speech = await openModels(page, "Speech");
   await speech.getByRole("option", { name: "Fluid Speech Pro" }).click();
@@ -375,7 +362,7 @@ test("switching from Codex speech to an uninstalled local speech model handles c
     (window as any).aiModels.progress("qwen3_asr", 0.35),
   );
   await expect(speech).toHaveText("Qwen3-ASR 1.7B 35%");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   list = await openModels(page, "Speech");
   await list.getByRole("option", { name: /Fluid Speech Pro/ }).hover();
   await list.getByRole("option", { name: /Qwen3-ASR/ }).hover();
@@ -384,7 +371,7 @@ test("switching from Codex speech to an uninstalled local speech model handles c
     .click();
   await page.keyboard.press("Escape");
   await expect(speech).toHaveText("ChatGPT");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
 
   // A failed download reports the error and stays on Codex speech.
@@ -400,7 +387,7 @@ test("switching from Codex speech to an uninstalled local speech model handles c
       .getByText("Couldn't download Qwen3-ASR 1.7B"),
   ).toBeVisible();
   await expect(speech).toHaveText("ChatGPT");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
 
   // Re-choosing ChatGPT while a download runs abandons switching even
   // when the background download finishes later.
@@ -417,14 +404,14 @@ test("switching from Codex speech to an uninstalled local speech model handles c
     (window as any).aiModels.finishDownload("qwen3_asr", true),
   );
   await expect(speech).toHaveText("ChatGPT");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
 
   // A switch error keeps Codex speech on and does not call change_cloud_speech:null.
   await page.evaluate(() => ((window as any).aiModels.offline = true));
   list = await openModels(page, "Speech");
   await list.getByRole("option", { name: /Fluid Speech Pro/ }).click();
   await expect(speech).toHaveText("ChatGPT");
-  await expect(cleanup).toHaveText("ChatGPT");
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   expect(await calls(page)).not.toContain("change_cloud_speech:null");
   await page.evaluate(() => ((window as any).aiModels.offline = false));
 
@@ -546,11 +533,6 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
 
   const list = await openModels(page, "Cleanup");
   const details = list.locator("[data-details-pane]");
-  const chatgptSpeedNote =
-    "Estimated speed · about 2 s on short samples. Varies by model and connection.";
-  const codexSpeedNote =
-    "Estimated speed · about 4.5 s on short samples. Varies by model and connection.";
-  const chatPlanSpeedNote = "Estimated speed. Varies by model and connection.";
 
   await list.getByRole("option", { name: "ChatGPT", exact: true }).hover();
   await expect(
@@ -561,9 +543,7 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
       .locator("[data-meters] > * > span:first-child")
       .allTextContents(),
   ).toEqual(["Speed", "Lists", "Writing style"]);
-  await expect(
-    details.getByRole("img", { name: "2/5" }),
-  ).toHaveAccessibleDescription(chatgptSpeedNote);
+  await expect(details.getByRole("img", { name: "2/5" })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(2);
   await expect(details.locator("p")).toHaveCount(0);
   await expect(list.getByRole("button", { name: "Update now" })).toHaveCount(0);
@@ -578,9 +558,7 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
       .locator("[data-meters] > * > span:first-child")
       .allTextContents(),
   ).toEqual(["Speed", "Lists", "Writing style"]);
-  await expect(
-    details.getByRole("img", { name: "1/5" }),
-  ).toHaveAccessibleDescription(codexSpeedNote);
+  await expect(details.getByRole("img", { name: "1/5" })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(2);
   await expect(details.locator("p")).toHaveCount(0);
   await list.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -596,9 +574,7 @@ test("local speech allows separate direct ChatGPT and ChatGPT text-only Cleanup 
       .locator("[data-meters] > * > span:first-child")
       .allTextContents(),
   ).toEqual(["Speed", "Lists", "Writing style"]);
-  await expect(
-    details.getByRole("img", { name: "2/5" }),
-  ).toHaveAccessibleDescription(chatPlanSpeedNote);
+  await expect(details.getByRole("img", { name: "2/5" })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(2);
 
   await list.getByRole("option", { name: "ChatGPT", exact: true }).click();
@@ -797,11 +773,7 @@ test("installed CLI providers show action-only Refresh and Update now UI without
       .locator("[data-meters] > * > span:first-child")
       .allTextContents(),
   ).toEqual(["Speed", "Lists", "Writing style"]);
-  await expect(
-    details.getByRole("img", { name: "2/5" }),
-  ).toHaveAccessibleDescription(
-    "Estimated speed. Varies by model and connection.",
-  );
+  await expect(details.getByRole("img", { name: "2/5" })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(2);
   await expect(details.getByText("Model", { exact: true })).toHaveCount(0);
   await expect(details.getByText("Setup", { exact: true })).toHaveCount(0);
@@ -1415,11 +1387,7 @@ test("an S1-mini user is offered MiniDictate 01 once, keeps S1-mini, and sees bo
     details.getByRole("heading", { name: "MiniDictate 01" }),
   ).toBeVisible();
   // A fine-tune of S1-mini, it runs at S1-mini's speed.
-  await expect(
-    details.getByRole("img", { name: "4/5" }),
-  ).toHaveAccessibleDescription(
-    "Estimated speed · about 52 ms on short samples. Varies by computer.",
-  );
+  await expect(details.getByRole("img", { name: "4/5" })).toBeVisible();
   const made = await calls(page);
   expect(made).not.toContain("download_ai_model:minidictate_01");
   expect(made).toContain('settings:{"answered_new_models":["minidictate_01"]}');
@@ -1667,10 +1635,6 @@ test("Cleanup shows unified Speed, Lists, and Writing style across local models,
   await mountAiModels(page, status);
   const list = await openModels(page, "Cleanup");
   const details = list.locator("[data-details-pane]");
-  const s1SpeedNote =
-    "Estimated speed · about 52 ms on short samples. Varies by computer.";
-  const emberonSpeedNote =
-    "Estimated speed · about 40 ms on short samples. Varies by computer.";
 
   // S1-mini: Speed 4/5 (estimated), Lists Yes, Writing style Yes.
   await expect(details.getByRole("heading", { name: "S1-mini" })).toBeVisible();
@@ -1683,10 +1647,7 @@ test("Cleanup shows unified Speed, Lists, and Writing style across local models,
   await expect(details.getByText("Long dictation")).toHaveCount(0);
   await expect(details.getByText("Memory")).toHaveCount(0);
   await expect(details.getByText("Internet")).toHaveCount(0);
-  await expect(
-    details.getByRole("img", { name: "4/5" }),
-  ).toHaveAccessibleDescription(s1SpeedNote);
-  await expect(details.locator(`[title="${s1SpeedNote}"]`)).toHaveCount(1);
+  await expect(details.getByRole("img", { name: "4/5" })).toBeVisible();
   await expect(details.getByText("Yes")).toHaveCount(2);
 
   // Emberon-2: Speed 5/5 (estimated), Lists No (—), Writing style No (—).
@@ -1694,10 +1655,7 @@ test("Cleanup shows unified Speed, Lists, and Writing style across local models,
   await expect(
     details.getByRole("heading", { name: "Emberon-2" }),
   ).toBeVisible();
-  await expect(
-    details.getByRole("img", { name: "5/5" }),
-  ).toHaveAccessibleDescription(emberonSpeedNote);
-  await expect(details.locator(`[title="${emberonSpeedNote}"]`)).toHaveCount(1);
+  await expect(details.getByRole("img", { name: "5/5" })).toBeVisible();
   await expect(details.getByLabel("No", { exact: true })).toHaveCount(2);
   await expect(details.getByText("Yes")).toHaveCount(0);
 
@@ -1729,9 +1687,7 @@ test("Cleanup shows unified Speed, Lists, and Writing style across local models,
   const fallbackStatus = aiModelsStatus();
   fallbackStatus.text = fallbackStatus.text.filter((one) => one.id !== "codex");
   await mountAiModels(page, fallbackStatus, { cloudSpeech: "codex" });
-  await expect(
-    page.getByRole("combobox", { name: "Cleanup", exact: true }),
-  ).toBeDisabled();
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
 });
 
 test("a download shows its progress, can be cancelled, and is used once it is there", async ({
@@ -1869,7 +1825,7 @@ test(
     let list = await openModels(page, "Cleanup");
     await list.getByRole("option", { name: "Off" }).hover();
     await expect(
-      list.getByText("Your words go in as you said them."),
+      list.locator("[data-details-pane]").getByRole("heading", { name: "Off" }),
     ).toBeVisible();
     await list.getByRole("option", { name: "Off" }).click();
     await expect(cleanup).toHaveText("Off");
@@ -2256,7 +2212,7 @@ test("GPT live, recorded speech and Gemini modes keep the standalone cleanup cho
   const cleanup = picker("Cleanup");
   await expect(cleanup).toHaveText("S1-mini");
   await expect(picker("Speech model")).toHaveText("GPT-Live-Transcribe");
-  const delayHelp = "Lower shows words sooner. Higher can improve accuracy.";
+  const delayHelp = "Higher can be more accurate.";
   await expect(page.getByText(delayHelp)).toBeVisible();
   await expect(picker("Live text delay")).toHaveAccessibleDescription(
     delayHelp,
@@ -2277,20 +2233,13 @@ test("GPT live, recorded speech and Gemini modes keep the standalone cleanup cho
   await page.keyboard.press("Escape");
   await expect(picker("Speech model")).toHaveText("Gemini Transcribe Live 1");
   await page.getByText("Smart", { exact: true }).click();
-  await expect(cleanup).toHaveText("Gemini");
-  await expect(cleanup).toBeDisabled();
-  const smartHelp =
-    "Verbatim keeps your wording and lets you choose Cleanup. Smart cleans up the text for you.";
-  await expect(page.getByText(smartHelp)).toBeVisible();
-  await expect(
-    page.getByLabel("Transcription", { exact: true }),
-  ).toHaveAccessibleDescription(smartHelp);
+  await expect(lockedCleanup(page)).toHaveText("Set by Gemini Smart");
   await page.getByText("Verbatim", { exact: true }).click();
   await expect(cleanup).toHaveText("S1-mini");
   await expect(cleanup).toBeEnabled();
 });
 
-test("GPT-Realtime-2.1 locks Cleanup to ChatGPT at Low effort, hides Live text delay, and keeps Writing style", async ({
+test("GPT-Realtime-2.1 locks Cleanup, hides Live text delay, and keeps Writing style", async ({
   page,
 }) => {
   const status = cloudFixture();
@@ -2310,20 +2259,13 @@ test("GPT-Realtime-2.1 locks Cleanup to ChatGPT at Low effort, hides Live text d
     .click();
   await expect(picker("Speech model")).toHaveText("GPT-Realtime-2.1");
   await expect(picker("Live text delay")).toHaveCount(0);
-  await expect(cleanup).toBeDisabled();
-  await expect(cleanup).toHaveText("ChatGPT");
-  await expect(picker("Model")).toHaveText("GPT-Realtime-2.1");
-  await expect(picker("Model")).toBeDisabled();
-  await expect(picker("Effort")).toHaveText("Low");
-  await expect(picker("Effort")).toBeDisabled();
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-Realtime-2.1");
+  await expect(picker("Model")).toHaveCount(0);
+  await expect(picker("Effort")).toHaveCount(0);
   await expect(picker("Writing style")).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Dictation languages/ }),
   ).toBeVisible();
-  const explanation =
-    "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture only if Send active window picture is also on.";
-  await expect(page.getByText(explanation)).toBeVisible();
-  await expect(cleanup).toHaveAccessibleDescription(explanation);
 
   await picker("Speech model").click();
   await page
@@ -2397,8 +2339,8 @@ test("one ChatGPT row selects Codex cleanup models and supported effort independ
   const speech = await openModels(page, "Speech");
   await speech.getByText("Codex", { exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(effort).toHaveText("Low");
-  await expect(effort).toBeDisabled();
+  await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
+  await expect(effort).toHaveCount(0);
   await openModels(page, "Speech");
   await speech.getByText("API", { exact: true }).click();
   await page.keyboard.press("Escape");

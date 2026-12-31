@@ -32,8 +32,7 @@ struct VocabularyView: View {
                         PromoReopenChip(label: "Show more about Vocabulary") { promoHidden = false }
                     } else {
                         PromoBanner(backdrop: "backdrop-vocab.jpg",
-                                    title: Text("TalkMate learns your words"),
-                                    message: "Add names, jargon and acronyms once. TalkMate spells them the same way after that.",
+                                    title: Text("Add names, jargon and acronyms"),
                                     close: { promoHidden = true }) {
                             FlowLayout {
                                 ForEach(Self.suggestions, id: \.self) { term in
@@ -44,14 +43,17 @@ struct VocabularyView: View {
                             }
                         }
                     }
-                    CollectionHeader(prompt: "Search your vocabulary", query: $query, order: $order)
-                    if !terms.isEmpty { CollectionCount(text: shown.count == 1 ? "1 term" : "\(shown.count) terms") }
+                    if !terms.isEmpty {
+                        CollectionHeader(prompt: "Search your vocabulary", query: $query, order: $order)
+                        CollectionCount(text: shown.count == 1 ? "1 term" : "\(shown.count) terms")
+                    }
                     list
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
                 .readableWidth()
             }
             .canvasBackground()
+            .onChange(of: terms.isEmpty) { if terms.isEmpty { query = "" } }
             // The page draws its own title, with the button beside it.
             .navigationTitle("Vocabulary")
             .toolbar(.hidden, for: .navigationBar)

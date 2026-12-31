@@ -30,8 +30,7 @@
       "empty": "아직 단어가 없습니다",
       "suggestedBadge": "받아쓰기를 바탕으로 TalkMate가 제안함",
       "promo": {
-        "learns": "가 *내* 단어를 배웁니다",
-        "body": "이름, 전문 용어, 약어를 한 번만 추가하세요. 그다음부터 TalkMate가 항상 똑같이 적습니다.",
+        "headline": "이름, *전문 용어*, 약어를 추가하세요",
         "addThisTerm": "이 용어 추가",
         "reopen": "Vocabulary 더 알아보기"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "다른 검색어를 입력해 보세요.",
       "promo": {
         "headline": "한 단어만 말하거나 입력해 문구 전체를 삽입하세요",
-        "body": "자주 쓰는 문구를 저장하세요. 단어 하나를 말하거나 입력하면 저장한 문구를 삽입할 수 있습니다.",
         "addThisShortcut": "이 단축어 추가",
         "reopen": "단축어에 대해 더 알아보기"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "아직 메모가 없습니다",
       "promo": {
         "headline": "*소리 내어* 생각하고, 그대로 남기세요",
-        "body": "아이디어나 계획을 말로 풀어 보세요. TalkMate가 메모로 남겨 둡니다.",
         "startThisNote": "이 메모 시작",
         "reopen": "메모 더 알아보기"
       },
@@ -241,7 +238,6 @@
     "share": "비율",
     "empty": "이 기간에 클라우드 활동이 없습니다.",
     "error": "사용량을 불러올 수 없습니다. 새로고침하세요.",
-    "rates": "표준 API 요금 기준 미국 달러입니다. 구독과 요금이 없는 모델은 제외합니다.",
     "pastDay": "지난 24시간",
     "period": "기간",
     "metric": "측정 기준",
@@ -249,7 +245,6 @@
     "allProviders": "모든 제공업체",
     "noProviders": "제공업체 없음",
     "close": "닫기 (Esc)",
-    "about": "API 추정치 정보",
     "subscription": "구독",
     "tokenCount": "토큰 {{value}}개",
     "audioMinuteCount": "오디오 {{value}}분",
@@ -453,7 +448,6 @@
       "title": "일반",
       "privacy": "개인정보 보호",
       "privacyPolicy": "개인정보 처리방침",
-      "dailyCount": "TalkMate는 매일 활성 설치 수를 집계하기 위해 임의의 ID를 gettalkmate.com에 보냅니다. Cloudflare는 이 ID와 전송 시각을 3개월간 보관합니다. 받아쓰기 내용과 회사 정보는 집계에서 제외됩니다.",
       "shortcut": {
         "errors": {
           "set": "단축키 설정 실패: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}}개 더"
       },
       "learnVocabulary": {
-        "title": "수정 내용에서 배우기",
-        "description": "클라우드 정리를 쓰면 수정 내용이 제공업체로 전송되고 크레딧이 사용될 수 있습니다."
+        "title": "수정 내용에서 배우기"
       },
       "contextAwareness": {
         "title": "상황 인식",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "활성 창 이미지 전송",
-        "description": "GPT-Realtime-2.1 사용 시 활성 창의 메모리 내 이미지를 OpenAI로 전송합니다(화면 텍스트가 켜진 경우 Write for me 포함). 비밀번호 입력란과 감지된 민감 정보는 제외됩니다."
+        "description": "GPT-Realtime-2.1에서만 사용됩니다."
       },
       "showTalkmateBar": "TalkMate Bar 항상 표시",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "오디오 녹음 보관",
-        "description": "받아쓴 텍스트는 그대로 저장됩니다.",
         "options": {
           "one_day": "1일",
           "three_days": "3일",
@@ -547,10 +539,7 @@
         "title": "입력 중 단축어 사용",
         "off": "끔",
         "suggest_only": "제안만 표시",
-        "expand_on_space": "스페이스로 확장",
-        "offDescription": "말할 때만 단축어가 작동합니다.",
-        "suggest_onlyDescription": "제안을 클릭하면 삽입됩니다.",
-        "expand_on_spaceDescription": "스페이스 바를 누르거나 제안을 클릭하면 삽입됩니다."
+        "expand_on_space": "스페이스로 확장"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "받아쓰기를 끝내고 붙여넣은 뒤 Enter 키 누르기"
       },
       "alwaysPasteAndSend": {
-        "title": "항상 붙여넣고 보내기",
-        "description": "받아쓰기가 끝날 때마다 Enter 키를 누릅니다"
+        "title": "항상 붙여넣고 보내기"
       },
       "add": "다른 단축키 추가",
       "changeShortcut": "단축키 변경",
@@ -715,14 +703,12 @@
         "speechModel": "음성 모델",
         "cleanupModel": "정리 모델",
         "effort": "추론 강도",
-        "geminiTiming": "Live는 말하는 동안 단어를 최대 10분까지 표시합니다. 더 긴 녹음은 Gemini Transcribe 1을 선택해 녹음 후에 전사하세요.",
-        "timing": "Live 모델은 말하는 동안 단어를 표시합니다. 다른 모델은 녹음이 끝난 뒤 전사합니다.",
+        "geminiTiming": "Live는 최대 10분까지 가능합니다.",
         "transcription": "전사",
-        "smartTip": "‘그대로’는 말한 표현을 유지하고 텍스트 정리를 직접 고를 수 있습니다. ‘스마트’는 텍스트를 알아서 정리합니다.",
         "verbatim": "그대로",
         "smart": "스마트",
         "delay": "실시간 텍스트 지연",
-        "delayTip": "낮을수록 단어가 빨리 표시됩니다. 높을수록 정확도가 좋아질 수 있습니다.",
+        "delayTip": "높을수록 정확도가 좋아질 수 있습니다.",
         "minimal": "최소",
         "low": "낮음",
         "medium": "보통",
@@ -742,17 +728,14 @@
         "replace": "교체",
         "enter": "API 키 입력",
         "key": "API 키",
-        "billing": "API 사용 요금은 별도로 청구됩니다. 크레딧이 소진되면 요금이 부과될 수 있습니다.",
-        "confirmRemove": "이 컴퓨터에서 이 키를 제거할까요? 음성 인식과 텍스트 정리에 영향을 줍니다.",
+        "confirmRemove": "이 키를 제거할까요?",
         "remove": "제거",
         "cancel": "취소",
         "save": "저장",
         "checking": "{{provider}}에서 키를 확인하는 중…",
         "checkingShort": "확인 중…",
         "keptKey": "저장된 키는 그대로입니다.",
-        "locked": "GPT-6.3 Astra는 낮은 추론 강도로 전사와 정리를 함께 합니다.",
-        "realtimeLocked": "GPT-Realtime-2.1은 단어장, 컨텍스트 인식이 켜진 경우 활성 창 텍스트, 그리고 활성 창 이미지 전송도 켜진 경우에만 메모리 내 창 이미지를 사용해 받아쓰기와 정리를 함께 수행합니다.",
-        "gem": "Antigravity는 전사와 정리를 함께 합니다."
+        "setBy": "{{model}}에서 설정됨"
       },
       "title": "AI 모델",
       "speech": "음성 인식",
@@ -769,7 +752,6 @@
       "onThisComputer": "이 컴퓨터",
       "fromYourSubscription": "내 구독",
       "off": "끔",
-      "offDetails": "말한 그대로 입력됩니다.",
       "languagesCount_one": "{{count}}개 언어",
       "languagesCount_other": "{{count}}개 언어",
       "advanced": "고급 설정",
@@ -796,13 +778,6 @@
         "Writing style": "문체",
         "Varies": "상황에 따라 다름"
       },
-      "speedNotes": {
-        "emberon2": "예상 속도 · 짧은 샘플 기준 약 40ms. 컴퓨터에 따라 다릅니다.",
-        "s1Mini": "예상 속도 · 짧은 샘플 기준 약 52ms. 컴퓨터에 따라 다릅니다.",
-        "chatgpt": "예상 속도 · 짧은 샘플 기준 약 2초. 모델과 연결 상태에 따라 다릅니다.",
-        "codex": "예상 속도 · 짧은 샘플 기준 약 4.5초. 모델과 연결 상태에 따라 다릅니다.",
-        "chatPlan": "예상 속도입니다. 모델과 연결 상태에 따라 다릅니다."
-      },
       "problems": {
         "failed": "문제가 발생했습니다",
         "starting": "AI 모델이 아직 시작되는 중입니다. 잠시 후 다시 시도하세요.",
@@ -826,7 +801,6 @@
           "message": "이 컴퓨터의 Claude Code에서도 로그아웃됩니다."
         },
         "cleanupLocked": "텍스트 정리를 바꾸려면 음성 인식을 변경하세요.",
-        "codexEstimateNote": "GPT‑6.3 Astra 예상치 · 짧은 영어 클립 10개 · 약 4.6초 · 143단어 중 단어 오류 2개. 속도는 연결 상태에 따라 다릅니다.",
         "codexTestedLanguages": "테스트한 언어",
         "update": {
           "action": "지금 업데이트",
@@ -891,7 +865,7 @@
         "remove": "제거",
         "removeDevice": "{{name}} 제거",
         "confirmRemove": "{{name}}을(를) 제거할까요?",
-        "removeNote": "두 기기의 데이터는 그대로 남습니다. 다시 동기화하려면 새 코드로 페어링하세요."
+        "removeNote": "두 기기의 데이터는 그대로 남습니다."
       },
       "state": {
         "waiting": "동기화 대기 중",
@@ -962,7 +936,6 @@
     "installedVersion": "설치된 버전: TalkMate {{version}}",
     "upToDateMessage": "최신 버전: TalkMate {{version}}",
     "updateReadyMessage": "TalkMate {{version}} 설치 준비 완료.",
-    "updateReadyWhenYouAre": "준비되면 언제든 설치할 수 있어요.",
     "downloading": "다운로드 중... {{progress}}%",
     "installing": "설치 중...",
     "preparing": "준비 중...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate가 일시 정지되었습니다",
-    "description": "다시 시작할 때까지 단축키와 마이크가 꺼집니다.",
     "resume": "다시 시작"
   },
   "licence": {

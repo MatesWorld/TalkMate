@@ -60,18 +60,15 @@ struct UpdatePromptView: View {
                     .clipped()
                     .accessibilityHidden(true)
             }
-            VStack(spacing: 8) {
-                Text("Update available")
-                    .font(.sans(.title2, .semibold, scale: wide ? 1 : 26 / 22)).tracking(-0.3)
-                    .foregroundStyle(Palette.text)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($titleFocused)
-                Text("It’s ready when you are.").font(.sans(.subheadline)).foregroundStyle(Palette.secondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding([.horizontal, .top], padding)
+            Text("Update available")
+                .font(.sans(.title2, .semibold, scale: wide ? 1 : 26 / 22)).tracking(-0.3)
+                .foregroundStyle(Palette.text)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding([.horizontal, .top], padding)
             buttons.padding(.horizontal, padding).padding(.top, 24).padding(.bottom, wide ? padding : 16)
         }
     }

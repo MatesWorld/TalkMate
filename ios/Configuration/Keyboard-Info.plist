@@ -54,9 +54,9 @@
 		</dict>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>TalkMate turns your speech into text on this device, on your connected computer or with a chosen AI provider.</string>
+	<string>TalkMate turns your speech into text.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>TalkMate uses on-device speech recognition to transcribe your voice while its speech model loads.</string>
+	<string>TalkMate turns your speech into text.</string>
 	<key>TalkMateAppGroup</key>
 	<string>$(TALKMATE_APP_GROUP)</string>
 	<key>TalkMateURLScheme</key>

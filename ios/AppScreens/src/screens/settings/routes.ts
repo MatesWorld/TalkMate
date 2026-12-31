@@ -20,8 +20,6 @@ export type SettingsRoutes = {
   notice: { name: string };
 
   apiKeys: undefined;
-  /** API keys › Cost and privacy. */
-  cost: undefined;
   devices: undefined;
   device: { id: string; name: string };
   computer: undefined;

@@ -30,8 +30,7 @@
       "empty": "Inga ord än",
       "suggestedBadge": "Föreslaget av TalkMate utifrån din diktering",
       "promo": {
-        "learns": " lär sig *dina* ord",
-        "body": "Lägg till namn, facktermer och förkortningar en gång. Sedan stavar TalkMate dem likadant varje gång.",
+        "headline": "Lägg till namn, *facktermer* och förkortningar",
         "addThisTerm": "Lägg till termen",
         "reopen": "Visa mer om ordförrådet"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Prova en annan sökning.",
       "promo": {
         "headline": "Säg eller skriv ett ord för att infoga en hel fras",
-        "body": "Spara fraser du ofta skriver. Säg eller skriv sedan ett ord för att infoga dem.",
         "addThisShortcut": "Lägg till genvägen",
         "reopen": "Visa mer om genvägar"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "Inga anteckningar än",
       "promo": {
         "headline": "Tänk *högt*, spara det",
-        "body": "Prata dig igenom en idé eller en plan. TalkMate sparar den som en anteckning.",
         "startThisNote": "Börja på anteckningen",
         "reopen": "Visa mer om Anteckningar"
       },
@@ -241,7 +238,6 @@
     "share": "Andel",
     "empty": "Ingen molnaktivitet under perioden.",
     "error": "Kunde inte läsa in användningen. Försök uppdatera.",
-    "rates": "USD enligt ordinarie API-priser. Exklusive abonnemang och modeller utan pris.",
     "pastDay": "Senaste 24 h",
     "period": "Period",
     "metric": "Mått",
@@ -249,7 +245,6 @@
     "allProviders": "Alla leverantörer",
     "noProviders": "Inga leverantörer",
     "close": "Stäng (Esc)",
-    "about": "Om API-uppskattningen",
     "subscription": "Prenumeration",
     "tokenCount": "{{value}} token",
     "audioMinuteCount": "{{value}} ljudminuter",
@@ -453,7 +448,6 @@
       "title": "Allmänt",
       "privacy": "Integritet",
       "privacyPolicy": "Integritetspolicy",
-      "dailyCount": "För att räkna aktiva installationer varje dag skickar TalkMate ett slumpmässigt id till gettalkmate.com. Cloudflare sparar id:t och tidpunkten i tre månader. Diktat och företagsuppgifter ingår inte i räkningen.",
       "shortcut": {
         "errors": {
           "set": "Misslyckades med att ställa in kortkommando: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} till"
       },
       "learnVocabulary": {
-        "title": "Lär av mina rättelser",
-        "description": "Rättning i molnet kan skicka dina rättelser till din leverantör och förbruka krediter."
+        "title": "Lär av mina rättelser"
       },
       "contextAwareness": {
         "title": "Kontextmedvetenhet",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Skicka bild av aktivt fönster",
-        "description": "Skickar en minnesbild av det aktiva fönstret till OpenAI när GPT-Realtime-2.1 används (även i Write for me när skärmtext är på). Hoppar över lösenordsfält och upptäckta hemligheter."
+        "description": "Endast med GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Visa alltid TalkMate Bar",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Behåll ljudinspelningar",
-        "description": "Transkriptionerna sparas ändå.",
         "options": {
           "one_day": "1 dag",
           "three_days": "3 dagar",
@@ -547,10 +539,7 @@
         "title": "Genvägar när du skriver",
         "off": "Av",
         "suggest_only": "Ge bara förslag",
-        "expand_on_space": "Infoga med mellanslag",
-        "offDescription": "Genvägar fungerar bara när du pratar.",
-        "suggest_onlyDescription": "Klicka på ett förslag för att infoga det.",
-        "expand_on_spaceDescription": "Tryck på mellanslag eller klicka på ett förslag för att infoga det."
+        "expand_on_space": "Infoga med mellanslag"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "Avsluta dikteringen och tryck på Enter efter inklistring"
       },
       "alwaysPasteAndSend": {
-        "title": "Klistra alltid in och skicka",
-        "description": "Tryck på Enter efter varje diktering"
+        "title": "Klistra alltid in och skicka"
       },
       "add": "Lägg till ett kortkommando till",
       "changeShortcut": "Ändra kortkommando",
@@ -715,14 +703,12 @@
         "speechModel": "Talmodell",
         "cleanupModel": "Rättningsmodell",
         "effort": "Ansträngning",
-        "geminiTiming": "Live visar orden medan du pratar i upp till 10 minuter. För längre inspelningar väljer du Gemini Transcribe 1, som transkriberar efter inspelningen.",
-        "timing": "Live-modeller visar orden medan du pratar. Övriga modeller transkriberar efter inspelningen.",
+        "geminiTiming": "Live är begränsat till 10 minuter.",
         "transcription": "Transkribering",
-        "smartTip": "Ordagrant behåller dina ord och låter dig välja rättning. Smart rättar texten åt dig.",
         "verbatim": "Ordagrant",
         "smart": "Smart",
         "delay": "Fördröjning för livetext",
-        "delayTip": "Lägre visar orden snabbare. Högre kan ge bättre noggrannhet.",
+        "delayTip": "Högre kan ge bättre noggrannhet.",
         "minimal": "Minimal",
         "low": "Låg",
         "medium": "Medel",
@@ -742,17 +728,14 @@
         "replace": "Ersätt",
         "enter": "Ange API-nyckel",
         "key": "API-nyckel",
-        "billing": "API-användning debiteras separat. Avgifter kan tillkomma när krediterna tar slut.",
-        "confirmRemove": "Ta bort nyckeln från den här datorn? Det påverkar både Tal och Rättning.",
+        "confirmRemove": "Ta bort nyckeln?",
         "remove": "Ta bort",
         "cancel": "Avbryt",
         "save": "Spara",
         "checking": "Kontrollerar nyckeln hos {{provider}}…",
         "checkingShort": "Kontrollerar…",
         "keptKey": "Din sparade nyckel är oförändrad.",
-        "locked": "GPT-6.3 Astra transkriberar och rättar på en gång, med ansträngningen Låg.",
-        "realtimeLocked": "GPT-Realtime-2.1 transkriberar och rensar i ett steg med ditt ordförråd, text från det aktiva fönstret när Kontextmedvetenhet är på och en minnesbild bara om Skicka bild av aktivt fönster också är på.",
-        "gem": "Antigravity transkriberar och rättar på en gång."
+        "setBy": "Bestäms av {{model}}"
       },
       "title": "AI-modeller",
       "speech": "Tal",
@@ -769,7 +752,6 @@
       "onThisComputer": "På den här datorn",
       "fromYourSubscription": "Från din prenumeration",
       "off": "Av",
-      "offDetails": "Dina ord skrivs in precis som du sa dem.",
       "languagesCount_one": "{{count}} språk",
       "languagesCount_other": "{{count}} språk",
       "advanced": "Avancerade inställningar",
@@ -796,13 +778,6 @@
         "Writing style": "Skrivstil",
         "Varies": "Varierar"
       },
-      "speedNotes": {
-        "emberon2": "Uppskattad hastighet · cirka 40 ms på korta prov. Varierar mellan datorer.",
-        "s1Mini": "Uppskattad hastighet · cirka 52 ms på korta prov. Varierar mellan datorer.",
-        "chatgpt": "Uppskattad hastighet · cirka 2 s på korta prov. Varierar med modell och anslutning.",
-        "codex": "Uppskattad hastighet · cirka 4,5 s på korta prov. Varierar med modell och anslutning.",
-        "chatPlan": "Uppskattad hastighet. Varierar med modell och anslutning."
-      },
       "problems": {
         "failed": "Något gick fel",
         "starting": "AI-modellerna håller på att starta. Försök igen om en stund.",
@@ -826,7 +801,6 @@
           "message": "Du loggas också ut från Claude Code på den här datorn."
         },
         "cleanupLocked": "Ändra Tal för att byta rättning.",
-        "codexEstimateNote": "Uppskattning för GPT‑6.3 Astra · 10 korta engelska klipp · cirka 4,6 s · 2 ordfel på 143 ord. Hastigheten varierar med anslutningen.",
         "codexTestedLanguages": "Testade språk",
         "update": {
           "action": "Uppdatera nu",
@@ -891,7 +865,7 @@
         "remove": "Ta bort",
         "removeDevice": "Ta bort {{name}}",
         "confirmRemove": "Ta bort {{name}}?",
-        "removeNote": "Båda enheterna behåller sina data. Parkoppla dem med en ny kod för att synkronisera igen."
+        "removeNote": "Båda enheterna behåller sina data."
       },
       "state": {
         "waiting": "Väntar på synkronisering",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} är installerad.",
     "upToDateMessage": "TalkMate {{version}} är den senaste versionen.",
     "updateReadyMessage": "TalkMate {{version}} är redo att installeras.",
-    "updateReadyWhenYouAre": "Den är klar när du är det.",
     "downloading": "Laddar ner... {{progress}}%",
     "installing": "Installerar...",
     "preparing": "Förbereder...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate är pausad",
-    "description": "Kortkommandon och mikrofonen är av tills du återupptar.",
     "resume": "Återuppta"
   },
   "licence": {

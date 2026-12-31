@@ -273,7 +273,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
     labelKey: "settings.general.privacyPolicy",
     category: "privacy",
-    innerKeys: ["settings.general.dailyCount"],
     keywords: "analytics daily installation count",
   },
   {

@@ -705,6 +705,7 @@
               "title": "30 days"
             }
           ],
+          "liveTranscription": false,
           "autoSend": false,
           "stepsLeft": 0,
           "computer": {
@@ -732,6 +733,7 @@
         "params": {
           "patch": {
             "keepRecordings": "one_day",
+            "liveTranscription": true,
             "autoSend": true
           }
         }
@@ -1102,12 +1104,12 @@
                 },
                 {
                   "id": "autocorrect",
-                  "title": "Auto-Correction",
+                  "title": "Auto-correction",
                   "on": true
                 },
                 {
                   "id": "lingoboard",
-                  "title": "AI Auto-Correction",
+                  "title": "AI auto-correction",
                   "on": true
                 },
                 {
@@ -1931,6 +1933,7 @@
             "title": "30 days"
           }
         ],
+        "liveTranscription": false,
         "autoSend": false,
         "stepsLeft": 0,
         "computer": {
@@ -2183,12 +2186,12 @@
               },
               {
                 "id": "autocorrect",
-                "title": "Auto-Correction",
+                "title": "Auto-correction",
                 "on": true
               },
               {
                 "id": "lingoboard",
-                "title": "AI Auto-Correction",
+                "title": "AI auto-correction",
                 "on": true
               },
               {

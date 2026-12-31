@@ -54,6 +54,10 @@ _Avoid_: Stop button, Stop dictation
 The ↑ beside the **Done Button** on the **Dictation Screen** while listening. It stops the dictation, inserts the text and presses Return. It shows only in a field whose Return key says send, go or search: a keyboard cannot tap an app's own send button.
 _Avoid_: Paste and send (the desktop's shortcut)
 
+**Live transcription**:
+The switch in Settings › Dictation, off by default. On, the words appear in the text field while the user speaks. Off, only the finished text goes in. It is separate from **Live**, which sets when an online provider hears the recording.
+_Avoid_: live preview, live text
+
 **Auto-send**:
 The switch in Settings › Dictation, off by default. On, Return is pressed after every dictation, in the fields where the **Send Button** shows.
 
@@ -112,7 +116,7 @@ _Avoid_: Disconnect, Unpair
 ## API keys
 
 **API keys**:
-The page in Settings where the user adds and removes their own OpenAI, Gemini or Claude key. It says what uses each key, and its Cost and privacy page says what a key costs and sends; the **Model Picker** chooses what uses it. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider.
+The page in Settings where the user adds and removes their own OpenAI, Gemini or Claude key. It says what uses each key; the **Model Picker** chooses what uses it. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider.
 _Avoid_: personal API, BYOK (in what the user reads)
 
 **Model Picker**:
@@ -126,7 +130,7 @@ The plan of the ChatGPT account the user signs in to, used for **AI Text Cleanup
 _Avoid_: ChatGPT key, ChatGPT login, subscription (in what the user reads)
 
 **Connect ChatGPT**:
-The sheet that connects the **ChatGPT plan**. It says what cleanup sends and what it never sends before anything is sent. Continue with ChatGPT opens OpenAI's sign-in in the system browser. When this device was connected before, it signs in to that account again, and Use a different account connects any other in its place. Signed in, the plan cleans up. The first time, the sheet says so with Got it; later sign-ins close it. Closed, declined or failed, nothing changes.
+The sheet that connects the **ChatGPT plan**. It says what goes to OpenAI before anything is sent. Continue with ChatGPT opens OpenAI's sign-in in the system browser. When this device was connected before, it signs in to that account again, and Use a different account connects any other in its place. Signed in, the plan cleans up. The first time, the sheet says so with Got it; later sign-ins close it. Closed, declined or failed, nothing changes.
 
 **Transcription**:
 How Gemini handles live speech and recordings. **Smart** is the default. Gemini cleans up the words and can follow spoken edits in the same request. **Verbatim** lets the user choose a separate cleanup model or turn off **AI Text Cleanup**. A **Connected Computer** uses its own choice.

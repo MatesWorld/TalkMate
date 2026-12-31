@@ -96,3 +96,37 @@ export function wholeLineStatus(line: Pick<WholeLine, 'state' | 'failure' | 'siz
 
 export const removeModelTitle = (line: Pick<WholeLine, 'installedSizeText'>) =>
   line.installedSizeText ? `Remove model (${line.installedSizeText})` : 'Remove model';
+
+/** What each bundled notice is about, for its row and page in About › Acknowledgements. */
+const noticeTitles: Record<string, string> = {
+  'Emoji-index.txt': 'Emoji index',
+  'FluidAudio-LICENSE.txt': 'FluidAudio',
+  'Hex-LICENSE.txt': 'Hex',
+  'Icons-LICENSES.txt': 'Icons',
+  'Inter-LICENSE.md': 'Inter',
+  'Keyboard-data.txt': 'Keyboard data',
+  'Lingoboard.txt': 'Lingoboard',
+  'NemoTextProcessing-LICENSE.md': 'NeMo Text Processing',
+  'Newsreader-LICENSE.md': 'Newsreader',
+  'NoteEditor-LICENSES.txt': 'Note editor',
+  'Rust-LICENSES.txt': 'Rust libraries',
+  'Screens-LICENSES.txt': 'Screen components',
+  'Typing-context-model.txt': 'Typing context model',
+  'Typing-model.txt': 'Typing model',
+  'Unicode-LICENSE.txt': 'Unicode',
+  'cleanup-LICENSE': 'S1-mini licence',
+  'cleanup-README.txt': 'S1-mini details',
+  'cohere-transcribe-2-LICENSE.txt': 'Cohere Transcribe 2 licence',
+  'cohere-transcribe-2-NOTICE.txt': 'Cohere Transcribe 2 notice',
+  'fastcluster-LICENSE.md': 'fastcluster',
+  'fluid-speech-pro-LICENSE.txt': 'Fluid Speech Pro licence',
+  'fluid-speech-pro-NOTICE.txt': 'Fluid Speech Pro notice',
+  'json-LICENSE.txt': 'JSON for Modern C++',
+  'llama.cpp-LICENSE.txt': 'llama.cpp',
+  'minidictate-01-LICENSE': 'MiniDictate 01 licence',
+  'minidictate-01-NOTICE': 'MiniDictate 01 notice',
+  'vbx-LICENSE.md': 'VBx',
+};
+
+/** A notice's plain name. A newer app can ship one these screens don't know yet, which keeps its file name. */
+export const noticeTitle = (file: string) => noticeTitles[file] ?? file;

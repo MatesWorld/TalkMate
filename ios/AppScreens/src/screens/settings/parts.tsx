@@ -53,9 +53,9 @@ export function ReadyRow({ text }: { text: string }) {
 }
 
 /** Small print that stands on the page, in line with the cards' text. */
-export function Footnote({ text }: { text: string }) {
+export function Footnote({ text, error }: { text: string; error?: boolean }) {
   return (
-    <Txt font={sans('footnote')} color={palette.muted} style={styles.footnote}>
+    <Txt font={sans('footnote')} color={error ? palette.error : palette.muted} style={styles.footnote}>
       {text}
     </Txt>
   );

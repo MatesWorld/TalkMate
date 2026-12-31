@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { PromoBody, PromoSlab, HeadlineText } from "../../shared/PromoSlab";
+import { PromoSlab, HeadlineText } from "../../shared/PromoSlab";
 
 /** The example terms the promo offers; brand names, so never translated. */
 const SUGGESTIONS = ["TalkMate", "ChatGPT", "Reddit", "macOS"];
@@ -18,14 +18,10 @@ export const VocabularyPromoBanner: React.FC<{
   return (
     <PromoSlab backdrop="personalVocabulary" onHide={onHide}>
       <h2 className="text-heading-1 text-text-on-ink">
-        {/* The product's name is never translated. */}
-        {/* eslint-disable-next-line i18next/no-literal-string */}
-        <span>TalkMate</span>
-        <HeadlineText text={t("talkmateUi.personalVocabulary.promo.learns")} />
+        <HeadlineText
+          text={t("talkmateUi.personalVocabulary.promo.headline")}
+        />
       </h2>
-      <PromoBody maxWidth={660}>
-        {t("talkmateUi.personalVocabulary.promo.body")}
-      </PromoBody>
       <div className="flex flex-wrap gap-2.5 pt-6">
         {SUGGESTIONS.map((term) => (
           <button

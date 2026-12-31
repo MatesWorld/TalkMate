@@ -319,9 +319,9 @@ In Usage, show costs with two decimals. Below one cent, show up to four.
 
 The prompt for a ready update shows the Hillside picture
 (`meadow-welcome.webp`) edge to edge at the top, from the hilltops down to
-the daisies. Below it, centred: "Update available", "It's ready when you
-are." and the buttons. No version number, list of changes or animation in
-the picture, and the picture is not dimmed in dark mode.
+the daisies. Below it, centred: "Update available" and the buttons. No
+version number, list of changes or animation in the picture, and the
+picture is not dimmed in dark mode.
 
 - **Desktop.** A 440px dialog. "Not now" is a quiet text button, then the
   primary "Update & restart". No button starts focused.

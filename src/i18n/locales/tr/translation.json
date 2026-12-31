@@ -30,8 +30,7 @@
       "empty": "Henüz kelime yok",
       "suggestedBadge": "TalkMate bunu diktenizden önerdi",
       "promo": {
-        "learns": " *sizin* kelimelerinizi öğrenir",
-        "body": "Adları, jargonu ve kısaltmaları bir kez ekleyin. TalkMate bundan sonra hep aynı şekilde yazar.",
+        "headline": "Adları, *jargonu* ve kısaltmaları ekleyin",
         "addThisTerm": "Bu terimi ekle",
         "reopen": "Vocabulary hakkında daha fazlası"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Başka bir arama deneyin.",
       "promo": {
         "headline": "Bir kelime söyle veya yaz, tüm ifadeyi ekle",
-        "body": "Sık yazdığın ifadeleri kaydet. Sonra bunları eklemek için bir kelime söylemen veya yazman yeterli.",
         "addThisShortcut": "Bu kısayolu ekle",
         "reopen": "Kısayollar hakkında daha fazla bilgi"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "Henüz not yok",
       "promo": {
         "headline": "*Sesli* düşünün, kayıtlı kalsın",
-        "body": "Bir fikri ya da planı sesli anlatın. TalkMate onu not olarak saklar.",
         "startThisNote": "Bu nota başla",
         "reopen": "Notlar hakkında daha fazlası"
       },
@@ -241,7 +238,6 @@
     "share": "Pay",
     "empty": "Bu dönemde bulut etkinliği yok.",
     "error": "Kullanım yüklenemedi. Yenilemeyi deneyin.",
-    "rates": "Standart API ücretleriyle USD. Abonelikler ve fiyatı bilinmeyen modeller hariç.",
     "pastDay": "Son 24 saat",
     "period": "Dönem",
     "metric": "Ölçü",
@@ -249,7 +245,6 @@
     "allProviders": "Tüm sağlayıcılar",
     "noProviders": "Sağlayıcı yok",
     "close": "Kapat (Esc)",
-    "about": "API tahmini hakkında",
     "subscription": "Abonelik",
     "tokenCount": "{{value}} token",
     "audioMinuteCount": "{{value}} ses dakikası",
@@ -453,7 +448,6 @@
       "title": "Genel",
       "privacy": "Gizlilik",
       "privacyPolicy": "Gizlilik politikası",
-      "dailyCount": "TalkMate, günlük etkin kurulumları saymak için gettalkmate.com adresine rastgele bir kimlik gönderir. Cloudflare bu kimliği ve gönderim zamanını üç ay saklar. Dikte içeriği ve şirket bilgileri sayıma dahil edilmez.",
       "shortcut": {
         "errors": {
           "set": "Kısayol ayarlanamadı: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} daha"
       },
       "learnVocabulary": {
-        "title": "Düzeltmelerden öğren",
-        "description": "Buluttaki Cleanup, düzeltmeleri sağlayıcınıza gönderebilir ve kredi kullanabilir."
+        "title": "Düzeltmelerden öğren"
       },
       "contextAwareness": {
         "title": "Bağlam farkındalığı",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Etkin pencere görüntüsünü gönder",
-        "description": "GPT-Realtime-2.1 kullanılırken etkin pencerenin bellekteki görüntüsünü OpenAI’ye gönderir (Ekran metni açıkken Write for me dahil). Parola alanlarını ve algılanan gizli bilgileri atlar."
+        "description": "Yalnızca GPT-Realtime-2.1 ile."
       },
       "showTalkmateBar": "TalkMate Bar'ı her zaman göster",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Ses kayıtlarını sakla",
-        "description": "Transkripsiyonlar kayıtlı kalır.",
         "options": {
           "one_day": "1 gün",
           "three_days": "3 gün",
@@ -547,10 +539,7 @@
         "title": "Yazarken kısayollar",
         "off": "Kapalı",
         "suggest_only": "Yalnızca öner",
-        "expand_on_space": "Boşlukla genişlet",
-        "offDescription": "Kısayollar yalnızca konuşurken çalışır.",
-        "suggest_onlyDescription": "Eklemek için bir öneriye tıkla.",
-        "expand_on_spaceDescription": "Eklemek için Boşluk tuşuna bas veya bir öneriye tıkla."
+        "expand_on_space": "Boşlukla genişlet"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "Dikteyi bitirir, yapıştırdıktan sonra Enter’a basar"
       },
       "alwaysPasteAndSend": {
-        "title": "Her zaman yapıştır ve gönder",
-        "description": "Her dikteden sonra Enter'a bas"
+        "title": "Her zaman yapıştır ve gönder"
       },
       "add": "Başka bir kısayol tuşu ekle",
       "changeShortcut": "Kısayol tuşunu değiştir",
@@ -715,14 +703,12 @@
         "speechModel": "Konuşma modeli",
         "cleanupModel": "Cleanup modeli",
         "effort": "Efor",
-        "geminiTiming": "Live, kelimeleri siz konuşurken gösterir (en fazla 10 dakika). Daha uzun kayıtları kayıt bitince yazıya dökmek için Gemini Transcribe 1’i seçin.",
-        "timing": "Live modeller kelimeleri siz konuşurken gösterir. Diğer modeller kayıt bitince yazıya döker.",
+        "geminiTiming": "Live 10 dakikayla sınırlıdır.",
         "transcription": "Transkripsiyon",
-        "smartTip": "Aynen, sözlerinizi olduğu gibi bırakır ve Cleanup’ı seçmenize izin verir. Akıllı, metni sizin için düzeltir.",
         "verbatim": "Aynen",
         "smart": "Akıllı",
         "delay": "Canlı metin gecikmesi",
-        "delayTip": "Düşük değerde kelimeler daha çabuk görünür. Yüksek değer doğruluğu artırabilir.",
+        "delayTip": "Yüksek değer doğruluğu artırabilir.",
         "minimal": "En düşük",
         "low": "Düşük",
         "medium": "Orta",
@@ -742,17 +728,14 @@
         "replace": "Değiştir",
         "enter": "API anahtarı girin",
         "key": "API anahtarı",
-        "billing": "API kullanımı ayrıca faturalandırılır. Krediler bitince ücret alınabilir.",
-        "confirmRemove": "Bu anahtar bu bilgisayardan kaldırılsın mı? Konuşma ve Cleanup bundan etkilenir.",
+        "confirmRemove": "Bu anahtar kaldırılsın mı?",
         "remove": "Kaldır",
         "cancel": "İptal",
         "save": "Kaydet",
         "checking": "Anahtar {{provider}} ile doğrulanıyor…",
         "checkingShort": "Doğrulanıyor…",
         "keptKey": "Kayıtlı anahtarınız değişmedi.",
-        "locked": "GPT-6.3 Astra, Düşük eforla hem yazıya döker hem düzeltir.",
-        "realtimeLocked": "GPT-Realtime-2.1; sözlüğünüzü, Bağlam farkındalığı açıkken etkin pencere metnini ve yalnızca Etkin pencere görüntüsünü gönder de açıksa bellekteki pencere görüntüsünü kullanarak metni tek adımda yazar ve düzenler.",
-        "gem": "Antigravity hem yazıya döker hem düzeltir."
+        "setBy": "{{model}} belirler"
       },
       "title": "Yapay Zekâ Modelleri",
       "speech": "Konuşma",
@@ -769,7 +752,6 @@
       "onThisComputer": "Bu bilgisayarda",
       "fromYourSubscription": "Aboneliğinizden",
       "off": "Kapalı",
-      "offDetails": "Sözleriniz söylediğiniz gibi yazılır.",
       "languagesCount_one": "{{count}} dil",
       "languagesCount_other": "{{count}} dil",
       "advanced": "Gelişmiş ayarlar",
@@ -796,13 +778,6 @@
         "Writing style": "Yazı stili",
         "Varies": "Değişir"
       },
-      "speedNotes": {
-        "emberon2": "Tahmini hız · kısa örneklerde yaklaşık 40 ms. Bilgisayara göre değişir.",
-        "s1Mini": "Tahmini hız · kısa örneklerde yaklaşık 52 ms. Bilgisayara göre değişir.",
-        "chatgpt": "Tahmini hız · kısa örneklerde yaklaşık 2 sn. Modele ve bağlantıya göre değişir.",
-        "codex": "Tahmini hız · kısa örneklerde yaklaşık 4,5 sn. Modele ve bağlantıya göre değişir.",
-        "chatPlan": "Tahmini hız. Modele ve bağlantıya göre değişir."
-      },
       "problems": {
         "failed": "Bir şeyler ters gitti",
         "starting": "Yapay zekâ modelleri hâlâ başlatılıyor. Birazdan tekrar deneyin.",
@@ -826,7 +801,6 @@
           "message": "Bu bilgisayardaki Claude Code oturumunuz da kapanır."
         },
         "cleanupLocked": "Cleanup’ı değiştirmek için Konuşma’yı değiştirin.",
-        "codexEstimateNote": "GPT‑6.3 Astra tahmini · 10 kısa İngilizce klip · yaklaşık 4,6 sn · 143 kelimede 2 hatalı kelime. Hız bağlantıya göre değişir.",
         "codexTestedLanguages": "Test edilen diller",
         "update": {
           "action": "Şimdi güncelle",
@@ -891,7 +865,7 @@
         "remove": "Kaldır",
         "removeDevice": "{{name}} cihazını kaldır",
         "confirmRemove": "{{name}} kaldırılsın mı?",
-        "removeNote": "İki cihaz da verilerini korur. Yeniden eşitlemek için yeni bir kodla eşleyin."
+        "removeNote": "İki cihaz da verilerini korur."
       },
       "state": {
         "waiting": "Eşitleme bekleniyor",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} yüklü.",
     "upToDateMessage": "TalkMate {{version}} en güncel sürüm.",
     "updateReadyMessage": "TalkMate {{version}} yüklenmeye hazır.",
-    "updateReadyWhenYouAre": "Siz hazır olduğunuzda o da hazır.",
     "downloading": "İndiriliyor... %{{progress}}",
     "installing": "Yükleniyor...",
     "preparing": "Hazırlanıyor...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate duraklatıldı",
-    "description": "Sürdürene kadar kısayol tuşları ve mikrofon kapalı.",
     "resume": "Sürdür"
   },
   "licence": {

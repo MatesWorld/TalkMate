@@ -147,10 +147,10 @@ test("the explanation stays visible under the setting and describes its switch",
 }) => {
   await openPrivacy(page, "windows");
 
-  const hint = page.getByText(/^Cloud cleanup may send corrections/);
+  const hint = page.getByText(/^Use names and spellings from the active/);
   await expect(hint).toBeVisible();
   await expect(
-    page.getByRole("switch", { name: "Learn from corrections" }),
+    page.getByRole("switch", { name: "Context awareness" }),
   ).toHaveAccessibleDescription(await hint.innerText());
 });
 

@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   cleanupSummary,
@@ -7,6 +9,7 @@ import {
   downloadProblem,
   modelCorner,
   modelState,
+  noticeTitle,
   percent,
   removeModelTitle,
   savedKeysSummary,
@@ -79,4 +82,11 @@ test('smart context autocorrect', () => {
   expect(wholeLineStatus({ ...line, state: 'failed', failure: 'Check your connection' })).toBe('Check your connection');
   expect(removeModelTitle({ installedSizeText: '212 MB' })).toBe('Remove model (212 MB)');
   expect(removeModelTitle({ installedSizeText: null })).toBe('Remove model');
+});
+
+test('every notice in the app has a plain name', () => {
+  const files = readdirSync(join(import.meta.dir, '../../../../Resources/Notices'));
+  expect(files.length).toBeGreaterThan(0);
+  expect(files.filter((file) => noticeTitle(file) === file)).toEqual([]);
+  expect(new Set(files.map(noticeTitle)).size).toBe(files.length);
 });

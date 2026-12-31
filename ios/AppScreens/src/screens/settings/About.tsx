@@ -10,6 +10,7 @@ import { canFollowPreview, createTapCounter, followPreview, leavePreview, update
 import { LinkRow, LoadState, Screen, SettingsCard, Txt, Wordmark } from '../../ui';
 import { Column, useChange } from './parts';
 import type { SettingsRoutes } from './routes';
+import { noticeTitle } from './words';
 
 /** `LogoBars.shape`: short, tall, tallest, tall, short. */
 const bars = [0.35, 0.7, 1, 0.7, 0.35];
@@ -113,11 +114,16 @@ export function Notices() {
   if (!about.data) return <LoadState of={[about]} />;
   return (
     <Screen>
-      <Column gap={24} top={16}>
+      <Column gap={24}>
         <SettingsCard>
           <Txt style={styles.credits}>{credits}</Txt>
           {about.data.notices.map((name) => (
-            <LinkRow key={name} title={name} icon="chevron-right" onPress={() => nav.open('notice', { name })} />
+            <LinkRow
+              key={name}
+              title={noticeTitle(name)}
+              icon="chevron-right"
+              onPress={() => nav.open('notice', { name })}
+            />
           ))}
         </SettingsCard>
       </Column>

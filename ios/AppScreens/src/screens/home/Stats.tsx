@@ -18,42 +18,64 @@ import {
 /** What VoiceOver skips: the cards' numbers say what the drawings show. */
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
-/** The desktop's stats rail: today, the last seven days, and the streak, each on its own card. */
-export function StatsColumn({ stats, onUsage }: { stats: DictationStats; onUsage: () => void }) {
+/**
+ * The desktop's stats rail: today, the last seven days, and the streak, each on its own card.
+ * `cell`, a larger calendar cell, puts the streak beside the other two, for a portrait iPad.
+ */
+export function StatsColumn({ stats, onUsage, cell }: { stats: DictationStats; onUsage: () => void; cell?: number }) {
+  const wide = cell !== undefined;
+  const today = (
+    <View style={styles.card}>
+      <StatLine title="Today" words={stats.today.words} dictations={stats.today.dictations} />
+    </View>
+  );
+  const week = (
+    <View style={[styles.card, wide && styles.fill]}>
+      <StatLine title="Last 7 days" words={stats.weekWords} dictations={stats.weekDictations} />
+      <WeekBars days={stats.week} />
+      <View style={styles.rule}>
+        <Divider />
+      </View>
+      <Press feel="plain" onPress={onUsage} style={styles.usage}>
+        <Txt font={sans('subheadline', 'medium')} style={styles.fill}>
+          Cloud usage
+        </Txt>
+        <Icon name="chevron-right" size={15} color={palette.muted} />
+      </Press>
+    </View>
+  );
+  const streak = (
+    <View style={[styles.card, wide && styles.fill]}>
+      <View style={styles.streak}>
+        <Txt font={sans('title3', 'medium')} tracking={-0.16} style={styles.fill}>
+          {stats.currentStreak}-day streak
+        </Txt>
+        <Txt font={sans('caption1', 'medium')} color={palette.whisper} tabular>
+          Best {stats.bestStreak}
+        </Txt>
+      </View>
+      <View style={[styles.calendar, wide && styles.fill]}>
+        <Heatmap days={stats.activity} cell={cell ?? narrowCell} />
+        <HeatmapKey />
+      </View>
+    </View>
+  );
+  if (wide) {
+    return (
+      <View style={styles.pair}>
+        <View style={[styles.column, styles.fill]}>
+          {today}
+          {week}
+        </View>
+        <View style={styles.fill}>{streak}</View>
+      </View>
+    );
+  }
   return (
     <View style={styles.column}>
-      <View style={styles.card}>
-        <StatLine title="Today" words={stats.today.words} dictations={stats.today.dictations} />
-      </View>
-      <View style={styles.card}>
-        <StatLine title="Last 7 days" words={stats.weekWords} dictations={stats.weekDictations} />
-        <WeekBars days={stats.week} />
-        <View style={styles.rule}>
-          <Divider />
-        </View>
-        <Press feel="plain" onPress={onUsage} style={styles.usage}>
-          <Txt font={sans('subheadline', 'medium')} style={styles.fill}>
-            Cloud usage
-          </Txt>
-          <Icon name="chevron-right" size={15} color={palette.muted} />
-        </Press>
-      </View>
-      <View style={styles.card}>
-        <View style={styles.streak}>
-          <Txt font={sans('title3', 'medium')} tracking={-0.16} style={styles.fill}>
-            {stats.currentStreak}-day streak
-          </Txt>
-          <Txt font={sans('caption1', 'medium')} color={palette.whisper} tabular>
-            Best {stats.bestStreak}
-          </Txt>
-        </View>
-        {/* Five weeks leave room for the key beside them on a phone. Where they do not, the key
-            goes under the calendar. */}
-        <View style={styles.calendar}>
-          <Heatmap days={stats.activity} />
-          <HeatmapKey />
-        </View>
-      </View>
+      {today}
+      {week}
+      {streak}
     </View>
   );
 }
@@ -78,14 +100,14 @@ function StatLine({ title, words, dictations }: { title: string; words: number; 
   );
 }
 
-/** Seven bars, oldest first: today in bright green, every other day with words in soft green. */
+/** Seven bars, oldest first: today in bright green and every other day in soft green, once they have words. */
 function WeekBars({ days }: { days: readonly Day[] }) {
   const most = Math.max(...days.map((day) => day.words), 1);
   return (
     <View style={styles.bars} {...hidden}>
       {days.map((day, index) => {
         const today = index === days.length - 1;
-        const fill = today ? palette.chart : day.words > 0 ? palette.chartMuted : palette.barIdle;
+        const fill = day.words === 0 ? palette.barIdle : today ? palette.chart : palette.chartMuted;
         return (
           <View key={day.date} style={styles.day}>
             <View style={styles.plot}>
@@ -105,7 +127,7 @@ function WeekBars({ days }: { days: readonly Day[] }) {
   );
 }
 
-const cell = 22;
+const narrowCell = 22;
 const gap = 5;
 /** An even ramp of the graph green, as on the desktop. */
 const levels = [palette.heatEmpty, wash('chart', 0.25), wash('chart', 0.55), palette.chart];
@@ -116,7 +138,7 @@ const label = sans('caption2');
  * with the months and three weekdays. It shows five weeks, not the desktop's ten, because
  * history is kept for 30 days on iPhone, so the earliest days of the first week can stay empty.
  */
-function Heatmap({ days }: { days: readonly Day[] }) {
+function Heatmap({ days, cell }: { days: readonly Day[]; cell: number }) {
   const columns = weekColumns(days);
   const months = monthLabels(columns);
   const today = days[days.length - 1];
@@ -124,7 +146,7 @@ function Heatmap({ days }: { days: readonly Day[] }) {
     <View style={styles.heatmap} {...hidden}>
       <View style={styles.weekdays}>
         {rowLabels().map((letter, row) => (
-          <View key={row} style={styles.weekday}>
+          <View key={row} style={[styles.weekday, { height: cell }]}>
             <Txt font={label} color={palette.whisper}>
               {letter}
             </Txt>
@@ -135,7 +157,7 @@ function Heatmap({ days }: { days: readonly Day[] }) {
       <View style={styles.weeks}>
         {columns.map((column, index) => (
           <View key={column[0]!.date} style={styles.week}>
-            <View style={styles.month}>
+            <View style={{ width: cell }}>
               {/* Keeps the line's height; the name itself may run over the next weeks. */}
               <Txt font={label}> </Txt>
               {months[index] ? (
@@ -145,7 +167,10 @@ function Heatmap({ days }: { days: readonly Day[] }) {
               ) : null}
             </View>
             {column.map((day) => (
-              <View key={day.date} style={[styles.square, { backgroundColor: levels[heatLevel(day.words)] }]}>
+              <View
+                key={day.date}
+                style={[styles.square, { width: cell, height: cell, backgroundColor: levels[heatLevel(day.words)] }]}
+              >
                 {/* Concentric with the cell: its corner plus the ring's outset. */}
                 {day === today ? <View style={styles.ring} /> : null}
               </View>
@@ -177,6 +202,7 @@ function HeatmapKey() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   column: { gap: 16 },
+  pair: { flexDirection: 'row', gap: 16 },
   // On the plain surface, as on the desktop, where empty heatmap days stay visible.
   card: { ...card(corner.card, palette.surface), padding: 20 },
   words: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingTop: 14 },
@@ -199,13 +225,12 @@ const styles = StyleSheet.create({
   },
   heatmap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   weekdays: { gap },
-  weekday: { height: cell, alignItems: 'center', justifyContent: 'center' },
+  weekday: { alignItems: 'center', justifyContent: 'center' },
   weeks: { flexDirection: 'row', alignItems: 'flex-start', gap },
   week: { gap },
-  month: { width: cell },
   // Wide enough for any month's name at any text size.
   monthName: { position: 'absolute', left: 0, top: 0, width: 400 },
-  square: { width: cell, height: cell, borderRadius: corner.small, borderCurve: 'continuous' },
+  square: { borderRadius: corner.small, borderCurve: 'continuous' },
   ring: {
     position: 'absolute',
     top: -2.5,

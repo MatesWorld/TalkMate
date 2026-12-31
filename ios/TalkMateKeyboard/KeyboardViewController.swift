@@ -95,6 +95,7 @@ final class KeyboardViewController: UIInputViewController {
     /// rather than replacing a marked range; stay final-only there.
     private var nonMarkingDocuments: Set<UUID> = []
     private var draft: DictationDraft?
+    private var pendingCancelDraft = false
     private struct FinalOnlyField: Equatable {
         let document: UUID?
         let proxy: ObjectIdentifier
@@ -528,7 +529,7 @@ final class KeyboardViewController: UIInputViewController {
         cancelReturnSelection()
         stopReturnSelection()
         finishReturnMark()
-        cancelDraft()
+        cancelDraft(deferIfAwaitingSelection: false)
         isVisible = false
         frameCheck?.cancel()
         frameReader = nil
@@ -820,7 +821,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether live preview is allowed for this dictation, even while a recent
     /// `setMarkedText` call is still settling through UIKit.
     private var canPreviewField: Bool {
-        guard localInsertion, allowsDraft, let draft, draft.active else { return false }
+        guard localInsertion, allowsDraft, !pendingCancelDraft, let draft, draft.active else { return false }
         let field = draft.original
         return draft.marked || !textDocumentProxy.hasText || !field.before.isEmpty || !field.after.isEmpty || !field.selection.isEmpty
     }
@@ -832,6 +833,7 @@ final class KeyboardViewController: UIInputViewController {
     private func beginDraft() {
         settling?.cancel()
         settling = nil
+        pendingCancelDraft = false
         localInsertion = true
         dictationDocument = documentID
         learn(from: dictationWatch.finish())
@@ -863,6 +865,10 @@ final class KeyboardViewController: UIInputViewController {
         let field = draftField
         let ok = draft.noteHostChange(isSelection: isSelection, in: field)
         recordNonMarkingIfNeeded(draft)
+        if pendingCancelDraft {
+            if !draft.awaitingSelectionClose() { cancelDraft(deferIfAwaitingSelection: false) }
+            return
+        }
         guard ok, draft.marked else {
             if !draft.active, localText != nil { deliverLocal() }
             return
@@ -880,6 +886,10 @@ final class KeyboardViewController: UIInputViewController {
 
     private func checkDraft() {
         guard let draft else { return }
+        if pendingCancelDraft {
+            if !draft.awaitingSelectionClose() { cancelDraft(deferIfAwaitingSelection: false) }
+            return
+        }
         let field = draftField
         let ok = draft.verify(field)
         recordNonMarkingIfNeeded(draft)
@@ -892,7 +902,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func showDraft(_ text: String, beforeCleanup: Bool) {
-        guard let draft else { return }
+        guard !pendingCancelDraft, let draft else { return }
         let field = draftField
         let verified = draft.verify(field)
         recordNonMarkingIfNeeded(draft)
@@ -909,11 +919,24 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func cancelDraft() {
+    private func cancelDraft(deferIfAwaitingSelection: Bool = true) {
         settling?.cancel()
         settling = nil
         finalOnly = nil
-        guard let draft else { return }
+        guard let draft else {
+            pendingCancelDraft = false
+            return
+        }
+        if deferIfAwaitingSelection, isVisible, draft.awaitingSelectionClose() {
+            pendingCancelDraft = true
+            settling = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled, let self, self.pendingCancelDraft else { return }
+                self.cancelDraft(deferIfAwaitingSelection: false)
+            }
+            return
+        }
+        pendingCancelDraft = false
         self.draft = nil
         guard let original = draft.cancel(in: draftField) else { return }
         textDocumentProxy.setMarkedText(original, selectedRange: NSRange(location: 0, length: original.utf16.count))
@@ -921,7 +944,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func deliverLocal() {
-        guard let pending = localText, isVisible, !keysHeld else { return }
+        guard let pending = localText, isVisible, !keysHeld, !pendingCancelDraft else { return }
         if let draft {
             let verified = draft.verify(draftField)
             recordNonMarkingIfNeeded(draft)

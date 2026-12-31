@@ -217,15 +217,41 @@ struct DictationDraftTests {
         #expect(!neverClosed.finish(in: probed(ncFirst.text), now: t0 + .milliseconds(35)))
         #expect(!neverClosed.active)
 
-        // An unbracketed standalone tap must never defer delivery.
-        let standaloneTap = DictationDraft(field())
-        let stFirst = try #require(standaloneTap.preview("Hello", milliseconds: nil, in: field(), now: t0))
+        // An unbracketed standalone tap must never defer delivery or cancellation.
+        let standaloneTap = DictationDraft(field("old"))
+        let stFirst = try #require(standaloneTap.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
         #expect(standaloneTap.noteHostChange(isSelection: false, in: probed(stFirst.text), now: t0 + .milliseconds(5)))
         _ = try #require(standaloneTap.advanceCaret(in: probed(stFirst.text), now: t0 + .milliseconds(5)))
         #expect(standaloneTap.noteHostChange(isSelection: false, in: marked(stFirst.text), now: t0 + .milliseconds(10)))
         standaloneTap.noteHostWillChange(isSelection: true)
         #expect(!standaloneTap.awaitingSelectionClose(at: t0 + .milliseconds(11)))
+        #expect(standaloneTap.cancel(in: marked(stFirst.text)) == nil)
         #expect(!standaloneTap.finish(in: marked(stFirst.text), now: t0 + .milliseconds(11)))
+
+        // Cancellation arriving between textDidChange and closing selectionDidChange defers via
+        // awaitingSelectionClose(at:) and cleanly restores the original selection once closed.
+        let deferredCancel = DictationDraft(field("old"))
+        let dcFirst = try #require(deferredCancel.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        deferredCancel.noteHostWillChange(isSelection: true)
+        deferredCancel.noteHostWillChange(isSelection: false)
+        #expect(deferredCancel.noteHostChange(isSelection: false, in: probed(dcFirst.text), now: t0 + .milliseconds(5)))
+        #expect(deferredCancel.awaitingSelectionClose(at: t0 + .milliseconds(6)))
+        #expect(deferredCancel.noteHostChange(isSelection: true, in: probed(dcFirst.text), now: t0 + .milliseconds(7)))
+        #expect(!deferredCancel.awaitingSelectionClose(at: t0 + .milliseconds(8)))
+        #expect(deferredCancel.cancel(in: probed(dcFirst.text)) == "old")
+        #expect(!deferredCancel.active)
+
+        // If the closing selectionDidChange never arrives before the bounded window expires,
+        // deferred cancellation stops waiting and refuses to restore over an unresolved change.
+        let timedOutCancel = DictationDraft(field("old"))
+        let tcFirst = try #require(timedOutCancel.preview("Hello", milliseconds: nil, in: field("old"), now: t0))
+        timedOutCancel.noteHostWillChange(isSelection: true)
+        timedOutCancel.noteHostWillChange(isSelection: false)
+        #expect(timedOutCancel.noteHostChange(isSelection: false, in: probed(tcFirst.text), now: t0 + .milliseconds(5)))
+        #expect(timedOutCancel.awaitingSelectionClose(at: t0 + .milliseconds(10)))
+        #expect(!timedOutCancel.awaitingSelectionClose(at: t0 + .milliseconds(35)))
+        #expect(timedOutCancel.cancel(in: probed(tcFirst.text)) == nil)
+        #expect(!timedOutCancel.active)
     }
 
     @Test func pendingWriteTapBeforeTextCallbackAndBoundedContextNeverDuplicateOrAutoSend() throws {

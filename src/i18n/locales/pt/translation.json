@@ -363,6 +363,7 @@
         "microphone": "Microfone",
         "accessibility": "Acessibilidade",
         "input": "Digitação",
+        "ai": "Sua IA",
         "practice": "Prática"
       },
       "welcome": {
@@ -390,6 +391,15 @@
         "ask": "Deixe o TalkMate <0>digitar por você.</0>",
         "help": "Permita a entrada do teclado para o TalkMate digitar onde o cursor estiver.",
         "allow": "Permitir"
+      },
+      "ai": {
+        "ask": "Use sua <0>própria IA.</0>",
+        "ready": "{{name}} está <0>pronto.</0>",
+        "installAndSignIn": "Instalar e entrar",
+        "waiting": "Aguardando o navegador…",
+        "pasteCode": "Cole o código",
+        "openAgain": "Abrir o navegador novamente",
+        "connected": "Conectado"
       },
       "download": {
         "downloading": "Preparando <0>o ditado.</0>",

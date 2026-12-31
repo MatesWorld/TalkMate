@@ -354,6 +354,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Bedienungshilfen",
         "input": "Tippen",
+        "ai": "Deine KI",
         "practice": "Üben"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Lass TalkMate <0>für dich tippen.</0>",
         "help": "Erlaube Tastatureingaben, damit TalkMate dort tippen kann, wo dein Cursor ist.",
         "allow": "Erlauben"
+      },
+      "ai": {
+        "ask": "Nutze deine <0>eigene KI.</0>",
+        "ready": "{{name}} ist <0>bereit.</0>",
+        "installAndSignIn": "Installieren und anmelden",
+        "waiting": "Warten auf den Browser…",
+        "pasteCode": "Code einfügen",
+        "openAgain": "Browser erneut öffnen",
+        "connected": "Verbunden"
       },
       "download": {
         "downloading": "Diktat wird <0>vorbereitet.</0>",

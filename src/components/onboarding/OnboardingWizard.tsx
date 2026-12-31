@@ -14,6 +14,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useAiModelsStore } from "@/stores/aiModelsStore";
 import { unwrapCommand } from "@/lib/commandResult";
 import { logInternalError } from "@/lib/internalLog";
 import { BrandMark } from "../icons/TalkMateLogo";
@@ -21,6 +22,7 @@ import { Butterfly } from "./Butterfly";
 import { Copy, MeadowIcon, Scenes, type Scene } from "./Meadow";
 import { MicrophoneStep } from "./MicrophoneStep";
 import { PermissionStep } from "./PermissionStep";
+import { AiStep } from "./AiStep";
 import { DownloadStep } from "./DownloadStep";
 import { PracticeStep } from "./PracticeStep";
 import { useSetupModels } from "./useSetupModels";
@@ -41,7 +43,8 @@ interface OnboardingWizardProps {
   isCurrent?: () => boolean;
 }
 
-type StepKind = "mic" | "accessibility" | "input" | "download" | "practice";
+type StepKind =
+  "mic" | "accessibility" | "input" | "ai" | "download" | "practice";
 
 /** Must match `SETUP_DOWNLOAD_STEP` in window_presentation.rs. */
 const DOWNLOAD_ENTRY = 4;
@@ -56,6 +59,7 @@ const PLATFORMS: Record<OSKey, { permission?: "accessibility" | "input" }> = {
 const stepsFor = (os: OSKey): StepKind[] => [
   "mic",
   ...(PLATFORMS[os].permission ? [PLATFORMS[os].permission] : []),
+  "ai",
   "download",
   "practice",
 ];
@@ -65,6 +69,7 @@ const SCENE: Record<StepKind, Scene> = {
   mic: "mic",
   accessibility: "access",
   input: "access",
+  ai: "walk",
   download: "walk",
   practice: "practice",
 };
@@ -158,12 +163,15 @@ export default function OnboardingWizard({
       commands.initializeShortcuts(),
     ]).catch(() => {});
   }, [dictating]);
-  // The Downloading screen only shows while there is still something to wait for.
-  const skipsDownload = (target: number) =>
-    steps[target - 1] === "download" && models.ready;
+  // The Downloading screen only shows while there is still something to wait
+  // for. A paired computer's AI is its owner's to choose, on that computer.
+  const linked = useAiModelsStore((s) => !!s.status?.linked);
+  const skips = (target: number) =>
+    (steps[target - 1] === "download" && models.ready) ||
+    (steps[target - 1] === "ai" && linked);
   const go = (direction: 1 | -1) => {
     let target = step + direction;
-    if (skipsDownload(target)) target += direction;
+    while (skips(target)) target += direction;
     if (target > steps.length) void finish(steps[step - 1] === "practice");
     else setStep(Math.max(0, target));
   };
@@ -184,6 +192,8 @@ export default function OnboardingWizard({
     content = (
       <PermissionStep kind={kind} os={os} onNext={next} onBack={back} />
     );
+  } else if (kind === "ai") {
+    content = <AiStep onNext={next} onBack={back} />;
   } else if (kind === "download") {
     content = (
       <DownloadStep

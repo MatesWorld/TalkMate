@@ -354,6 +354,7 @@
         "microphone": "マイク",
         "accessibility": "アクセシビリティ",
         "input": "入力",
+        "ai": "あなたの AI",
         "practice": "練習"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "TalkMate に<0>入力を任せましょう。</0>",
         "help": "キーボード入力を許可すると、TalkMate がカーソルの位置に入力できます。",
         "allow": "許可"
+      },
+      "ai": {
+        "ask": "お使いの <0>AI を使いましょう。</0>",
+        "ready": "{{name}} の<0>準備ができました。</0>",
+        "installAndSignIn": "インストールしてサインイン",
+        "waiting": "ブラウザを待っています…",
+        "pasteCode": "コードを貼り付け",
+        "openAgain": "ブラウザをもう一度開く",
+        "connected": "接続済み"
       },
       "download": {
         "downloading": "音声入力を<0>準備中。</0>",

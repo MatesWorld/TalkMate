@@ -147,5 +147,8 @@ _Avoid_: Write Box, composer
 The whole first-run flow that sets TalkMate up, from the welcome to the practice dictation. The Help menu shows it as "Setup assistant". It is not the setup modal, which shows after an update.
 _Avoid_: onboarding screen, onboarding flow
 
+**Your AI**:
+The step of the **Setup Assistant**, and of setup on iPhone and iPad, headed "Bring your own AI", where the user can connect ChatGPT, Claude or Gemini with a subscription or an API key. TalkMate then picks the models itself: speech and cleanup in one request where the connection offers it, cleanup alone after local speech otherwise, and Fast where a model has it. Not now keeps local models. Everything it sets can be changed later in Settings.
+
 **Focused Insertion Snapshot**:
 The focused target, selection and nearby text. TalkMate captures it at dictation start for cleanup context and again just before pasting. On Windows, an app or webpage can handle a paste even when its text box lacks focus. If TalkMate cannot safely try the paste or detects no clipboard read, it shows the **Copy Fallback Modal**.

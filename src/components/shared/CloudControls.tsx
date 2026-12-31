@@ -73,11 +73,16 @@ export const combined = (
   (route === "openai_api" && realtime);
 export const available = (p: Provider, speech: boolean) =>
   p.ready && (!speech || api(p.id) || !!p.dictation_model);
-const groups = [
+/** Each brand's ways to connect, the plan before the API key. */
+export const groups = [
   ["chatgpt", "codex", "openai_api"],
   ["claude_code", "claude_api"],
   ["antigravity", "gemini_api"],
 ];
+/** What a way to connect is called beside its brand's others. */
+export const methodName = (id: string, t: (key: string) => string) =>
+  methods[id] ??
+  t(api(id) ? "settings.aiModels.cloud.key" : "usage.subscription");
 export function useRoutes<P extends Provider>(
   providers: P[],
   speech: boolean,
@@ -116,15 +121,7 @@ export function useRoutes<P extends Provider>(
           byText
           label={name}
           value={provider.id}
-          options={routes.map((p) => [
-            p.id,
-            methods[p.id] ??
-              t(
-                api(p.id)
-                  ? "settings.aiModels.cloud.key"
-                  : "usage.subscription",
-              ),
-          ])}
+          options={routes.map((p) => [p.id, methodName(p.id, t)])}
           change={(id) => {
             setBrowsing({ ...browsing, [name]: id });
             if (routes.some((p) => p.id === id && available(p, speech)))

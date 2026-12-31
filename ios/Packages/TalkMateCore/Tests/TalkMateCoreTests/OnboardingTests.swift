@@ -5,9 +5,15 @@ import Testing
     @Test func stepsPassOverWhatIsAlreadySetUp() {
         #expect(OnboardingStep.welcome.next(keyboardAdded: false, microphoneAllowed: false) == .keyboard)
         #expect(OnboardingStep.welcome.next(keyboardAdded: true, microphoneAllowed: false) == .microphone)
-        #expect(OnboardingStep.welcome.next(keyboardAdded: true, microphoneAllowed: true) == .firstDictation)
-        #expect(OnboardingStep.keyboard.next(keyboardAdded: true, microphoneAllowed: true) == .firstDictation)
-        #expect(OnboardingStep.microphone.next(keyboardAdded: true, microphoneAllowed: false) == .firstDictation)
+        #expect(OnboardingStep.welcome.next(keyboardAdded: true, microphoneAllowed: true) == .ai)
+        #expect(OnboardingStep.keyboard.next(keyboardAdded: true, microphoneAllowed: true) == .ai)
+        #expect(OnboardingStep.microphone.next(keyboardAdded: true, microphoneAllowed: false) == .ai)
+        #expect(OnboardingStep.ai.next(keyboardAdded: true, microphoneAllowed: true) == .firstDictation)
+    }
+
+    /// Someone part way through setup when TalkMate updates stays on the same screen.
+    @Test func aSavedStepKeepsItsScreen() {
+        #expect((0...5).map(OnboardingStep.init(rawValue:)) == [.welcome, .keyboard, .microphone, .firstDictation, .done, .ai])
     }
 
     @Test func onlyPeopleWithoutAWorkingKeyboardSeeSetup() {

@@ -471,3 +471,39 @@ export function cleanWithPlan(provider: string) {
   forgetWanted("text");
   return commands.changeAiModelsSettings({ cleanup_provider: provider });
 }
+
+/** Uses `id`, a provider the user just connected in setup, for all it can do.
+    One that transcribes does so, and where it cleans up in the same pass it
+    does that too. Speech stays on the computer with the rest: ChatGPT's and
+    Claude's plans take no audio, and Codex is slower at it than the local
+    models. Cleanup is also set apart from speech, so it stays when speech
+    goes back to the computer. */
+export async function connectProvider(
+  id: string,
+): Promise<AiModelsError | null> {
+  forgetWanted("text");
+  const cleanup = failure(
+    await commands.changeAiModelsSettings({
+      cleanup_provider: id,
+      ...(id === "openai_api" && {
+        cloud: { openai_realtime: true, openai_batch: false },
+      }),
+      ...(id === "gemini_api" && {
+        cloud: { smart: true, gemini_batch: false },
+      }),
+    }),
+  );
+  if (cleanup) return cleanup;
+  const { status } = useAiModelsStore.getState();
+  const transcribes =
+    id === "openai_api" ||
+    id === "gemini_api" ||
+    (id === "antigravity" &&
+      !!status?.text.find((provider) => provider.id === id)?.dictation_model);
+  if (transcribes) return setCloudSpeech(id as CloudSpeech);
+  const route = speechRoute(
+    status,
+    useSettingsStore.getState().settings?.cloud_speech,
+  );
+  return route && route !== "local" ? setCloudSpeech(null) : null;
+}

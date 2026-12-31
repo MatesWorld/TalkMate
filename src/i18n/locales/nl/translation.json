@@ -354,6 +354,7 @@
         "microphone": "Microfoon",
         "accessibility": "Toegankelijkheid",
         "input": "Typen",
+        "ai": "Jouw AI",
         "practice": "Oefenen"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Laat TalkMate <0>voor je typen.</0>",
         "help": "Sta toetsenbordinvoer toe, zodat TalkMate kan typen waar je cursor staat.",
         "allow": "Toestaan"
+      },
+      "ai": {
+        "ask": "Gebruik je <0>eigen AI.</0>",
+        "ready": "{{name}} is <0>klaar.</0>",
+        "installAndSignIn": "Installeren en inloggen",
+        "waiting": "Wachten op browser…",
+        "pasteCode": "Plak de code",
+        "openAgain": "Browser opnieuw openen",
+        "connected": "Verbonden"
       },
       "download": {
         "downloading": "Dicteren wordt <0>voorbereid.</0>",

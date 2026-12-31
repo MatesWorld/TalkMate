@@ -354,6 +354,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Tilgængelighed",
         "input": "Skrivning",
+        "ai": "Din AI",
         "practice": "Øv"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Lad TalkMate <0>skrive for dig.</0>",
         "help": "Tillad tastaturinput, så TalkMate kan skrive, hvor din markør er.",
         "allow": "Tillad"
+      },
+      "ai": {
+        "ask": "Brug din <0>egen AI.</0>",
+        "ready": "{{name}} er <0>klar.</0>",
+        "installAndSignIn": "Installer og log ind",
+        "waiting": "Venter på browseren…",
+        "pasteCode": "Indsæt kode",
+        "openAgain": "Åbn browseren igen",
+        "connected": "Forbundet"
       },
       "download": {
         "downloading": "Gør diktering <0>klar.</0>",

@@ -179,14 +179,14 @@ enum PersonalAPI {
     /// AI Text Cleanup with `provider`, under TalkMate's own rules (`core/`), as a plan's chat model
     /// cleans on the computer.
     static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
-                      with provider: APIProvider, model: String) async throws -> (String, CleanupOutcome) {
+                      with provider: APIProvider, model: APIModel) async throws -> (String, CleanupOutcome) {
         guard let key = APIKeys.key(provider) else { throw APIFailure.key }
         return try await noting {
             try await turns(raw, settings: settings, context: context) { calls, instructions, input in
                 let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
                 let (data, status) = try calls.send(urlRequest(request))
                 let reply = try APIReply.cleanupReply(provider, status: status, body: data)
-                SharedContainer.record(.cleanup(provider: provider.serverID, model: model, reported: reply.usage,
+                SharedContainer.record(.cleanup(provider: provider.serverID, model: model.id, reported: reply.usage,
                                                 instructions: instructions, input: input, output: reply.text))
                 return reply.text
             }
@@ -199,7 +199,7 @@ enum PersonalAPI {
                       with cleanup: CloudCleanup, choice: PersonalAPIChoice) async throws -> (String, CleanupOutcome) {
         switch cleanup {
         case .api(let provider):
-            try await clean(raw, settings: settings, context: context, with: provider, model: choice.cleanupModel(for: provider).id)
+            try await clean(raw, settings: settings, context: context, with: provider, model: choice.cleanupModel(for: provider))
         case .chatGPT:
             try await ChatGPT.clean(raw, settings: settings, context: context, model: ChatGPT.model(choice).id)
         }

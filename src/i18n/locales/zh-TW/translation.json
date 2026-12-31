@@ -354,6 +354,7 @@
         "microphone": "麥克風",
         "accessibility": "輔助使用",
         "input": "輸入",
+        "ai": "你的 AI",
         "practice": "練習"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "讓 TalkMate <0>幫你打字。</0>",
         "help": "允許鍵盤輸入，TalkMate 才能在游標所在位置打字。",
         "allow": "允許"
+      },
+      "ai": {
+        "ask": "使用你<0>自己的 AI。</0>",
+        "ready": "{{name}} 已<0>就緒。</0>",
+        "installAndSignIn": "安裝並登入",
+        "waiting": "正在等待瀏覽器…",
+        "pasteCode": "貼上代碼",
+        "openAgain": "重新開啟瀏覽器",
+        "connected": "已連線"
       },
       "download": {
         "downloading": "正在準備<0>聽寫。</0>",

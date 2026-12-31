@@ -1,15 +1,17 @@
 import Foundation
 
-/// The screens of first-run setup, in order.
+/// The screens of first-run setup. The step a person is on is saved by its number, so a new
+/// screen takes the next free one and `next` alone holds the order.
 public enum OnboardingStep: Int, CaseIterable, Sendable {
-    case welcome, keyboard, microphone, firstDictation, done
+    case welcome = 0, keyboard = 1, microphone = 2, ai = 5, firstDictation = 3, done = 4
 
     /// The step after this one, passing over whatever is already set up.
     public func next(keyboardAdded: Bool, microphoneAllowed: Bool) -> Self {
         switch self {
         case .welcome where !keyboardAdded: .keyboard
-        case .welcome, .keyboard: microphoneAllowed ? .firstDictation : .microphone
-        case .microphone: .firstDictation
+        case .welcome, .keyboard: microphoneAllowed ? .ai : .microphone
+        case .microphone: .ai
+        case .ai: .firstDictation
         case .firstDictation, .done: .done
         }
     }
@@ -18,7 +20,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
     /// don't. The first dictation's own screen decides through `FirstDictationPhase.showsDownload`.
     public var showsDownload: Bool {
         switch self {
-        case .keyboard, .microphone: true
+        case .keyboard, .microphone, .ai: true
         case .welcome, .firstDictation, .done: false
         }
     }

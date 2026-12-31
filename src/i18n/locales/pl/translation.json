@@ -372,6 +372,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Dostępność",
         "input": "Pisanie",
+        "ai": "Twoje AI",
         "practice": "Ćwiczenie"
       },
       "welcome": {
@@ -399,6 +400,15 @@
         "ask": "Pozwól TalkMate <0>pisać za Ciebie.</0>",
         "help": "Zezwól na wprowadzanie z klawiatury, aby TalkMate mógł pisać tam, gdzie jest kursor.",
         "allow": "Zezwól"
+      },
+      "ai": {
+        "ask": "Użyj <0>własnego AI.</0>",
+        "ready": "{{name}} jest <0>gotowy.</0>",
+        "installAndSignIn": "Zainstaluj i zaloguj się",
+        "waiting": "Oczekiwanie na przeglądarkę…",
+        "pasteCode": "Wklej kod",
+        "openAgain": "Otwórz przeglądarkę ponownie",
+        "connected": "Połączono"
       },
       "download": {
         "downloading": "Przygotowujemy <0>dyktowanie.</0>",

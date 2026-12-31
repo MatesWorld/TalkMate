@@ -354,6 +354,7 @@
         "microphone": "마이크",
         "accessibility": "손쉬운 사용",
         "input": "입력",
+        "ai": "내 AI",
         "practice": "연습"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "TalkMate가 <0>대신 입력하게 하세요.</0>",
         "help": "키보드 입력을 허용하면 TalkMate가 커서 위치에 입력할 수 있어요.",
         "allow": "허용"
+      },
+      "ai": {
+        "ask": "<0>내 AI를</0> 사용하세요.",
+        "ready": "{{name}} <0>준비 완료.</0>",
+        "installAndSignIn": "설치 후 로그인",
+        "waiting": "브라우저 대기 중…",
+        "pasteCode": "코드 붙여넣기",
+        "openAgain": "브라우저 다시 열기",
+        "connected": "연결됨"
       },
       "download": {
         "downloading": "받아쓰기 <0>준비 중.</0>",

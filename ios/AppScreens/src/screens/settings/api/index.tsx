@@ -42,7 +42,7 @@ export function APIKeys() {
       <Column gap={16}>
         {chatgpt ? (
           <View style={styles.plan}>
-            <SettingsCard title="ChatGPT plan">
+            <SettingsCard title="ChatGPT subscription">
               <View style={[styles.key, large && styles.keyLarge]}>
                 <View style={large ? styles.nameLarge : styles.name}>
                   <Txt>ChatGPT</Txt>

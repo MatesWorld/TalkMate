@@ -732,7 +732,7 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(choice.chatGPT && choice.cleanup == nil && choice.cloudCleanup == .chatGPT)
     // Speech is a job of its own: its provider stays.
     #expect(choice.speech == .openai)
-    #expect(choice.title(for: .cleanup) == "ChatGPT plan" && choice.title(for: .speech) == "OpenAI API")
+    #expect(choice.title(for: .cleanup) == "ChatGPT subscription" && choice.title(for: .speech) == "OpenAI API")
     #expect(choice.provider(of: .cleanup) == "ChatGPT" && choice.provider(of: .speech) == "OpenAI")
     #expect(choice.uses(of: .claude).isEmpty)
 
@@ -751,7 +751,7 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     speech[.speech] = nil
     #expect(speech.chatGPT && speech.speech == nil)
 
-    #expect(CloudCleanup.chatGPT.title == "ChatGPT plan" && CloudCleanup.api(.openai).title == "OpenAI API")
+    #expect(CloudCleanup.chatGPT.title == "ChatGPT subscription" && CloudCleanup.api(.openai).title == "OpenAI API")
     #expect(CloudCleanup.chatGPT.name == "ChatGPT" && CloudCleanup.api(.claude).name == "Claude")
 }
 

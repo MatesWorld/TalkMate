@@ -354,6 +354,7 @@
         "microphone": "Micrô",
         "accessibility": "Trợ năng",
         "input": "Nhập liệu",
+        "ai": "AI của bạn",
         "practice": "Luyện tập"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Để TalkMate <0>gõ thay bạn.</0>",
         "help": "Cho phép nhập từ bàn phím để TalkMate gõ tại vị trí con trỏ của bạn.",
         "allow": "Cho phép"
+      },
+      "ai": {
+        "ask": "Dùng <0>AI của bạn.</0>",
+        "ready": "{{name}} đã <0>sẵn sàng.</0>",
+        "installAndSignIn": "Cài đặt và đăng nhập",
+        "waiting": "Đang chờ trình duyệt…",
+        "pasteCode": "Dán mã",
+        "openAgain": "Mở lại trình duyệt",
+        "connected": "Đã kết nối"
       },
       "download": {
         "downloading": "Đang chuẩn bị <0>đọc chính tả.</0>",

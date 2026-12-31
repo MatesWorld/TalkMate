@@ -77,7 +77,7 @@ function ModelPicker({ kind }: { kind: ModelKind }) {
         </Txt>
       </Press>
       {kind === 'cleanup' && api.data.chatgpt ? (
-        <Section title="With your ChatGPT plan">
+        <Section title="With your ChatGPT subscription">
           <ChatGPTCard plan={api.data.chatgpt} />
         </Section>
       ) : null}

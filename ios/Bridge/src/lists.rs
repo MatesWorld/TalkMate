@@ -97,6 +97,8 @@ pub struct ListedProvider {
 pub struct ListedModel {
     pub id: String,
     pub name: String,
+    /// Whether the provider also runs it faster, for a higher price.
+    pub fast: bool,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +128,8 @@ struct Model {
     name: String,
     #[serde(default)]
     aliases: Vec<String>,
+    #[serde(default)]
+    fast: bool,
 }
 
 impl Provider {
@@ -161,6 +165,7 @@ impl Provider {
                 .map(|model| ListedModel {
                     id: model.id,
                     name: model.name,
+                    fast: model.fast,
                 })
                 .collect(),
         })
@@ -251,7 +256,7 @@ mod tests {
             "model_manifest": { "updated": "2027-01-02", "providers": {
                 "claude_api": { "default": "opus", "models": [
                     { "id": "claude-haiku-5-5", "name": "Haiku 5.5", "efforts": ["low"] },
-                    { "id": "claude-opus-5-5", "name": "Opus 5.5", "aliases": ["opus"] },
+                    { "id": "claude-opus-5-5", "name": "Opus 5.5", "aliases": ["opus"], "fast": true },
                 ] },
                 "openai_api": { "models": [{ "id": "gpt-next", "name": "GPT Next" }] },
                 // Not usable: a default it does not list, no models, a model without a name.
@@ -275,6 +280,7 @@ mod tests {
         let claude = &list.providers[0];
         assert_eq!(claude.default.as_deref(), Some("claude-opus-5-5"));
         assert_eq!(claude.models[0].name, "Haiku 5.5");
+        assert!(!claude.models[0].fast && claude.models[1].fast);
         assert_eq!(list.providers[1].default, None);
         let words: serde_json::Value =
             serde_json::from_str(&list.chat_instructions.unwrap()).unwrap();

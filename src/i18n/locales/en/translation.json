@@ -354,6 +354,7 @@
         "microphone": "Microphone",
         "accessibility": "Accessibility",
         "input": "Typing",
+        "ai": "Your AI",
         "practice": "Practice"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "Let TalkMate <0>type for you.</0>",
         "help": "Allow keyboard input so TalkMate can type where your cursor is.",
         "allow": "Allow"
+      },
+      "ai": {
+        "ask": "Bring your <0>own AI.</0>",
+        "ready": "{{name}} is <0>ready.</0>",
+        "installAndSignIn": "Install and sign in",
+        "waiting": "Waiting for browser…",
+        "pasteCode": "Paste code",
+        "openAgain": "Open browser again",
+        "connected": "Connected"
       },
       "download": {
         "downloading": "Preparing <0>dictation.</0>",

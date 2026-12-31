@@ -1,25 +1,20 @@
 import SwiftUI
 import TalkMateCore
 
-/// Connect ChatGPT: says what AI Text Cleanup with a ChatGPT plan sends, and where, before
-/// anything is sent. Only Continue with ChatGPT opens OpenAI's sign-in, to the account this
-/// device was connected to before when there is one, and Use a different account leaves that
-/// one aside. Once the user is signed in, the plan cleans up. The first time, the sheet says
-/// so; after that it closes. A sign-in that is closed, declined or fails changes nothing.
+/// Connect ChatGPT. Once the user is signed in, the plan cleans up. The first time, the sheet
+/// says so; after that it closes.
 struct ChatGPTConnectView: View {
     let close: () -> Void
-    @State private var step = Step.asking
-    @State private var problem: String?
-    /// The account this device was connected to before, which Continue signs in to again.
-    @State private var known = ChatGPT.registration
-
-    private enum Step { case asking, signingIn, connected }
+    @State private var step = ChatGPTSignInStep.asking
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if step == .connected { connected } else { asking }
+                    if step == .connected { ChatGPTConnected(close: close) } else {
+                        ChatGPTHeading("Use your ChatGPT subscription for AI Text Cleanup")
+                        ChatGPTSignInForm(step: $step, close: close)
+                    }
                 }
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
                 .readableWidth()
@@ -35,11 +30,24 @@ struct ChatGPTConnectView: View {
         }
         .interactiveDismissDisabled(step == .signingIn)
     }
+}
 
-    @ViewBuilder private var asking: some View {
-        // App Review asks that the app says what it sends, and to whom, before it does.
-        heading("Use your ChatGPT plan for AI Text Cleanup",
-                "Your dictations, nearby text, vocabulary and shortcuts go to OpenAI.")
+enum ChatGPTSignInStep { case asking, signingIn, connected }
+
+/// The buttons that sign in, on Connect ChatGPT and in setup. Only Continue with ChatGPT opens
+/// OpenAI's sign-in, to the account this device was connected to before when there is one, and Use
+/// a different account leaves that one aside. A sign-in that is closed, declined or fails changes
+/// nothing.
+struct ChatGPTSignInForm: View {
+    @Binding var step: ChatGPTSignInStep
+    /// What the plan is used for once signed in.
+    var use: (inout PersonalAPIChoice) -> Void = { $0.chatGPT = true }
+    let close: () -> Void
+    @State private var problem: String?
+    /// The account this device was connected to before, which Continue signs in to again.
+    @State private var known = ChatGPT.registration
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { connect() } label: {
                 Text(step == .signingIn ? "Waiting for ChatGPT…" : "Continue with ChatGPT").frame(maxWidth: .infinity)
@@ -64,28 +72,6 @@ struct ChatGPTConnectView: View {
         }
     }
 
-    /// OpenAI's guidelines ask for this the first time only:
-    /// https://developers.openai.com/siwc/ui-ux-guidelines
-    @ViewBuilder private var connected: some View {
-        heading("You’re using your ChatGPT plan")
-        VStack(spacing: 6) {
-            Button(action: close) { Text("Got it").frame(maxWidth: .infinity) }
-                .buttonStyle(PrimaryButtonStyle())
-            Link(destination: ChatGPTPlan.usagePage) {
-                Text("Manage usage").font(.sans(.subheadline, .medium)).frame(maxWidth: .infinity, minHeight: 44)
-            }
-        }
-    }
-
-    private func heading(_ title: String, _ text: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Icon(.openai, size: 28).foregroundStyle(Palette.text).accessibilityHidden(true)
-            Text(title).font(.sans(.title3, .semibold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            if let text { Text(text).font(.sans(.subheadline)).foregroundStyle(Palette.secondary) }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func connect(differentAccount: Bool = false) {
         guard step == .asking else { return }
         (step, problem) = (.signingIn, nil)
@@ -93,7 +79,7 @@ struct ChatGPTConnectView: View {
             do {
                 try await ChatGPTConnector.shared.connect(differentAccount: differentAccount)
                 // Only now, signed in, does anything about cleanup change.
-                PersonalAPI.change { $0.chatGPT = true }
+                PersonalAPI.change(use)
                 guard !ChatGPT.welcomed else {
                     AccessibilityNotification.Announcement("ChatGPT connected").post()
                     return close()
@@ -114,6 +100,36 @@ struct ChatGPTConnectView: View {
     private func words(for failure: ChatGPTSignInFailure, differentAccount: Bool) -> String? {
         guard failure == .failed, known != nil, !differentAccount else { return failure.message }
         return "Couldn’t connect ChatGPT. Try again, or choose Use a different account."
+    }
+}
+
+/// OpenAI's guidelines ask for this the first time only, and suggest these words, with "plan":
+/// https://developers.openai.com/siwc/ui-ux-guidelines
+struct ChatGPTConnected: View {
+    let close: () -> Void
+
+    var body: some View {
+        ChatGPTHeading("You’re using your ChatGPT plan")
+        VStack(spacing: 6) {
+            Button(action: close) { Text("Got it").frame(maxWidth: .infinity) }
+                .buttonStyle(PrimaryButtonStyle())
+            Link(destination: ChatGPTPlan.usagePage) {
+                Text("Manage usage").font(.sans(.subheadline, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+}
+
+private struct ChatGPTHeading: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Icon(.openai, size: 28).foregroundStyle(Palette.text).accessibilityHidden(true)
+            Text(title).font(.sans(.title3, .semibold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -189,7 +205,8 @@ struct ChatGPTCard: View {
     }
 }
 
-/// Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI.
+/// Says whose usage a cleanup counts towards, with the way to see and limit it at OpenAI. "Using
+/// ChatGPT plan" is the wording OpenAI's guidelines suggest.
 struct ChatGPTUsageRow: View {
     var body: some View {
         // Large text moves the link under the words, where both stay whole.
@@ -232,7 +249,7 @@ struct ChatGPTAccountCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsCard("ChatGPT plan") {
+            SettingsCard("ChatGPT subscription") {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ChatGPT")
@@ -308,7 +325,7 @@ struct ChatGPTAccountCard: View {
     private var summary: String? {
         switch status {
         case .notConnected: signOut == .ending ? "Disconnecting…" : nil
-        case .signInAgain: "Sign in again to keep using your plan"
+        case .signInAgain: "Sign in again to keep using your subscription"
         case .connected: email.map { "Connected as " + $0 } ?? "Connected"
         }
     }

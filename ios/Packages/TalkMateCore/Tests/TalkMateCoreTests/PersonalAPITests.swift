@@ -281,7 +281,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
     let openai = try APIRequest.transcription(.openai, wav: wav, key: key)
     #expect(String(decoding: openai.body, as: UTF8.self).contains("gpt-transcribe"))
     for provider in APIProvider.allCases {
-        let request = APIRequest.cleanup(provider, model: provider.cleanupModels[0].id, instructions: "Clean", input: "hello", key: key)
+        let request = APIRequest.cleanup(provider, model: provider.cleanupModels[0], instructions: "Clean", input: "hello", key: key)
         #expect(!request.url.absoluteString.contains(key))
         #expect(!String(decoding: request.body, as: UTF8.self).contains(key))
         let text = String(decoding: request.body, as: UTF8.self)
@@ -292,7 +292,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
 @Test func cleanupThinksAtLowOnEveryProvider() throws {
     for provider in APIProvider.allCases {
         let model = provider.cleanupModels[0]
-        let request = APIRequest.cleanup(provider, model: model.id, instructions: "Clean", input: "Hello", key: "test")
+        let request = APIRequest.cleanup(provider, model: model, instructions: "Clean", input: "Hello", key: "test")
         let body = try #require(JSONSerialization.jsonObject(with: request.body) as? NSDictionary)
         switch provider {
         case .openai:
@@ -304,6 +304,41 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
             #expect(body.value(forKeyPath: "generationConfig.thinkingConfig.thinkingLevel") as? String == "LOW")
         }
     }
+}
+
+@Test func cleanupIsFastWhereTheModelOffersIt() throws {
+    func body(_ provider: APIProvider, _ model: APIModel) throws -> NSDictionary {
+        let request = APIRequest.cleanup(provider, model: model, instructions: "Clean", input: "Hello", key: "test")
+        return try #require(JSONSerialization.jsonObject(with: request.body) as? NSDictionary)
+    }
+    for model in APIProvider.openai.cleanupModels { #expect(try body(.openai, model)["service_tier"] as? String == "fast") }
+    #expect(try body(.openai, APIModel("m", "M"))["service_tier"] as? String == "default")
+    // The API refuses a speed for the other Claude models.
+    let fast = try APIProvider.claude.cleanupModels.filter { try body(.claude, $0)["speed"] as? String == "fast" }
+    #expect(fast.map(\.id) == ["claude-opus-5-5", "claude-fable-5-2"])
+    #expect(try body(.claude, APIProvider.claude.cleanupModels[0])["speed"] == nil)
+    // A list saved before models said so still reads.
+    #expect(try JSONDecoder().decode(APIModel.self, from: Data(#"{"id":"m","name":"M"}"#.utf8)) == APIModel("m", "M"))
+}
+
+@Test func setupUsesTheBestAConnectionOffers() {
+    let none = PersonalAPIChoice()
+    #expect(none.connected == nil)
+    // OpenAI and Gemini keys do speech and cleanup in one request.
+    let openai = none.setUp(with: .openai)
+    #expect(openai.speech == .openai && openai.cleanup == .openai && openai.usesRealtime && openai.live)
+    let gemini = none.setUp(with: .gemini)
+    #expect(gemini.speech == .gemini && gemini.cleanup == .gemini && gemini.usesSmart && gemini.live)
+    // Claude and the ChatGPT subscription clean what this device hears.
+    let claude = none.setUp(with: .claude)
+    #expect(claude.speech == nil && claude.cloudCleanup == .api(.claude))
+    let chatGPT = none.setUp(with: .openai, subscription: true)
+    #expect(chatGPT.speech == nil && chatGPT.cloudCleanup == .chatGPT)
+    // The last one connected is the one used.
+    #expect(openai.setUp(with: .claude).cloudCleanup == .api(.claude) && !openai.setUp(with: .claude).usesCombined)
+    #expect(gemini.setUp(with: .openai, subscription: true).speech == nil)
+    #expect(chatGPT.setUp(with: .gemini).cloudCleanup == .api(.gemini))
+    #expect([openai, gemini, claude, chatGPT].map(\.connected) == [.openai, .gemini, .claude, .openai])
 }
 
 @Test func aKeyIsCheckedWithAFreeRequestThatCarriesItInAHeaderOnly() {
@@ -318,7 +353,7 @@ private func routes(computer: Bool, api: Bool, local: Bool = true, apple: Bool =
         #expect(request.headers.values.contains { $0.contains(key) })
         #expect(request.timeout <= 10)
     }
-    #expect(APIRequest.cleanup(.openai, model: "m", instructions: "i", input: "x", key: key).method == "POST")
+    #expect(APIRequest.cleanup(.openai, model: APIModel("m", "M"), instructions: "i", input: "x", key: key).method == "POST")
 }
 
 @Test func aKeyIsCheckedForItsFormFirstAndItsProvidersAnswerNamesTheCause() {
@@ -573,7 +608,7 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
         let choice = PersonalAPIChoice(speech: .openai, live: false, cleanup: provider)
         let prepared = connections.prepare(choice, enabled: true, now: now)
         let request = try #require(prepared)
-        let final = APIRequest.cleanup(provider, model: "model", instructions: "rules", input: "private", key: "key")
+        let final = APIRequest.cleanup(provider, model: APIModel("model", "Model"), instructions: "rules", input: "private", key: "key")
         #expect(request.url?.host == final.url.host)
         #expect(request.url?.scheme == "https" && request.url?.query == nil)
         #expect(request.httpMethod == "HEAD" && request.httpBody == nil)

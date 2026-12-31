@@ -569,6 +569,206 @@
   transition: width 0.22s;
 }
 
+/* Your AI: a list of brands. The open one shows its ways to connect and the
+   one thing to do next. */
+.setup-ai {
+  --row: clamp(48px, calc(5.3 * var(--q)), 68px);
+
+  box-sizing: border-box;
+  max-width: 550px;
+  margin: calc(2.6 * var(--q)) 0 0;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  list-style: none;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+.setup-copy[data-layout="ai"] .setup-heading em {
+  display: block;
+}
+.setup-copy[data-layout="ai"] .setup-actions {
+  min-height: 3.2em;
+  margin-top: calc(1.9 * var(--q));
+}
+.setup-ai li + li::before {
+  content: "";
+  display: block;
+  height: 1px;
+  margin: 0 16px;
+  background: var(--color-border);
+}
+.setup-ai button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.setup-ai button:disabled {
+  cursor: default;
+}
+.setup-ai button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.setup-ai svg {
+  flex: none;
+}
+.setup-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.setup-ai .setup-ai-brand {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--row);
+  padding: 0 16px;
+  border-radius: 12px;
+  font: 600 17px/24px var(--font-sans);
+  letter-spacing: -0.024em;
+  text-align: start;
+}
+.setup-ai .setup-ai-brand:focus-visible {
+  outline-offset: -2px;
+}
+.setup-ai-brand > span:first-of-type {
+  flex: 1;
+}
+.setup-ai-brand > svg:last-child {
+  width: 20px;
+  height: 20px;
+  color: var(--color-text-muted);
+}
+.setup-ai-used {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 15px/20px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.setup-ai-used svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: var(--color-success);
+}
+.setup-ai-ways {
+  display: flex;
+  gap: 2px;
+  margin: 8px 16px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-surface-sunk);
+}
+.setup-ai-ways button {
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  font: 500 14px/20px var(--font-sans);
+  white-space: nowrap;
+}
+.setup-ai-ways button[aria-pressed="true"] {
+  background: var(--color-surface-selected);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-text-primary);
+}
+.setup-ai-controls {
+  padding: 0 16px 16px;
+}
+.setup-ai-controls > div,
+.setup-ai-controls form {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+.setup-ai-controls p {
+  margin: 8px 0 0;
+  color: var(--color-error);
+  font-size: 13px;
+  line-height: 18px;
+}
+.setup-ai-controls input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: var(--color-surface-field);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-text-primary);
+  font: 400 15px/22px var(--font-sans);
+  letter-spacing: -0.01em;
+  user-select: text;
+}
+.setup-ai-controls input::placeholder {
+  color: var(--color-text-muted);
+}
+.setup-ai-controls input:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px var(--color-accent-soft);
+}
+.setup-ai .setup-ai-act,
+.setup-ai-wait {
+  min-height: 40px;
+  padding: 4px 18px;
+  border-radius: 8px;
+  font: 500 15px/22px var(--font-sans);
+}
+.setup-ai .setup-ai-act {
+  background: var(--color-action);
+  color: var(--color-action-text);
+  transition:
+    transform 0.18s,
+    opacity 0.2s;
+}
+.setup-ai-act[data-wide] {
+  flex: 1;
+}
+.setup-ai-act:hover:not(:disabled) {
+  opacity: 0.87;
+}
+.setup-ai-act:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.setup-ai-act:disabled {
+  opacity: 0.35;
+}
+.setup-ai-wait {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--color-surface-sunk);
+  color: var(--color-text-secondary);
+}
+.setup-ai .setup-ai-reopen {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--color-surface-field);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+.setup-ai-reopen svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* Practice: the round's headline, the app it writes in and the instruction
    under it, centred between the bar and the clearing below. */
 .setup-copy[data-layout="lesson"] {
@@ -1057,6 +1257,9 @@
 
 /* A short frame, such as setup shrunk on a small laptop. */
 @media (max-height: 640px) {
+  .setup-copy[data-layout="ai"] {
+    padding-top: calc(10 * var(--q));
+  }
   .setup-copy[data-layout="lesson"] > .setup-enter {
     gap: 14px;
   }
@@ -1250,6 +1453,13 @@
   .setup-scene[data-scene="walk"] .setup-visitor {
     top: 66%;
     left: 38%;
+  }
+  /* The list takes the picture's place. */
+  .setup-canvas:has([data-layout="ai"]) .setup-scene {
+    visibility: hidden;
+  }
+  .setup-ai {
+    margin-inline: auto;
   }
   .setup-track {
     max-width: 300px;

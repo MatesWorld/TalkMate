@@ -606,7 +606,7 @@ for (const os of ["macos", "windows", "linux"]) {
     }
     await next.click();
     await expect(heading).toHaveText(
-      os === "windows" ? "Download paused." : "Let TalkMate type for you.",
+      os === "windows" ? "Bring your own AI." : "Let TalkMate type for you.",
     );
     await expect
       .poll(() =>
@@ -686,6 +686,11 @@ for (const os of ["macos", "windows", "linux"]) {
         await next.click();
       }
     }
+    // Bringing an AI is optional.
+    await expect(stage).toHaveText("Your AI");
+    await expect(heading).toHaveText("Bring your own AI.");
+    await expectFits();
+    await page.getByRole("button", { name: "Not now", exact: true }).click();
     // Offline, the download pauses with a retry; once ready it moves on.
     await expect(heading).toHaveText("Download paused.");
     await expect(

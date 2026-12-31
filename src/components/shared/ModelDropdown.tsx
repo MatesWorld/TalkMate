@@ -39,7 +39,7 @@ export const CONTROL_WIDTH = 172;
     model's details; and what more the details can show. */
 const LIST = CONTROL_WIDTH - 1;
 const LIST_MAX = 240;
-const DETAILS = 216;
+const DETAILS = 260;
 const EXTRA = 220;
 const POPUP_PAD = 8;
 const POPUP_BORDER = 2;

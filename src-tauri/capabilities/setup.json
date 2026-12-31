@@ -6,6 +6,14 @@
     "setup-commands",
     "core:window:allow-hide",
     "macos-permissions:allow-request-accessibility-permission",
-    "macos-permissions:allow-request-microphone-permission"
+    "macos-permissions:allow-request-microphone-permission",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://*"
+        }
+      ]
+    }
   ]
 }

@@ -27,7 +27,7 @@ export function planAction(status: Plan['status']): { title: string; label: stri
 export function planLine(plan: Pick<Plan, 'status' | 'signOut' | 'account'>): string | null {
   if (plan.signOut === 'ending') return 'Disconnecting…';
   if (plan.status === 'notConnected') return null;
-  if (plan.status === 'signInAgain') return 'Sign in again to keep using your plan';
+  if (plan.status === 'signInAgain') return 'Sign in again to keep using your subscription';
   return plan.account ? `Connected as ${plan.account}` : 'Connected';
 }
 
@@ -38,6 +38,6 @@ export function planLine(plan: Pick<Plan, 'status' | 'signOut' | 'account'>): st
 export const planSignOutNote = (device: string) =>
   `TalkMate signed out on this ${device}, but couldn’t confirm it with OpenAI. To be sure, disconnect TalkMate in ChatGPT’s settings.`;
 
-/** What stands beside Manage usage. */
+/** What stands beside Manage usage, by the name OpenAI's guidelines use there. */
 export const planUsageWords = (plan: Pick<Plan, 'limitReached'>) =>
   plan.limitReached ? 'Usage limit reached' : 'ChatGPT plan';

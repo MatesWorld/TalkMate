@@ -51,7 +51,7 @@ test('a plan that is not connected offers the way in, and names nobody', () => {
   expect(planLine(none)).toBeNull();
   expect(planAction('notConnected')).toEqual({ title: 'Connect', label: 'Connect ChatGPT' });
   // A sign-in that ended keeps the account, to sign in to again.
-  expect(planLine({ ...plan, status: 'signInAgain' })).toBe('Sign in again to keep using your plan');
+  expect(planLine({ ...plan, status: 'signInAgain' })).toBe('Sign in again to keep using your subscription');
   expect(planAction('signInAgain')).toEqual({ title: 'Sign in again', label: 'Sign in to ChatGPT again' });
   expect(planAction('connected')).toBeNull();
 });

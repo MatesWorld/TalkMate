@@ -80,3 +80,8 @@ export const TaskListIcon = createIcon(glyphs.taskList, 16);
 export const QuoteIcon = createIcon(glyphs.textQuote, 16);
 export const CodeIcon = createIcon(glyphs.code, 16);
 export const LinkIcon = createIcon(glyphs.link, 16);
+
+// The marks of the AI brands.
+export const OpenAIIcon = createIcon(glyphs.openai, 24);
+export const ClaudeIcon = createIcon(glyphs.claude, 24);
+export const GeminiIcon = createIcon(glyphs.gemini, 24);

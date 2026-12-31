@@ -81,50 +81,14 @@ struct AddAPIKeyView: View {
     let provider: APIProvider
     var kind: ModelKind?
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ""
-    /// Why the key was not saved, shown under it.
-    @State private var problem: String?
-    /// The check with the provider, while it runs.
-    @State private var checking: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: "API key").padding(.horizontal, 4).accessibilityHidden(true)
-                    HStack(spacing: 10) {
-                        SecureField("API key", text: $draft, prompt: Text("Paste your key").foregroundStyle(Palette.muted))
-                            .font(.sans(.subheadline)).foregroundStyle(Palette.text)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .submitLabel(.done)
-                            .onSubmit(save)
-                            .onChange(of: draft) { problem = nil }
-                            .disabled(checking != nil)
-                        Button("Paste") { paste() }
-                            .buttonStyle(CompactButtonStyle(quiet: true))
-                            .accessibilityLabel("Paste API key")
-                            .disabled(checking != nil)
-                    }
-                    .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Palette.field))
-                    .overlay(RoundedRectangle(cornerRadius: Corner.control, style: .continuous).strokeBorder(Palette.borderStrong))
-                    if checking != nil {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("Checking the key with \(provider.name)…")
-                        }
-                        .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-                        .accessibilityElement(children: .combine)
-                    } else if let problem {
-                        Text(problem)
-                            .font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    // App Review asks that the app says what it sends, and to whom, before it does.
-                    Text("Your dictations, nearby text, vocabulary and shortcuts go to \(provider.company).")
-                        .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            APIKeyForm(provider: provider, title: "API key") {
+                APIKeys.save($0, for: provider, use: kind)
+            } saved: {
+                dismiss()
+            } extra: {
                 SettingsCard {
                     Link(destination: provider.keyPage) {
                         // Large text moves the address under the title, where both stay whole.
@@ -144,9 +108,6 @@ struct AddAPIKeyView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Button(action: save) { Text(checking == nil ? "Save" : "Checking…").frame(maxWidth: .infinity) }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(empty || checking != nil)
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()
@@ -155,8 +116,6 @@ struct AddAPIKeyView: View {
         .background((kind == nil ? Palette.canvas : Palette.sheet).ignoresSafeArea())
         .navigationTitle("Add \(provider.name) key")
         .navigationBarTitleDisplayMode(.inline)
-        // Leaving the page stops the check, and nothing is saved.
-        .onDisappear { checking?.cancel() }
     }
 
     private var address: some View {
@@ -164,6 +123,65 @@ struct AddAPIKeyView: View {
             Text(provider.keyPage.host() ?? "").foregroundStyle(Palette.muted)
             Icon(.open, size: 15).foregroundStyle(Palette.whisper)
         }
+    }
+}
+
+/// The field a key is pasted in, and Save, on Add key and in setup. The key is saved once its
+/// provider accepts it. Leaving stops the check, and nothing is saved.
+struct APIKeyForm<Extra: View>: View {
+    let provider: APIProvider
+    /// Said above the field, where the page's own title doesn't.
+    var title: String?
+    /// Keeps a key the provider accepted. False when it could not be kept.
+    let save: (String) -> Bool
+    let saved: () -> Void
+    /// Between the field and Save.
+    @ViewBuilder let extra: Extra
+    @State private var draft = ""
+    /// Why the key was not saved, shown under it.
+    @State private var problem: String?
+    /// The check with the provider, while it runs.
+    @State private var checking: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let title { Eyebrow(text: title).padding(.horizontal, 4).accessibilityHidden(true) }
+                HStack(spacing: 10) {
+                    SecureField("\(provider.name) API key", text: $draft, prompt: Text("Paste your key").foregroundStyle(Palette.muted))
+                        .font(.sans(.subheadline)).foregroundStyle(Palette.text)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit(check)
+                        .onChange(of: draft) { problem = nil }
+                        .disabled(checking != nil)
+                    Button("Paste") { paste() }
+                        .buttonStyle(CompactButtonStyle(quiet: true))
+                        .accessibilityLabel("Paste API key")
+                        .disabled(checking != nil)
+                }
+                .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Palette.field))
+                .overlay(RoundedRectangle(cornerRadius: Corner.control, style: .continuous).strokeBorder(Palette.borderStrong))
+                if checking != nil {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Checking the key with \(provider.name)…")
+                    }
+                    .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                    .accessibilityElement(children: .combine)
+                } else if let problem {
+                    Text(problem)
+                        .font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            extra
+            Button(action: check) { Text(checking == nil ? "Save" : "Checking…").frame(maxWidth: .infinity) }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(empty || checking != nil)
+        }
+        .onDisappear { checking?.cancel() }
     }
 
     private var empty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -173,7 +191,7 @@ struct AddAPIKeyView: View {
     }
 
     /// Saves the key once its provider accepts it. A second tap while it checks does nothing.
-    private func save() {
+    private func check() {
         guard !empty, checking == nil else { return }
         let key = draft
         problem = nil
@@ -189,8 +207,7 @@ struct AddAPIKeyView: View {
                 return
             }
             guard !Task.isCancelled else { return }
-            if APIKeys.save(key, for: provider, use: kind) { dismiss() }
-            else { fail("Couldn’t save the API key. Try again.") }
+            if save(key) { saved() } else { fail("Couldn’t save the API key. Try again.") }
         }
     }
 
@@ -318,16 +335,7 @@ private extension View {
     }
 }
 
-private extension APIProvider {
-    /// Who receives what is sent with a key.
-    var company: String {
-        switch self {
-        case .openai: "OpenAI"
-        case .gemini: "Google"
-        case .claude: "Anthropic"
-        }
-    }
-
+extension APIProvider {
     /// Its own mark, in the color of the text around it.
     var icon: IconName {
         switch self {

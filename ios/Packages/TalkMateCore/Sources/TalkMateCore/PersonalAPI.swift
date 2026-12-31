@@ -83,7 +83,16 @@ public enum APIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
 public struct APIModel: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String
-    public init(_ id: String, _ name: String) { (self.id, self.name) = (id, name) }
+    /// Whether the provider also runs it faster, for a higher price. TalkMate then always asks for that.
+    public let fast: Bool
+    public init(_ id: String, _ name: String, fast: Bool = false) { (self.id, self.name, self.fast) = (id, name, fast) }
+
+    /// A saved list may be older than `fast`.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(try values.decode(String.self, forKey: .id), try values.decode(String.self, forKey: .name),
+                  fast: try values.decodeIfPresent(Bool.self, forKey: .fast) ?? false)
+    }
 }
 
 public enum GeminiTranscription: String, Codable, CaseIterable, Sendable {
@@ -213,6 +222,23 @@ public struct PersonalAPIChoice: Codable, Equatable, Sendable {
         if let kind { choice[kind] = provider }
         return choice
     }
+
+    /// The choice once setup connects `provider`, by its key or, for OpenAI, by the user's ChatGPT
+    /// subscription: the best that connection offers, with nothing to choose. A key that can
+    /// transcribe does speech and cleanup in one request. Anything else only cleans, after this
+    /// device's own speech model. The last one connected takes the place of any before it.
+    public func setUp(with provider: APIProvider, subscription: Bool = false) -> PersonalAPIChoice {
+        var choice = self
+        choice.speech = provider.transcribes && !subscription ? provider : nil
+        choice.live = true
+        if choice.speech == .openai { choice.openaiRealtime = true }
+        if choice.speech == .gemini { choice.geminiMode = .smart }
+        if subscription { choice.chatGPT = true } else { choice.cleanup = provider }
+        return choice
+    }
+
+    /// The provider setup shows as connected.
+    public var connected: APIProvider? { chatGPT ? .openai : cleanup }
 
     /// What is chosen now, with only the providers that have a key (`hasKey`) and the ChatGPT plan
     /// only while this device is signed in to it (`chatGPT`). A choice whose key or sign-in is
@@ -423,25 +449,27 @@ public struct APIRequest: Equatable, Sendable {
         }
     }
 
-    /// One AI Text Cleanup turn: `input` under `instructions`, at low effort, as ServeMate asks.
-    public static func cleanup(_ provider: APIProvider, model: String, instructions: String, input: String,
+    /// One AI Text Cleanup turn: `input` under `instructions`, at low effort and Fast where the
+    /// model offers it, as ServeMate asks.
+    public static func cleanup(_ provider: APIProvider, model: APIModel, instructions: String, input: String,
                                key: String) -> APIRequest {
         switch provider {
         case .openai:
             return APIRequest(url: URL(string: "https://api.openai.com/v1/responses")!,
                               headers: ["Authorization": "Bearer \(key)", "Content-Type": "application/json"],
-                              body: json(["model": model, "instructions": instructions, "input": input, "store": false,
-                                          "service_tier": "default", "reasoning": ["effort": "low"]]),
+                              body: json(["model": model.id, "instructions": instructions, "input": input, "store": false,
+                                          "service_tier": model.fast ? "fast" : "default", "reasoning": ["effort": "low"]]),
                               timeout: 55)
         case .claude:
+            var body: [String: Any] = ["model": model.id, "max_tokens": 16384, "system": instructions,
+                                       "messages": [["role": "user", "content": input]],
+                                       "output_config": ["effort": "low"]]
+            if model.fast { body["speed"] = "fast" }
             return APIRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!,
                               headers: ["x-api-key": key, "anthropic-version": "2026-10-21", "Content-Type": "application/json"],
-                              body: json(["model": model, "max_tokens": 16384, "system": instructions,
-                                          "messages": [["role": "user", "content": input]],
-                                          "output_config": ["effort": "low"]]),
-                              timeout: 55)
+                              body: json(body), timeout: 55)
         case .gemini:
-            return APIRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!,
+            return APIRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model.id):generateContent")!,
                               headers: ["x-goog-api-key": key, "Content-Type": "application/json"],
                               body: json(["systemInstruction": ["parts": [["text": instructions]]],
                                           "contents": [["role": "user", "parts": [["text": input]]]],

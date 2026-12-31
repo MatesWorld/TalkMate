@@ -354,6 +354,7 @@
         "microphone": "Mikrofon",
         "accessibility": "Erişilebilirlik",
         "input": "Yazma",
+        "ai": "Yapay zekânız",
         "practice": "Alıştırma"
       },
       "welcome": {
@@ -381,6 +382,15 @@
         "ask": "TalkMate <0>sizin için yazsın.</0>",
         "help": "TalkMate’in imlecin olduğu yere yazabilmesi için klavye girişine izin verin.",
         "allow": "İzin ver"
+      },
+      "ai": {
+        "ask": "<0>Kendi yapay zekânızı</0> kullanın.",
+        "ready": "{{name}} <0>hazır.</0>",
+        "installAndSignIn": "Yükle ve oturum aç",
+        "waiting": "Tarayıcı bekleniyor…",
+        "pasteCode": "Kodu yapıştırın",
+        "openAgain": "Tarayıcıyı yeniden aç",
+        "connected": "Bağlandı"
       },
       "download": {
         "downloading": "Dikte <0>hazırlanıyor.</0>",

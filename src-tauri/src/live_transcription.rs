@@ -21,11 +21,14 @@ use crate::audio_toolkit::constants::ASR_SAMPLE_RATE;
 use crate::audio_toolkit::LiveRecording;
 use talkmate_core::recognition::RecognitionTerm;
 
-/// Finished windows are looked for this often: one found late is still being
-/// decoded, or not yet started, when the user stops. The live transcript
-/// updates as often, or as often as its last decode took if that was longer,
-/// so its own decodes take at most half the model's time.
+/// Finished windows are looked for this often when no live transcript is
+/// active: one found late is still being decoded, or not yet started, when
+/// the user stops.
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
+/// While live typing is active, re-read unfinished audio this often, or as
+/// often as the last decode took if that was longer, so live updates take at
+/// most half the model's time.
+const LIVE_POLL_INTERVAL: Duration = Duration::from_millis(150);
 /// A decode still running when the user stops delays their final text by up
 /// to its length. One slower than this makes the transcript wait for pauses.
 const SLOW_DECODE: Duration = Duration::from_millis(250);
@@ -222,7 +225,11 @@ impl LiveTranscription {
         let mut segmenter = asr.segmenter(model);
         let mut transcript = (transcript.is_some() || watch.is_some())
             .then(|| TranscriptFeed::new(transcript, watch, model));
-        let mut interval = POLL_INTERVAL;
+        let mut interval = if transcript.is_some() {
+            LIVE_POLL_INTERVAL
+        } else {
+            POLL_INTERVAL
+        };
         let mut heard = 0;
         let mut decoded_windows = 0;
         while !self.is_stopped() && !is_cancelled() {
@@ -269,7 +276,7 @@ impl LiveTranscription {
                 // also aborts its decode rather than delay the release path.
                 let ended = || self.is_stopped() || is_cancelled();
                 transcript.update(asr, recording, &segmenter, heard, vocabulary, cache, &ended);
-                interval = POLL_INTERVAL.max(started.elapsed());
+                interval = LIVE_POLL_INTERVAL.max(started.elapsed());
             }
         }
     }

@@ -3080,7 +3080,9 @@ export class WebGPUCohere {
     };
 
     if (draftTokens && draftTokens.length > 0) {
+      signal?.throwIfAborted();
       const pRes = await this.decodeStep(prompt, 0, encT, prompt.length - 1);
+      signal?.throwIfAborted();
       calls++;
       pos = prompt.length;
       let nextTok = pRes[0];
@@ -3092,7 +3094,10 @@ export class WebGPUCohere {
           dIdx = 1;
           acceptedDrafts++;
           while (dIdx < draftTokens.length && pos + 1 < MAX_DEC_SEQ) {
-            const chunk = draftTokens.slice(dIdx, Math.min(dIdx + 7, draftTokens.length));
+            signal?.throwIfAborted();
+            const maxChunk = Math.min(7, MAX_DEC_SEQ - 1 - pos);
+            if (maxChunk <= 0) break;
+            const chunk = draftTokens.slice(dIdx, Math.min(dIdx + maxChunk, draftTokens.length));
             const batch = [nextTok, ...chunk];
             const preds = await this.decodeStep(batch, pos, encT, 0);
             calls++;

@@ -85,6 +85,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private var shownAt = ContinuousClock.now
     /// Bumped whenever the page closes, so a call that finishes after it counts for nothing.
     private var generation = 0
+    private var previewCache: (generation: Int, key: String, sentCount: Int)?
     private var releaseTimer: Task<Void, Never>?
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -327,11 +328,39 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
     /// `interruptionWait`, rather than leaving the dictation to a native load. A failure other
     /// than that leaves the speech model to the native path until the page is released.
     func transcribe(_ samples: [Float]) async throws -> String {
-        let encoded = await Task.detached(priority: .userInitiated) {
-            samples.withUnsafeBytes { Data($0).base64EncodedString() }
-        }.value
-        try Task.checkCancellation()
-        return try await onScreen("transcribe") { try await self.transcribe(encoded: encoded, seconds: Double(samples.count) / 16_000) }
+        let previewID = SpeechRecognizer.previewID
+        let previewKey = SpeechRecognizer.previewSessionKey
+        if previewID == nil { previewCache = nil }
+        let seconds = Double(samples.count) / 16_000
+        return try await onScreen("transcribe") {
+            let deltaOffset: Int
+            let payload: [Float]
+            if previewID != nil, let previewKey, let cached = self.previewCache,
+               cached.generation == self.generation, cached.key == previewKey,
+               cached.sentCount > 0, cached.sentCount < samples.count {
+                deltaOffset = cached.sentCount
+                payload = Array(samples[deltaOffset...])
+            } else {
+                deltaOffset = 0
+                payload = samples
+            }
+            let expectedGen = self.generation
+            let encoded = await Task.detached(priority: .userInitiated) {
+                payload.withUnsafeBytes { Data($0).base64EncodedString() }
+            }.value
+            try Task.checkCancellation()
+            if deltaOffset > 0,
+               self.generation != expectedGen || self.previewCache?.key != previewKey || self.previewCache?.sentCount != deltaOffset {
+                let full = await Task.detached(priority: .userInitiated) {
+                    samples.withUnsafeBytes { Data($0).base64EncodedString() }
+                }.value
+                try Task.checkCancellation()
+                return try await self.transcribe(encoded: full, seconds: seconds, sampleCount: samples.count,
+                                                 previewID: previewID, previewKey: previewKey, appendOffset: 0)
+            }
+            return try await self.transcribe(encoded: encoded, seconds: seconds, sampleCount: samples.count,
+                                             previewID: previewID, previewKey: previewKey, appendOffset: deltaOffset)
+        }
     }
 
     /// How long work the keyboard hiding interrupted waits to run again on the page.
@@ -361,30 +390,45 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
         }
     }
 
-    private func transcribe(encoded: String, seconds: Double) async throws -> String {
+    private func transcribe(encoded: String, seconds: Double, sampleCount: Int,
+                            previewID: String?, previewKey: String?, appendOffset: Int) async throws -> String {
         try await loadSpeech(waitingAtMost: Self.dictationLoadWait)
         do {
             let started = ContinuousClock.now
             // A 35 s window takes about 1 s.
-            var args = ["samples": encoded]
-            args["previewID"] = SpeechRecognizer.previewID
+            var args: [String: Any] = ["samples": encoded]
+            if let previewID { args["previewID"] = previewID }
+            if let previewKey {
+                args["previewKey"] = previewKey
+                args["appendOffset"] = appendOffset
+            }
+            let gen = generation
             let reply = try await call("transcribe", args, timeout: .seconds(15))
             guard let text = reply["text"] as? String else { throw GPUEngineError.failed }
+            if previewID != nil, let previewKey, reply["cachedLength"] as? Int == sampleCount, gen == generation {
+                previewCache = (gen, previewKey, sampleCount)
+            } else {
+                previewCache = nil
+            }
             deathsInARow = 0
-            if seconds >= 5 {
+            if previewID == nil, seconds >= 5 {
                 let ms = { (key: String) in Self.number(reply[key]) }
                 let took = started.duration(to: .now)
                 log("gpu page: \(String(format: "%.1f", seconds)) s window in \(Int(took.components.seconds * 1000 + took.components.attoseconds / 1_000_000_000_000_000)) ms "
                     + "(page \(ms("ms")): mel \(ms("melMS")), encoder \(ms("encMS")), decoder \(ms("decMS")) ms, \(ms("calls")) calls, \(ms("tokens")) tokens)")
             }
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if previewID == nil, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 log("gpu page: heard no words in \(String(format: "%.1f", seconds)) s (finish \(reply["finish"] as? String ?? "?"))")
             }
             return text
         } catch GPUEngineError.failed {
+            previewCache = nil
             speech = .failed
             onChange?()
             throw GPUEngineError.failed
+        } catch {
+            previewCache = nil
+            throw error
         }
     }
 
@@ -641,6 +685,7 @@ final class KeyboardGPUEngine: NSObject, WKNavigationDelegate, WKScriptMessageHa
             log("gpu page: closed as dead (\(deathsInARow) in a row)")
         }
         generation += 1
+        previewCache = nil
         opened = false
         releaseTimer?.cancel()
         releaseTimer = nil

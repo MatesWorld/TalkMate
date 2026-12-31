@@ -150,31 +150,35 @@ const MenuAction: React.FC<{
   </MenuItem>
 );
 
-const TranscriptRow: React.FC<{
-  entry: HistoryEntry;
-  searchPattern: RegExp | null;
-  timeFormatter: Intl.DateTimeFormat;
-  rawShown: boolean;
-  onToggleRaw: () => void;
-  onDelete: () => Promise<void>;
-  playing: boolean;
-  retrying: boolean;
-  retryDisabled: boolean;
-  onPlay: () => void;
-  onRetry: () => void;
-}> = ({
+interface RowActions {
+  toggleRaw: (id: number, currentlyRaw: boolean) => void;
+  remove: (id: number) => Promise<void>;
+  play: (id: number) => Promise<void>;
+  retry: (id: number) => Promise<void>;
+}
+
+// A new dictation or page leaves the other rows as they are, so every prop
+// stays the same until its own row changes.
+const TranscriptRow = memo(function TranscriptRow({
   entry,
   searchPattern,
   timeFormatter,
   rawShown,
-  onToggleRaw,
-  onDelete,
   playing,
   retrying,
   retryDisabled,
-  onPlay,
-  onRetry,
-}) => {
+  actions,
+}: {
+  entry: HistoryEntry;
+  searchPattern: RegExp | null;
+  timeFormatter: Intl.DateTimeFormat;
+  rawShown: boolean;
+  playing: boolean;
+  retrying: boolean;
+  retryDisabled: boolean;
+  /** The list's latest actions, read when one is used. */
+  actions: React.RefObject<RowActions>;
+}) {
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState(false);
   // The screenshot shown large, while the viewer is open.
@@ -227,7 +231,7 @@ const TranscriptRow: React.FC<{
 
   const remove = async () => {
     try {
-      await onDelete();
+      await actions.current.remove(entry.id);
     } catch (error) {
       console.error("Failed to delete entry:", error);
       toast.error(t("settings.history.deleteError"));
@@ -272,7 +276,7 @@ const TranscriptRow: React.FC<{
         {hasRawTranscript(entry) && (
           <QuietIconButton
             title={rawShown ? t("home.redoAiEdit") : t("home.undoAiEdit")}
-            onClick={onToggleRaw}
+            onClick={() => actions.current.toggleRaw(entry.id, rawShown)}
           >
             {rawShown ? <SparklesIcon /> : <UndoIcon />}
           </QuietIconButton>
@@ -290,7 +294,7 @@ const TranscriptRow: React.FC<{
               <MenuAction
                 label={t("settings.history.retranscribe")}
                 keepOpen
-                onClick={onRetry}
+                onClick={() => void actions.current.retry(entry.id)}
                 disabled={retryDisabled}
               >
                 {retrying ? (
@@ -306,7 +310,7 @@ const TranscriptRow: React.FC<{
                     : "settings.history.playAudio",
                 )}
                 keepOpen
-                onClick={onPlay}
+                onClick={() => void actions.current.play(entry.id)}
               >
                 {playing ? <StopIcon /> : <PlayIcon />}
               </MenuAction>
@@ -335,7 +339,7 @@ const TranscriptRow: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 /** Shared by the fixed search header and the remaining day groups. */
 const TranscriptHeading: React.FC<{
@@ -511,6 +515,14 @@ const TranscriptResults = memo(function TranscriptResults({
     );
   };
 
+  const remove = async (id: number) => {
+    if (playingId === id) stopPlayback();
+    await onDelete(id);
+  };
+
+  const actions = useRef<RowActions>({ toggleRaw, remove, play, retry });
+  actions.current = { toggleRaw, remove, play, retry };
+
   // Group consecutive entries (already newest-first) by local day.
   const groups: { key: string; items: HistoryEntry[] }[] = [];
   for (const entry of entries) {
@@ -565,16 +577,10 @@ const TranscriptResults = memo(function TranscriptResults({
                   searchPattern={searchPattern}
                   timeFormatter={timeFormatter}
                   rawShown={rawShown}
-                  onToggleRaw={() => toggleRaw(entry.id, rawShown)}
-                  onDelete={async () => {
-                    if (playingId === entry.id) stopPlayback();
-                    await onDelete(entry.id);
-                  }}
                   playing={playingId === entry.id}
                   retrying={retryingId === entry.id}
                   retryDisabled={paused || retryingId !== null}
-                  onPlay={() => void play(entry.id)}
-                  onRetry={() => void retry(entry.id)}
+                  actions={actions}
                 />
               );
             })}

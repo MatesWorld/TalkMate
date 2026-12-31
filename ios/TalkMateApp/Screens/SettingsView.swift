@@ -205,6 +205,7 @@ private struct DictationSettingsView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @AppStorage(MicrophonePreference.key, store: KeyboardPreferences.store) private var microphone = MicrophonePreference.builtIn
     @AppStorage(RecordingRetention.key, store: KeyboardPreferences.store) private var keepRecordings = RecordingRetention.standard
+    @AppStorage(KeyboardPreferences.liveTranscriptionKey, store: KeyboardPreferences.store) private var liveTranscription = false
     @AppStorage(KeyboardPreferences.autoSendKey, store: KeyboardPreferences.store) private var autoSend = false
     @State private var api = PersonalAPI.choice
     @State private var choosingModel = false
@@ -219,6 +220,7 @@ private struct DictationSettingsView: View {
                         .disabled(!coordinator.prepared)
                 }
                 SettingsCard {
+                    Toggle("Live transcription", isOn: $liveTranscription)
                     Toggle("End with full stop", isOn: coordinator.setting(\.fullStop))
                     Toggle("Spoken formatting", isOn: coordinator.setting(\.spokenFormatting))
                     Toggle("Auto-send", isOn: $autoSend)

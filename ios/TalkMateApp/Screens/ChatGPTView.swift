@@ -67,7 +67,7 @@ struct ChatGPTConnectView: View {
     /// OpenAI's guidelines ask for this the first time only:
     /// https://developers.openai.com/siwc/ui-ux-guidelines
     @ViewBuilder private var connected: some View {
-        heading("You’re using your ChatGPT plan", "AI Text Cleanup now counts towards your plan’s usage.")
+        heading("You’re using your ChatGPT plan")
         VStack(spacing: 6) {
             Button(action: close) { Text("Got it").frame(maxWidth: .infinity) }
                 .buttonStyle(PrimaryButtonStyle())
@@ -77,11 +77,11 @@ struct ChatGPTConnectView: View {
         }
     }
 
-    private func heading(_ title: String, _ text: String) -> some View {
+    private func heading(_ title: String, _ text: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Icon(.openai, size: 28).foregroundStyle(Palette.text).accessibilityHidden(true)
             Text(title).font(.sans(.title3, .semibold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            Text(text).font(.sans(.subheadline)).foregroundStyle(Palette.secondary)
+            if let text { Text(text).font(.sans(.subheadline)).foregroundStyle(Palette.secondary) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

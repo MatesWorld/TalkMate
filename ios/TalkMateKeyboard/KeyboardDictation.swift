@@ -897,8 +897,9 @@ final class KeyboardDictation {
                 return
             }
         }
-        let step = pageLoaded ? SpeechWindow.sampleRate / 10
-            : (!computerSpeech ? SpeechWindow.sampleRate / 2 : SpeechWindow.sampleRate)
+        // Only a live preview needs the audio sooner than once a second.
+        let step = canPreview?() != true || computerSpeech ? SpeechWindow.sampleRate
+            : (pageLoaded ? SpeechWindow.sampleRate / 10 : SpeechWindow.sampleRate / 2)
         let total = recording.pcmFile.sampleCount
         guard total - recording.aheadOffset >= step else { return }
         let offset = recording.aheadOffset

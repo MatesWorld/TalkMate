@@ -19,7 +19,7 @@ final class SettingsHandler {
         feed.follow(coordinator.network.$computers)
         feed.follow(APIKeys.changed)
         feed.follow(ComputerStore.changed)
-        // The microphone, Keep recordings, Auto-send and Use computer are kept there.
+        // The microphone, Keep recordings, Live transcription, Auto-send and Use computer are kept there.
         feed.follow(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: KeyboardPreferences.store))
         // The keyboard is set up in iOS Settings, so look again on coming back.
         feed.follow(UIApplication.didBecomeActiveNotification)
@@ -44,6 +44,7 @@ final class SettingsHandler {
                 }
             }
             if let microphone { MicrophonePreference.current = microphone }
+            if let live = patch.liveTranscription { KeyboardPreferences.store?.set(live, forKey: KeyboardPreferences.liveTranscriptionKey) }
             if let autoSend = patch.autoSend { KeyboardPreferences.store?.set(autoSend, forKey: KeyboardPreferences.autoSendKey) }
             if let retention, retention != RecordingRetention.current {
                 RecordingRetention.current = retention
@@ -74,6 +75,7 @@ final class SettingsHandler {
             microphoneOptions: MicrophonePreference.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
             keepRecordings: RecordingRetention.current.rawValue,
             keepRecordingsOptions: RecordingRetention.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
+            liveTranscription: KeyboardPreferences.liveTranscription,
             autoSend: KeyboardPreferences.autoSend,
             stepsLeft: [coordinator.needsModels, !KeyboardPreferences.keyboardSetUp].count { $0 },
             computer: ComputerStore.computer.map { Wire.ComputerInUse(name: $0.name, inUse: ComputerUse.isOn(in: KeyboardPreferences.store)) },

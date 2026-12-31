@@ -51,6 +51,10 @@ _Avoid_: Stop button, Stop dictation
 The ↑ beside the **Done Button** on the **Dictation Screen** while listening. It stops the dictation, inserts the text and presses Return. It shows only in a field whose Return key says send, go or search: a keyboard cannot tap an app's own send button.
 _Avoid_: Paste and send (the desktop's shortcut)
 
+**Live transcription**:
+The switch in Settings › Dictation, off by default. On, the words appear in the text field while the user speaks. Off, only the finished text goes in. It is separate from **Live**, which sets when an online provider hears the recording.
+_Avoid_: live preview, live text
+
 **Auto-send**:
 The switch in Settings › Dictation, off by default. On, Return is pressed after every dictation, in the fields where the **Send Button** shows.
 

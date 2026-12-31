@@ -818,10 +818,10 @@ final class KeyboardViewController: UIInputViewController {
                      selection: textDocumentProxy.selectedText, after: textDocumentProxy.documentContextAfterInput)
     }
 
-    /// Whether live preview is allowed for this dictation, even while a recent
+    /// Whether live preview is on and allowed for this dictation, even while a recent
     /// `setMarkedText` call is still settling through UIKit.
     private var canPreviewField: Bool {
-        guard localInsertion, allowsDraft, !pendingCancelDraft, let draft, draft.active else { return false }
+        guard KeyboardPreferences.liveTranscription, localInsertion, allowsDraft, !pendingCancelDraft, let draft, draft.active else { return false }
         let field = draft.original
         return draft.marked || !textDocumentProxy.hasText || !field.before.isEmpty || !field.after.isEmpty || !field.selection.isEmpty
     }

@@ -145,6 +145,11 @@ enum KeyboardPreferences {
         return UserDefaults.standard.stringArray(forKey: "AppleKeyboards")?.contains("\(app).keyboard") == true
     }
 
+    /// Settings › Dictation › Live transcription, off by default: the words appear in the text
+    /// field while the user speaks. Off, only the finished text goes in.
+    static let liveTranscriptionKey = "dictation.liveTranscription"
+    static var liveTranscription: Bool { store?.bool(forKey: liveTranscriptionKey) ?? false }
+
     /// Settings › Dictation › Auto-send, off by default: Return is pressed after every dictation,
     /// in a field whose Return key sends.
     static let autoSendKey = "dictation.autoSend"

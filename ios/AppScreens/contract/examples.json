@@ -705,6 +705,7 @@
               "title": "30 days"
             }
           ],
+          "liveTranscription": false,
           "autoSend": false,
           "stepsLeft": 0,
           "computer": {
@@ -732,6 +733,7 @@
         "params": {
           "patch": {
             "keepRecordings": "one_day",
+            "liveTranscription": true,
             "autoSend": true
           }
         }
@@ -1931,6 +1933,7 @@
             "title": "30 days"
           }
         ],
+        "liveTranscription": false,
         "autoSend": false,
         "stepsLeft": 0,
         "computer": {

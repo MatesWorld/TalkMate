@@ -43,6 +43,11 @@ export function Dictation() {
           />
         </SettingsCard>
         <SettingsCard>
+          <AccentSwitch
+            label="Live transcription"
+            value={data.liveTranscription}
+            onChange={(liveTranscription) => set({ liveTranscription })}
+          />
           <AccentSwitch label="End with full stop" value={data.fullStop} onChange={(fullStop) => set({ fullStop })} />
           <AccentSwitch
             label="Spoken formatting"

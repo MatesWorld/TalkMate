@@ -108,7 +108,7 @@ bun x playwright install chromium webkit
 bun run test:playwright --workers=2
 ```
 
-The desktop Rust tests compile the full app and ServeMate. GitHub runs them on Windows for every pull request and on a Mac after a merge. On Windows the test programs need the app manifest before they start; the `rust-tests-windows` job in `.github/workflows/test.yml` shows how.
+The desktop Rust tests compile the full app and ServeMate. Drafts keep the lightweight checks. GitHub runs the Windows suite, browser tests and installer checks for relevant changes when a pull request is ready for review. The full desktop suite runs on Windows and macOS after relevant merges. On Windows the test programs need the app manifest before they start. The `rust-tests-windows` job in `.github/workflows/test.yml` shows how.
 
 ```sh
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -121,9 +121,12 @@ To test ServeMate alone, follow its [build guide](https://github.com/MatesWorld/
 You need a Mac with Xcode 26 or later, an iOS 26 or later simulator, stable Rust, CMake, Bun, Node.js 22 or later and [CocoaPods](https://cocoapods.org). This command builds the app and keyboard without signing, then runs their tests:
 
 ```sh
-ios/Scripts/prepare-llama.sh
-ios/Scripts/check.sh
+scripts/mac-check.sh ios/Scripts/check.sh
 ```
+
+For typing changes, run `scripts/mac-check.sh ios/Scripts/check.sh --keyboard` to replay the autocorrect benchmark in the simulator.
+
+The **ios** workflow runs the screen checks on Linux for pull requests and manual runs. The TestFlight script runs the full suite on the signing Mac before archiving the approved commit on `main`. Its `--check-only` option checks release prerequisites without compiling, testing or uploading.
 
 ### Preview on a Mac
 

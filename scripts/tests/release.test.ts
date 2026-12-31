@@ -312,6 +312,17 @@ describe("channels", () => {
     expect(channel("preview").version).toBe("2.0.0");
   });
 
+  test("a shared installer must match both the update and download records", async () => {
+    await publish();
+    const preview = channel("preview");
+    preview.downloads.windows.sha256 = sha256(bytes("different installer"));
+    put("releases/preview.json", JSON.stringify(preview));
+    await expect(promote(storage, "2.0.0", accept, PUBKEY)).rejects.toThrow(
+      "changed after it was tested",
+    );
+    expect(channel("latest").version).toBe("1.0.0");
+  });
+
   test("promoting gives everyone the bytes testers have", async () => {
     await publish();
     writes.length = 0;
@@ -526,16 +537,19 @@ describe("tests before a preview", () => {
       ? { jobs: passed.map((name) => ({ name, conclusion: "success" })) }
       : { workflow_runs: runs };
 
-  test("accepts both desktop jobs or the iOS app and keyboard check", () => {
-    const desktop = api([main], ["rust-tests", "rust-tests-windows"]);
-    expect(checkTests("desktop", sha, desktop)).toEndWith("/runs/42");
-    const ios = api([{ ...main, event: "workflow_dispatch" }], ["check"]);
-    expect(checkTests("ios", sha, ios)).toEndWith("/runs/42");
-    expect(() =>
-      checkTests("desktop", sha, api([main], ["rust-tests"])),
-    ).toThrow("rust-tests-windows");
-    expect(() => checkTests("ios", sha, api([main], ["screens-code"]))).toThrow(
-      "check did not pass",
+  test("requires both desktop jobs on the selected main commit", () => {
+    for (const event of ["push", "workflow_dispatch", "schedule"]) {
+      const desktop = api(
+        [{ ...main, event }],
+        ["rust-tests", "rust-tests-windows"],
+      );
+      expect(checkTests(sha, desktop)).toEndWith("/runs/42");
+    }
+    expect(() => checkTests(sha, api([main], ["rust-tests"]))).toThrow(
+      "rust-tests-windows",
+    );
+    expect(() => checkTests(sha, api([main], ["rust-tests-windows"]))).toThrow(
+      "rust-tests did not pass",
     );
   });
 
@@ -547,11 +561,20 @@ describe("tests before a preview", () => {
       { head_repository: { full_name: "fork/TalkMate" } },
     ])
       expect(() =>
-        checkTests("ios", sha, api([{ ...main, ...other }], ["check"])),
+        checkTests(
+          sha,
+          api([{ ...main, ...other }], ["rust-tests", "rust-tests-windows"]),
+        ),
       ).toThrow("No tests");
     for (const conclusion of ["failure", "cancelled", null])
       expect(() =>
-        checkTests("ios", sha, api([{ ...main, conclusion }, main], ["check"])),
+        checkTests(
+          sha,
+          api(
+            [{ ...main, conclusion }, main],
+            ["rust-tests", "rust-tests-windows"],
+          ),
+        ),
       ).toThrow("Tests");
   });
 });
@@ -596,6 +619,26 @@ describe("who can release, and with what", () => {
   );
   const pinned = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 
+  test("GitHub checks screens and TestFlight requires the full local suite before archiving", () => {
+    const ios = load("ios");
+    expect(ios.on).not.toHaveProperty("push");
+    expect(Object.keys(ios.jobs)).toEqual(["screens-code"]);
+    expect(ios.jobs["screens-code"]["runs-on"]).toStartWith("ubuntu-");
+    const script = read("ios/Scripts/testflight.sh");
+    expect(script).not.toContain("check-tests.ts");
+    const preflight = script.indexOf(
+      'if [ "$check_only" = yes ]; then exit 0; fi',
+    );
+    const tests = script.indexOf(
+      "\n../scripts/mac-check.sh Scripts/check.sh\n",
+    );
+    const recheck = script.indexOf("\ncheck_source\n", tests);
+    expect(preflight).toBeGreaterThan(0);
+    expect(tests).toBeGreaterThan(preflight);
+    expect(recheck).toBeGreaterThan(tests);
+    expect(script.indexOf("\nxcodebuild archive ")).toBeGreaterThan(recheck);
+  });
+
   test("release and rollback are separate actions that cannot run together", () => {
     const { promote, rollback } = workflows;
     expect(promote.name).toBe("Desktop Release");
@@ -620,21 +663,36 @@ describe("who can release, and with what", () => {
     expect(steps(rollback)).not.toMatch(/cli\.ts promote|gh release create/);
   });
 
-  test("both desktop builds wait for the signing and packaging checks", () => {
+  test("desktop builds wait for credentials and check packaging on the build Mac", () => {
     const { jobs } = workflows.release;
     expect(workflows.release.name).toBe("Desktop Preview");
     expect(jobs.check.permissions?.actions).toBe("read");
     expect(
       jobs.check.steps?.some((step) =>
-        step.run?.includes('check-tests.ts desktop "$GITHUB_SHA"'),
+        step.run?.includes('check-tests.ts "$GITHUB_SHA"'),
       ),
     ).toBe(true);
     for (const build of [jobs.macos, jobs.windows]) {
-      expect(build.needs).toContain("preflight");
-      expect(build.needs).toContain("tools");
+      expect(build.needs).toBe("preflight");
+      expect(build.with).toMatchObject({ release: true, "no-cache": true });
     }
-    expect(jobs.tools.environment).toBeUndefined();
-    expect(jobs.tools.permissions).toEqual({ contents: "read" });
+    const steps = load("build").jobs.build.steps!;
+    const tools = steps.findIndex((step) =>
+      step.run?.includes("install-dmgbuild.sh"),
+    );
+    expect(tools).toBeGreaterThanOrEqual(0);
+    expect(steps[tools].if).toBe("runner.os == 'macOS' && inputs.release");
+    expect(tools).toBeLessThan(
+      steps.findIndex((step) => step.run?.includes("tauri build")),
+    );
+    expect(jobs.sign.needs).toEqual(
+      expect.arrayContaining(["macos", "windows"]),
+    );
+    expect(
+      jobs.sign.steps?.some((step) =>
+        step.run?.includes("install-dmgbuild.sh"),
+      ),
+    ).toBe(true);
   });
 
   test.skipIf(!Bun.which("bash") || !Bun.which("openssl"))(

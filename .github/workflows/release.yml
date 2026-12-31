@@ -6,7 +6,6 @@ name: "Desktop Preview"
 #
 #   check     did this commit pass on both platforms, and is its version new?
 #   preflight are the credentials below in place?
-#   tools     can GitHub's Mac install the disk image builder?
 #   macos     builds the app, unsigned. No secrets.
 #   windows   builds the installer, unsigned. No secrets.
 #   sign      signs and notarizes for macOS, and signs both platforms' updates
@@ -84,7 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          bun scripts/release/check-tests.ts desktop "$GITHUB_SHA"
+          bun scripts/release/check-tests.ts "$GITHUB_SHA"
           bun scripts/release/cli.ts check
 
   # Learns only whether each secret exists, so a missing one fails here and
@@ -142,24 +141,8 @@ jobs:
             exit 1
           fi
 
-  # Needs no secrets, so a missing Python or package fails here and not after
-  # the builds.
-  tools:
-    needs: check
-    runs-on: macos-26
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Install the disk image builder
-        run: scripts/release/install-dmgbuild.sh "$RUNNER_TEMP/dmgbuild"
-
   macos:
-    needs: [preflight, tools]
+    needs: preflight
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
@@ -172,7 +155,7 @@ jobs:
       release: true
 
   windows:
-    needs: [preflight, tools]
+    needs: preflight
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
@@ -256,6 +239,7 @@ jobs:
         with:
           name: talkmate-release-signed
           path: sealed/signed
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 

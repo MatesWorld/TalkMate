@@ -5,10 +5,8 @@ import TalkMateCore
 import Testing
 import UIKit
 
-/// Run in the TalkMateTests scheme. Set TALKMATE_BENCH_TYPING_MODEL to a compiled
-/// typing-lm-v1 directory accessible to the test host to replay with Smart context too.
 @MainActor
-struct AutocorrectBenchmarkTests {
+struct SpellingLookupTests {
     private final class CountingChecker: UITextChecker {
         var guesses = 0
         var completions = 0
@@ -66,7 +64,12 @@ struct AutocorrectBenchmarkTests {
         dictionary.recordKept(word)
         #expect(dictionary.suggestions(for: word, completing: true).autocorrection == nil)
     }
+}
 
+/// Run in the TalkMateTests scheme. Set TALKMATE_BENCH_TYPING_MODEL to a compiled
+/// typing-lm-v1 directory accessible to the test host to replay with Smart context too.
+@MainActor
+struct AutocorrectBenchmarkTests {
     private struct RNG {
         private var state: UInt64
         init(seed: UInt64) { self.state = seed }
@@ -110,23 +113,24 @@ struct AutocorrectBenchmarkTests {
     @Test func englishTapBenchmark() async throws {
         let basic = try await replay(model: nil)
         basic.report("basic")
-        #expect(basic.attempts == 980)
-        // Both modes scored 967/980 on the seeded replay in PR #53. Allow seven
-        // variable spelling decisions while guarding against a shared regression.
-        #expect(basic.correct >= 960)
-        #expect(basic.clean == 1050)
-        #expect(basic.changed == 0)
-        #expect(basic.preserved == basic.retyped)
         let resources = try #require(Bundle(for: KeyboardViewController.self).url(forResource: "Lingoboard", withExtension: nil))
         let lingoboard = Lingoboard(directory: resources)
         let standard = try await replay(model: nil, lingoboard: lingoboard)
         await lingoboard.unload()
         standard.report("Lingoboard")
+        for result in [basic, standard] {
+            #expect(result.attempts == 980)
+            #expect(result.retyped == 80)
+            #expect(result.preserved == result.retyped)
+            #expect(result.clean == 1050)
+            #expect(result.changed == 0)
+        }
+        // The full seeded replay scored 967/980 in PR #53. Allow seven variable decisions.
+        #expect(basic.correct >= 960)
         #expect(basic.probe != "muchas gracias ")
         #expect(standard.probe == "muchas gracias ")
         #expect(standard.correct >= basic.correct)
-        #expect(standard.changed == 0)
-        #expect(standard.preserved == standard.retyped)
+        print("TalkMate replay complete")
         guard let path = ProcessInfo.processInfo.environment["TALKMATE_BENCH_TYPING_MODEL"] else { return }
         let installed = try #require(TypingLMModelStore.installed(in: URL(fileURLWithPath: path)))
         let model = KeyboardNeuralLM(locate: { installed }, sharedDefaults: nil)
@@ -170,12 +174,19 @@ struct AutocorrectBenchmarkTests {
             keyboard.controller.textDidChange(nil)
         }
 
+        // Different tap offsets can produce identical model inputs. Replay every
+        // touch and Space, but score each exact context and word only once.
+        var predictions: [[String]: Lingoboard.Prediction] = [:]
         func preparePrediction() async throws {
             // Give the model the context before the actual token, including accidental spaces.
             if let lingoboard, let request = Lingoboard.Request(before: field.text) {
-                let prediction = await lingoboard.predict(request)
-                keyboard.controller.dictionary.lingoboardPrediction = try #require(prediction)
-                results.predictions += 1
+                let key = [request.context, request.word]
+                if predictions[key] == nil {
+                    let prediction = await lingoboard.predict(request)
+                    predictions[key] = try #require(prediction)
+                    results.predictions += 1
+                }
+                keyboard.controller.dictionary.lingoboardPrediction = predictions[key]
             }
             if let model, let left = TypingLMContext.leftContext(before: field.text), !TypingLMContext.key(left).isEmpty {
                 model.prefetchBoundary(leftContext: left)

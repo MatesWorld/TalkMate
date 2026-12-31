@@ -1,12 +1,9 @@
-// Reuse main's tests before building a preview. A green workflow alone can
-// mean all the platform jobs were skipped, e.g. on an unlabelled PR.
+// Only a full desktop pass on the approved main commit qualifies for a preview.
 import { execFileSync } from "node:child_process";
 
 const repo = "MatesWorld/TalkMate";
-const targets = {
-  desktop: { workflow: "test.yml", jobs: ["rust-tests", "rust-tests-windows"] },
-  ios: { workflow: "ios.yml", jobs: ["check"] },
-};
+const workflow = "test.yml";
+const jobs = ["rust-tests", "rust-tests-windows"];
 
 type Run = {
   id: number;
@@ -26,14 +23,9 @@ function github(path: string) {
   );
 }
 
-export function checkTests(
-  platform: keyof typeof targets,
-  commit: string,
-  api = github,
-) {
-  if (!Object.hasOwn(targets, platform) || !/^[a-f0-9]{40}$/.test(commit))
-    throw new Error("Expected desktop or ios and the full commit hash.");
-  const { workflow, jobs } = targets[platform];
+export function checkTests(commit: string, api = github) {
+  if (!/^[a-f0-9]{40}$/.test(commit))
+    throw new Error("Expected the full desktop commit hash.");
   const { workflow_runs: runs }: { workflow_runs: Run[] } = api(
     `workflows/${workflow}/runs?branch=main&head_sha=${commit}`,
   );
@@ -60,11 +52,7 @@ export function checkTests(
 
 if (import.meta.main) {
   try {
-    const [, , platform, sha] = process.argv;
-    console.log(
-      "Tests passed",
-      checkTests(platform as keyof typeof targets, sha),
-    );
+    console.log("Tests passed", checkTests(process.argv[2]));
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

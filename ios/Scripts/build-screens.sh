@@ -151,6 +151,10 @@ fi
 
 # The framework is left unsigned here: Xcode signs it when it puts it in the app.
 printf 'CODE_SIGNING_ALLOWED = NO\n' > "$work/build.xcconfig"
+# The bridge supports arm64 simulators. Keep device symbols for the archive.
+if [ "$(uname -m)" = arm64 ]; then
+    printf 'ARCHS[sdk=iphonesimulator*] = arm64\nCOMPILER_INDEX_STORE_ENABLE = NO\n' >> "$work/build.xcconfig"
+fi
 rm -rf "$work/artifacts"
 XCODE_XCCONFIG_FILE="$work/build.xcconfig" npx expo-brownfield build:ios "$flavour" --verbose \
     --scheme TalkMateScreens --xcworkspace ios/TalkMateScreensShell.xcworkspace \

@@ -6,13 +6,20 @@ source_dir="$PWD/.build-support/llama.cpp"
 # A framework from an older checkout can still link after a security update.
 # Keep the stamp beside the output and write it only after both builds succeed.
 stamp="$source_dir/build-apple/llama-version"
-if [ -d "$source_dir/build-apple/llama.xcframework" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$revision" ]; then
+version="$revision"
+architectures=''
+if [ "$(uname -m)" = arm64 ]; then
+    # The upstream script sets both CMake's slice list and the packaging loop.
+    architectures='s/arm64[; ]x86_64/arm64/g'
+    version="$revision-arm64"
+fi
+if [ -d "$source_dir/build-apple/llama.xcframework" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version" ]; then
     exit 0
 fi
 mkdir -p .build-support
 fresh=0
 if [ ! -d "$source_dir/.git" ]; then
-    git clone --no-checkout https://github.com/ggml-org/llama.cpp.git "$source_dir"
+    git clone --no-checkout --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$source_dir"
     fresh=1
 fi
 if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
@@ -28,6 +35,6 @@ cd "$source_dir"
 rm -f "$stamp"
 # Upstream passes an explicit -j for every CPU, overriding CMake's job limit.
 # Apply the check budget without changing the pinned checkout.
-sed 's/^JOBS_PER_BUILD=.*/JOBS_PER_BUILD=${TALKMATE_CI_JOBS:-4}/' build-xcframework.sh |
+sed -e 's/^JOBS_PER_BUILD=.*/JOBS_PER_BUILD=${TALKMATE_CI_JOBS:-4}/' -e "$architectures" build-xcframework.sh |
     bash -s -- ios-device ios-sim
-echo "$revision" > "$stamp"
+echo "$version" > "$stamp"

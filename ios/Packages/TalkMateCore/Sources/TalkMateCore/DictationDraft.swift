@@ -270,9 +270,10 @@ public final class DictationDraft {
     }
 
     /// Records `textWillChange` (`isSelection: false`) and `selectionWillChange`
-    /// (`isSelection: true`) while a write is still `pending`. A selection
-    /// callback during `.marked` is accepted only when paired with our own
-    /// `textWillChange`/`textDidChange` batch, never on a standalone tap.
+    /// (`isSelection: true`) while a write is still `pending`. During `.marked`,
+    /// a selection allowance is granted ONLY once BOTH `selectionWillChange` and
+    /// `textWillChange` have opened for the same write, so a standalone tap
+    /// never creates an allowance even if polling runs before `selectionDidChange`.
     public func noteHostWillChange(isSelection: Bool) {
         guard active, pending else { return }
         if isSelection {
@@ -281,10 +282,17 @@ public final class DictationDraft {
             }
             if hostSendsSelectionForMark, !pendingSelectionBracketed {
                 pendingSelectionBracketed = true
+                if case .probing = phase {
+                    expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+                } else if pendingTextBracketed {
+                    expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
+                }
+            }
+        } else if !pendingTextBracketed {
+            pendingTextBracketed = true
+            if case .marked = phase, hostSendsSelectionForMark, pendingSelectionBracketed {
                 expectedSelectionEchoes = min(expectedSelectionEchoes + 1, 2)
             }
-        } else {
-            pendingTextBracketed = true
         }
     }
 

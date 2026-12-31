@@ -376,6 +376,21 @@ struct DictationDraftTests {
         #expect(!tapDuringAdvance.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
         #expect(!tapDuringAdvance.active)
         #expect(!tapDuringAdvance.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
+
+        // Even if polling runs between a standalone tap's selectionWillChange and selectionDidChange
+        // (without textWillChange), polling must NOT preserve a selection allowance.
+        let polledTapDuringAdvance = DictationDraft(shortStart)
+        _ = try #require(polledTapDuringAdvance.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        polledTapDuringAdvance.noteHostWillChange(isSelection: true)
+        polledTapDuringAdvance.noteHostWillChange(isSelection: false)
+        #expect(polledTapDuringAdvance.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        #expect(polledTapDuringAdvance.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        _ = try #require(polledTapDuringAdvance.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(10)))
+        polledTapDuringAdvance.noteHostWillChange(isSelection: true)
+        #expect(polledTapDuringAdvance.verify(markedOhHi, now: t0 + .milliseconds(11)))
+        #expect(!polledTapDuringAdvance.noteHostChange(isSelection: true, in: markedOhHi, now: t0 + .milliseconds(12)))
+        #expect(!polledTapDuringAdvance.active)
+        #expect(!polledTapDuringAdvance.finish(in: markedOhHi, now: t0 + .milliseconds(15)))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {
@@ -388,9 +403,11 @@ struct DictationDraftTests {
         #expect(draft.noteHostChange(isSelection: false, in: probed(first.text), now: t0 + .milliseconds(5)))
         #expect(draft.noteHostChange(isSelection: true, in: probed(first.text), now: t0 + .milliseconds(6)))
 
-        // Advance caret; selectionWillChange fires, then polling confirms before selectionDidChange arrives.
+        // Advance caret; legitimate UIKit batch opens both selectionWillChange and textWillChange,
+        // then polling confirms before selectionDidChange and textDidChange arrive.
         _ = try #require(draft.advanceCaret(in: probed(first.text), now: t0 + .milliseconds(10)))
         draft.noteHostWillChange(isSelection: true)
+        draft.noteHostWillChange(isSelection: false)
         #expect(draft.verify(marked(first.text), now: t0 + .milliseconds(12)))
         #expect(draft.active)
         // Host's real selectionDidChange and textDidChange arrive and consume the single allowance.

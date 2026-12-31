@@ -9,6 +9,8 @@ struct TypingSuggestions {
     let autocorrection: String?
     /// Whether a pick teaches Learn how I type: a text replacement's doesn't.
     let learns: Bool
+    /// The emoji a text replacement gives for the word. Only a tap puts it in.
+    var emoji: String? = nil
     static let none = TypingSuggestions(candidates: [], autocorrection: nil, learns: false)
 }
 
@@ -66,6 +68,9 @@ final class TypingDictionary {
     var touch: TouchLearning? { didSet { decisionCache = nil } }
     /// The user's Text Replacements and contact names, from the system supplementary lexicon.
     private var replacements: [String: String] = [:]
+    /// Text replacements that give an emoji. The bar offers them, but typing never puts one in place
+    /// of a word: iOS doesn't say which entries the user made.
+    private var emojiReplacements: [String: String] = [:]
     private var knownWords = Set<String>()
     /// The lexicon's own words as spelled ("Ziri"), for Spatial autocorrect.
     private var lexiconTerms: [String] = []
@@ -160,12 +165,17 @@ final class TypingDictionary {
         decisionCache = nil
         lexiconReady = true
         replacements = [:]
+        emojiReplacements = [:]
         knownWords = []
         lexiconTerms = []
         for entry in entries {
             if entry.input == entry.text {
                 knownWords.insert(entry.text.lowercased())
                 lexiconTerms.append(entry.text)
+            } else if EmojiText.containsEmoji(entry.text) {
+                // The word itself stays as typed.
+                knownWords.insert(entry.input.lowercased())
+                emojiReplacements[entry.input.lowercased()] = entry.text
             } else { replacements[entry.input.lowercased()] = entry.text }
         }
         userWordsStale = true
@@ -179,7 +189,9 @@ final class TypingDictionary {
                      beforePeriod: Bool = false, includeCandidates: Bool = true) -> TypingSuggestions {
         let lower = word.lowercased()
         if let replacement = replacements[lower] {
-            return .init(candidates: includeCandidates ? [replacement] : [], autocorrection: completing ? replacement : nil, learns: false)
+            // Undoing it keeps the word as typed until the keyboard closes.
+            let applies = completing && !sessionKept.contains(lower)
+            return .init(candidates: includeCandidates ? [replacement] : [], autocorrection: applies ? replacement : nil, learns: false)
         }
         let previous = before.flatMap { TypingDecoder.previousWord($0, word: word) }
         let vocabularyTerm = vocabularySpellings[SmartPunctuation.plain(lower)]
@@ -239,7 +251,7 @@ final class TypingDictionary {
         )
         let completions = neuralCompletions + checkerCompletions
         let candidates = Array((corrections + completions).prefix(2))
-        return .init(candidates: candidates, autocorrection: autocorrection, learns: true)
+        return .init(candidates: candidates, autocorrection: autocorrection, learns: true, emoji: emojiReplacements[lower])
     }
 
     /// Boundary snapshot for `token` ending `before`, when the neural model may read this field.
@@ -485,7 +497,7 @@ final class TypingDictionary {
         RetroactiveWordRepair.ProtectionPolicy(
             suppressedInSession: sessionKept,
             rejected: learning.rejected,
-            lexiconTerms: ownTerms,
+            lexiconTerms: ownTerms + emojiReplacements.keys,
             shorthand: TypingDecoder.shorthand,
             addsCapitals: addsCapitals,
             apostrophePreference: learning.apostrophePreference
@@ -538,7 +550,10 @@ final class TypingDictionary {
     }
 
     /// The text replacement whose shortcut is `word`, if any.
-    func textReplacement(for word: String) -> String? { replacements[word.lowercased()] }
+    func textReplacement(for word: String) -> String? {
+        let lower = word.lowercased()
+        return replacements[lower] ?? emojiReplacements[lower]
+    }
 
     /// Whether `word`, as the model spells it (lowercase), is one the dictionary knows only with a capital.
     private func readsAsName(_ word: String) -> Bool { word == word.lowercased() && word.count >= 2 && properNoun(word) != nil }

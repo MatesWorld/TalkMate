@@ -35,6 +35,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var isPhone = true {
         didSet { if isPhone != oldValue { updateDismissal() } }
     }
+    /// Talk on the left and Options on the right. The suggestions mirror with them, so words still
+    /// start beside Options and emoji beside Talk.
+    var leftHanded = false {
+        didSet {
+            guard leftHanded != oldValue else { return }
+            closeOptions()
+            NSLayoutConstraint.deactivate(leftHanded ? talkRight : talkLeft)
+            NSLayoutConstraint.activate(leftHanded ? talkLeft : talkRight)
+            slots.semanticContentAttribute = leftHanded ? .forceRightToLeft : .unspecified
+        }
+    }
+    private var talkRight: [NSLayoutConstraint] = []
+    private var talkLeft: [NSLayoutConstraint] = []
     private let swipe = UISwipeGestureRecognizer()
 
     /// A dictation started: an earlier message does not carry past it.
@@ -51,7 +64,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private var optionsMenu: KeyboardDropdown?
     private let slots = UIStackView()
     private var emojiStrip: InlineEmojiStrip?
+    /// The three slots, from Options to Talk, and which suggestion each one shows.
     private var buttons: [UIButton] = []
+    private var shown: [Int?] = [nil, nil, nil]
     private var dividers: [UIView] = []
     private var equalSlotWidths: [NSLayoutConstraint] = []
     private var shortcutWidths: [NSLayoutConstraint] = []
@@ -155,7 +170,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.titleLabel?.minimumScaleFactor = 0.7
-            button.addAction(UIAction { [weak self] _ in self?.onSuggestion?(index) }, for: .touchUpInside)
+            button.addAction(UIAction { [weak self] _ in
+                guard let self, let suggestion = self.shown[index] else { return }
+                self.onSuggestion?(suggestion)
+            }, for: .touchUpInside)
             buttons.append(button)
         }
         dividers = Self.arrangeSlots(buttons, in: slots)
@@ -256,26 +274,37 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
         }
-        NSLayoutConstraint.activate(centered + [
+        // Keep Talk easy to hit right up to the edge, without enlarging its drawing.
+        talkRight = [
+            optionsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.buttonInset),
             middleBand.leadingAnchor.constraint(equalTo: optionsButton.trailingAnchor),
             middleBand.trailingAnchor.constraint(equalTo: talkFace.leadingAnchor),
+            talkFace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset),
+            talkButton.leadingAnchor.constraint(equalTo: talkFace.leadingAnchor, constant: -4),
+            talkButton.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ]
+        talkLeft = [
+            talkButton.leadingAnchor.constraint(equalTo: leadingAnchor),
+            talkButton.trailingAnchor.constraint(equalTo: talkFace.trailingAnchor, constant: 4),
+            talkFace.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.buttonInset),
+            middleBand.leadingAnchor.constraint(equalTo: talkFace.trailingAnchor),
+            middleBand.trailingAnchor.constraint(equalTo: optionsButton.leadingAnchor),
+            optionsButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset)
+        ]
+        NSLayoutConstraint.activate(centered + talkRight + [
             middleTop,
             middleBand.bottomAnchor.constraint(equalTo: bottomAnchor),
             optionsButton.topAnchor.constraint(equalTo: topAnchor, constant: Self.buttonInset),
             talkFace.topAnchor.constraint(equalTo: optionsButton.topAnchor),
-            optionsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.buttonInset),
             optionsButton.widthAnchor.constraint(equalToConstant: Self.buttonSize),
             optionsButton.heightAnchor.constraint(equalToConstant: Self.buttonSize),
-            talkFace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.buttonInset),
             talkFace.widthAnchor.constraint(equalToConstant: Self.buttonSize),
             talkFace.heightAnchor.constraint(equalToConstant: Self.buttonSize),
-            // Keep Talk easy to hit right up to the edge, without enlarging its drawing.
-            talkButton.leadingAnchor.constraint(equalTo: talkFace.leadingAnchor, constant: -4),
-            talkButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             talkButton.topAnchor.constraint(equalTo: topAnchor),
             talkButton.bottomAnchor.constraint(equalTo: bottomAnchor),
-            slots.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 4),
-            slots.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -4),
+            // Left and right, as left-handed mode swaps the row's own leading and trailing.
+            slots.leftAnchor.constraint(equalTo: middleBand.leftAnchor, constant: 4),
+            slots.rightAnchor.constraint(equalTo: middleBand.rightAnchor, constant: -4),
             slots.heightAnchor.constraint(equalToConstant: height),
             message.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 4),
             message.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -4),
@@ -390,6 +419,17 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         if emojiStrip != nil { show([]) }
     }
 
+    /// Which suggestion each slot shows, from Options to Talk. Words start beside Options. Emoji
+    /// start beside Talk, best first, so they are always in the same place.
+    static func arrange(_ suggestions: [Suggestion]) -> [Int?] {
+        var places = [Int?](repeating: nil, count: 3)
+        let emoji = suggestions.indices.filter { suggestions[$0].kind == .emoji }
+        let words = suggestions.indices.filter { suggestions[$0].kind != .emoji }
+        for (place, index) in zip(places.indices.reversed(), emoji) { places[place] = index }
+        for (place, index) in zip(places.indices.filter { places[$0] == nil }, words) { places[place] = index }
+        return places
+    }
+
     /// A colon search uses the whole row. Ordinary suggestions keep their three slots.
     func show(_ suggestions: [Suggestion], emojiSearch: Bool = false) {
         if emojiSearch, !suggestions.isEmpty {
@@ -408,8 +448,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
                 strip.translatesAutoresizingMaskIntoConstraints = false
                 addSubview(strip)
                 NSLayoutConstraint.activate([
-                    strip.leadingAnchor.constraint(equalTo: slots.leadingAnchor),
-                    strip.trailingAnchor.constraint(equalTo: slots.trailingAnchor),
+                    strip.leftAnchor.constraint(equalTo: slots.leftAnchor),
+                    strip.rightAnchor.constraint(equalTo: slots.rightAnchor),
                     strip.topAnchor.constraint(equalTo: slots.topAnchor),
                     strip.bottomAnchor.constraint(equalTo: slots.bottomAnchor)
                 ])
@@ -428,8 +468,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             buttons[2].isHidden = shortcut
             NSLayoutConstraint.activate(shortcut ? shortcutWidths : equalSlotWidths)
         }
+        shown = Self.arrange(suggestions)
         for (index, button) in buttons.enumerated() {
-            let suggestion = index < suggestions.count ? suggestions[index] : nil
+            let suggestion = shown[index].map { suggestions[$0] }
             let isRevert = suggestion?.kind == .revert
             let isEmoji = suggestion?.kind == .emoji
             let title = suggestion.map {
@@ -459,8 +500,10 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         if shortcut {
             shortcutWidths[0].constant = buttons[0].intrinsicContentSize.width + 16
         }
-        // Keep the divider widths, even when only two slots are shown.
-        for (index, divider) in dividers.enumerated() { divider.alpha = !shortcut && suggestions.count > index + 1 ? 1 : 0 }
+        // Keep the divider widths. A line shows only between two suggestions.
+        for (index, divider) in dividers.enumerated() {
+            divider.alpha = !shortcut && shown[index] != nil && shown[index + 1] != nil ? 1 : 0
+        }
         updateVisibility()
         updateColors()
         let announcement = shortcut ? suggestions.last?.title : nil
@@ -525,7 +568,8 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit === self else { return hit }
-        if point.x < optionsButton.frame.maxX + 4 { return optionsButton }
+        let besideOptions = leftHanded ? point.x > optionsButton.frame.minX - 4 : point.x < optionsButton.frame.maxX + 4
+        if besideOptions { return optionsButton }
         return super.hitTest(CGPoint(x: point.x, y: Self.rowCenter), with: event)
     }
 
@@ -584,7 +628,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         if showsUndo { return .undo }
         if clipboardOffer != nil { return .clipboard }
         if emojiStrip != nil { return .emoji }
-        if buttons[0].isEnabled { return .slots }
+        if buttons.contains(where: \.isEnabled) { return .slots }
         return .empty
     }
 
@@ -1010,7 +1054,7 @@ final class WaveformView: UIView {
 /// holding Talk keeps its touch until it lifts.
 @MainActor
 final class DictationScreenView: UIView {
-    /// What the top right button does now.
+    /// What the button over Talk does now.
     /// `retry` is Talk, which records again; `replay` is Retry, which transcribes the same recording again.
     enum Action: Equatable { case spinner, done, retry, replay, open }
     struct Content: Equatable {
@@ -1043,7 +1087,7 @@ final class DictationScreenView: UIView {
     }
 
     var onCancel: (() -> Void)?
-    /// The top right button, while it is Done, Talk, Retry or Open.
+    /// The button over Talk, while it is Done, Talk, Retry or Open.
     var onAction: (() -> Void)?
     /// The Send Button: stop the dictation, insert the text and press Return.
     var onSend: (() -> Void)?
@@ -1063,6 +1107,17 @@ final class DictationScreenView: UIView {
             show(content, announce: content.title != oldValue?.title || content.detail != oldValue?.detail)
         }
     }
+
+    /// Mirrors the top buttons with the Keyboard Bar, so Done stays over Talk and Cancel over Options.
+    var leftHanded = false {
+        didSet {
+            guard leftHanded != oldValue else { return }
+            NSLayoutConstraint.deactivate(leftHanded ? talkRight : talkLeft)
+            NSLayoutConstraint.activate(leftHanded ? talkLeft : talkRight)
+        }
+    }
+    private var talkRight: [NSLayoutConstraint] = []
+    private var talkLeft: [NSLayoutConstraint] = []
 
     private let cancelButton = BarButton()
     private let actionButton = BarButton()
@@ -1123,11 +1178,19 @@ final class DictationScreenView: UIView {
              button.widthAnchor.constraint(equalToConstant: size),
              button.heightAnchor.constraint(equalToConstant: size)]
         }
-        NSLayoutConstraint.activate(aligned + [
+        let gap = KeyboardAppearance.size(.dictationButtonGap)
+        talkRight = [
             cancelButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+            sendButton.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -gap),
+            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset)
+        ]
+        talkLeft = [
+            actionButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            sendButton.leadingAnchor.constraint(equalTo: actionButton.trailingAnchor, constant: gap),
+            cancelButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset)
+        ]
+        NSLayoutConstraint.activate(aligned + talkRight + [
             globe.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            sendButton.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -KeyboardAppearance.size(.dictationButtonGap)),
             spinner.centerXAnchor.constraint(equalTo: actionButton.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: actionButton.centerYAnchor),
             waveform.centerXAnchor.constraint(equalTo: centerXAnchor),

@@ -7,7 +7,7 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
+The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
@@ -31,7 +31,10 @@ The round button with a six-bar waveform at the trailing end of the **Keyboard B
 _Avoid_: Dictate Button (the desktop's name), mic button, Start button
 
 **Suggestions**:
-Up to three word guesses in the middle of the **Keyboard Bar**. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
+Up to three guesses in the middle of the **Keyboard Bar**. Words start beside the **Options Button** and emoji beside the **Talk Button**. Space, punctuation and Return never put an emoji in place of a word, not even from iOS's Text Replacement. A matching **Shortcut** shows two choices, the quoted text to keep and the highlighted text to insert.
+
+**Left-handed mode**:
+The switch in Settings › Keyboard, off by default. On, the **Talk Button** is on the left and the **Options Button** on the right. The **Suggestions** and the **Dictation Screen**'s top buttons mirror with them. The keys, the globe, the **Options Screens** and the emoji keyboard stay as they are.
 
 ## While dictating
 

@@ -419,7 +419,9 @@ at their native size.
   and Filter. Keep the accent for Done and an active filter. Talk and
   Options sit 17 points from the top and sides. On a portrait iPhone,
   count the 17 points iOS sometimes draws above the keyboard toward
-  that top margin. Keep the keys in place. Controls inside fields
+  that top margin. Keep the keys in place. Word suggestions start beside
+  Options and emoji beside Talk. Left-handed mode mirrors the Keyboard Bar
+  and the top of the Dictation Screen. Controls inside fields
   and emoji categories keep their compact icons.
   Talk uses Apple's waveform symbol. Use Apple's 17pt semibold SF Symbols
   for Options (four outlined squares, `square.grid.2x2`), Done (`checkmark`),

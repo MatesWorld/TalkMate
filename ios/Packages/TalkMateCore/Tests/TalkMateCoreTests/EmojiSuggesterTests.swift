@@ -235,6 +235,11 @@ struct EmojiSuggesterTests {
         }
     }
 
+    @Test func onlyTextDrawnAsEmojiCountsAsEmoji() {
+        for text in ["🍕", "❤️", "❤", "👍🏽", "🇮🇳", "1️⃣", "Mum 💐"] { #expect(EmojiText.containsEmoji(text)) }
+        for text in ["", "On my way!", "#1 *", "TalkMate™ ©", "¯\\_(ツ)_/¯", "→", "日本"] { #expect(!EmojiText.containsEmoji(text)) }
+    }
+
     @Test func storedToneVariantsShareOneUsageCount() throws {
         let saved = Data(#"{"counts":{"✌🏽":2,"✌️":1,"✌🏿":1},"updatedAt":0}"#.utf8)
         let usage = try JSONDecoder().decode(EmojiUsage.self, from: saved)

@@ -558,6 +558,13 @@ public final class EmojiLibrary: @unchecked Sendable {
 
 /// Folding and word splitting matching Hex's `emoji-index-en.txt` builder.
 public enum EmojiText {
+    /// Whether any of `text` is drawn as an emoji. Digits, # and * can begin one but aren't one.
+    public static func containsEmoji(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" || ($0.properties.isEmoji && $0.value >= 0x2600)
+        }
+    }
+
     /// A modifier replaces the presentation selector on text-default symbols (✌️ → ✌🏽).
     /// Restore it without loading the whole catalog when the keyboard reads its history.
     public static func withoutSkinTone(_ symbol: String) -> String {

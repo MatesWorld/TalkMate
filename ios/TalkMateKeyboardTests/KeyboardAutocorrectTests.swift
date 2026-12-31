@@ -50,6 +50,34 @@ struct KeyboardAutocorrectTests {
         #expect(dictionary.suggestions(for: "wster", completing: true, before: "i need some wster").autocorrection == nil)
     }
 
+    @Test func typingNeverReplacesAWordWithAnEmoji() throws {
+        let keyboard = try TypedKeyboard("I want ")
+        let dictionary = keyboard.controller.dictionary
+        dictionary.setLexicon([("pizza", "🍕"), ("hbd", "🎂"), ("omw", "On my way!")])
+        keyboard.type("pizza ")
+        #expect(keyboard.field.text == "I want pizza ")
+        keyboard.type("hbd.")
+        #expect(keyboard.field.text == "I want pizza hbd.")
+        for (word, emoji) in [("pizza", "🍕"), ("hbd", "🎂")] {
+            let suggestions = dictionary.suggestions(for: word, completing: true)
+            #expect(suggestions.emoji == emoji)
+            #expect(suggestions.autocorrection == nil)
+        }
+        #expect(dictionary.textReplacement(for: "Pizza") == "🍕")
+    }
+
+    @Test func anUndoneTextReplacementStaysUndone() throws {
+        let keyboard = try TypedKeyboard("ok ")
+        keyboard.controller.dictionary.setLexicon([("omw", "On my way!")])
+        keyboard.type("omw ")
+        #expect(keyboard.field.text == "ok On my way! ")
+        keyboard.delete()
+        keyboard.bar.onSuggestion?(0)
+        #expect(keyboard.field.text == "ok omw")
+        keyboard.type(" omw ")
+        #expect(keyboard.field.text == "ok omw omw ")
+    }
+
     @Test func dismissingTheKeyboardEndsRetroactiveSuppression() throws {
         let keyboard = try TypedKeyboard()
         keyboard.controller.readSettings = { [.autocorrect, .spatialAutocorrect] }

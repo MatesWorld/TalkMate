@@ -1109,6 +1109,73 @@ struct KeyboardSpacingTests {
         #expect((options.accessibilityCustomActions?.first?.name == "Hide keyboard") == bar.isPhone)
     }
 
+    @Test func emojiStartBesideTalkAndWordsBesideOptions() {
+        func places(_ kinds: KeyboardBarView.Suggestion.Kind...) -> [Int?] {
+            KeyboardBarView.arrange(kinds.map { .init(title: "a", kind: $0) })
+        }
+        #expect(places(.typed, .emoji) == [0, nil, 1])
+        #expect(places(.typed, .emoji, .correction) == [0, 2, 1])
+        #expect(places(.normal, .normal, .emoji) == [0, 1, 2])
+        #expect(places(.emoji) == [nil, nil, 0])
+        #expect(places(.emoji, .emoji, .emoji) == [2, 1, 0])
+        #expect(places(.typed, .correction) == [0, 1, nil])
+    }
+
+    @Test(arguments: [false, true])
+    func leftHandedModeMirrorsTheBarAndTheDictationScreen(leftHanded: Bool) throws {
+        let width: CGFloat = 393
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        bar.leftHanded = leftHanded
+        bar.show([.init(title: "pizza", kind: .typed), .init(title: "🍕", kind: .emoji)])
+        keyboard.layoutIfNeeded()
+        // Points are measured from the edge Options is on.
+        func button(_ x: CGFloat) -> UIButton? {
+            bar.hitTest(CGPoint(x: leftHanded ? width - x : x, y: KeyboardBarView.rowCenter), with: nil) as? UIButton
+        }
+        let options = try #require(button(35)), talk = try #require(button(width - 35))
+        #expect(options.accessibilityLabel == "Options" && button(4) === options)
+        #expect(talk.accessibilityLabel == "Talk" && button(width - 4) === talk)
+        #expect(button(100)?.accessibilityLabel == "Keep pizza")
+        let emoji = try #require(button(width - 100))
+        #expect(emoji.title(for: .normal) == "🍕")
+        var picked: Int?
+        bar.onSuggestion = { picked = $0 }
+        emoji.sendActions(for: .touchUpInside)
+        #expect(picked == 1)
+
+        let screen = DictationScreenView()
+        screen.leftHanded = leftHanded
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        screen.frame = keyboard.bounds
+        screen.layoutIfNeeded()
+        func frame(_ label: String) throws -> CGRect { try #require(screen.subviews.first { $0.accessibilityLabel == label }).frame }
+        #expect(try frame("Cancel") == options.frame)
+        #expect(try frame("Done").midX == (leftHanded ? 35 : width - 35))
+        #expect(try (frame("Send").midX > frame("Done").midX) == leftHanded)
+
+        // The menu opens on the side Options is on.
+        options.sendActions(for: .touchUpInside)
+        keyboard.layoutIfNeeded()
+        let item = keyboard.hitTest(CGPoint(x: leftHanded ? width - 95 : 95, y: 89), with: nil)
+        #expect(item?.accessibilityLabel == "Recents")
+    }
+
+    @Test func reopeningTheKeyboardReadsLeftHandedMode() throws {
+        #expect(!KeyboardSetting.leftHanded.appleDefault)
+        let keyboard = try TypedKeyboard()
+        for leftHanded in [true, false] {
+            keyboard.controller.viewWillDisappear(false)
+            keyboard.controller.readSettings = { leftHanded ? [.leftHanded] : [] }
+            keyboard.controller.viewWillAppear(false)
+            #expect(keyboard.bar.leftHanded == leftHanded)
+        }
+    }
+
     @Test(arguments: [320, 393, 834, 1194])
     func optionsMenuOpensOverKeysAndDismisses(width: CGFloat) throws {
         let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 265))

@@ -20,10 +20,18 @@ public struct DictationStats: Equatable, Sendable {
     /// `entries` are each dictation's time and final text.
     public init(entries: [(date: Date, text: String)], now: Date, calendar: Calendar = .current, activityDays: Int = 30) {
         var totals: [Date: (words: Int, dictations: Int)] = [:]
+        // Entries come in time order, so most share the day of the one before.
+        var known: (day: Date, span: DateInterval)?
         for entry in entries {
-            let words = entry.text.split(whereSeparator: \.isWhitespace).count
+            let words = Self.wordCount(entry.text)
             guard words > 0 else { continue }
-            let day = calendar.startOfDay(for: entry.date)
+            let day: Date
+            if let known, known.span.start <= entry.date, entry.date < known.span.end {
+                day = known.day
+            } else {
+                day = calendar.startOfDay(for: entry.date)
+                known = calendar.dateInterval(of: .day, for: entry.date).map { (day, $0) }
+            }
             totals[day, default: (0, 0)].words += words
             totals[day, default: (0, 0)].dictations += 1
         }
@@ -57,5 +65,18 @@ public struct DictationStats: Equatable, Sendable {
             previous = date
         }
         bestStreak = best
+    }
+
+    /// The runs of text between whitespace. A text that is all ASCII is counted by its
+    /// bytes, which is much faster and gives the same count.
+    static func wordCount(_ text: String) -> Int {
+        var words = 0, inWord = false
+        for byte in text.utf8 {
+            guard byte < 0x80 else { return text.split(whereSeparator: \.isWhitespace).count }
+            let isSpace = byte == 0x20 || (0x09...0x0D).contains(byte)
+            if !isSpace, !inWord { words += 1 }
+            inWord = !isSpace
+        }
+        return words
     }
 }

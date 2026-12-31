@@ -103,6 +103,33 @@ import Testing
     #expect(stats.activity.count == 30)
 }
 
+@Test func wordsAreTheTextBetweenWhitespace() {
+    let ascii = (0..<128).map { String(UnicodeScalar(UInt8($0))) }
+    let texts = ascii + ascii.map { "a\($0)b" } + ascii.map { "\($0)a\($0)\($0)b\($0)" } + [
+        "", " ", "one", " one  two\r\nthree\n\n", "it’s — fine", "a\u{A0}b", "a \u{301}b c", "你好 世界", "👋 hi", "plain then café au lait"
+    ]
+    for text in texts {
+        #expect(DictationStats.wordCount(text) == text.split(whereSeparator: \.isWhitespace).count, "\(text.debugDescription)")
+    }
+}
+
+/// Days of 23 and 25 hours, and days that start at 1:00 because midnight was skipped.
+@Test(arguments: ["UTC", "America/New_York", "Asia/Kolkata", "Asia/Beirut", "America/Santiago", "Australia/Lord_Howe"])
+func statsPutEveryDictationOnItsOwnDay(zone: String) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+    let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12)))
+    // Every half hour of the year, and the last moment before each.
+    let dates = (0..<365 * 48).flatMap { half in [0, -0.001].map { start.addingTimeInterval(Double(half) * 1800 + $0) } }.filter { $0 >= start }
+    let expected = Dictionary(grouping: dates, by: calendar.startOfDay(for:)).mapValues(\.count)
+    for order in [dates, dates.reversed(), dates.enumerated().sorted { ($0.offset * 7919) % 104_729 < ($1.offset * 7919) % 104_729 }.map(\.element)] {
+        let stats = DictationStats(entries: order.map { (date: $0, text: "two words") }, now: now, calendar: calendar, activityDays: 365)
+        for day in stats.activity { #expect(day.dictations == expected[day.date, default: 0] && day.words == day.dictations * 2) }
+        #expect(stats.activity.reduce(0) { $0 + $1.dictations } == dates.count)
+    }
+}
+
 @Test func theRemovedCasualStyleReadsAsVeryCasual() throws {
     let saved = try JSONDecoder().decode(DictationSettings.self, from: Data(#"{"style":"casual"}"#.utf8))
     #expect(saved.style == .semiCasual)

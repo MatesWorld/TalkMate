@@ -151,6 +151,14 @@ fi
 
 # The framework is left unsigned here: Xcode signs it when it puts it in the app.
 printf 'CODE_SIGNING_ALLOWED = NO\n' > "$work/build.xcconfig"
+# The CI package is linked into unsigned Debug builds on Apple silicon only.
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(uname -m)" = arm64 ]; then
+    cat >> "$work/build.xcconfig" <<'EOF'
+ARCHS[sdk=iphonesimulator*] = arm64
+COMPILER_INDEX_STORE_ENABLE = NO
+DEBUG_INFORMATION_FORMAT = dwarf
+EOF
+fi
 rm -rf "$work/artifacts"
 XCODE_XCCONFIG_FILE="$work/build.xcconfig" npx expo-brownfield build:ios "$flavour" --verbose \
     --scheme TalkMateScreens --xcworkspace ios/TalkMateScreensShell.xcworkspace \

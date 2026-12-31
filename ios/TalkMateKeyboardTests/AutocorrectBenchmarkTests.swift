@@ -5,10 +5,8 @@ import TalkMateCore
 import Testing
 import UIKit
 
-/// Run in the TalkMateTests scheme. Set TALKMATE_BENCH_TYPING_MODEL to a compiled
-/// typing-lm-v1 directory accessible to the test host to replay with Smart context too.
 @MainActor
-struct AutocorrectBenchmarkTests {
+struct SpellingLookupTests {
     private final class CountingChecker: UITextChecker {
         var guesses = 0
         var completions = 0
@@ -66,7 +64,12 @@ struct AutocorrectBenchmarkTests {
         dictionary.recordKept(word)
         #expect(dictionary.suggestions(for: word, completing: true).autocorrection == nil)
     }
+}
 
+/// Run in the TalkMateTests scheme. Set TALKMATE_BENCH_TYPING_MODEL to a compiled
+/// typing-lm-v1 directory accessible to the test host to replay with Smart context too.
+@MainActor
+struct AutocorrectBenchmarkTests {
     private struct RNG {
         private var state: UInt64
         init(seed: UInt64) { self.state = seed }
@@ -107,26 +110,41 @@ struct AutocorrectBenchmarkTests {
         }
     }
 
+    private enum Replay: String {
+        case all, sample, corrections, cleanWords = "clean-words"
+    }
+
     @Test func englishTapBenchmark() async throws {
-        let basic = try await replay(model: nil)
+        let mode = try #require(Replay(rawValue: ProcessInfo.processInfo.environment["TALKMATE_TAP_REPLAY"] ?? "all"))
+        let basic = try await replay(mode, model: nil)
         basic.report("basic")
-        #expect(basic.attempts == 980)
-        // Both modes scored 967/980 on the seeded replay in PR #53. Allow seven
-        // variable spelling decisions while guarding against a shared regression.
-        #expect(basic.correct >= 960)
-        #expect(basic.clean == 1050)
-        #expect(basic.changed == 0)
-        #expect(basic.preserved == basic.retyped)
         let resources = try #require(Bundle(for: KeyboardViewController.self).url(forResource: "Lingoboard", withExtension: nil))
         let lingoboard = Lingoboard(directory: resources)
-        let standard = try await replay(model: nil, lingoboard: lingoboard)
+        let standard = try await replay(mode, model: nil, lingoboard: lingoboard)
         await lingoboard.unload()
         standard.report("Lingoboard")
-        #expect(basic.probe != "muchas gracias ")
-        #expect(standard.probe == "muchas gracias ")
+        for result in [basic, standard] {
+            if mode != .cleanWords {
+                #expect(result.attempts == (mode == .sample ? 30 : 980))
+                #expect(result.retyped == (mode == .sample ? 4 : 80))
+                #expect(result.preserved == result.retyped)
+            }
+            if mode != .corrections {
+                #expect(result.clean == (mode == .sample ? 40 : 1050))
+                #expect(result.changed == 0)
+            }
+        }
+        if mode != .cleanWords {
+            // The full seeded replay scored 967/980 in PR #53. Allow seven variable decisions.
+            #expect(basic.correct >= (mode == .sample ? 29 : 960))
+        }
+        if mode != .corrections {
+            #expect(basic.probe != "muchas gracias ")
+            #expect(standard.probe == "muchas gracias ")
+        }
         #expect(standard.correct >= basic.correct)
-        #expect(standard.changed == 0)
-        #expect(standard.preserved == standard.retyped)
+        print("TalkMate replay complete: \(mode.rawValue)")
+        guard mode == .all else { return }
         guard let path = ProcessInfo.processInfo.environment["TALKMATE_BENCH_TYPING_MODEL"] else { return }
         let installed = try #require(TypingLMModelStore.installed(in: URL(fileURLWithPath: path)))
         let model = KeyboardNeuralLM(locate: { installed }, sharedDefaults: nil)
@@ -136,7 +154,7 @@ struct AutocorrectBenchmarkTests {
         let deadline = CACurrentMediaTime() + 60
         while model.status == .loading && CACurrentMediaTime() < deadline { try await Task.sleep(for: .milliseconds(50)) }
         try #require(model.status == .ready)
-        let smart = try await replay(model: model)
+        let smart = try await replay(.all, model: model)
         smart.report("smart")
         let growth = smart.peak - initial
         print("TalkMate Smart context added up to \(growth) bytes in the test host")
@@ -151,7 +169,8 @@ struct AutocorrectBenchmarkTests {
         #expect(smart.p95 < 15)
     }
 
-    private func replay(model: KeyboardNeuralLM?, lingoboard: Lingoboard? = nil) async throws -> Results {
+    private func replay(_ mode: Replay, model: KeyboardNeuralLM?, lingoboard: Lingoboard? = nil) async throws -> Results {
+        let sample = mode == .sample
         let keyboard = try TypedKeyboard()
         let field = keyboard.field
         field.autocapitalizationType = .none
@@ -170,12 +189,19 @@ struct AutocorrectBenchmarkTests {
             keyboard.controller.textDidChange(nil)
         }
 
+        // Different tap offsets can produce identical model inputs. Replay every
+        // touch and Space, but score each exact context and word only once.
+        var predictions: [[String]: Lingoboard.Prediction] = [:]
         func preparePrediction() async throws {
             // Give the model the context before the actual token, including accidental spaces.
             if let lingoboard, let request = Lingoboard.Request(before: field.text) {
-                let prediction = await lingoboard.predict(request)
-                keyboard.controller.dictionary.lingoboardPrediction = try #require(prediction)
-                results.predictions += 1
+                let key = [request.context, request.word]
+                if predictions[key] == nil {
+                    let prediction = await lingoboard.predict(request)
+                    predictions[key] = try #require(prediction)
+                    results.predictions += 1
+                }
+                keyboard.controller.dictionary.lingoboardPrediction = predictions[key]
             }
             if let model, let left = TypingLMContext.leftContext(before: field.text), !TypingLMContext.key(left).isEmpty {
                 model.prefetchBoundary(leftContext: left)
@@ -236,8 +262,14 @@ struct AutocorrectBenchmarkTests {
             ["small", "details", "matter", "more", "than", "speed"],
             ["keep", "those", "tickets", "inside", "your", "pocket"],
         ]
-        for round in 0..<5 {
-            for sentence in sentences {
+        // Sample each kind of input on unrelated PRs. Main and local runs
+        // keep the original fixtures, tap order, seed and accuracy threshold.
+        func fixtures<T>(_ items: [T], _ count: Int) -> ArraySlice<T> {
+            items.prefix(sample ? count : items.count)
+        }
+        let rounds = mode == .cleanWords ? 0 : (sample ? 1 : 5)
+        for round in 0..<rounds {
+            for sentence in fixtures(sentences, 2) {
                 reset("")
                 for word in sentence {
                     let prefix = field.text
@@ -276,8 +308,8 @@ struct AutocorrectBenchmarkTests {
             ("keep", "gonig", "going"), ("start", "makign", "making"), ("stop", "takign", "taking"),
             ("new", "iphnoe", "iphone"), ("on", "githbu", "github"), ("using", "opneai", "openai"),
         ]
-        for jitter in [0.0, 2.5, -2.5] {
-            for item in typoPairs {
+        for jitter in [0.0, 2.5, -2.5] where mode != .cleanWords {
+            for item in fixtures(typoPairs, 3) {
                 let prefix = item.prev + " "
                 reset(prefix)
                 for ch in item.typed {
@@ -306,13 +338,13 @@ struct AutocorrectBenchmarkTests {
             ("a", "b", "out", "about"), ("mo", "v", "ing", "moving"),
             ("co", "m", "ing", "coming"), ("le", "v", "el", "level"),
         ]
-        for _ in 0..<3 {
-            for item in splitPairs {
+        for _ in 0..<(sample ? 1 : 3) where mode != .cleanWords {
+            for item in fixtures(splitPairs, 3) {
                 reset("we said ")
                 keyboard.type(item.typed)
                 try await commit(item.expected, after: "we said ")
             }
-            for item in mergePairs {
+            for item in fixtures(mergePairs, 2) {
                 reset("the ")
                 keyboard.type(item.first)
                 keyboard.tap(CGPoint(x: keyboard.centre(item.edgeUnder).x, y: space.minY + 1))
@@ -326,8 +358,8 @@ struct AutocorrectBenchmarkTests {
             "worktree", "runbook", "keycaps", "lockfile", "dotfiles", "webhooks", "flamegraph", "subtask",
             "sidecar", "viewports", "codebase", "toolchains",
         ]
-        for _ in 0..<4 {
-            for word in retypeWords {
+        for _ in 0..<(sample ? 1 : 4) where mode != .cleanWords {
+            for word in fixtures(retypeWords, 4) {
                 keyboard.controller.dictionary = TypingDictionary(journalURL: nil)
                 keyboard.controller.dictionary.neuralLM = model
                 reset("open ")
@@ -340,6 +372,7 @@ struct AutocorrectBenchmarkTests {
             }
         }
 
+        if mode == .corrections { return results }
         keyboard.controller.dictionary = dictionary
         let commonCleanWords = [
             "about", "above", "across", "after", "again", "against", "almost", "alone", "along", "already",
@@ -381,7 +414,7 @@ struct AutocorrectBenchmarkTests {
             "tundra", "steppe", "lagoon", "atoll", "fjord", "ravine", "gorge", "butte", "mesa", "plateau",
         ]
         for pass in 0..<2 {
-            for word in commonCleanWords {
+            for word in fixtures(commonCleanWords, 5) {
                 reset("they saw ")
                 for (i, ch) in word.enumerated() {
                     let c = keyboard.centre(ch)
@@ -394,7 +427,7 @@ struct AutocorrectBenchmarkTests {
         }
         let drifts: [(CGFloat, CGFloat)] = [(0, 0), (13.2, 4.0), (-13.2, -4.0), (12.5, -6.5)]
         for (dx, dy) in drifts {
-            for (index, word) in tailAndInflectedValidWords.enumerated() {
+            for (index, word) in fixtures(tailAndInflectedValidWords, 5).enumerated() {
                 let prefix = index.isMultiple(of: 2) ? "the " : "with "
                 reset(prefix)
                 for (i, ch) in word.enumerated() {
@@ -421,7 +454,7 @@ struct AutocorrectBenchmarkTests {
             "user@example.com", "admin@anoma.ly", "docs@github.com", "team@swift.org", "ops@cloudflare.com",
             "https://example.com", "https://github.com/org", "https://swift.org/blog", "https://anoma.ly/hex", "https://rust-lang.org",
         ]
-        for pass in 0..<50 {
+        for pass in 0..<(sample ? urlShards.count : 50) {
             let item = urlShards[pass % urlShards.count]
             field.keyboardType = item.contains("@") ? .emailAddress : .URL
             reset(item)

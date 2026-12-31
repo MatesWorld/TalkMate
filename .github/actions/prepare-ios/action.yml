@@ -34,26 +34,35 @@ runs:
         bun-version: 1.4.5
         no-cache: true
 
-    # Each key names everything its build is made from. The hashes are taken
-    # before a build adds files to those folders. The screens are the frameworks
-    # that take half an hour to compile, so their key is their native side alone:
-    # a change to their JavaScript or tests reuses them.
+    # The app compiles the Swift host separately. Its code and the bridge
+    # contract gate over-the-air updates, but don't build the Expo libraries.
+    # Omit those three sources only for the unsigned CI framework cache.
     - name: Name the saved builds
       id: keys
       shell: bash
       env:
         XCODE: ${{ steps.xcode.outputs.version }}
-        BRIDGE: ${{ hashFiles('core/**', 'ios/Bridge/**', 'ios/Scripts/build-bridge.sh', '.cargo/**', 'src-tauri/tauri.conf.json') }}
+        BRIDGE: ${{ hashFiles('core/**', 'ios/Bridge/**', 'ios/Scripts/build-bridge.sh', '.cargo/**') }}
         LLAMA: ${{ hashFiles('ios/Scripts/prepare-llama.sh') }}
         # The signing certificate is built in, and the runtime version does not know it.
-        SCREENS: ${{ hashFiles('ios/Scripts/build-screens.sh', 'ios/AppScreens/keys/certificate.pem') }}
+        SCREENS: ${{ hashFiles('ios/Scripts/build-screens.sh', 'ios/AppScreens/keys/certificate.pem', 'ios/AppScreens/fingerprint.config.js', 'ios/AppScreens/bun.lock') }}
       run: |
+        # lists.rs reads just the updater key. Desktop version bumps can reuse it.
+        pubkey=$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey' | git hash-object --stdin)
         cd ios/AppScreens
         bun install --frozen-lockfile
-        runtime="$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion')"
-        echo "bridge=ios-bridge-$XCODE-$(rustc -vV | shasum -a 256 | cut -d ' ' -f 1)-$BRIDGE" >> "$GITHUB_OUTPUT"
+        framework=$(node -e '
+          const host = ["contract/bridge.ts", "../TalkMateApp/ScreenHost", "../Packages/TalkMateScreenContract/Sources"];
+          const extraSources = require("./fingerprint.config.js").extraSources.filter(s => !host.includes(s.filePath));
+          require("expo/fingerprint").createProjectHashAsync(process.cwd(), { platforms: ["ios"], extraSources })
+            .then(hash => console.log(hash));
+        ')
+        [[ "$framework" =~ ^[a-f0-9]+$ ]]
+        rust=$(rustc -vV | shasum -a 256 | cut -d ' ' -f 1)
+        echo "bridge=ios-bridge-$XCODE-$rust-$BRIDGE-$pubkey" >> "$GITHUB_OUTPUT"
+        echo "cargo=ios-cargo-$XCODE-$rust" >> "$GITHUB_OUTPUT"
         echo "llama=ios-llama-$XCODE-$LLAMA" >> "$GITHUB_OUTPUT"
-        echo "screens=ios-screens-$XCODE-$runtime-$SCREENS" >> "$GITHUB_OUTPUT"
+        echo "screens=ios-screens-arm64-$XCODE-$framework-$SCREENS" >> "$GITHUB_OUTPUT"
 
     # GitHub isolates saves on a pull request to later runs of that PR.
     # A save on main is available to every PR. Use exact keys only.
@@ -76,9 +85,25 @@ runs:
         path: ios/.build-support/llama.cpp/build-apple
         key: ${{ steps.keys.outputs.llama }}
 
+    - name: Restore the compiled keyboard model
+      id: keyboard
+      if: inputs.reuse == 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/.build-support/Lingoboard
+        key: ios-lingoboard-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/Scripts/prepare-lingoboard.sh') }}
+
     - name: Prepare offline keyboard model
+      if: steps.keyboard.outputs.cache-hit != 'true'
       shell: bash
       run: bash ios/Scripts/prepare-lingoboard.sh
+
+    - name: Save the compiled keyboard model
+      if: steps.keyboard.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ios/.build-support/Lingoboard
+        key: ios-lingoboard-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/Scripts/prepare-lingoboard.sh') }}
 
     # Only the generated Swift and XCFramework are needed by the app.
     - name: Restore the shared rules for Swift
@@ -88,6 +113,18 @@ runs:
       with:
         path: ios/Packages/TalkMateCore/Generated
         key: ${{ steps.keys.outputs.bridge }}
+
+    # A shared rule edit still needs fresh binaries. Let Cargo reuse the
+    # dependencies and binding generator across those edits.
+    - name: Restore Rust dependencies
+      if: inputs.reuse == 'true' && steps.bridge.outputs.cache-hit != 'true'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ios/Bridge/target
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+        key: ${{ steps.keys.outputs.cargo }}-${{ hashFiles('ios/Bridge/Cargo.lock', 'ios/Bridge/Cargo.toml', 'core/Cargo.toml', '.cargo/**') }}
 
     - name: Build the shared rules for Swift
       if: steps.bridge.outputs.cache-hit != 'true'
@@ -101,30 +138,24 @@ runs:
         path: ios/Packages/TalkMateCore/Generated
         key: ${{ steps.keys.outputs.bridge }}
 
-    # build-screens.sh checks the stamps itself and rebuilds if the native side differs.
+    # The Linux job exports the current JavaScript. The Mac needs the native
+    # frameworks for linking only. Never restore them to the release build cache.
     - name: Restore the screens
       id: screens
       if: inputs.reuse == 'true'
       uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
-        path: |
-          ios/.build-support/screens/package
-          ios/.build-support/screens/stamp
-          ios/.build-support/screens/native-stamp
+        path: ios/Packages/TalkMateScreens
         key: ${{ steps.keys.outputs.screens }}
 
-    - name: Build the screens if they were not restored
+    - name: Build the screens
+      if: steps.screens.outputs.cache-hit != 'true'
       shell: bash
-      env:
-        SCREENS_REUSE_NATIVE: ${{ inputs.reuse == 'true' && '1' || '' }}
       run: ios/Scripts/build-screens.sh
 
     - name: Save the screens
       if: steps.screens.outputs.cache-hit != 'true'
       uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
-        path: |
-          ios/.build-support/screens/package
-          ios/.build-support/screens/stamp
-          ios/.build-support/screens/native-stamp
+        path: ios/Packages/TalkMateScreens
         key: ${{ steps.keys.outputs.screens }}

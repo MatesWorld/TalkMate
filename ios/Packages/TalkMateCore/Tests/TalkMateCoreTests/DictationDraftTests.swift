@@ -278,6 +278,44 @@ struct DictationDraftTests {
         #expect(!liveExtraPrefix.verify(clippedAppended))
         #expect(!liveExtraPrefix.active)
         #expect(!liveExtraPrefix.finish(in: clippedAppended))
+
+        // Initially empty field on a 32-char bounded host: once preview clipping is observed,
+        // a 32-char final text with an empty prefix cannot prove the preview was replaced,
+        // so Auto-Send (requireWholeText: true) must be blocked.
+        let emptyStart = DictationDraft.Field(document: document, before: nil, selection: nil, after: nil)
+        let clippedEmpty = DictationDraft(emptyStart)
+        let longPreview = try #require(clippedEmpty.preview("Can we schedule a call tomorrow morning", milliseconds: nil, in: emptyStart))
+        let clippedProbed = DictationDraft.Field(
+            document: document,
+            before: nil,
+            selection: nil,
+            after: String(longPreview.text.prefix(32))
+        )
+        #expect(clippedEmpty.verify(clippedProbed))
+        _ = try #require(clippedEmpty.advanceCaret(in: clippedProbed))
+        let clippedMarked = DictationDraft.Field(
+            document: document,
+            before: String(longPreview.text.suffix(32)),
+            selection: nil,
+            after: nil
+        )
+        #expect(clippedEmpty.verify(clippedMarked))
+        #expect(clippedEmpty.finish(in: clippedMarked))
+        let final32 = "Can we talk tomorrow at eleven? "
+        #expect(final32.utf16.count == 32)
+        let visible32 = DictationDraft.Field(document: document, before: final32, selection: nil, after: nil)
+        #expect(!clippedEmpty.confirms(final32, in: visible32, requireWholeText: true))
+
+        // By contrast, an unbounded empty field that never clipped still allows Auto-Send.
+        let unboundedEmpty = DictationDraft(emptyStart)
+        let fullPreview = try #require(unboundedEmpty.preview("Can we schedule a call tomorrow morning", milliseconds: nil, in: emptyStart))
+        let fullProbed = DictationDraft.Field(document: document, before: nil, selection: nil, after: fullPreview.text)
+        #expect(unboundedEmpty.verify(fullProbed))
+        _ = try #require(unboundedEmpty.advanceCaret(in: fullProbed))
+        let fullMarked = DictationDraft.Field(document: document, before: fullPreview.text, selection: nil, after: nil)
+        #expect(unboundedEmpty.verify(fullMarked))
+        #expect(unboundedEmpty.finish(in: fullMarked))
+        #expect(unboundedEmpty.confirms(final32, in: visible32, requireWholeText: true))
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

@@ -85,6 +85,7 @@ public final class DictationDraft {
     private var expectedSelectionEchoes = 0
     private var pendingSelectionBracketed = false
     private var hostSendsSelectionForMark = false
+    private var observedContextClipping = false
     private var markConfirmedAt: ContinuousClock.Instant?
     /// True if the host placed a `(0, 0)` probe before the caret (plain insertion)
     /// or duplicated text when advancing the caret, proving marked-text replacement
@@ -192,7 +193,9 @@ public final class DictationDraft {
         let prefix = actual.dropLast(inserted.count)
         let origBefore = original.before.utf16
         if prefix.isEmpty {
-            guard requireWholeText, !origBefore.isEmpty else { return false }
+            guard requireWholeText else { return false }
+            if observedContextClipping { return true }
+            guard !origBefore.isEmpty else { return false }
             let currentLineOnly = original.before.last?.isNewline == true
                 && priorShown.map { priorField?.before.utf16.elementsEqual($0.utf16) == true } ?? false
             return !currentLineOnly
@@ -275,6 +278,24 @@ public final class DictationDraft {
         }
     }
 
+    private func noteClippingIfObserved(in field: Field) {
+        switch phase {
+        case .idle:
+            break
+        case .probing(let text):
+            if field.after.utf16.count < text.utf16.count + original.after.utf16.count {
+                observedContextClipping = true
+            }
+        case .marked(let text):
+            let currentLineOnly = original.before.last?.isNewline == true
+                && field.before.utf16.elementsEqual(text.utf16)
+            if !currentLineOnly,
+               field.before.utf16.count < original.before.utf16.count + text.utf16.count {
+                observedContextClipping = true
+            }
+        }
+    }
+
     @discardableResult
     public func verify(_ field: Field?, now: ContinuousClock.Instant = .now) -> Bool {
         verifyInternal(field, now: now, fromHostChange: false)
@@ -292,6 +313,7 @@ public final class DictationDraft {
             if field == previousField { return false }
             if matchesExpected(field) {
                 if marked, firstConfirmedAt == nil { firstConfirmedAt = now }
+                noteClippingIfObserved(in: field)
                 self.previousField = nil
                 self.previousPhase = nil
                 self.lastConfirmedField = field
@@ -318,6 +340,7 @@ public final class DictationDraft {
         }
         if matchesExpected(field) {
             if marked, firstConfirmedAt == nil { firstConfirmedAt = now }
+            noteClippingIfObserved(in: field)
             lastConfirmedField = field
             return true
         }

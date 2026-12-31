@@ -406,6 +406,25 @@ struct DictationDraftTests {
         #expect(!finishBeforeSelectionDidChange.verify(markedOhHi, now: t0 + .milliseconds(11)))
         #expect(!finishBeforeSelectionDidChange.finish(in: markedOhHi, now: t0 + .milliseconds(12)))
         #expect(!finishBeforeSelectionDidChange.active)
+
+        // Overlapping selection changes: probe opens selectionWillChange, probe textDidChange
+        // synchronously starts advanceCaret, a second standalone selectionWillChange opens,
+        // probe's first selectionDidChange closes -> the second change must stay unresolved,
+        // blocking both polling and finish().
+        let overlapping = DictationDraft(shortStart)
+        _ = try #require(overlapping.preview("Oh Hi", milliseconds: nil, in: shortStart, now: t0))
+        overlapping.noteHostWillChange(isSelection: true)
+        overlapping.noteHostWillChange(isSelection: false)
+        #expect(overlapping.noteHostChange(isSelection: false, in: probedOhHi, now: t0 + .milliseconds(5)))
+        _ = try #require(overlapping.advanceCaret(in: probedOhHi, now: t0 + .milliseconds(5)))
+        // Second (standalone tap) selectionWillChange begins while probe's selection change is still open.
+        overlapping.noteHostWillChange(isSelection: true)
+        // First (probe's) selectionDidChange closes with the stale probed snapshot.
+        #expect(!overlapping.noteHostChange(isSelection: true, in: probedOhHi, now: t0 + .milliseconds(6)))
+        // Second selection change is still unresolved: polling and finish() must both fail.
+        #expect(!overlapping.verify(markedOhHi, now: t0 + .milliseconds(7)))
+        #expect(!overlapping.finish(in: markedOhHi, now: t0 + .milliseconds(8)))
+        #expect(!overlapping.active)
     }
 
     @Test func pollingConfirmingSelectionHostDoesNotDoubleCountAndRejectsQuickTap() throws {

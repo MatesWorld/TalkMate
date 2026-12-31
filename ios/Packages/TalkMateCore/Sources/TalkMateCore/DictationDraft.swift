@@ -85,7 +85,7 @@ public final class DictationDraft {
     private var expectedSelectionEchoes = 0
     private var pendingSelectionBracketed = false
     private var pendingTextBracketed = false
-    private var unresolvedSelectionChange = false
+    private var unresolvedSelectionChanges = 0
     private var hostSendsSelectionForMark = false
     private var observedContextClipping = false
     private var markConfirmedAt: ContinuousClock.Instant?
@@ -278,7 +278,7 @@ public final class DictationDraft {
     public func noteHostWillChange(isSelection: Bool) {
         guard active else { return }
         if isSelection {
-            if marked { unresolvedSelectionChange = true }
+            if marked { unresolvedSelectionChanges += 1 }
             guard pending else { return }
             if case .probing = phase {
                 hostSendsSelectionForMark = true
@@ -324,7 +324,7 @@ public final class DictationDraft {
 
     private func verifyInternal(_ field: Field?, now: ContinuousClock.Instant, fromHostChange: Bool) -> Bool {
         guard active else { return false }
-        if !fromHostChange, unresolvedSelectionChange, expectedSelectionEchoes == 0 {
+        if !fromHostChange, unresolvedSelectionChanges > expectedSelectionEchoes {
             return false
         }
         guard let field else {
@@ -384,7 +384,7 @@ public final class DictationDraft {
     public func noteHostChange(isSelection: Bool, in field: Field?,
                                now: ContinuousClock.Instant = .now) -> Bool {
         guard active else { return false }
-        if isSelection { unresolvedSelectionChange = false }
+        if isSelection, unresolvedSelectionChanges > 0 { unresolvedSelectionChanges -= 1 }
         if pending {
             if isSelection {
                 if case .probing = previousPhase, let field, field == previousField {
@@ -507,7 +507,7 @@ public final class DictationDraft {
 
     public func finish(in field: Field?, now: ContinuousClock.Instant = .now) -> Bool {
         defer { active = false }
-        guard !unresolvedSelectionChange, verify(field, now: now) else { return false }
+        guard unresolvedSelectionChanges == 0, verify(field, now: now) else { return false }
         committedFromField = field
         return true
     }

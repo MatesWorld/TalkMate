@@ -77,7 +77,7 @@ final class KeyboardViewController: UIInputViewController {
     /// hidden or the dictation cancelled. Hiding keeps the dictation. Cancel discards it.
     private var localInsertion = false
     /// The keyboard's own finished dictation, waiting for a finger to leave the keys.
-    private var localText: (text: String, id: UUID, isRetry: Bool, saved: Bool)?
+    private var localText: (text: String, spoken: String, id: UUID, isRetry: Bool, saved: Bool)?
     /// A Talk tap waiting for storage or the Connected Computer before it starts recording.
     private var pendingStart: Task<Void, Never>?
     /// Covers the keys and the bar while a dictation is active (`DictationScreenView`), created
@@ -756,8 +756,8 @@ final class KeyboardViewController: UIInputViewController {
     /// The dictation ended. Its text goes in at the cursor once no key is held.
     private func finishLocal(_ ending: KeyboardDictation.Ending) {
         switch ending {
-        case .text(let text, let id, let isRetry, let saved):
-            if localInsertion, isVisible { localText = (text, id, isRetry, saved); deliverLocal() }
+        case .text(let text, let spoken, let id, let isRetry, let saved):
+            if localInsertion, isVisible { localText = (text, spoken, id, isRetry, saved); deliverLocal() }
             else {
                 KeyboardDictationLog.write("not inserted: the keyboard went away")
                 UIAccessibility.post(notification: .announcement, argument: Self.historyMessage(saved))
@@ -976,9 +976,15 @@ final class KeyboardViewController: UIInputViewController {
             let target = finalOnly
             finalOnly = nil
             guard let target, target == finalOnlyField else { return keepInHistory(pending.saved) }
+            let field = KeyboardFieldRouting.route(for: target.keyboardType).field
+            guard let text = InsertionFormatter.finalOnly(pending.text, spoken: pending.spoken, field: field) else {
+                updateDictation()
+                flash("Couldn't read a number. Try again.")
+                return
+            }
             KeyboardPreferences.insertedDictation = pending.id
-            textDocumentProxy.insertText(pending.text)
-            if !pending.text.isEmpty { local.fieldVisible(.final, id: pending.id) }
+            textDocumentProxy.insertText(text)
+            if !text.isEmpty { local.fieldVisible(.final, id: pending.id) }
             KeyboardPreferences.recordCompletedDictation()
             updateDictation()
             UIAccessibility.post(notification: .announcement, argument: "Inserted")

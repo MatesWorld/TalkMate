@@ -46,6 +46,13 @@ pub struct FocusedTextSelection {
     pub length: usize,
 }
 
+/// Only explicit field traits qualify. A text box containing digits is still text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NumericField {
+    Digits,
+    Decimal(String),
+}
+
 /// The focused text target at capture time. Only the target identity is
 /// required; `selection` and `context` are captured when the platform
 /// accessibility stack exposes them and stay `None` otherwise. `destination`
@@ -57,12 +64,27 @@ pub struct FocusedInsertionSnapshot {
     pub selection: Option<FocusedTextSelection>,
     pub context: Option<FocusedTextContext>,
     pub secure: bool,
+    #[serde(default)]
+    pub numeric: Option<NumericField>,
     pub destination: Option<talkmate_core::styling::Destination>,
     /// Windows could not confirm that the focused element takes text, but
     /// nothing says it refuses it. A paste there counts only once the target
     /// reads the clipboard; otherwise the Copy Fallback Modal shows.
     #[serde(default)]
     pub unverified: bool,
+}
+
+impl FocusedInsertionSnapshot {
+    /// Runs once on the finished dictation, after any local or cloud cleanup.
+    /// A numeric field must never receive prose, even on failure.
+    pub(crate) fn prepare_dictation(&self, spoken: &str, text: &str) -> Option<String> {
+        use talkmate_core::spoken_formatting::numeric_field;
+        match &self.numeric {
+            Some(NumericField::Digits) => numeric_field(spoken, text, None),
+            Some(NumericField::Decimal(separator)) => numeric_field(spoken, text, Some(separator)),
+            None => Some(TextInsertionFormatter::prepare(text, self.context.as_ref())),
+        }
+    }
 }
 
 /// Text the user selected where nothing can be typed, such as a web page or a

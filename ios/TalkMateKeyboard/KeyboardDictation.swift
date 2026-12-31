@@ -35,7 +35,7 @@ final class KeyboardDictation {
     /// How a dictation ended.
     enum Ending {
         /// Text can still go into the field while History is unavailable.
-        case text(String, id: UUID, isRetry: Bool, saved: Bool)
+        case text(String, spoken: String, id: UUID, isRetry: Bool, saved: Bool)
         /// Nothing to deliver, and why.
         case message(String)
         /// Nothing to deliver, as Talk cannot dictate now, for this reason.
@@ -1047,6 +1047,8 @@ final class KeyboardDictation {
         let recordings: DictationRecordings?
         let isRetry: Bool
         private(set) var savedFirst = false
+        /// Keep the recognizer's wording until insertion. Prose formatting can join code digits.
+        var spoken: String?
 
         init(store: TransportStore, recordings: DictationRecordings?, isRetry: Bool) {
             self.store = store
@@ -1080,7 +1082,7 @@ final class KeyboardDictation {
                 KeyboardDictationLog.write("could not save final transcript")
                 saved = false
             }
-            return .text(entry.finalText, id: entry.id, isRetry: isRetry, saved: saved)
+            return .text(entry.finalText, spoken: spoken ?? entry.rawText, id: entry.id, isRetry: isRetry, saved: saved)
         }
     }
 
@@ -1404,6 +1406,7 @@ final class KeyboardDictation {
             Task { [speech, id = recording.id] in await speech.discardAhead(id: id) }
         }
         try Task.checkCancellation()
+        save?.spoken = transcript
         let raw = await Task.detached { [settings] in TranscriptRules.apply(transcript, settings: settings) }.value
         steps.mark("rules")
         let audio = String(format: "%.1f", audioSeconds)

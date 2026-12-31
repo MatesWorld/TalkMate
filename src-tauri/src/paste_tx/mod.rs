@@ -537,13 +537,7 @@ pub(crate) fn try_reliable_paste(
         auto_submit_key,
         clipboard_handling,
         &target.target_identifier,
-        || {
-            crate::clipboard::check_paste_target(
-                app_handle,
-                &target.target_identifier,
-                target.unverified,
-            )
-        },
+        || crate::clipboard::check_paste_target(app_handle, target),
     )
     .map(|(paste, _)| paste)
 }

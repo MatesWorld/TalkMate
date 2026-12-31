@@ -225,6 +225,7 @@ fn unchanged_target(
     original.is_some_and(|start| {
         !start.secure
             && !now.secure
+            && start.numeric == now.numeric
             && start.target_identifier == now.target_identifier
             && start
                 .selection
@@ -1622,6 +1623,9 @@ async fn process_recorded_samples(
             discard();
             return;
         }
+        let insertion = snapshot
+            .as_ref()
+            .and_then(|target| target.prepare_dictation(&transcription, final_text.trim()));
         hm.queue_entry(
             transcription,
             post_process,
@@ -1663,15 +1667,12 @@ async fn process_recorded_samples(
                 }
                 Some(Err(reason)) => (String::new(), Err(reason)),
                 None => {
-                    let text = TextInsertionFormatter::prepare(
-                        final_text.trim(),
-                        snapshot.context.as_ref(),
-                    );
+                    let text = insertion;
                     let paste = if !unchanged_target(start_target.as_ref(), &snapshot)
                         || rm_for_paste.was_cancelled_since(cancel_generation)
                     {
                         Err("The original insertion point changed".into())
-                    } else {
+                    } else if let Some(text) = &text {
                         let settings = get_settings(&ah_clone);
                         inserts = settings.paste_method != crate::settings::PasteMethod::None;
                         crate::clipboard::paste_with_settings(
@@ -1681,8 +1682,10 @@ async fn process_recorded_samples(
                             &snapshot,
                             settings,
                         )
+                    } else {
+                        Err("Could not read a number".into())
                     };
-                    (text, paste)
+                    (text.unwrap_or_default(), paste)
                 }
             };
             // Give feedback once, after the read on Windows reliable paste.
@@ -1700,7 +1703,11 @@ async fn process_recorded_samples(
                         &observation_text,
                     );
                 }
-                if !send_after_paste && !snapshot.unverified && get_settings(app).learn_vocabulary {
+                if !send_after_paste
+                    && snapshot.numeric.is_none()
+                    && !snapshot.unverified
+                    && get_settings(app).learn_vocabulary
+                {
                     let same_field =
                         start_target.filter(|s| s.target_identifier == snapshot.target_identifier);
                     crate::insertion::correction::observe_after_paste(
@@ -2916,6 +2923,7 @@ mod tests {
                 context: None,
                 secure: false,
                 destination: None,
+                numeric: None,
                 unverified: false,
             })
         };
@@ -2945,6 +2953,7 @@ mod tests {
             }),
             context: None,
             secure: false,
+            numeric: None,
             unverified: true,
             destination: None,
         };
@@ -2955,6 +2964,9 @@ mod tests {
             text_after_cursor: String::new(),
         });
         assert!(super::unchanged_target(Some(&start), &now));
+        now.numeric = Some(crate::insertion::NumericField::Digits);
+        assert!(!super::unchanged_target(Some(&start), &now));
+        now.numeric = None;
         assert!(!super::unchanged_target(None, &now));
         let known = now.clone();
         now.context.as_mut().unwrap().text_before_cursor = "Bye ".into();
@@ -2973,6 +2985,26 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let stores = crate::stores::TalkMateStores::load(directory.path());
         super::DictationSession::capture(&stores, mode, &Default::default(), &Default::default())
+    }
+
+    #[test]
+    fn numeric_field_keeps_repeat_words_on_combined_routes() {
+        use crate::settings::CloudSpeech::*;
+        for route in [GeminiApi, OpenaiApi, Codex, Antigravity] {
+            let mut session = test_session(super::TextMode::Clean);
+            session.cloud_speech = Some(route);
+            session.cloud.openai_realtime = true;
+            session.spoken_formatting = true;
+            assert!(session.cloud.combined(session.cloud_speech));
+            let spoken = "double zero one two";
+            let processed =
+                super::raw_pipeline_fallback(spoken, session, super::CleanupDecision::Cleaned);
+            assert_eq!(
+                talkmate_core::spoken_formatting::numeric_field(spoken, &processed.text, None)
+                    .as_deref(),
+                Some("0012")
+            );
+        }
     }
 
     fn chat_status(ready: bool, installed: bool) -> crate::server_status::AiModelsStatus {
@@ -3496,6 +3528,7 @@ mod tests {
                 text_after_cursor: String::new(),
             }),
             secure: false,
+            numeric: None,
             unverified: false,
             destination: None,
         });

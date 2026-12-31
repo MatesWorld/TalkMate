@@ -14,8 +14,8 @@ use windows::Win32::{
         },
         WindowsAndMessaging::{
             GetClassNameW, GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId,
-            IsWindowUnicode, SendMessageTimeoutW, ES_MULTILINE, ES_PASSWORD, ES_READONLY,
-            GUITHREADINFO, GWL_STYLE, SMTO_ABORTIFHUNG, WM_GETTEXT, WM_GETTEXTLENGTH,
+            IsWindowUnicode, SendMessageTimeoutW, ES_MULTILINE, ES_NUMBER, ES_PASSWORD,
+            ES_READONLY, GUITHREADINFO, GWL_STYLE, SMTO_ABORTIFHUNG, WM_GETTEXT, WM_GETTEXTLENGTH,
         },
     },
 };
@@ -46,7 +46,7 @@ impl EditControl {
                 || pid != self.pid
                 || !IsWindowUnicode(hwnd).as_bool()
                 || !IsWindowEnabled(hwnd).as_bool()
-                || GetWindowLongW(hwnd, GWL_STYLE) & (ES_PASSWORD | ES_READONLY) != 0
+                || GetWindowLongW(hwnd, GWL_STYLE) & (ES_PASSWORD | ES_READONLY | ES_NUMBER) != 0
                 || GetClassNameW(hwnd, &mut class) != 4
                 || !String::from_utf16(&class[..4])
                     .ok()?

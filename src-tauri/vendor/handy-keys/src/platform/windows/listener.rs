@@ -11,7 +11,7 @@ use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WAIT_FAILED, WPA
 use windows::Win32::System::RemoteDesktop::{
     WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
 };
-use windows::Win32::System::Threading::{CreateEventW, SetEvent, INFINITE};
+use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU,
@@ -35,6 +35,11 @@ use crate::platform::state::{
 use crate::types::{Key, KeyEvent, Modifiers};
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
+
+/// Every wake is signalled, so nothing depends on this. It only bounds the
+/// harm if Windows ever fails to deliver one: shutdown and a requested hook
+/// re-install would run late instead of never.
+const SAFETY_WAKE_MS: u32 = 2_000;
 
 /// Modifiers whose lone press-and-release makes the shell activate a menu:
 /// Win opens the Start menu, Alt focuses the active window's menu bar.
@@ -200,10 +205,11 @@ impl StopEvent {
 /// Sleep until a hook call, a window message or a stop request arrives. Sent
 /// messages count too, so a resume from sleep reaches `watcher_wndproc`.
 /// The message queue must be drained first: messages already seen by
-/// PeekMessageW do not end the wait.
+/// PeekMessageW do not end the wait early.
 fn wait_for_message_or_stop(stop: &StopEvent) {
-    let result =
-        unsafe { MsgWaitForMultipleObjects(Some(&[stop.handle()]), false, INFINITE, QS_ALLINPUT) };
+    let result = unsafe {
+        MsgWaitForMultipleObjects(Some(&[stop.handle()]), false, SAFETY_WAKE_MS, QS_ALLINPUT)
+    };
     if result == WAIT_FAILED {
         // Should not happen. Keep the hooks served without spinning.
         thread::sleep(std::time::Duration::from_millis(10));
@@ -1267,10 +1273,11 @@ pub(crate) mod tests {
         stopper.join().unwrap();
         // Already set before this wait begins.
         wait_for_message_or_stop(&stop);
+        assert!(start.elapsed() < Duration::from_millis(1_500));
     }
 
-    /// Lock, unlock and sleep arrive while the thread rests. Nothing else
-    /// would wake it to re-arm the hooks.
+    /// Lock, unlock and sleep arrive while the thread rests. They must wake
+    /// it to re-arm the hooks well before the safety wake would.
     #[test]
     fn session_and_power_changes_wake_a_resting_listener() {
         for (message, event, sent) in [
@@ -1302,7 +1309,7 @@ pub(crate) mod tests {
                     PostMessageW(hwnd, message, WPARAM(event), LPARAM(0)).unwrap();
                 }
             }
-            let woke = rearmed.recv_timeout(Duration::from_secs(5));
+            let woke = rearmed.recv_timeout(Duration::from_secs(1));
             stop.set();
             resting.join().unwrap();
             assert_eq!(woke, Ok(true), "message {message:#x}, sent {sent}");
@@ -1315,8 +1322,9 @@ pub(crate) mod tests {
         unsafe {
             PostQuitMessage(0);
         }
-        // Would never return if the message did not end the wait.
+        let start = Instant::now();
         wait_for_message_or_stop(&StopEvent::new().unwrap());
+        assert!(start.elapsed() < Duration::from_secs(1));
         clear_message_queue();
     }
 

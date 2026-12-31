@@ -13,7 +13,8 @@ Windows changes for TalkMate:
 - Let Draw claim a physical Ctrl+V only while its copy is current. The
   listener passes injected keys through so a paste cannot trigger itself.
 - Sleep until a hook call, a window message or a stop request arrives. The
-  hook thread no longer wakes every 10 ms to check for shutdown.
+  hook thread no longer wakes every 10 ms to check for shutdown. A 2 s
+  safety wake bounds the harm if Windows ever fails to deliver a signal.
 
 All platforms (`manager.rs`):
 

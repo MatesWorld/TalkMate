@@ -412,7 +412,7 @@ mod tests {
         }
     }
 
-    /// Nothing polls for shutdown any more, so a missed wake would hang here.
+    /// Eight missed stop signals would each wait out the 2 s safety wake.
     #[cfg(windows)]
     #[test]
     fn a_manager_stops_while_resting_and_right_after_it_starts() {
@@ -426,7 +426,7 @@ mod tests {
             }
             let _ = tx.send(());
         });
-        assert!(rx.recv_timeout(std::time::Duration::from_secs(20)).is_ok());
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(8)).is_ok());
     }
 
     #[test]

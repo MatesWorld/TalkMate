@@ -183,7 +183,8 @@ impl ServerProblem {
             "wrong_key" => Self::WrongKey,
             "usage_limit" => Self::UsageLimit,
             "not_signed_in" => Self::NotSignedIn,
-            "not_installed" => Self::NotInstalled,
+            // A model the user removed: its files, or an import altogether.
+            "not_installed" | "unknown_model" => Self::NotInstalled,
             "timeout" => Self::ProviderTimeout,
             _ => Self::Failed,
         }
@@ -211,6 +212,20 @@ pub fn left_paired(error: &anyhow::Error) -> bool {
         cause
             .downcast_ref::<ServerError>()
             .is_some_and(|error| error.problem == ServerProblem::LeftPaired)
+    })
+}
+
+/// Whether this computer's own server may still answer a later request like
+/// the one that failed with `error`: it was starting, slow, or failed at this
+/// one. A cancelled dictation and a model that is gone stay as they are.
+pub(crate) fn may_recover(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.downcast_ref::<ServerError>().is_some_and(|error| {
+            matches!(
+                error.problem,
+                ServerProblem::Unreachable | ServerProblem::TooSlow | ServerProblem::Failed
+            )
+        })
     })
 }
 
@@ -2460,6 +2475,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn only_a_failure_that_can_pass_may_recover() {
+        let error = |code: &str| {
+            anyhow::Error::from(ServerError::new(ServerProblem::reported(code), "no"))
+                .context("a window")
+        };
+        assert!(may_recover(&error("upstream")));
+        for code in [
+            "wrong_key",
+            "usage_limit",
+            "not_signed_in",
+            "not_installed",
+            "unknown_model",
+        ] {
+            assert!(!may_recover(&error(code)), "{code}");
+        }
+        for (problem, recovers) in [
+            (ServerProblem::Unreachable, true),
+            (ServerProblem::TooSlow, true),
+            (ServerProblem::LeftPaired, false),
+            (ServerProblem::Incompatible, false),
+        ] {
+            let error = ServerError::new(problem, "no").into();
+            assert_eq!(may_recover(&error), recovers, "{problem:?}");
+        }
+        assert!(!may_recover(&anyhow::anyhow!("Dictation cancelled")));
+    }
+
+    #[test]
     fn codex_uses_this_computers_server_even_while_paired() {
         let port = stub_server(Some(r#"{"text":"Astra heard this."}"#.into()));
         let link = link(Some(&format!("http://127.0.0.1:{port}")));
@@ -3720,12 +3763,19 @@ pub(crate) mod tests {
         status: &'static str,
         replies: impl Iterator<Item = impl AsRef<str>> + Send + 'static,
     ) -> (u16, std::sync::mpsc::Receiver<String>) {
+        recording_answers(replies.map(move |body| (status, body)))
+    }
+
+    /// As [`recording_replies`], with a status for each answer.
+    pub(crate) fn recording_answers(
+        answers: impl Iterator<Item = (&'static str, impl AsRef<str>)> + Send + 'static,
+    ) -> (u16, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (heard, requests) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            for reply in replies {
+            for (status, reply) in answers {
                 let Ok((mut stream, _)) = listener.accept() else {
                     break;
                 };

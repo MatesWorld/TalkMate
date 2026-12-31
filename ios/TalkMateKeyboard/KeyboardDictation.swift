@@ -149,6 +149,9 @@ final class KeyboardDictation {
     private var work: Task<Void, Never>?
     private var fieldTiming: (id: UUID, timing: DictationTiming)?
 
+    private var hidden: DictationRecordings.Hidden?
+    private var hiddenTimeout: Task<Void, Never>?
+    private var resumeCheck: Task<Void, Never>?
     private var startTimeout: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
     private var restoreGeneration: UInt64 = 0
@@ -171,6 +174,8 @@ final class KeyboardDictation {
         var settings = DictationSettings()
         /// Setup's email try asks for its format without saving it; read at Talk, in setup's screen.
         let format = KeyboardPreferences.formatOverride
+        /// Only a completed tap may follow the user into another keyboard controller.
+        var handsFree = false
         var resampler: SpeechResampler?
         var level = SpeechLevel()
         /// The loudest the waveform showed, from 0 to 1, for the log: near 0 means no speech reached it.
@@ -480,14 +485,103 @@ final class KeyboardDictation {
         gpu.appeared(in: host)
     }
 
-    /// Detaches the hidden recording `WKWebView` from the disappearing keyboard view hierarchy so
-    /// WebKit never retains dismissed view controllers. Retry goes; its recording waits.
-    func keyboardWillHide(in host: UIView) {
+    func setHandsFree(_ enabled: Bool, in host: UIView) {
+        guard keyboardHost === host else { return }
+        recording?.handsFree = enabled
+    }
+
+    /// Keep the existing stream while WebKit supplies audio. If iOS suspends it, the next
+    /// appearance either reopens the microphone or picks up the file in a new process.
+    func keyboardWillHide(in host: UIView, document: UUID?) {
         guard keyboardHost === host else { return }
         keyboardHost = nil
         discardKept()
-        microphone?.detach()
         gpu.hidden()
+        resumeCheck?.cancel()
+        resumeCheck = nil
+        if let recording, recording.handsFree, phase == .recording || phase == .starting, let recordings {
+            let now = Date()
+            hidden = recordings.hide(recording.id, document: document, now: now)
+            if phase == .starting { suspendMicrophone() }
+            else { microphone?.setHiddenDeadline(now + DictationRecordings.Hidden.window) }
+            hiddenTimeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(DictationRecordings.Hidden.window)) } catch { return }
+                self?.finishHiddenRecording()
+            }
+            return
+        }
+        finishHiddenRecording()
+        microphone?.detach()
+    }
+
+    private func finishHiddenRecording() {
+        guard phase == .starting || phase == .recording else { return }
+        guard let recording, recording.pcmFile.sampleCount > 0 else { cancel(); return }
+        phase = .recording
+        stop()
+    }
+
+    private func clearHidden() {
+        hiddenTimeout?.cancel()
+        hiddenTimeout = nil
+        if let hidden {
+            recordings?.discardHidden(hidden)
+            self.hidden = nil
+        }
+        resumeCheck?.cancel()
+        resumeCheck = nil
+    }
+
+    /// Claim the previous recording before idle preparation can transcribe it into History.
+    /// iOS can also show the new controller before the old one disappears.
+    func returnToRecording(in host: UIView, allowed: Bool) -> DictationRecordings.Hidden? {
+        guard keyboardHost === host else { return nil }
+        guard phase == .recording || phase == .starting else {
+            guard phase == nil, let saved = recordings?.hiddenRecording() else { return nil }
+            guard allowed else { recordings?.discardHidden(saved); return nil }
+            return saved
+        }
+        let previous = hidden
+        clearHidden()
+        guard allowed, recording?.handsFree == true, previous?.canResume(at: Date()) != false else {
+            finishHiddenRecording()
+            return nil
+        }
+        if phase == .starting {
+            microphone?.attach(to: host)
+        } else if recording?.resampler == nil {
+            restartMicrophone(in: host)
+        } else {
+            microphone?.attach(to: host)
+            microphone?.setHiddenDeadline(nil)
+            // A suspended page can silently stop sending samples without an interruption.
+            // Give the existing stream half a second to prove it's still working.
+            resumeCheck = Task { [weak self, weak host] in
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, let host, self.keyboardHost === host, self.phase == .recording else { return }
+                self.restartMicrophone(in: host)
+            }
+        }
+        return previous
+    }
+
+    private func suspendMicrophone() {
+        startTimeout?.cancel()
+        microphone?.tearDown()
+        microphone = nil
+        recording?.resampler = nil
+        // There is audio to finish even if the microphone cannot reopen.
+        phase = .recording
+    }
+
+    private func restartMicrophone(in host: UIView) {
+        guard let id = recording?.id else { return }
+        resumeCheck?.cancel()
+        resumeCheck = nil
+        suspendMicrophone()
+        attachMicrophone(to: host, prewarming: false)
+        startMicrophone(id: id)
+        onChange?()
     }
 
     /// Whether the Dictation Screen may offer Retry for the last dictation.
@@ -621,20 +715,28 @@ final class KeyboardDictation {
     }
 
     /// Talk: switches the microphone on. The recording starts once audio arrives.
-    func start(host: UIView, store: TransportStore) {
-        // A new recording never sits beside one kept for Retry.
+    func start(host: UIView, store: TransportStore, handsFree: Bool, continuing hidden: DictationRecordings.Hidden? = nil) {
         if phase == nil { discardKept() }
         guard !isActive, available, let root = try? SharedModels.root(), let directory = speechDirectory else { return }
-        let id = UUID()
-        // Recorded straight into the kept recordings, so Stop neither copies nor converts it.
-        guard let recordings, (try? recordings.begin(id)) != nil,
-              let pcmFile = try? KeyboardPCMFile(url: recordings.recording(id)),
-              let access = recordings.acquire(id) else {
-            recordings?.remove(id)
-            onEnd?(.message("Recording didn't start. Try again."))
-            return
+        let id = hidden?.id ?? UUID()
+        let pcmFile: KeyboardPCMFile
+        let access: DictationRecordings.Access
+        if let hidden {
+            // No fresh dictation if the old audio is missing, busy or already transcribed.
+            guard keyboardHost === host, let saved = recordings?.reopen(hidden),
+                  saved.0.sampleCount < Self.longestRecording else { return }
+            (pcmFile, access) = saved
+        } else {
+            guard let recordings, (try? recordings.begin(id)) != nil,
+                  let file = try? KeyboardPCMFile(url: recordings.recording(id)),
+                  let lock = recordings.acquire(id) else {
+                recordings?.remove(id)
+                onEnd?(.message("Recording didn't start. Try again."))
+                return
+            }
+            (pcmFile, access) = (file, lock)
+            try? FileManager.default.setAttributes([.protectionKey: DictationRecordings.protection], ofItemAtPath: pcmFile.url.path)
         }
-        try? FileManager.default.setAttributes([.protectionKey: DictationRecordings.protection], ofItemAtPath: pcmFile.url.path)
         attachMicrophone(to: host, prewarming: false)
         gpu.appeared(in: host)
         personalAPI = PersonalAPI.choice
@@ -645,20 +747,11 @@ final class KeyboardDictation {
         if computerKnown, !computerSpeech, personalAPI.speech == nil { maybeLoadSpeech(directory) }
         let recording = Recording(id: id, store: store, root: root, speechDirectory: directory, pcmFile: pcmFile, access: access)
         self.recording = recording
-        phase = .starting
-        restoreGeneration &+= 1
-        restoreTask?.cancel()
-        restoreTask = nil
-        awaitingStopGeneration = nil
-        KeyboardDictationLog.write("start")
-        let allowBluetooth = MicrophonePreference.current == .headset
-        Task { [weak self] in
-            let setup = await Self.configureAudioSession(allowBluetooth: allowBluetooth)
-            guard let self, self.recording?.id == id else { return }
-            self.recording?.otherAudio = setup.playingAtStart || self.pendingOtherAudioRestore
-            self.pendingOtherAudioRestore = false
-            self.microphone?.start(preferredName: setup.preferredName, builtInFallback: !allowBluetooth)
+        self.recording?.handsFree = handsFree
+        if hidden != nil, let created = try? pcmFile.url.resourceValues(forKeys: [.creationDateKey]).creationDate {
+            self.recording?.createdAt = created
         }
+        startMicrophone(id: id)
         Task { [weak self] in
             let settings = (try? await store.settings(now: Date())) ?? DictationSettings()
             guard let self, self.recording?.id == id else { return }
@@ -721,13 +814,30 @@ final class KeyboardDictation {
                 self.prepareCleanup(settings, root: root)
             }
         }
+        onChange?()
+    }
+
+    private func startMicrophone(id: UUID) {
+        phase = .starting
+        restoreGeneration &+= 1
+        restoreTask?.cancel()
+        restoreTask = nil
+        awaitingStopGeneration = nil
+        KeyboardDictationLog.write("start")
+        let allowBluetooth = MicrophonePreference.current == .headset
+        Task { [weak self, weak microphone] in
+            let setup = await Self.configureAudioSession(allowBluetooth: allowBluetooth)
+            guard let self, let microphone, self.microphone === microphone, self.phase == .starting, self.recording?.id == id else { return }
+            if setup.playingAtStart || self.pendingOtherAudioRestore { self.recording?.otherAudio = true }
+            self.pendingOtherAudioRestore = false
+            microphone.start(preferredName: setup.preferredName, builtInFallback: !allowBluetooth)
+        }
         // Long enough for AirPods to switch to their microphone, which opens it a second time.
         startTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard let self, !Task.isCancelled, self.recording?.id == id, self.phase == .starting else { return }
             self.microphoneDidNotStart()
         }
-        onChange?()
     }
 
     /// Only the already loaded GPU page can extend a prompt in place. The
@@ -831,11 +941,16 @@ final class KeyboardDictation {
             // The device's own is named as TalkMate's settings name it; a headset by its own name.
             let own = device.isEmpty || device.range(of: "iphone|ipad|built-in", options: [.regularExpression, .caseInsensitive]) != nil
             microphoneName = MicrophonePreference.current == .builtIn || own ? MicrophonePreference.builtIn.title : device
-        case .samples(let data):
+        case .samples(let data, let current):
             guard phase == .starting || phase == .recording, let resampler = recording?.resampler,
                   let file = recording?.pcmFile else { return }
+            if let hidden, !hidden.canResume(at: Date()) { finishHiddenRecording(); return }
             let samples = resampler.convert(data)
             guard !samples.isEmpty else { return }
+            if current {
+                resumeCheck?.cancel()
+                resumeCheck = nil
+            }
             if let failure = Self.writeAudio(file, { try $0.append(samples) }) {
                 return end(.message(failure.message), writeFailure: failure)
             }
@@ -854,6 +969,8 @@ final class KeyboardDictation {
             feedLive()
             if (recording?.pcmFile.sampleCount ?? 0) >= Self.longestRecording { stop() }
         case .interrupted:
+            if hidden != nil { suspendMicrophone(); return }
+            if resumeCheck != nil, let keyboardHost { restartMicrophone(in: keyboardHost); return }
             // What was heard is still delivered, as when a call interrupts it.
             if phase == .recording { stop() }
             else if phase == .starting { microphoneDidNotStart() }
@@ -873,6 +990,12 @@ final class KeyboardDictation {
     private func microphoneDidNotStart(denied: Bool = false) {
         KeyboardDictationLog.write("microphone did not start\(denied ? ": not allowed" : "")")
         if denied { SharedModels.microphoneAllowed = false }
+        if let recording, recording.pcmFile.sampleCount > 0 {
+            let failure = Self.writeAudio(recording.pcmFile) { try $0.finalize() }
+            let saved = failure ?? .saved
+            end(.message(saved.message), writeFailure: saved)
+            return
+        }
         end(denied ? .blocked(.microphone) : .message("Recording didn't start. Try again."))
     }
 
@@ -947,6 +1070,7 @@ final class KeyboardDictation {
     /// Stop: switches the microphone off, then transcribes, cleans and delivers what was heard.
     func stop() {
         guard phase == .recording, var recording else { return }
+        clearHidden()
         if let failure = Self.writeAudio(recording.pcmFile, { try $0.finalize() }) {
             return end(.message(failure.message), writeFailure: failure)
         }
@@ -1659,6 +1783,7 @@ final class KeyboardDictation {
 
     private func end(_ result: Ending, writeFailure: AudioWriteFailure? = nil) {
         guard phase != nil else { return }
+        clearHidden()
         var ending = result
         if phase == .starting || phase == .recording { releaseMicrophone() }
         if work == nil, let recording {
@@ -1775,6 +1900,7 @@ final class KeyboardDictation {
             }
         }
         microphone?.stop()
+        if keyboardHost == nil { microphone?.detach() }
     }
 
     private func handleMicrophoneStopped() {

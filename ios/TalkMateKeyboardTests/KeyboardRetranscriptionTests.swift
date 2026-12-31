@@ -4,6 +4,7 @@ import TalkMateCore
 import TalkMateStorage
 import Testing
 import UIKit
+import WebKit
 
 @Test func cancelledProviderRequestsLeaveTheSettingsErrorAlone() async {
     let previous = PersonalAPI.lastFailure
@@ -39,6 +40,62 @@ struct KeyboardRetranscriptionTests {
         try file.append([0.1, 0.3, -0.2])
         try file.finalize()
         try await test(recordings, store)
+    }
+
+    @Test func microphoneFollowsTheKeyboardAndStopsAtTheHiddenDeadline() async throws {
+        let first = UIView(), second = UIView()
+        let microphone = KeyboardMicrophone(host: first)
+        defer { microphone.tearDown() }
+        let page = try #require(first.subviews.compactMap { $0 as? WKWebView }.first)
+        let timeout = ContinuousClock.now + .seconds(20)
+        while page.isLoading, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
+        // Drive the recording page with a synthetic input so the test never opens a real mic.
+        try await page.evaluateJavaScript("""
+            window.track = { readyState: "live", getSettings: () => ({}), stop() { this.readyState = "ended"; } };
+            Object.defineProperty(navigator, "mediaDevices", { value: {
+              getUserMedia: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] })
+            }});
+            window.AudioContext = class {
+              state = "running"; sampleRate = 16000;
+              async resume() {} async close() {}
+              createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+              createScriptProcessor() { return { connect() {}, disconnect() {} }; }
+            };
+            function sample() { node.onaudioprocess({ inputBuffer: { getChannelData: () => [0.5] } }); }
+            true;
+            """)
+        var started = false, interrupted = false
+        var currentBuffers: [Bool] = []
+        microphone.onEvent = {
+            switch $0 {
+            case .started: started = true
+            case .samples(_, let current): currentBuffers.append(current)
+            case .interrupted: interrupted = true
+            case .failed: Issue.record("Could not start the test input")
+            }
+        }
+        microphone.start(preferredName: nil, builtInFallback: false)
+        while !started, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(started)
+        try await page.evaluateJavaScript("sample()")
+        microphone.setHiddenDeadline(Date() + 15)
+        try await page.evaluateJavaScript("sample(); window.queued = appearance; true")
+        microphone.attach(to: second)
+        microphone.setHiddenDeadline(nil)
+        // An old message arriving after reattachment still contributes audio, but it must
+        // not cancel the check for a fresh buffer from the visible page.
+        try await page.evaluateJavaScript("""
+            post({ type: "pcm", appearance: queued, data: "AEA=" });
+            sample();
+            """)
+        #expect(page.superview === second)
+        microphone.setHiddenDeadline(Date() - 1)
+        try await page.evaluateJavaScript("if (node) sample()")
+        while !interrupted, ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(interrupted)
+        #expect(currentBuffers == [true, true, false, true])
+        let state = try await page.evaluateJavaScript("track.readyState") as? String
+        #expect(state == "ended")
     }
 
     @Test func anUnreadableRecordingWaitsButAnEmptyOneGoes() async throws {

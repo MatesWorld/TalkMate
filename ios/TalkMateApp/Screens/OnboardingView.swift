@@ -1,11 +1,12 @@
 import SwiftUI
 import TalkMateCore
 
-/// First-run setup, over Home: a welcome, the keyboard, the microphone, then a first real dictation.
-/// Every screen asks for one thing, and moves on by itself once that thing is done. Nothing works
-/// without the keyboard, so adding it has no way out. Later steps offer one only when something has
-/// gone wrong, such as a refused microphone, since without Full Access setup would otherwise never
-/// end. Home's banner and hero card pick up whatever is still unfinished.
+/// First-run setup, over Home: a welcome, the keyboard, pasting, the microphone, then a first real
+/// dictation. Every screen asks for one thing, and moves on by itself once that thing is done. Nothing
+/// works without the keyboard, so adding it has no way out. Pasting has none either, but moves on once
+/// Settings has opened, since iOS never tells an app what was chosen there. Later steps offer one only
+/// when something has gone wrong, such as a refused microphone, since without Full Access setup would
+/// otherwise never end. Home's banner and hero card pick up whatever is still unfinished.
 ///
 /// All of it is dark and on TalkMate's backdrop, in light mode too, so it reads as one continuous
 /// place from the welcome to the last screen.
@@ -17,6 +18,8 @@ struct OnboardingView: View {
     /// Kept across launches, because iOS ends TalkMate when Full Access is turned on in Settings.
     @AppStorage("onboardingStep") private var step = OnboardingStep.welcome
     @AppStorage("onboardingRequestedPasteAccess") private var requestedPasteAccess = false
+    /// Settings was opened for Paste from Other Apps.
+    @State private var openedPasteSettings = false
     @State private var microphoneDenied = false
     /// The person did the Airplane Mode try, so the last screen can say how to undo it.
     @State private var triedOffline = false
@@ -31,6 +34,7 @@ struct OnboardingView: View {
             switch step {
             case .welcome: Welcome(start: start)
             case .keyboard: keyboard
+            case .paste: paste
             case .microphone: microphone
             case .ai:
                 ChooseAI(next: {
@@ -55,6 +59,8 @@ struct OnboardingView: View {
         .sensoryFeedback(.success, trigger: step) { _, new in new == .done }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { resume() }
+            // Now rather than on the way back, because iOS can end TalkMate while Settings is open.
+            if phase == .background, openedPasteSettings { advance(from: .paste) }
         }
         .onAppear {
             #if DEBUG
@@ -95,6 +101,7 @@ struct OnboardingView: View {
         #endif
         microphoneDenied = coordinator.microphoneDenied
         if KeyboardPreferences.keyboardAdded { advance(from: .keyboard) }
+        if step == .paste, !pasteSettingAvailable { advance(from: .paste) }
         if step == .microphone, coordinator.microphoneAllowed { advance(from: .microphone) }
     }
 
@@ -102,7 +109,8 @@ struct OnboardingView: View {
     /// microphone alert's answer and TalkMate coming back from behind that alert.
     private func advance(from current: OnboardingStep) {
         guard step == current else { return }
-        step = current.next(keyboardAdded: KeyboardPreferences.keyboardAdded, microphoneAllowed: coordinator.microphoneAllowed)
+        step = current.next(keyboardAdded: KeyboardPreferences.keyboardAdded, pasteSettingAvailable: pasteSettingAvailable,
+                            microphoneAllowed: coordinator.microphoneAllowed)
     }
 
     private func start() {
@@ -114,17 +122,25 @@ struct OnboardingView: View {
         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 
-    /// iOS may hide Paste from Other Apps until the first read. The read waits for any
-    /// permission alert. Discard the text and continue to Settings even if access was denied.
-    private func openKeyboardSettings() {
+    /// iOS shows Paste from Other Apps in TalkMate's settings only once TalkMate has read something
+    /// copied in another app. With nothing to read, the step would point at a row that isn't there.
+    private var pasteSettingAvailable: Bool {
+        if requestedPasteAccess { return true }
+        let snapshot = KeyboardClipboardTracker.snapshot(bypassCache: true)
+        return snapshot.hasStrings && snapshot.holdsPasteableText
+    }
+
+    /// The first read brings the setting up. It waits for iOS's own paste alert, and the text is
+    /// discarded. Settings opens whatever the answer was.
+    private func openPasteSettings() {
+        // On iPad, Settings can open beside TalkMate, which then never leaves the screen: a second tap
+        // moves on.
+        guard !openedPasteSettings, pasteSettingAvailable else { return advance(from: .paste) }
         if !requestedPasteAccess {
-            let board = UIPasteboard.general
-            let snapshot = KeyboardClipboardTracker.snapshot(of: board, bypassCache: true)
-            if snapshot.hasStrings, snapshot.holdsPasteableText {
-                requestedPasteAccess = true
-                _ = board.string
-            }
+            requestedPasteAccess = true
+            _ = UIPasteboard.general.string
         }
+        openedPasteSettings = true
         openSettings()
     }
 
@@ -134,7 +150,15 @@ struct OnboardingView: View {
         SetupPage(step: step, title: SetupHeading("Add the", "keyboard"), detail: nil) {
             KeyboardSteps()
         } actions: {
-            Button("Open Settings", action: openKeyboardSettings).buttonStyle(SetupButtonStyle())
+            Button("Open Settings", action: openSettings).buttonStyle(SetupButtonStyle())
+        }
+    }
+
+    private var paste: some View {
+        SetupPage(step: step, title: SetupHeading("Let TalkMate", "type for you"), detail: nil) {
+            PasteSteps()
+        } actions: {
+            Button("Open Settings", action: openPasteSettings).buttonStyle(SetupButtonStyle())
         }
     }
 
@@ -173,7 +197,7 @@ struct OnboardingView: View {
     }
 
     #if DEBUG
-    /// `-onboardingPreview welcome|keyboard|microphone|ai|firstDictation|done` opens a screen directly for
+    /// `-onboardingPreview welcome|keyboard|paste|microphone|ai|firstDictation|done` opens a screen directly for
     /// screenshots, `-onboardingDenied` shows the microphone turned off, and `-onboardingSpoken` and
     /// `-onboardingWritten` fill in a dictation's result. `-onboardingPhase` picks that screen's phase:
     /// `switch|downloading|failed|speak`, `-onboardingSample` which sentence
@@ -188,6 +212,7 @@ struct OnboardingView: View {
         switch value("-onboardingPreview") {
         case "welcome": step = .welcome
         case "keyboard": step = .keyboard
+        case "paste": step = .paste
         case "microphone": step = .microphone
         case "ai": step = .ai
         case "firstDictation": step = .firstDictation
@@ -566,48 +591,56 @@ private struct TouchDot: View {
     }
 }
 
-/// The steps in Settings, starting from TalkMate's own page, which is as far as an app can send
-/// someone. Each shows the rows it means, in Settings' own words, and a fingertip plays through
-/// them in order. With Reduce Motion nothing moves: Keyboards stays marked and the switches stay on.
-private struct KeyboardSteps: View {
-    private enum Spot { case keyboards, talkMate, fullAccess }
+/// How far a `SettingsSteps` demonstration is, for the rows of its second step.
+private struct SettingsDemo {
+    /// How many of the second step's targets have been tapped, all of them with Reduce Motion.
+    let tapped: Int
+    /// The target under the fingertip while it presses, from 1.
+    let pressed: Int?
+    /// Where the fingertip finds each target, by its number.
+    let spots: Namespace.ID
+}
+
+/// Two steps in Settings, starting from TalkMate's own page, which is as far as an app can send
+/// someone: a row to tap, then what to choose behind it. Each shows the rows it means, in Settings'
+/// own words, and a fingertip plays through them in order. With Reduce Motion nothing moves: the row
+/// stays marked and the choices stay made.
+private struct SettingsSteps<Row: View, Choices: View>: View {
+    let first: String
+    let second: String
+    /// The second step as VoiceOver says it, since its rows are only a picture.
+    let secondSpoken: String
+    /// How many targets the second step has.
+    let targets: Int
+    @ViewBuilder let row: Row
+    @ViewBuilder let choices: (SettingsDemo) -> Choices
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var spots
     /// The step being played, from 0.
     @State private var stage = 0
-    /// Keyboards is marked as the row to tap, until the fingertip taps it.
+    /// The row is marked as the one to tap, until the fingertip taps it.
     @State private var marked = true
     @State private var pulsed = false
     @State private var flashed = false
-    /// Where the fingertip is, while it's on screen.
-    @State private var spot: Spot?
+    /// Where the fingertip is, while it's on screen: 0 on the row, then the second step's targets.
+    @State private var spot: Int?
     @State private var pressed = false
     @State private var rippling = false
-    @State private var talkMateOn = false
-    @State private var fullAccessOn = false
+    @State private var tapped = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            caption(0, "Tap Keyboards")
-            SettingsGroup { keyboards }
+            caption(0, first)
+            SettingsGroup { markedRow }
                 .accessibilityHidden(true)
-            caption(1, "Turn on both switches")
-                .accessibilityLabel("2. Turn on TalkMate, then Allow Full Access.")
+            caption(1, second)
+                .accessibilityLabel("2. \(secondSpoken)")
                 .padding(.top, 6)
             SettingsGroup {
-                SettingsRow(title: "TalkMate") {
-                    SettingsSwitch(on: reduceMotion || talkMateOn, held: pressed && spot == .talkMate)
-                        .matchedGeometryEffect(id: Spot.talkMate, in: spots)
-                }
-                Divider().padding(.leading, 16)
-                SettingsRow(title: "Allow Full Access", showsKeyboardIcon: true) {
-                    SettingsSwitch(on: reduceMotion || fullAccessOn, held: pressed && spot == .fullAccess)
-                        .matchedGeometryEffect(id: Spot.fullAccess, in: spots)
-                }
+                choices(SettingsDemo(tapped: reduceMotion ? targets : tapped, pressed: pressed ? spot : nil, spots: spots))
             }
             .accessibilityHidden(true)
-            pasteStep.padding(.top, 6)
         }
         .overlay {
             if let spot {
@@ -626,47 +659,13 @@ private struct KeyboardSteps: View {
         }
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
-    }
-
-    private var keyboardsRow: some View {
-        SettingsRow(title: "Keyboards", showsKeyboardIcon: true) { chevron }
-    }
-
-    private var keyboards: some View {
+    private var markedRow: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return keyboardsRow
+        return row
             .background(shape.fill(TalkMateBrand.accentDark.opacity(flashed ? 0.34 : marked ? 0.1 : 0)))
             .overlay(shape.strokeBorder(TalkMateBrand.accentDark, lineWidth: 2).opacity(marked ? 1 : 0))
             .overlay(shape.strokeBorder(TalkMateBrand.accentDark.opacity(marked && !pulsed && !reduceMotion ? 0.35 : 0), lineWidth: pulsed ? 12 : 2))
-            .matchedGeometryEffect(id: Spot.keyboards, in: spots)
-    }
-
-    private var pasteStep: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 24, bottomTrailingRadius: 24, topTrailingRadius: 12, style: .continuous)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                caption(2, "Paste without prompts")
-                Spacer(minLength: 0)
-                Text("Optional").font(.sans(.footnote)).foregroundStyle(SetupInk.quiet)
-            }
-            Text("Back in TalkMate settings, choose **Allow**.")
-                .font(.sans(.subheadline))
-                .foregroundStyle(SetupInk.secondary)
-                .padding(.leading, 36)
-            SettingsGroup {
-                keyboardsRow.opacity(0.68)
-                SettingsRow(title: "Paste from Other Apps") {
-                    Text("Allow").font(.body.weight(.semibold))
-                    chevron
-                }
-                .background(shape.fill(TalkMateBrand.accentDark.opacity(0.1)))
-                .overlay(shape.strokeBorder(TalkMateBrand.accentDark, lineWidth: 2))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("3. Optional. Back in TalkMate settings, tap Paste from Other Apps and choose Allow.")
+            .matchedGeometryEffect(id: 0, in: spots)
     }
 
     private func caption(_ index: Int, _ title: String) -> some View {
@@ -686,17 +685,16 @@ private struct KeyboardSteps: View {
         spot = nil
         pressed = false
         rippling = false
-        talkMateOn = false
-        fullAccessOn = false
+        tapped = 0
     }
 
-    /// One pass: point at Keyboards, tap it, flick each switch on, then rest on the last step.
+    /// One pass: point at the row, tap it, tap each target behind it, then rest.
     /// Throws when cancelled, so nothing plays on after the screen has gone.
     private func play() async throws {
         withAnimation(.easeInOut(duration: 0.3)) { start() }
         withAnimation(.easeOut(duration: 0.55).repeatCount(3, autoreverses: false)) { pulsed = true }
         try await wait(1.4)
-        withAnimation(.easeInOut(duration: 0.3)) { spot = .keyboards }
+        withAnimation(.easeInOut(duration: 0.3)) { spot = 0 }
         try await wait(0.4)
         rippling = true
         try await press {
@@ -706,19 +704,15 @@ private struct KeyboardSteps: View {
             flashed = true
         }
         withAnimation(.easeOut(duration: 0.3)) { flashed = false }
-        withAnimation(.easeInOut(duration: 0.4)) {
-            stage = 1
-            spot = .talkMate
+        for target in 1...targets {
+            withAnimation(.easeInOut(duration: 0.4)) {
+                stage = 1
+                spot = target
+            }
+            try await wait(0.5)
+            try await press { tapped = target }
         }
-        try await wait(0.5)
-        try await press { talkMateOn = true }
-        withAnimation(.easeInOut(duration: 0.35)) { spot = .fullAccess }
-        try await wait(0.45)
-        try await press { fullAccessOn = true }
-        withAnimation(.easeOut(duration: 0.3)) {
-            stage = 2
-            spot = nil
-        }
+        withAnimation(.easeOut(duration: 0.3)) { spot = nil }
         try await wait(2.4)
     }
 
@@ -735,6 +729,55 @@ private struct KeyboardSteps: View {
 
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds))
+    }
+}
+
+/// The arrow at the end of a Settings row that opens a page.
+private struct SettingsChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
+    }
+}
+
+private struct KeyboardSteps: View {
+    var body: some View {
+        SettingsSteps(first: "Tap Keyboards", second: "Turn on both switches",
+                      secondSpoken: "Turn on TalkMate, then Allow Full Access.", targets: 2) {
+            SettingsRow(title: "Keyboards", showsKeyboardIcon: true) { SettingsChevron() }
+        } choices: { demo in
+            SettingsRow(title: "TalkMate") { toggle(1, demo) }
+            Divider().padding(.leading, 16)
+            SettingsRow(title: "Allow Full Access", showsKeyboardIcon: true) { toggle(2, demo) }
+        }
+    }
+
+    private func toggle(_ target: Int, _ demo: SettingsDemo) -> some View {
+        SettingsSwitch(on: demo.tapped >= target, held: demo.pressed == target)
+            .matchedGeometryEffect(id: target, in: demo.spots)
+    }
+}
+
+// MARK: Pasting
+
+private struct PasteSteps: View {
+    var body: some View {
+        SettingsSteps(first: "Tap Paste from Other Apps", second: "Choose Allow", secondSpoken: "Choose Allow.", targets: 1) {
+            SettingsRow(title: "Paste from Other Apps") {
+                Text("Ask").font(.body).foregroundStyle(Color(uiColor: .secondaryLabel))
+                SettingsChevron()
+            }
+        } choices: { demo in
+            SettingsRow(title: "Ask") { checkmark(demo.tapped == 0) }
+            Divider().padding(.leading, 16)
+            SettingsRow(title: "Deny") { EmptyView() }
+            Divider().padding(.leading, 16)
+            SettingsRow(title: "Allow") { checkmark(demo.tapped == 1) }
+                .matchedGeometryEffect(id: 1, in: demo.spots)
+        }
+    }
+
+    private func checkmark(_ shown: Bool) -> some View {
+        Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(.white).opacity(shown ? 1 : 0)
     }
 }
 

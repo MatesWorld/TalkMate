@@ -45,7 +45,7 @@ extension TransportStore: PeerSyncLocal {
         try transaction {
             try beginPeerSync()
             if last {
-                readVersions = [:]
+                forgetVersions()
                 try connection.execute("DELETE FROM records WHERE key='peerLedger'")
                 try connection.execute("DELETE FROM peer_expired")
             } else if let updated = PeerSyncEngine.forget(id, in: try peerLedger()) {
@@ -79,6 +79,11 @@ extension TransportStore: PeerSyncLocal {
         }
         readVersions[kind] = current
         return versions
+    }
+
+    /// Frees what `versions` remembers, other than for `kinds`. The next read works it out again.
+    public func forgetVersions(except kinds: Set<SyncKind> = []) {
+        readVersions = readVersions.filter { kinds.contains($0.key) }
     }
 
     public func payloads(_ kind: SyncKind, ids: [String]) throws -> [SyncOutgoing] {

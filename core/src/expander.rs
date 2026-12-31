@@ -229,6 +229,14 @@ fn match_at<'replacement>(
     replacements: &[(String, &'replacement str)],
 ) -> Option<(usize, &'replacement str)> {
     replacements.iter().find_map(|(phrase, replacement)| {
+        // Most phrases differ in their first letters, so they stop here.
+        let mut heard = chars[index..].iter().flat_map(|c| c.to_lowercase());
+        if !phrase
+            .chars()
+            .all(|c| heard.next().is_some_and(|h| any_sigma(h) == any_sigma(c)))
+        {
+            return None;
+        }
         // One original character can take up several lowercased characters.
         // Only a complete original character can end the match.
         let mut remaining = phrase.chars().count();
@@ -246,6 +254,16 @@ fn match_at<'replacement>(
         }
         Some((end - index, *replacement))
     })
+}
+
+/// Lowercasing a whole word writes a sigma that ends it as "ς"; lowercasing
+/// one letter at a time always writes "σ".
+fn any_sigma(c: char) -> char {
+    if c == 'ς' {
+        'σ'
+    } else {
+        c
+    }
 }
 
 /// Whether text after a match keeps the word going: a contraction ("don" is
@@ -537,5 +555,34 @@ mod tests {
             expand_voice_shortcuts(&corrected, &voice_shortcuts),
             "Here is linkedin.com/in/anshy and linkedin.com/in/anshy."
         );
+    }
+
+    #[test]
+    fn letters_that_lowercase_unusually_still_match() {
+        for (saved, heard) in [
+            // The last sigma of a word lowercases to its own letter.
+            ("ΟΔΟΣ", "οδος"),
+            ("οδος", "ΟΔΟΣ"),
+            ("ΣΑΣ ΣΑ", "σας σα"),
+            // "İ" lowercases to two characters.
+            ("İstanbul", "i\u{307}stanbul"),
+            ("i\u{307}stanbul", "İSTANBUL"),
+            ("STRAẞE", "straße"),
+            ("CAFE\u{301}", "cafe\u{301}"),
+            ("नम्र", "नम्र"),
+        ] {
+            assert_eq!(
+                expand_voice_shortcuts(&format!("a {heard} b"), &[shortcut(saved, "X")]),
+                "a X b",
+                "{saved} {heard}"
+            );
+        }
+        for (saved, heard) in [("οδος", "οδοσ"), ("Istanbul", "İstanbul"), ("ß", "ss")] {
+            assert_eq!(
+                expand_voice_shortcuts(heard, &[shortcut(saved, "X")]),
+                heard,
+                "{saved} {heard}"
+            );
+        }
     }
 }

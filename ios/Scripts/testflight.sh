@@ -16,10 +16,11 @@ check_source() {
     changes="$(git status --porcelain)"
     [ "$(git branch --show-current)" = main ] && [ "$(git rev-parse HEAD)" = "$commit" ] &&
         [ -z "$changes" ] || fail "Use a clean main at the approved commit. Nothing was uploaded."
+    local main
+    main="$(gh api repos/MatesWorld/TalkMate/commits/main --jq .sha)"
+    [ "$commit" = "$main" ] || fail "The approved commit is not the current TalkMate main. Check the release again."
 }
 check_source
-main="$(gh api repos/MatesWorld/TalkMate/commits/main --jq .sha)"
-[ "$commit" = "$main" ] || fail "The approved commit is not the current TalkMate main. Check the release again."
 
 # Check local signing before compiling. Xcode can manage distribution certificates remotely.
 local_config=Configuration/Local.xcconfig
@@ -43,7 +44,6 @@ check_version() {
         [ "$(plist "$1" CFBundleVersion)" = "$build" ] || fail "$1 does not match $version ($build)."
 }
 check_version Configuration/Keyboard-Info.plist
-bun ../scripts/release/check-tests.ts ios "$commit"
 certificate=AppScreens/keys/certificate.pem
 git ls-files --error-unmatch "$certificate" >/dev/null 2>&1 && [ -s "$certificate" ] ||
     fail "Set up screen updates and merge the public certificate first. See AppScreens/keys/README.md."
@@ -52,24 +52,25 @@ openssl x509 -in "$certificate" -checkend 0 -noout >/dev/null || fail "Check the
 export WRANGLER_CACHE_DIR="$PWD/.build-support/.wrangler/cache"
 node AppScreens/scripts/ota.mjs check-store --bucket talkmate-releases ||
     fail "Check Cloudflare access before uploading to TestFlight."
-echo "TalkMate $version ($build) at $commit passed the release checks."
+echo "TalkMate $version ($build) at $commit passed preflight. The full tests run before archiving."
 if [ "$check_only" = yes ]; then exit 0; fi
 
-Scripts/prepare-llama.sh
-bash Scripts/prepare-lingoboard.sh
-Scripts/build-bridge.sh
 # Only TalkMate's own release follows our screen update service.
 export TALKMATE_SCREENS_UPDATES=official
 # Never with the test settings of prove-screens.sh, nor with a check's older JavaScript.
 unset TALKMATE_SCREENS_UPDATES_URL TALKMATE_SCREENS_CERTIFICATE SCREENS_REUSE_NATIVE \
     EXPO_PUBLIC_PROOF_LABEL EXPO_PUBLIC_PROOF_CRASH
-Scripts/build-screens.sh
+# Test the exact checkout with the official screen settings. The archive
+# reuses the frameworks, bridge and offline model this check prepared.
+../scripts/mac-check.sh Scripts/check.sh
+check_source
 
 out="$PWD/.build-support/Release"
 rm -rf "$out"
 mkdir -p "$out"
 
 xcodebuild archive -project TalkMate.xcodeproj -scheme TalkMate -configuration Release \
+    -clonedSourcePackagesDirPath "$PWD/.build-support/SourcePackages" \
     -destination 'generic/platform=iOS' -archivePath "$out/TalkMate.xcarchive" -allowProvisioningUpdates
 
 # Check what Xcode actually archived, including the keyboard, before the irreversible upload.

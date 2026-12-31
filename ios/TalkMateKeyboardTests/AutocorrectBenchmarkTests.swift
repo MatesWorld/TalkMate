@@ -110,41 +110,27 @@ struct AutocorrectBenchmarkTests {
         }
     }
 
-    private enum Replay: String {
-        case all, corrections, cleanWords = "clean-words"
-    }
-
     @Test func englishTapBenchmark() async throws {
-        let mode = try #require(Replay(rawValue: ProcessInfo.processInfo.environment["TALKMATE_TAP_REPLAY"] ?? "all"))
-        let basic = try await replay(mode, model: nil)
+        let basic = try await replay(model: nil)
         basic.report("basic")
         let resources = try #require(Bundle(for: KeyboardViewController.self).url(forResource: "Lingoboard", withExtension: nil))
         let lingoboard = Lingoboard(directory: resources)
-        let standard = try await replay(mode, model: nil, lingoboard: lingoboard)
+        let standard = try await replay(model: nil, lingoboard: lingoboard)
         await lingoboard.unload()
         standard.report("Lingoboard")
         for result in [basic, standard] {
-            if mode != .cleanWords {
-                #expect(result.attempts == 980)
-                #expect(result.retyped == 80)
-                #expect(result.preserved == result.retyped)
-            }
-            if mode != .corrections {
-                #expect(result.clean == 1050)
-                #expect(result.changed == 0)
-            }
+            #expect(result.attempts == 980)
+            #expect(result.retyped == 80)
+            #expect(result.preserved == result.retyped)
+            #expect(result.clean == 1050)
+            #expect(result.changed == 0)
         }
-        if mode != .cleanWords {
-            // The full seeded replay scored 967/980 in PR #53. Allow seven variable decisions.
-            #expect(basic.correct >= 960)
-        }
-        if mode != .corrections {
-            #expect(basic.probe != "muchas gracias ")
-            #expect(standard.probe == "muchas gracias ")
-        }
+        // The full seeded replay scored 967/980 in PR #53. Allow seven variable decisions.
+        #expect(basic.correct >= 960)
+        #expect(basic.probe != "muchas gracias ")
+        #expect(standard.probe == "muchas gracias ")
         #expect(standard.correct >= basic.correct)
-        print("TalkMate replay complete: \(mode.rawValue)")
-        guard mode == .all else { return }
+        print("TalkMate replay complete")
         guard let path = ProcessInfo.processInfo.environment["TALKMATE_BENCH_TYPING_MODEL"] else { return }
         let installed = try #require(TypingLMModelStore.installed(in: URL(fileURLWithPath: path)))
         let model = KeyboardNeuralLM(locate: { installed }, sharedDefaults: nil)
@@ -154,7 +140,7 @@ struct AutocorrectBenchmarkTests {
         let deadline = CACurrentMediaTime() + 60
         while model.status == .loading && CACurrentMediaTime() < deadline { try await Task.sleep(for: .milliseconds(50)) }
         try #require(model.status == .ready)
-        let smart = try await replay(.all, model: model)
+        let smart = try await replay(model: model)
         smart.report("smart")
         let growth = smart.peak - initial
         print("TalkMate Smart context added up to \(growth) bytes in the test host")
@@ -169,7 +155,7 @@ struct AutocorrectBenchmarkTests {
         #expect(smart.p95 < 15)
     }
 
-    private func replay(_ mode: Replay, model: KeyboardNeuralLM?, lingoboard: Lingoboard? = nil) async throws -> Results {
+    private func replay(model: KeyboardNeuralLM?, lingoboard: Lingoboard? = nil) async throws -> Results {
         let keyboard = try TypedKeyboard()
         let field = keyboard.field
         field.autocapitalizationType = .none
@@ -261,7 +247,7 @@ struct AutocorrectBenchmarkTests {
             ["small", "details", "matter", "more", "than", "speed"],
             ["keep", "those", "tickets", "inside", "your", "pocket"],
         ]
-        for round in 0..<5 where mode != .cleanWords {
+        for round in 0..<5 {
             for sentence in sentences {
                 reset("")
                 for word in sentence {
@@ -301,7 +287,7 @@ struct AutocorrectBenchmarkTests {
             ("keep", "gonig", "going"), ("start", "makign", "making"), ("stop", "takign", "taking"),
             ("new", "iphnoe", "iphone"), ("on", "githbu", "github"), ("using", "opneai", "openai"),
         ]
-        for jitter in [0.0, 2.5, -2.5] where mode != .cleanWords {
+        for jitter in [0.0, 2.5, -2.5] {
             for item in typoPairs {
                 let prefix = item.prev + " "
                 reset(prefix)
@@ -331,7 +317,7 @@ struct AutocorrectBenchmarkTests {
             ("a", "b", "out", "about"), ("mo", "v", "ing", "moving"),
             ("co", "m", "ing", "coming"), ("le", "v", "el", "level"),
         ]
-        for _ in 0..<3 where mode != .cleanWords {
+        for _ in 0..<3 {
             for item in splitPairs {
                 reset("we said ")
                 keyboard.type(item.typed)
@@ -351,7 +337,7 @@ struct AutocorrectBenchmarkTests {
             "worktree", "runbook", "keycaps", "lockfile", "dotfiles", "webhooks", "flamegraph", "subtask",
             "sidecar", "viewports", "codebase", "toolchains",
         ]
-        for _ in 0..<4 where mode != .cleanWords {
+        for _ in 0..<4 {
             for word in retypeWords {
                 keyboard.controller.dictionary = TypingDictionary(journalURL: nil)
                 keyboard.controller.dictionary.neuralLM = model
@@ -365,7 +351,6 @@ struct AutocorrectBenchmarkTests {
             }
         }
 
-        if mode == .corrections { return results }
         keyboard.controller.dictionary = dictionary
         let commonCleanWords = [
             "about", "above", "across", "after", "again", "against", "almost", "alone", "along", "already",

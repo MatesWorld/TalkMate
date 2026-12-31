@@ -126,7 +126,7 @@ scripts/mac-check.sh ios/Scripts/check.sh
 
 For typing changes, run `scripts/mac-check.sh ios/Scripts/check.sh --keyboard` to replay the autocorrect benchmark in the simulator.
 
-Pull requests run the screen checks on Linux. A version or build number change on `main` runs the full iOS checks, including the app, keyboard and simulator tests. You can also run the **ios** workflow manually. TestFlight requires a full pass on the exact commit on `main`.
+The **ios** workflow runs the screen checks on Linux for pull requests and manual runs. The TestFlight script runs the full suite on the signing Mac before archiving the approved commit on `main`. Its `--check-only` option checks release prerequisites without compiling, testing or uploading.
 
 ### Preview on a Mac
 

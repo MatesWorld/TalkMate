@@ -89,8 +89,10 @@ export async function publishPreview(
     return text;
   };
 
-  const latest = await readChannel(storage, LATEST);
-  const preview = await readChannel(storage, PREVIEW);
+  const [latest, preview] = await Promise.all([
+    readChannel(storage, LATEST),
+    readChannel(storage, PREVIEW),
+  ]);
   // A repeated job finds its own work done.
   if (preview.manifest.version === version && preview.manifest.run === run)
     return;
@@ -133,14 +135,20 @@ export async function publishPreview(
       },
     },
   };
-  for (const [name, type] of [
+  // Validate all three files before starting any transfer. Wait for every
+  // upload to finish, including on failure, before a retry can replace them.
+  const uploads = [
     [names.dmg, mac],
     [names.bundle, "application/gzip"],
     [names.setup, windows],
-  ])
-    // No channel ever offered this version, so files already there are what a
-    // failed release left.
-    await storage.put(`${folder}/${name}`, file(name), type, "anything");
+  ].map(([name, type]) => ({ name, type, data: file(name) }));
+  const results = await Promise.allSettled(
+    uploads.map(({ name, type, data }) =>
+      storage.put(`${folder}/${name}`, data, type, "anything"),
+    ),
+  );
+  for (const result of results)
+    if (result.status === "rejected") throw result.reason;
   await storage.put(
     PREVIEW,
     Buffer.from(JSON.stringify(manifest, null, 2)),
@@ -155,21 +163,29 @@ async function fetchFiles(
   manifest: Manifest,
   pubkey?: string,
 ): Promise<ReleaseFile[]> {
-  const files = new Map<string, ReleaseFile>();
   const offered = [
     ...Object.values(manifest.platforms),
     ...Object.values(manifest.downloads),
   ];
   if (offered.length === 0) throw new Error("The manifest offers no files.");
+  // The Windows installer also serves as the updater. Download it once,
+  // then check both records even if the two checksums disagree.
+  const keys = new Set(offered.map(({ key }) => key));
+  const files = new Map(
+    await Promise.all(
+      [...keys].map(async (key) => {
+        const stored = await storage.get(key);
+        const name = key.split("/").at(-1)!;
+        if (!stored) throw new Error(`${name} is missing from storage.`);
+        return [
+          key,
+          { name, data: stored.data, sha256: sha256(stored.data) },
+        ] as const;
+      }),
+    ),
+  );
   for (const { key, sha256: expected } of offered) {
-    let file = files.get(key);
-    if (!file) {
-      const stored = await storage.get(key);
-      const name = key.split("/").at(-1)!;
-      if (!stored) throw new Error(`${name} is missing from storage.`);
-      file = { name, data: stored.data, sha256: sha256(stored.data) };
-      files.set(key, file);
-    }
+    const file = files.get(key)!;
     if (manifest.commit ? file.sha256 !== expected : expected !== undefined)
       throw new Error(`${file.name} changed after it was tested.`);
   }
@@ -197,8 +213,10 @@ export async function promote(
 ) {
   // Read this first so a concurrent promotion also invalidates our write.
   const previous = await storage.get(PREVIOUS);
-  const latest = await readChannel(storage, LATEST);
-  const preview = await readChannel(storage, PREVIEW);
+  const [latest, preview] = await Promise.all([
+    readChannel(storage, LATEST),
+    readChannel(storage, PREVIEW),
+  ]);
   // A repeated run finds the version live, and only returns its files.
   const live = latest.manifest.version === version;
   const source = live ? latest : preview;

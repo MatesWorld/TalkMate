@@ -8,7 +8,7 @@ source_dir="$PWD/.build-support/llama.cpp"
 stamp="$source_dir/build-apple/llama-version"
 version="$revision"
 architectures=''
-if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(uname -m)" = arm64 ]; then
+if [ "$(uname -m)" = arm64 ]; then
     # The upstream script sets both CMake's slice list and the packaging loop.
     architectures='s/arm64[; ]x86_64/arm64/g'
     version="$revision-arm64"

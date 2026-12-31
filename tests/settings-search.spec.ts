@@ -186,7 +186,7 @@ test(
   },
 );
 
-test("the Community Licence opens offline and privacy explains the daily count", async ({
+test("the Community Licence opens offline and the daily count leads to the privacy policy", async ({
   page,
 }) => {
   await openSettings(page);
@@ -211,8 +211,7 @@ test("the Community Licence opens offline and privacy explains the daily count",
   const privacy = page
     .locator("[data-setting-row]")
     .filter({ hasText: "Privacy policy" });
-  await expect(privacy).toContainText("random ID");
-  await expect(privacy).toContainText("three months");
+  await expect(privacy.getByRole("button", { name: "View" })).toBeVisible();
 });
 
 test("Escape clears the search before it closes Settings", async ({ page }) => {
@@ -587,7 +586,7 @@ test("recording takes mouse buttons and modifiers, cancels cleanly and survives 
   expect((await saved())[2]).toEqual(["write_for_me", "f13"]);
 });
 
-test("typing shortcuts default to Space and each mode updates the hint and the local setting", async ({
+test("typing shortcuts default to Space and each mode updates the local setting", async ({
   page,
 }) => {
   await openSettings(page, "windows", "11");
@@ -600,14 +599,10 @@ test("typing shortcuts default to Space and each mode updates the hint and the l
   );
   const picker = page.getByRole("combobox", { name: "Shortcuts as you type" });
   await expect(picker).toHaveText("Expand on Space");
-  for (const [label, hint] of [
-    ["Suggest only", "Click a suggestion to insert it."],
-    ["Off", "Shortcuts work only when you speak."],
-    ["Expand on Space", "Press Space or click a suggestion to insert it."],
-  ]) {
+  for (const label of ["Suggest only", "Off", "Expand on Space"]) {
     await picker.click();
     await page.getByRole("option", { name: label, exact: true }).click();
-    await expect(picker).toHaveAccessibleDescription(hint);
+    await expect(picker).toHaveText(label);
   }
   const modes = await page.evaluate(() =>
     (window as any).settingsSearchTest.calls

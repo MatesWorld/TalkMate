@@ -10,8 +10,8 @@ import {
   SpeechRows,
   CleanupRows,
   combined,
+  combinedModel,
   api,
-  brand,
 } from "@/components/shared/CloudControls";
 import { commands } from "@/bindings";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -23,10 +23,10 @@ import {
   spokenLanguages,
   useAiModelsStore,
 } from "../../../stores/aiModelsStore";
-import { ExternalLinkIcon } from "../../icons/sf";
+import { ExternalLinkIcon, LockIcon } from "../../icons/sf";
 import { Button } from "../../shadcn/button";
 import { selectTriggerClass } from "../../shadcn/select";
-import { Row, Setting, Picker } from "../../shared/SettingsRows";
+import { Row, Setting } from "../../shared/SettingsRows";
 import { CleanupDropdown, SpeechDropdown } from "./ModelDropdowns";
 import { LanguagesDropdown, languageNames } from "../../shared/LanguagesPicker";
 import { SettingsGroup } from "../../ui/SettingsGroup";
@@ -94,17 +94,6 @@ export const AiModelsSettings: React.FC = () => {
       }
     });
   };
-  const tip =
-    locked && route !== "gemini_api"
-      ? t(
-          "settings.aiModels.cloud." +
-            (route === "codex"
-              ? "locked"
-              : route === "openai_api"
-                ? "realtimeLocked"
-                : "gem"),
-        )
-      : undefined;
   const failed = useAiModelsStore((state) => state.failedDownloads);
   const switchError = useAiModelsStore((state) => state.switchError);
   const elsewhere = status?.linked || status?.unreachable;
@@ -225,7 +214,6 @@ export const AiModelsSettings: React.FC = () => {
           row={
             <Row
               title={t("settings.aiModels.cleanup")}
-              help={tip}
               caption={
                 pairedCleanup
                   ? t("settings.aiModels.pairedCleanup")
@@ -235,13 +223,12 @@ export const AiModelsSettings: React.FC = () => {
               }
             >
               {locked && route ? (
-                <Picker
-                  disabled
-                  label={t("settings.aiModels.cleanup")}
-                  value={route}
-                  options={[{ value: route, label: brand(route) }]}
-                  onChange={() => {}}
-                />
+                <span className="flex h-[34px] items-center gap-1.5 text-small text-text-muted">
+                  <LockIcon className="shrink-0" />
+                  {t("settings.aiModels.cloud.setBy", {
+                    model: combinedModel(route),
+                  })}
+                </span>
               ) : status ? (
                 <CleanupDropdown status={status} />
               ) : (
@@ -250,19 +237,19 @@ export const AiModelsSettings: React.FC = () => {
             </Row>
           }
         >
-          {/* A local model that follows a style, a plan, or subscription speech. */}
-          <CleanupRows
-            locked={locked}
-            route={route}
-            provider={status?.text.find(
-              (p) =>
-                p.id === status.cleanup?.provider &&
-                (!status.linked ||
-                  !(p.id.endsWith("_api") || p.id === "codex")),
-            )}
-            model={status?.cleanup?.model}
-            change={change}
-          />
+          {/* A plan or key of its own. Speech that also cleans up has none. */}
+          {!locked && (
+            <CleanupRows
+              provider={status?.text.find(
+                (p) =>
+                  p.id === status.cleanup?.provider &&
+                  (!status.linked ||
+                    !(p.id.endsWith("_api") || p.id === "codex")),
+              )}
+              model={status?.cleanup?.model}
+              change={change}
+            />
+          )}
         </Setting>
         {(locked
           ? route === "codex" || route === "openai_api"

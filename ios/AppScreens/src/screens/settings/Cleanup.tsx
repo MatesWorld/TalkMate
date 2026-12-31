@@ -20,7 +20,7 @@ import {
   SettingsSection,
   Txt,
 } from '../../ui';
-import { ChoiceCard, Column, Footnote, Radio, useChange } from './parts';
+import { ChoiceCard, Column, Radio, useChange } from './parts';
 import { GeminiModePicker, OpenAISpeechModelPicker } from './ProviderCard';
 import type { SettingsRoutes } from './routes';
 import { formats, notDownloaded, styleSamples, styleTitles, styles as writingStyles } from './words';
@@ -57,11 +57,14 @@ export function Cleanup() {
           ) : null}
           {usesRealtime ? (
             <OpenAISpeechModelPicker
+              label="Speech model"
               realtime={choice.openaiRealtime}
               onChange={(openaiRealtime) => change(bridge.call('api.change', { patch: { openaiRealtime } }))}
             />
           ) : null}
-          {combined ? null : (
+          {combined ? (
+            <LockedRow label="Cleanup model" value={`Set by ${usesSmart ? 'Gemini Smart' : 'GPT-Realtime-2.1'}`} />
+          ) : (
             <AccentSwitch label="AI Text Cleanup" value={data.cleanup} onChange={(cleanup) => set({ cleanup })} />
           )}
           {!combined && data.cleanup ? (
@@ -73,13 +76,8 @@ export function Cleanup() {
             />
           ) : null}
         </SettingsCard>
-        {usesSmart ? (
-          <Footnote text="Gemini Smart cleans up speech as you dictate. Choose Verbatim to use your own cleanup model and writing style." />
-        ) : (
+        {usesSmart ? null : (
           <>
-            {usesRealtime ? (
-              <Footnote text="GPT-Realtime-2.1 cleans up speech as you dictate using your format and writing style. Choose GPT-Transcribe to use a separate cleanup model." />
-            ) : null}
             {usesRealtime || data.cleanup ? (
               <>
                 {lite ? <LiteNotice disabled={!prepared} onChange={chooseModel} /> : null}
@@ -120,15 +118,27 @@ export function Cleanup() {
   );
 }
 
+/** A setting the chosen speech model decides: a lock, and what set it. */
+function LockedRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.locked} accessible accessibilityLabel={`${label}, ${value}`}>
+      <Txt style={styles.lockedLabel}>{label}</Txt>
+      <View style={styles.lockedValue}>
+        <Icon name="lock-closed" size={15} color={palette.muted} />
+        <Txt font={sans('subheadline')} color={palette.muted}>
+          {value}
+        </Txt>
+      </View>
+    </View>
+  );
+}
+
 function LiteNotice({ disabled, onChange }: { disabled: boolean; onChange: () => void }) {
   return (
     <View style={[styles.notice, card()]}>
       <Icon name="info" size={20} />
       <View style={styles.noticeText}>
         <Txt font={sans('subheadline', 'semibold')}>Lite doesn't use writing styles</Txt>
-        <Txt font={sans('footnote')} color={palette.secondary}>
-          Writing style and Format work with MiniDictate 01 or Precise.
-        </Txt>
         <CompactButton title="Change model" disabled={disabled} onPress={onChange} style={styles.noticeButton} />
       </View>
     </View>
@@ -174,6 +184,16 @@ function StyleOption({
 }
 
 const styles = StyleSheet.create({
+  locked: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    alignContent: 'center',
+    columnGap: 12,
+    minHeight: 44,
+  },
+  lockedLabel: { flexGrow: 1 },
+  lockedValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fill: { flex: 1 },
   inset: { paddingHorizontal: 4 },
   writing: { gap: 22 },

@@ -2,7 +2,6 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -630,8 +629,6 @@ export type MeterValue = number | boolean | string;
 export type Meter = {
   label: string;
   value: MeterValue;
-  /** Optional hover and accessible note, e.g. estimate basis on Codex stats. */
-  note?: string;
   /** When true, render string values verbatim without passing through `text`. */
   literal?: boolean;
 };
@@ -656,23 +653,9 @@ export function ModelMeters({
   no: string;
   opens?: Extra & { label: string };
 }) {
-  const noteBaseId = useId();
-  const uniqueNotes = Array.from(
-    new Set(
-      meters
-        .map((meter) => meter.note)
-        .filter((note): note is string => Boolean(note)),
-    ),
-  );
-  const noteIdFor = (note?: string) => {
-    if (!note) return undefined;
-    const index = uniqueNotes.indexOf(note);
-    return index >= 0 ? `${noteBaseId}-note-${index}` : undefined;
-  };
   return (
     <div data-meters className="flex flex-col text-[13px]">
-      {meters.map(({ label, value, note, literal }) => {
-        const noteId = noteIdFor(note);
+      {meters.map(({ label, value, literal }) => {
         const shown = (
           <>
             <span className="shrink-0 text-text-muted">{text(label)}</span>
@@ -682,7 +665,6 @@ export function ModelMeters({
                 text={text}
                 yes={yes}
                 no={no}
-                noteId={noteId}
                 literal={literal}
               />
               {opens?.label === label && (
@@ -702,7 +684,6 @@ export function ModelMeters({
             variant="ghost"
             size="none"
             aria-expanded={opens.open}
-            title={note}
             onPointerEnter={opens.show}
             // The pointer opened it on its way: a click keeps it open, and
             // only a key press (no click count) closes it again.
@@ -714,20 +695,11 @@ export function ModelMeters({
             {shown}
           </Button>
         ) : (
-          <div key={label} title={note} className={row}>
+          <div key={label} className={row}>
             {shown}
           </div>
         );
       })}
-      {uniqueNotes.map((note, index) => (
-        <span
-          key={index}
-          id={`${noteBaseId}-note-${index}`}
-          className="sr-only"
-        >
-          {note}
-        </span>
-      ))}
     </div>
   );
 }
@@ -737,24 +709,17 @@ function MeterShown({
   text,
   yes,
   no,
-  noteId,
   literal,
 }: {
   value: MeterValue;
   text: (words: string) => string;
   yes: string;
   no: string;
-  noteId?: string;
   literal?: boolean;
 }) {
   if (typeof value === "number")
     return (
-      <span
-        role="img"
-        aria-label={`${value}/5`}
-        aria-describedby={noteId}
-        className="flex gap-[3px]"
-      >
+      <span role="img" aria-label={`${value}/5`} className="flex gap-[3px]">
         {[1, 2, 3, 4, 5].map((dot) => (
           <i
             key={dot}

@@ -19,11 +19,9 @@ export function UpdatePrompt({
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const descriptionId = useId();
   return (
     <ModalPanel
       labelledBy={titleId}
-      describedBy={descriptionId}
       onDismiss={onNotNow}
       width={440}
       padded={false}
@@ -39,12 +37,6 @@ export function UpdatePrompt({
         <h2 id={titleId} className="text-heading-2 text-balance">
           {t("footer.updateAvailableShort")}
         </h2>
-        <p
-          id={descriptionId}
-          className="mt-2 text-body-md text-balance text-text-secondary"
-        >
-          {t("footer.updateReadyWhenYouAre")}
-        </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2 px-5 pt-6 pb-5">
         <button

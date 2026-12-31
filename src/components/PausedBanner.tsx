@@ -25,8 +25,7 @@ const PausedBanner: React.FC<{ hidden?: boolean }> = ({ hidden = false }) => {
       <div className="flex items-center gap-3">
         <MicOffIcon className="shrink-0 text-text-muted" />
         <p className="min-w-0 flex-1 text-body-sm">
-          <span className="font-medium">{t("pause.title")}</span>{" "}
-          <span className="text-text-muted">{t("pause.description")}</span>
+          <span className="font-medium">{t("pause.title")}</span>
         </p>
         <SecondaryButton
           size="compact"

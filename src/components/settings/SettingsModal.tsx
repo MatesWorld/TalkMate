@@ -499,19 +499,12 @@ const typedShortcutModes: TypedShortcutsMode[] = [
 function TypedShortcutsRow() {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
-  const captionId = useId();
   const selected = getSetting("typed_shortcuts") ?? "expand_on_space";
   const title = t("settings.general.typedShortcuts.title");
   return (
-    <SettingContainer
-      title={title}
-      captionId={captionId}
-      description={t(`settings.general.typedShortcuts.${selected}Description`)}
-      grouped
-    >
+    <SettingContainer title={title} description="" grouped>
       <Dropdown
         label={title}
-        describedBy={captionId}
         selectedValue={selected}
         options={typedShortcutModes.map((value) => ({
           value,
@@ -633,7 +626,6 @@ function PrivacySettings() {
               isUpdating={isUpdating("learn_vocabulary")}
               label={t("settings.general.learnVocabulary.title")}
               description=""
-              caption={t("settings.general.learnVocabulary.description")}
               grouped
             />
           </SettingsGroup>
@@ -645,7 +637,7 @@ function PrivacySettings() {
       <SettingsGroup>
         <SettingContainer
           title={t("settings.general.privacyPolicy")}
-          description={t("settings.general.dailyCount")}
+          description=""
           grouped
         >
           <SecondaryButton
@@ -734,7 +726,7 @@ const RecordingRetentionRow: React.FC = () => {
   return (
     <SettingContainer
       title={t("settings.general.recordingRetention.label")}
-      description={t("settings.general.recordingRetention.description")}
+      description=""
       grouped
     >
       <Dropdown

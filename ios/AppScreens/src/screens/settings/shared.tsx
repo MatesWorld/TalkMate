@@ -4,7 +4,7 @@ import { ActionSheetIOS, AppState, Platform, StyleSheet, View } from 'react-nati
 import type { ColorValue } from 'react-native';
 
 import { canCoverUndo, useSnapshot, type Bridge } from '../../bridge';
-import { palette } from '../../theme';
+import { palette, useTextSize } from '../../theme';
 import type { TypeFace } from '../../theme';
 import { Txt } from '../../ui';
 
@@ -20,7 +20,7 @@ export function useDevice() {
  */
 export async function confirm(
   bridge: Bridge,
-  { title, message, action }: { title: string; message: string; action: string },
+  { title, message, action }: { title: string; message?: string; action: string },
 ) {
   if (Platform.OS !== 'ios' || !(await canCoverUndo(bridge))) return false;
   return new Promise<boolean>((resolve) => {
@@ -68,13 +68,14 @@ export function LabeledRow({
   valueColor?: ColorValue;
   tabular?: boolean;
 }) {
+  const large = useTextSize().accessibility;
   return (
-    <View style={styles.labeled} accessible>
-      <Txt font={font} tabular={tabular} style={styles.label}>
+    <View style={[styles.labeled, large && styles.stacked]} accessible>
+      <Txt font={font} tabular={tabular} style={large ? undefined : styles.label}>
         {label}
       </Txt>
       {value ? (
-        <Txt font={font} tabular={tabular} color={valueColor} align="right" style={styles.value}>
+        <Txt font={font} tabular={tabular} color={valueColor} align={large ? 'left' : 'right'} style={styles.value}>
           {value}
         </Txt>
       ) : null}
@@ -84,6 +85,7 @@ export function LabeledRow({
 
 const styles = StyleSheet.create({
   labeled: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   label: { flex: 1 },
   value: { flexShrink: 1 },
 });

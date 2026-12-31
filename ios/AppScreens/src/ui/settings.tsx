@@ -187,7 +187,7 @@ export function NavRow({
 }: {
   icon?: IconName;
   title: string;
-  value: string;
+  value?: string;
   warning?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -201,16 +201,18 @@ export function NavRow({
       disabled={disabled}
       onPress={onPress}
       hitSlop={{ top: 6, bottom: 6 }}
-      accessibilityLabel={`${title}, ${value}`}
+      accessibilityLabel={value ? `${title}, ${value}` : title}
       style={styles.navRow}
     >
       {icon ? <IconTile icon={icon} /> : null}
       <View style={styles.navText}>
         <Txt>{title}</Txt>
         {/* A long value, such as a computer's name, is cut short rather than filling the page. */}
-        <Txt font={sans('footnote')} color={palette.muted} lines={2}>
-          {value}
-        </Txt>
+        {value ? (
+          <Txt font={sans('footnote')} color={palette.muted} lines={2}>
+            {value}
+          </Txt>
+        ) : null}
       </View>
       {warning ? <View style={styles.dot} /> : null}
       <Icon name="chevron-right" size={15} color={palette.whisper} />
@@ -360,11 +362,11 @@ const styles = StyleSheet.create({
     rowGap: 8,
   },
   pickerValue: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingLeft: 14, paddingRight: 10 },
-  linkRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 6, marginVertical: -6 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50 },
   navText: { flex: 1, gap: 2 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.warning },
-  actionRow: { minHeight: 44, justifyContent: 'center' },
+  actionRow: { minHeight: 44, justifyContent: 'center', paddingVertical: 6, marginVertical: -6 },
   segments: {
     flexDirection: 'row',
     padding: 3,
@@ -374,7 +376,7 @@ const styles = StyleSheet.create({
   },
   segmentsStacked: { flexDirection: 'column' },
   segment: { minHeight: 36, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { backgroundColor: palette.raised, borderRadius: corner.row, borderCurve: 'continuous' },
+  segmentOn: { backgroundColor: palette.segment, borderRadius: corner.row, borderCurve: 'continuous' },
   iconTile: { alignItems: 'center', justifyContent: 'center', borderRadius: corner.control, borderCurve: 'continuous' },
   attention: {
     flexDirection: 'row',

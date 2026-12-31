@@ -14,6 +14,8 @@ enum Palette {
     /// A sheet, like a desktop dialog's panel.
     static let sheet = dynamic(0xFFFFFF, 0x171414)
     static let tile = dynamic(0xEBEBEB, 0x322E2E)
+    /// The chosen option of a segmented choice, which stands out from the tile around it.
+    static let segment = dynamic(0xFFFFFF, 0x4A4545)
     /// The near-black under a backdrop photograph, the same in light and dark.
     static let ink = dynamic(0x0F0F0F, 0x0F0F0F)
     static let text = dynamic(0x1C1C1C, 0xFDFCFC)

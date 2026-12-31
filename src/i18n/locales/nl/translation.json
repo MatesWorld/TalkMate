@@ -30,8 +30,7 @@
       "empty": "Nog geen woorden",
       "suggestedBadge": "Voorgesteld door TalkMate op basis van je dictaat",
       "promo": {
-        "learns": " leert *jouw* woorden",
-        "body": "Voeg namen, vakjargon en afkortingen één keer toe. Daarna schrijft TalkMate ze altijd hetzelfde.",
+        "headline": "Voeg namen, *vakjargon* en afkortingen toe",
         "addThisTerm": "Deze term toevoegen",
         "reopen": "Meer over je woordenlijst"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Probeer een andere zoekopdracht.",
       "promo": {
         "headline": "Zeg of typ één woord voor een hele zin",
-        "body": "Bewaar zinnen die je vaak schrijft. Zeg of typ vervolgens een woord om ze in te voegen.",
         "addThisShortcut": "Deze afkorting toevoegen",
         "reopen": "Meer over afkortingen"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "Nog geen notities",
       "promo": {
         "headline": "Denk *hardop*, bewaar het",
-        "body": "Praat een idee of een plan door. TalkMate bewaart het als notitie.",
         "startThisNote": "Deze notitie beginnen",
         "reopen": "Meer over Notities"
       },
@@ -241,7 +238,6 @@
     "share": "Aandeel",
     "empty": "Geen cloudactiviteit in deze periode.",
     "error": "Laden van gebruik mislukt. Vernieuw de pagina.",
-    "rates": "USD tegen standaard API-tarieven. Zonder abonnementen en modellen zonder prijs.",
     "pastDay": "Afgelopen 24 u",
     "period": "Periode",
     "metric": "Maatstaf",
@@ -249,7 +245,6 @@
     "allProviders": "Alle aanbieders",
     "noProviders": "Geen aanbieders",
     "close": "Sluiten (Esc)",
-    "about": "Over de API-schatting",
     "subscription": "Abonnement",
     "tokenCount": "{{value}} tokens",
     "audioMinuteCount": "{{value}} audiominuten",
@@ -453,7 +448,6 @@
       "title": "Algemeen",
       "privacy": "Privacy",
       "privacyPolicy": "Privacybeleid",
-      "dailyCount": "Om dagelijks actieve installaties te tellen, stuurt TalkMate een willekeurige ID naar gettalkmate.com. Cloudflare bewaart die ID en het tijdstip van de melding drie maanden. Dictaten en bedrijfsgegevens blijven buiten de telling.",
       "shortcut": {
         "errors": {
           "set": "Instellen van sneltoets mislukt: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} meer"
       },
       "learnVocabulary": {
-        "title": "Leren van correcties",
-        "description": "Cloud-cleanup kan correcties naar je aanbieder sturen en tegoed gebruiken."
+        "title": "Leren van correcties"
       },
       "contextAwareness": {
         "title": "Contextbewustzijn",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Afbeelding van actief venster verzenden",
-        "description": "Verzendt een afbeelding uit het geheugen van het actieve venster naar OpenAI bij gebruik van GPT-Realtime-2.1 (ook in Write for me wanneer schermtekst aan staat). Slaat wachtwoordvelden en gedetecteerde geheimen over."
+        "description": "Alleen met GPT-Realtime-2.1."
       },
       "showTalkmateBar": "TalkMate Bar altijd tonen",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Audio-opnamen bewaren",
-        "description": "Transcripties blijven bewaard.",
         "options": {
           "one_day": "1 dag",
           "three_days": "3 dagen",
@@ -547,10 +539,7 @@
         "title": "Afkortingen tijdens het typen",
         "off": "Uit",
         "suggest_only": "Alleen voorstellen",
-        "expand_on_space": "Invoegen met spatie",
-        "offDescription": "Afkortingen werken alleen als je spreekt.",
-        "suggest_onlyDescription": "Klik op een suggestie om die in te voegen.",
-        "expand_on_spaceDescription": "Druk op de spatiebalk of klik op een suggestie om die in te voegen."
+        "expand_on_space": "Invoegen met spatie"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "Dictaat beëindigen en na het plakken op Enter drukken"
       },
       "alwaysPasteAndSend": {
-        "title": "Altijd plakken en verzenden",
-        "description": "Druk op Enter na elk dictaat"
+        "title": "Altijd plakken en verzenden"
       },
       "add": "Nog een sneltoets toevoegen",
       "changeShortcut": "Sneltoets wijzigen",
@@ -715,14 +703,12 @@
         "speechModel": "Spraakmodel",
         "cleanupModel": "Cleanup-model",
         "effort": "Inspanning",
-        "geminiTiming": "Live toont woorden terwijl je praat, tot 10 minuten lang. Kies voor langere opnamen Gemini Transcribe 1 om na het opnemen te transcriberen.",
-        "timing": "Live-modellen tonen woorden terwijl je praat. Andere modellen transcriberen na het opnemen.",
+        "geminiTiming": "Live is beperkt tot 10 minuten.",
         "transcription": "Transcriptie",
-        "smartTip": "Letterlijk behoudt je woorden en laat je Cleanup kiezen. Slim verbetert de tekst voor je.",
         "verbatim": "Letterlijk",
         "smart": "Slim",
         "delay": "Vertraging live tekst",
-        "delayTip": "Lager toont woorden sneller. Hoger kan nauwkeuriger zijn.",
+        "delayTip": "Hoger kan nauwkeuriger zijn.",
         "minimal": "Minimaal",
         "low": "Laag",
         "medium": "Gemiddeld",
@@ -742,17 +728,14 @@
         "replace": "Vervangen",
         "enter": "API-sleutel invoeren",
         "key": "API-sleutel",
-        "billing": "API-gebruik wordt apart gefactureerd. Als je tegoed op is, kunnen er kosten volgen.",
-        "confirmRemove": "Deze sleutel van deze computer verwijderen? Dit heeft gevolgen voor Spraak en Cleanup.",
+        "confirmRemove": "Deze sleutel verwijderen?",
         "remove": "Verwijderen",
         "cancel": "Annuleren",
         "save": "Bewaren",
         "checking": "Sleutel controleren bij {{provider}}…",
         "checkingShort": "Controleren…",
         "keptKey": "Je bewaarde sleutel is niet gewijzigd.",
-        "locked": "GPT-6.3 Astra transcribeert en verbetert in één keer, met lage inspanning.",
-        "realtimeLocked": "GPT-Realtime-2.1 transcribeert en schoont in één stap op met je woordenlijst, tekst uit het actieve venster wanneer Contextbewustzijn aan staat, en een afbeelding uit het geheugen alleen als Afbeelding van actief venster verzenden ook aan staat.",
-        "gem": "Antigravity transcribeert en verbetert in één keer."
+        "setBy": "Bepaald door {{model}}"
       },
       "title": "AI-modellen",
       "speech": "Spraak",
@@ -769,7 +752,6 @@
       "onThisComputer": "Op deze computer",
       "fromYourSubscription": "Uit je abonnement",
       "off": "Uit",
-      "offDetails": "Je woorden worden ingevoegd zoals je ze zei.",
       "languagesCount_one": "{{count}} taal",
       "languagesCount_other": "{{count}} talen",
       "advanced": "Geavanceerde instellingen",
@@ -796,13 +778,6 @@
         "Writing style": "Schrijfstijl",
         "Varies": "Wisselt"
       },
-      "speedNotes": {
-        "emberon2": "Geschatte snelheid · ongeveer 40 ms bij korte voorbeelden. Verschilt per computer.",
-        "s1Mini": "Geschatte snelheid · ongeveer 52 ms bij korte voorbeelden. Verschilt per computer.",
-        "chatgpt": "Geschatte snelheid · ongeveer 2 s bij korte voorbeelden. Verschilt per model en verbinding.",
-        "codex": "Geschatte snelheid · ongeveer 4,5 s bij korte voorbeelden. Verschilt per model en verbinding.",
-        "chatPlan": "Geschatte snelheid. Verschilt per model en verbinding."
-      },
       "problems": {
         "failed": "Er ging iets mis",
         "starting": "De AI-modellen zijn nog aan het opstarten. Probeer het zo opnieuw.",
@@ -826,7 +801,6 @@
           "message": "Je wordt dan ook uitgelogd bij Claude Code op deze computer."
         },
         "cleanupLocked": "Wijzig Spraak om van cleanup te wisselen.",
-        "codexEstimateNote": "Schatting voor GPT‑6.3 Astra · 10 korte Engelse fragmenten · ongeveer 4,6 s · 2 woordfouten op 143 woorden. Snelheid verschilt per verbinding.",
         "codexTestedLanguages": "Geteste talen",
         "update": {
           "action": "Nu bijwerken",
@@ -891,7 +865,7 @@
         "remove": "Verwijderen",
         "removeDevice": "{{name}} verwijderen",
         "confirmRemove": "{{name}} verwijderen?",
-        "removeNote": "Beide apparaten houden hun gegevens. Koppel ze met een nieuwe code om weer te synchroniseren."
+        "removeNote": "Beide apparaten houden hun gegevens."
       },
       "state": {
         "waiting": "Wacht op synchronisatie",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} is geïnstalleerd.",
     "upToDateMessage": "TalkMate {{version}} is de nieuwste versie.",
     "updateReadyMessage": "TalkMate {{version}} is klaar om te installeren.",
-    "updateReadyWhenYouAre": "Hij staat klaar wanneer jij dat bent.",
     "downloading": "Downloaden... {{progress}}%",
     "installing": "Installeren...",
     "preparing": "Voorbereiden...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate is gepauzeerd",
-    "description": "Sneltoetsen en de microfoon staan uit tot je hervat.",
     "resume": "Hervatten"
   },
   "licence": {

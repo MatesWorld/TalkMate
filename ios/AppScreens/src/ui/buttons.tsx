@@ -54,7 +54,13 @@ export function SecondaryButton({ title, wide, icon, style, ...rest }: ButtonPro
 }
 
 /** A small button for a card's corner or the Undo banner: the accent, or a quiet tile. */
-export function CompactButton({ title, quiet, style, ...rest }: ButtonProps & { quiet?: boolean }) {
+export function CompactButton({
+  title,
+  quiet,
+  destructive,
+  style,
+  ...rest
+}: ButtonProps & { quiet?: boolean; destructive?: boolean }) {
   return (
     // A finger-sized target that leaves the card's height alone.
     <Press
@@ -65,16 +71,27 @@ export function CompactButton({ title, quiet, style, ...rest }: ButtonProps & { 
       hitSlop={{ top: 6, bottom: 6 }}
       style={[styles.fits, style]}
     >
-      <CompactButtonFace title={title} quiet={quiet} />
+      <CompactButtonFace title={title} quiet={quiet} destructive={destructive} />
     </Press>
   );
 }
 
 /** What `CompactButton` draws, also for a whole card that is one button. */
-export function CompactButtonFace({ title, quiet }: { title: string; quiet?: boolean }) {
+export function CompactButtonFace({
+  title,
+  quiet,
+  destructive,
+}: {
+  title: string;
+  quiet?: boolean;
+  destructive?: boolean;
+}) {
   return (
     <View style={[styles.compact, { backgroundColor: quiet ? palette.tile : palette.action }]}>
-      <Txt font={sans('footnote', 'medium')} color={quiet ? palette.text : palette.actionText}>
+      <Txt
+        font={sans('footnote', 'medium')}
+        color={destructive ? palette.error : quiet ? palette.text : palette.actionText}
+      >
         {title}
       </Txt>
     </View>

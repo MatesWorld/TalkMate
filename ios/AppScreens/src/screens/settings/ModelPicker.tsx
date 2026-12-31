@@ -36,7 +36,7 @@ function ModelPicker({ kind }: { kind: ModelKind }) {
     <Sheet gap={24}>
       {api.data.computer ? (
         <Txt font={sans('footnote')} color={palette.muted} style={styles.inset}>
-          While {api.data.computer} is reachable, TalkMate uses its models.
+          Using {api.data.computer}
         </Txt>
       ) : null}
       <Section title={`On this ${device}`}>
@@ -150,7 +150,7 @@ function ModelCardView({
               </Txt>
             </View>
           ) : null}
-          <Txt font={sans('footnote')} color={palette.muted} style={styles.shrinks}>
+          <Txt font={sans('footnote')} color={card.download?.failure ? palette.error : palette.muted} style={styles.shrinks}>
             {modelState(card, device)}
           </Txt>
         </View>

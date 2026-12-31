@@ -99,20 +99,16 @@ const SPEECH_METER_ORDER = ["Speed", "Accuracy", "Languages"] as const;
 // MiniDictate 01, a fine-tune of S1-mini, runs at S1-mini's speed;
 // direct ChatGPT (~2 s), Codex (~4.5 s); Claude Code and Antigravity use
 // the ~2 s chat provider estimate in src-tauri/src/actions.rs.
-const LOCAL_CLEANUP_SPEED: Record<string, { value: number; noteKey: string }> =
-  {
-    emberon_2: { value: 5, noteKey: "settings.aiModels.speedNotes.emberon2" },
-    minidictate_01: {
-      value: 4,
-      noteKey: "settings.aiModels.speedNotes.s1Mini",
-    },
-    s1_mini: { value: 4, noteKey: "settings.aiModels.speedNotes.s1Mini" },
-  };
-const PLAN_CLEANUP_SPEED: Record<string, { value: number; noteKey: string }> = {
-  chatgpt: { value: 2, noteKey: "settings.aiModels.speedNotes.chatgpt" },
-  codex: { value: 1, noteKey: "settings.aiModels.speedNotes.codex" },
-  claude_code: { value: 2, noteKey: "settings.aiModels.speedNotes.chatPlan" },
-  antigravity: { value: 2, noteKey: "settings.aiModels.speedNotes.chatPlan" },
+const LOCAL_CLEANUP_SPEED: Record<string, number> = {
+  emberon_2: 5,
+  minidictate_01: 4,
+  s1_mini: 4,
+};
+const PLAN_CLEANUP_SPEED: Record<string, number> = {
+  chatgpt: 2,
+  codex: 1,
+  claude_code: 2,
+  antigravity: 2,
 };
 
 // Relative five-dot estimates for GPT-6.3 Astra Speech from LibriSpeech
@@ -152,18 +148,15 @@ function selectMeters(
   });
 }
 
-function localCleanupMeters(
-  model: ModelCard,
-  t: (key: string) => string,
-): Meter[] {
+function localCleanupMeters(model: ModelCard): Meter[] {
   if (model.id.startsWith("custom-")) return [];
-  const reportedSpeed = model.meters?.find((meter) => meter.label === "Speed");
-  const knownSpeed = LOCAL_CLEANUP_SPEED[model.id];
-  const speed: Meter = reportedSpeed
-    ? { label: "Speed", value: reportedSpeed.value }
-    : knownSpeed
-      ? { label: "Speed", value: knownSpeed.value, note: t(knownSpeed.noteKey) }
-      : { label: "Speed", value: "Varies" };
+  const speed: Meter = {
+    label: "Speed",
+    value:
+      model.meters?.find((meter) => meter.label === "Speed")?.value ??
+      LOCAL_CLEANUP_SPEED[model.id] ??
+      "Varies",
+  };
   const listsMeter = model.meters?.find(
     (meter) => meter.label === "Makes lists",
   )?.value;
@@ -185,17 +178,9 @@ function localCleanupMeters(
   ];
 }
 
-function planCleanupMeters(
-  providerId: string,
-  writingStyle: boolean,
-  t: (key: string) => string,
-): Meter[] {
-  const knownSpeed = PLAN_CLEANUP_SPEED[providerId];
-  const speed: Meter = knownSpeed
-    ? { label: "Speed", value: knownSpeed.value, note: t(knownSpeed.noteKey) }
-    : { label: "Speed", value: "Varies" };
+function planCleanupMeters(providerId: string, writingStyle: boolean): Meter[] {
   return [
-    speed,
+    { label: "Speed", value: PLAN_CLEANUP_SPEED[providerId] ?? "Varies" },
     { label: "Makes lists", value: true },
     { label: "Writing style", value: writingStyle },
   ];
@@ -443,7 +428,7 @@ const LocalDetails: React.FC<{
   const meters =
     model.kind === "speech"
       ? selectMeters(model.meters, SPEECH_METER_ORDER)
-      : localCleanupMeters(model, t);
+      : localCleanupMeters(model);
   return (
     <ModelDetails
       name={name}
@@ -500,13 +485,11 @@ export const SpeechDropdown: React.FC<{ status: AiModelsStatus }> = ({
   const shownName = active ? brand(active) : (used?.name ?? null);
   const { trigger, progress } = useTrigger(models, shownName);
   const model = (id: string) => models.find((one) => one.id === id);
-  const codexEstimateNote = t("settings.aiModels.plan.codexEstimateNote");
   const codexSpeechMeters: Meter[] = [
-    { label: "Speed", value: CODEX_SPEECH_SPEED, note: codexEstimateNote },
+    { label: "Speed", value: CODEX_SPEECH_SPEED },
     {
       label: "Accuracy",
       value: CODEX_SPEECH_ACCURACY,
-      note: codexEstimateNote,
     },
     {
       label: "Languages",
@@ -803,7 +786,6 @@ export const CleanupDropdown: React.FC<{ status: AiModelsStatus }> = ({
                 meters={planCleanupMeters(
                   provider.id,
                   !!provider.writing_style,
-                  t,
                 )}
                 onSigningIn={(page) => {
                   setOpen(false);
@@ -816,13 +798,7 @@ export const CleanupDropdown: React.FC<{ status: AiModelsStatus }> = ({
               />
             );
           }
-          return (
-            <ModelDetails name={off}>
-              <p className="m-0 text-[13px] text-text-muted">
-                {t("settings.aiModels.offDetails")}
-              </p>
-            </ModelDetails>
-          );
+          return <ModelDetails name={off} />;
         }}
         // A plan that is not ready only shows how it stands.
         canChoose={(id) =>

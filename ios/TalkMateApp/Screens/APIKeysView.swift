@@ -11,20 +11,19 @@ struct APIKeysView: View {
     @State private var choice = PersonalAPIChoice()
     @State private var failure = PersonalAPI.lastFailure
     @State private var removing: APIProvider?
-    @State private var computer = ComputerStore.active
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                footnote("Choose what uses a saved key in Speech model and in AI Text Cleanup.")
                 if ChatGPT.offered { ChatGPTAccountCard() }
                 SettingsCard("Keys") {
                     ForEach(APIProvider.allCases) { provider in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(provider.name)
-                                Text(keys.contains(provider) ? "Key saved · \(use(of: provider))" : provider.transcribes ? "Speech and cleanup" : "Cleanup")
-                                    .font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                                if keys.contains(provider) {
+                                    Text(use(of: provider)).font(.sans(.footnote)).foregroundStyle(Palette.muted)
+                                }
                             }
                             Spacer(minLength: 8)
                             if keys.contains(provider) {
@@ -37,15 +36,12 @@ struct APIKeysView: View {
                                     .accessibilityLabel("Add \(provider.name) key")
                             }
                         }
+                        .padding(.vertical, 6).frame(minHeight: 50)
                     }
                 }
-                if let computer {
-                    footnote("TalkMate uses your keys only when \(computer.name) is unavailable.")
-                }
-                if let failure { footnote("Last request: \(failure)") }
-                SettingsCard {
-                    NavigationLink { CostAndPrivacyView() } label: { LinkRow(title: "Cost and privacy", icon: .chevronRight) }
-                        .buttonStyle(.plain)
+                if let failure {
+                    Text("Last request: \(failure)").font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
@@ -62,12 +58,8 @@ struct APIKeysView: View {
                 if let removing { APIKeys.remove(removing) }
                 removing = nil
             }
-        } message: {
-            Text("Anything that used it goes back to this \(device)’s own models.")
         }
     }
-
-    private var device: String { UIDevice.current.model }
 
     private func use(of provider: APIProvider) -> String {
         if choice.usesSmart { return provider == .gemini ? "Used for speech and cleanup" : "Not in use" }
@@ -80,38 +72,6 @@ struct APIKeysView: View {
         keys = APIKeys.saved
         choice = PersonalAPI.choice
         failure = PersonalAPI.lastFailure
-        computer = ComputerStore.active
-    }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text).font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Settings › API keys › Cost and privacy: what a key costs, what it sends and where it is kept.
-private struct CostAndPrivacyView: View {
-    var body: some View {
-        let device = UIDevice.current.model
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Speech sends audio (and for OpenAI, your saved vocabulary as spelling hints; GPT-Realtime-2.1 also sends text around the cursor and your writing style to clean up in one step). Cleanup sends text. Each provider bills your API account and applies its own data policy.")
-                Text("Retry and Re-transcribe can incur new charges. Automatic recovery of unfinished recordings uses no API credits.")
-                Text("TalkMate keeps each key in this \(device)’s Keychain and sends it only to its provider.")
-                Text("If a request fails, this \(device) uses its own models. TalkMate never switches to another paid provider.")
-                if ChatGPT.offered {
-                    Text("A connected ChatGPT plan is used for AI Text Cleanup only. It sends the text of a dictation, the text around the cursor, and your vocabulary, shortcuts and writing style to OpenAI under your ChatGPT account. Recordings are never sent to ChatGPT. Cleanup counts towards your plan’s usage, and OpenAI’s data policy applies.")
-                    Text("TalkMate keeps the ChatGPT sign-in in this \(device)’s Keychain and sends it only to OpenAI. Disconnecting removes it from this \(device) and asks OpenAI to end it. TalkMate then keeps only the IDs OpenAI gave this connection, to connect the same account again.")
-                }
-            }
-            .font(.sans(.subheadline)).foregroundStyle(Palette.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
-            .readableWidth()
-        }
-        .canvasBackground()
-        .navigationTitle("Cost and privacy")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -160,6 +120,10 @@ struct AddAPIKeyView: View {
                             .font(.sans(.footnote)).foregroundStyle(Palette.error).padding(.horizontal, 4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // App Review asks that the app says what it sends, and to whom, before it does.
+                    Text("Your dictations, nearby text, vocabulary and shortcuts go to \(provider.company).")
+                        .font(.sans(.footnote)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 SettingsCard {
                     Link(destination: provider.keyPage) {
@@ -305,11 +269,7 @@ struct ProviderCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 if provider == .openai {
                     OpenAISpeechModelPicker(realtime: Binding(get: { api.openaiRealtime }, set: { realtime in change { $0.openaiRealtime = realtime } }))
-                    if api.openaiRealtime {
-                        Text("GPT-Realtime-2.1 streams speech and cleans it up in one step using your writing style and vocabulary.")
-                            .font(.sans(.footnote)).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
+                    if !api.openaiRealtime {
                         Divider().overlay(Palette.border)
                         Toggle("Live", isOn: Binding(get: { api.live }, set: { live in change { $0.live = live } }))
                             .toggleStyle(AccentSwitchStyle())
@@ -320,9 +280,6 @@ struct ProviderCard: View {
                     if provider == .gemini {
                         Divider().overlay(Palette.border)
                         GeminiModePicker(mode: Binding(get: { api.geminiMode }, set: { mode in change { $0.geminiMode = mode } }))
-                        Text("Smart lets Gemini clean up speech and follow spoken edits. Verbatim keeps your wording and lets you choose AI Text Cleanup.")
-                            .font(.sans(.footnote)).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -345,10 +302,11 @@ struct GeminiModePicker: View {
 }
 
 struct OpenAISpeechModelPicker: View {
+    var label = "Model"
     @Binding var realtime: Bool
 
     var body: some View {
-        SettingPicker("Model", selection: $realtime, options: [false, true],
+        SettingPicker(label, selection: $realtime, options: [false, true],
                       title: { $0 ? "GPT-Realtime-2.1" : "GPT-Transcribe" })
     }
 }
@@ -361,6 +319,15 @@ private extension View {
 }
 
 private extension APIProvider {
+    /// Who receives what is sent with a key.
+    var company: String {
+        switch self {
+        case .openai: "OpenAI"
+        case .gemini: "Google"
+        case .claude: "Anthropic"
+        }
+    }
+
     /// Its own mark, in the color of the text around it.
     var icon: IconName {
         switch self {

@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Usage as UsageValue, UsageTotals } from '../../../../contract/bridge';
 import { useBridge, useSnapshot } from '../../../bridge';
-import { card, palette, sans, useTextSize, wash } from '../../../theme';
+import { card, palette, sans, useTextSize } from '../../../theme';
 import { Divider, Icon, Press, ProgressBar, SegmentedChoice, Txt, UndoBanner } from '../../../ui';
 import { PlanUsage } from '../ChatGPTCard';
 import { LabeledRow } from '../shared';
@@ -172,8 +172,8 @@ export function Usage() {
         <View style={styles.column}>
           {sideBySide ? (
             <View style={styles.pickers}>
-              {windowPicker}
               {metricPicker}
+              {windowPicker}
             </View>
           ) : (
             <>
@@ -208,10 +208,6 @@ export function Usage() {
                   <Breakdown usage={usage} metric={metric} hourly={hourly} byTime={byTime} onByTime={setByTime} />
                 </>
               ) : null}
-              <Txt font={sans('footnote')} color={palette.muted} tabular>
-                Only completed cloud requests from TalkMate and its keyboard on this device are included. API costs use
-                standard USD rates and exclude subscriptions and unpriced models.
-              </Txt>
               {plan ? <PlanUsage plan={plan} /> : null}
             </>
           ) : !failed ? (
@@ -340,7 +336,7 @@ function SectionTitle({ title }: { title: string }) {
 
 /** A figure's parts, as `LabeledContent` writes them: the name, then the figure in a quieter shade. */
 function Detail({ label, value }: { label: string; value: string }) {
-  return <LabeledRow label={label} value={value} font={sans('footnote')} valueColor={wash('text', 0.5)} tabular />;
+  return <LabeledRow label={label} value={value} font={sans('footnote')} valueColor={palette.muted} tabular />;
 }
 
 /** Where the tokens went: what was read fresh, what was read from the cache, what was written. */
@@ -382,11 +378,6 @@ function Totals({ total, columns }: { total: UsageTotals; columns: number }) {
             <View style={styles.details}>
               <TokenDetails totals={total} />
             </View>
-            {total.estimated ? (
-              <Txt font={sans('footnote')} color={palette.muted}>
-                ≈ includes text token estimates where the provider didn’t return counts.
-              </Txt>
-            ) : null}
           </>
         ) : null}
       </View>
@@ -525,7 +516,7 @@ const styles = StyleSheet.create({
   retry: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   loading: { minHeight: 156, alignItems: 'center', justifyContent: 'center' },
   panel: { padding: 16, gap: 16 },
-  halves: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  halves: { flexDirection: 'row', alignItems: 'stretch', gap: 16 },
   headline: { gap: 3 },
   empty: { alignItems: 'center', justifyContent: 'center' },
   provider: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },

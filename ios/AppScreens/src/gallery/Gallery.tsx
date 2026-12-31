@@ -102,8 +102,7 @@ function GalleryPage() {
       {promo ? (
         <PromoBanner
           backdrop="vocabulary"
-          title="TalkMate learns your words"
-          message="Add names, jargon and acronyms once. TalkMate spells them the same way after that."
+          title="Add names, jargon and acronyms"
           onClose={() => setPromo(false)}
         >
           <FlowLayout>

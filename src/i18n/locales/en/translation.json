@@ -30,8 +30,7 @@
       "empty": "No words yet",
       "suggestedBadge": "Suggested by TalkMate from your dictation",
       "promo": {
-        "learns": " learns *your* words",
-        "body": "Add names, jargon and acronyms once. TalkMate spells them the same way after that.",
+        "headline": "Add names, *jargon* and acronyms",
         "addThisTerm": "Add this term",
         "reopen": "Show more about Vocabulary"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "Try a different search.",
       "promo": {
         "headline": "Say or type a word, get a whole phrase",
-        "body": "Save the phrases you write over and over. Then say or type a word to drop them in.",
         "addThisShortcut": "Add this shortcut",
         "reopen": "Show more about Shortcuts"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "No notes yet",
       "promo": {
         "headline": "Think out *loud*, keep it",
-        "body": "Talk through an idea or a plan. TalkMate keeps it as a note.",
         "startThisNote": "Start this note",
         "reopen": "Show more about Notes"
       },
@@ -241,7 +238,6 @@
     "share": "Share",
     "empty": "No cloud activity in this period.",
     "error": "Couldn’t load usage. Try refreshing.",
-    "rates": "USD at standard API rates. Excludes subscriptions and unpriced models.",
     "pastDay": "Past 24h",
     "period": "Usage period",
     "metric": "Usage metric",
@@ -249,7 +245,6 @@
     "allProviders": "All providers",
     "noProviders": "No providers",
     "close": "Close (Esc)",
-    "about": "About the API estimate",
     "subscription": "Subscription",
     "tokenCount": "{{value}} tokens",
     "audioMinuteCount": "{{value}} audio minutes",
@@ -453,7 +448,6 @@
       "title": "General",
       "privacy": "Privacy",
       "privacyPolicy": "Privacy policy",
-      "dailyCount": "To count active installations each day, TalkMate sends a random ID to gettalkmate.com. Cloudflare keeps the ID and check-in time for three months. The count excludes dictation and company details.",
       "shortcut": {
         "errors": {
           "set": "Failed to set hotkey: {{error}}"
@@ -476,8 +470,7 @@
         "more": "+{{count}} more"
       },
       "learnVocabulary": {
-        "title": "Learn from corrections",
-        "description": "Cloud cleanup may send corrections to your provider and use credits."
+        "title": "Learn from corrections"
       },
       "contextAwareness": {
         "title": "Context awareness",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "Send active window picture",
-        "description": "Send an in-memory picture of the active window to OpenAI when using GPT-Realtime-2.1 (including in Write for me when Screen text is on). Skips private fields and detected secrets."
+        "description": "Only with GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Show between dictations",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "Keep audio recordings",
-        "description": "Transcripts stay saved.",
         "options": {
           "one_day": "1 day",
           "three_days": "3 days",
@@ -547,10 +539,7 @@
         "title": "Shortcuts as you type",
         "off": "Off",
         "suggest_only": "Suggest only",
-        "expand_on_space": "Expand on Space",
-        "offDescription": "Shortcuts work only when you speak.",
-        "suggest_onlyDescription": "Click a suggestion to insert it.",
-        "expand_on_spaceDescription": "Press Space or click a suggestion to insert it."
+        "expand_on_space": "Expand on Space"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "End dictation and press Enter after pasting"
       },
       "alwaysPasteAndSend": {
-        "title": "Always paste and send",
-        "description": "Press Enter after every dictation"
+        "title": "Always paste and send"
       },
       "add": "Add another hotkey",
       "changeShortcut": "Change hotkey",
@@ -715,14 +703,12 @@
         "speechModel": "Speech model",
         "cleanupModel": "Cleanup model",
         "effort": "Effort",
-        "geminiTiming": "Live shows words as you speak for up to 10 minutes. For longer recordings, choose Gemini Transcribe 1 to transcribe after recording.",
-        "timing": "Live models show words as you speak. Other models transcribe after recording.",
+        "geminiTiming": "Live is limited to 10 minutes.",
         "transcription": "Transcription",
-        "smartTip": "Verbatim keeps your wording and lets you choose Cleanup. Smart cleans up the text for you.",
         "verbatim": "Verbatim",
         "smart": "Smart",
         "delay": "Live text delay",
-        "delayTip": "Lower shows words sooner. Higher can improve accuracy.",
+        "delayTip": "Higher can be more accurate.",
         "minimal": "Minimal",
         "low": "Low",
         "medium": "Medium",
@@ -742,17 +728,14 @@
         "replace": "Replace",
         "enter": "Enter API key",
         "key": "API key",
-        "billing": "API use is billed separately. Charges may apply when credits run out.",
-        "confirmRemove": "Remove this key from this computer? This affects Speech and Cleanup.",
+        "confirmRemove": "Remove this key?",
         "remove": "Remove",
         "cancel": "Cancel",
         "save": "Save",
         "checking": "Checking the key with {{provider}}…",
         "checkingShort": "Checking…",
         "keptKey": "Your stored key is unchanged.",
-        "locked": "GPT-6.3 Astra transcribes and cleans up together at Low effort.",
-        "realtimeLocked": "GPT-Realtime-2.1 transcribes and cleans up together using your vocabulary, active window text while Context awareness is on, and an in-memory window picture only if Send active window picture is also on.",
-        "gem": "Antigravity transcribes and cleans up together."
+        "setBy": "Set by {{model}}"
       },
       "title": "AI Models",
       "speech": "Speech",
@@ -769,7 +752,6 @@
       "onThisComputer": "On this computer",
       "fromYourSubscription": "From your subscription",
       "off": "Off",
-      "offDetails": "Your words go in as you said them.",
       "languagesCount_one": "{{count}} language",
       "languagesCount_other": "{{count}} languages",
       "advanced": "Advanced settings",
@@ -796,13 +778,6 @@
         "Writing style": "Writing style",
         "Varies": "Varies"
       },
-      "speedNotes": {
-        "emberon2": "Estimated speed · about 40 ms on short samples. Varies by computer.",
-        "s1Mini": "Estimated speed · about 52 ms on short samples. Varies by computer.",
-        "chatgpt": "Estimated speed · about 2 s on short samples. Varies by model and connection.",
-        "codex": "Estimated speed · about 4.5 s on short samples. Varies by model and connection.",
-        "chatPlan": "Estimated speed. Varies by model and connection."
-      },
       "problems": {
         "failed": "Something went wrong",
         "starting": "The AI models are still starting. Try again in a moment.",
@@ -826,7 +801,6 @@
           "message": "This also signs you out of Claude Code on this computer."
         },
         "cleanupLocked": "Change Speech to switch cleanup.",
-        "codexEstimateNote": "GPT‑6.3 Astra estimate · 10 short English clips · about 4.6 s · 2 word errors in 143 words. Speed varies by connection.",
         "codexTestedLanguages": "Tested languages",
         "update": {
           "action": "Update now",
@@ -891,7 +865,7 @@
         "remove": "Remove",
         "removeDevice": "Remove {{name}}",
         "confirmRemove": "Remove {{name}}?",
-        "removeNote": "Both devices keep their data. To sync again, pair them with a new code."
+        "removeNote": "Both devices keep their data."
       },
       "state": {
         "waiting": "Waiting to sync",
@@ -962,7 +936,6 @@
     "installedVersion": "TalkMate {{version}} is installed.",
     "upToDateMessage": "TalkMate {{version}} is the latest version.",
     "updateReadyMessage": "TalkMate {{version}} is ready to install.",
-    "updateReadyWhenYouAre": "It’s ready when you are.",
     "downloading": "Downloading... {{progress}}%",
     "installing": "Installing...",
     "preparing": "Preparing...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate is paused",
-    "description": "Hotkeys and the microphone are off until you resume.",
     "resume": "Resume"
   },
   "licence": {

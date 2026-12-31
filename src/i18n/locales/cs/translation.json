@@ -32,8 +32,7 @@
       "empty": "Zatím žádná slova",
       "suggestedBadge": "Návrh TalkMate podle vašeho diktování",
       "promo": {
-        "learns": " se učí *vaše* slova",
-        "body": "Přidejte jména, odborné výrazy a zkratky jen jednou. TalkMate je pak vždy napíše stejně.",
+        "headline": "Přidejte jména, *odborné výrazy* a zkratky",
         "addThisTerm": "Přidat tento výraz",
         "reopen": "Zobrazit více o Slovníku"
       },
@@ -69,7 +68,6 @@
       "noMatchesMessage": "Zkuste hledat něco jiného.",
       "promo": {
         "headline": "Řekněte nebo napište slovo a vložte celou frázi",
-        "body": "Uložte si fráze, které často píšete. K jejich vložení pak stačí říct nebo napsat jediné slovo.",
         "addThisShortcut": "Přidat tuto zkratku",
         "reopen": "Další informace o zkratkách"
       },
@@ -168,7 +166,6 @@
       "emptyTitle": "Zatím žádné poznámky",
       "promo": {
         "headline": "Přemýšlejte *nahlas*, nic se neztratí",
-        "body": "Proberte nahlas nápad nebo plán. TalkMate ho uloží jako poznámku.",
         "startThisNote": "Začít tuto poznámku",
         "reopen": "Zobrazit více o Poznámkách"
       },
@@ -249,7 +246,6 @@
     "share": "Podíl",
     "empty": "V tomto období žádná aktivita v cloudu.",
     "error": "Využití nelze načíst. Zkuste obnovit.",
-    "rates": "USD podle běžných sazeb API. Bez předplatného a modelů bez ceny.",
     "pastDay": "Posledních 24 h",
     "period": "Období",
     "metric": "Ukazatel",
@@ -257,7 +253,6 @@
     "allProviders": "Všichni poskytovatelé",
     "noProviders": "Žádní poskytovatelé",
     "close": "Zavřít (Esc)",
-    "about": "O odhadu podle API",
     "subscription": "Předplatné",
     "tokenCount": "Tokeny: {{value}}",
     "audioMinuteCount": "Minuty zvuku: {{value}}",
@@ -471,7 +466,6 @@
       "title": "Obecné",
       "privacy": "Soukromí",
       "privacyPolicy": "Zásady ochrany soukromí",
-      "dailyCount": "K počítání aktivních instalací za den odesílá TalkMate náhodné ID na gettalkmate.com. Cloudflare uchovává ID a čas odeslání tři měsíce. Do počtu se nezahrnuje diktovaný obsah ani údaje o firmě.",
       "shortcut": {
         "errors": {
           "set": "Nepodařilo se nastavit zkratku: {{error}}"
@@ -494,8 +488,7 @@
         "more": "+{{count}} dalších"
       },
       "learnVocabulary": {
-        "title": "Učit se z oprav",
-        "description": "Úprava v cloudu může opravy posílat vašemu poskytovateli a čerpat kredity."
+        "title": "Učit se z oprav"
       },
       "contextAwareness": {
         "title": "Povědomí o kontextu",
@@ -507,7 +500,7 @@
       },
       "realtimeScreenImage": {
         "title": "Odesílat obrázek aktivního okna",
-        "description": "Odešle obrázek aktivního okna z paměti do OpenAI při použití GPT-Realtime-2.1 (včetně Write for me, když je zapnutý text na obrazovce). Přeskakuje pole pro hesla a zjištěné tajné údaje."
+        "description": "Jen s GPT-Realtime-2.1."
       },
       "showTalkmateBar": "Vždy zobrazovat TalkMate Bar",
       "barPosition": {
@@ -551,7 +544,6 @@
       },
       "recordingRetention": {
         "label": "Uchovávat zvukové nahrávky",
-        "description": "Přepisy zůstávají uložené.",
         "options": {
           "one_day": "1 den",
           "three_days": "3 dny",
@@ -565,10 +557,7 @@
         "title": "Zkratky při psaní",
         "off": "Vypnuto",
         "suggest_only": "Jen návrhy",
-        "expand_on_space": "Rozbalit mezerníkem",
-        "offDescription": "Zkratky fungují jen při mluvení.",
-        "suggest_onlyDescription": "Kliknutím na návrh ho vložíte.",
-        "expand_on_spaceDescription": "Návrh vložíte stisknutím mezerníku nebo kliknutím."
+        "expand_on_space": "Rozbalit mezerníkem"
       }
     },
     "sound": {
@@ -719,8 +708,7 @@
         "description": "Ukončit diktování a po vložení stisknout Enter"
       },
       "alwaysPasteAndSend": {
-        "title": "Vždy vložit a odeslat",
-        "description": "Po každém diktování stisknout Enter"
+        "title": "Vždy vložit a odeslat"
       },
       "add": "Přidat další klávesovou zkratku",
       "changeShortcut": "Změnit klávesovou zkratku",
@@ -733,14 +721,12 @@
         "speechModel": "Model řeči",
         "cleanupModel": "Model úpravy",
         "effort": "Úsilí",
-        "geminiTiming": "Live zobrazuje slova během mluvení, nejdéle 10 minut. Pro delší nahrávky zvolte Gemini Transcribe 1, který přepisuje až po nahrání.",
-        "timing": "Modely Live zobrazují slova během mluvení. Ostatní přepisují až po nahrání.",
+        "geminiTiming": "Live je omezen na 10 minut.",
         "transcription": "Přepis",
-        "smartTip": "Doslovný zachová vaše formulace a nechá vás zvolit Úpravu. Chytrý text upraví sám.",
         "verbatim": "Doslovný",
         "smart": "Chytrý",
         "delay": "Zpoždění živého textu",
-        "delayTip": "Nižší zobrazí slova dřív. Vyšší může zlepšit přesnost.",
+        "delayTip": "Vyšší může být přesnější.",
         "minimal": "Minimální",
         "low": "Nízké",
         "medium": "Střední",
@@ -760,17 +746,14 @@
         "replace": "Nahradit",
         "enter": "Zadejte klíč API",
         "key": "Klíč API",
-        "billing": "Využití API se účtuje zvlášť. Po vyčerpání kreditů mohou být účtovány poplatky.",
-        "confirmRemove": "Odebrat tento klíč z tohoto počítače? Ovlivní to Řeč i Úpravu.",
+        "confirmRemove": "Odebrat tento klíč?",
         "remove": "Odebrat",
         "cancel": "Zrušit",
         "save": "Uložit",
         "checking": "Ověřuji klíč u poskytovatele {{provider}}…",
         "checkingShort": "Ověřuji…",
         "keptKey": "Uložený klíč se nezměnil.",
-        "locked": "GPT-6.3 Astra přepisuje a upravuje text zároveň, s nízkým úsilím.",
-        "realtimeLocked": "GPT-Realtime-2.1 přepisuje a upravuje najednou pomocí vašeho slovníku, textu aktivního okna při zapnutém kontextu a obrázku okna z paměti pouze tehdy, když je zapnutá i volba Odesílat obrázek aktivního okna.",
-        "gem": "Antigravity přepisuje a upravuje text zároveň."
+        "setBy": "Určuje {{model}}"
       },
       "title": "AI modely",
       "speech": "Řeč",
@@ -787,7 +770,6 @@
       "onThisComputer": "V tomto počítači",
       "fromYourSubscription": "Z vašeho předplatného",
       "off": "Vypnuto",
-      "offDetails": "Slova se vloží tak, jak jste je řekli.",
       "languagesCount_one": "{{count}} jazyk",
       "languagesCount_few": "{{count}} jazyky",
       "languagesCount_many": "{{count}} jazyka",
@@ -816,13 +798,6 @@
         "Writing style": "Styl psaní",
         "Varies": "Různě"
       },
-      "speedNotes": {
-        "emberon2": "Odhad rychlosti · asi 40 ms u krátkých ukázek. Liší se podle počítače.",
-        "s1Mini": "Odhad rychlosti · asi 52 ms u krátkých ukázek. Liší se podle počítače.",
-        "chatgpt": "Odhad rychlosti · asi 2 s u krátkých ukázek. Liší se podle modelu a připojení.",
-        "codex": "Odhad rychlosti · asi 4,5 s u krátkých ukázek. Liší se podle modelu a připojení.",
-        "chatPlan": "Odhad rychlosti. Liší se podle modelu a připojení."
-      },
       "problems": {
         "failed": "Něco se pokazilo",
         "starting": "AI modely se ještě spouštějí. Zkuste to za chvíli.",
@@ -846,7 +821,6 @@
           "message": "Odhlásíte se tím i z Claude Code v tomto počítači."
         },
         "cleanupLocked": "Úpravu přepnete změnou Řeči.",
-        "codexEstimateNote": "Odhad pro GPT‑6.3 Astra · 10 krátkých anglických nahrávek · asi 4,6 s · 2 chybná slova ze 143. Rychlost se liší podle připojení.",
         "codexTestedLanguages": "Testované jazyky",
         "update": {
           "action": "Aktualizovat",
@@ -911,7 +885,7 @@
         "remove": "Odebrat",
         "removeDevice": "Odebrat {{name}}",
         "confirmRemove": "Odebrat {{name}}?",
-        "removeNote": "Obě zařízení si svá data ponechají. Pro další synchronizaci je spárujte novým kódem."
+        "removeNote": "Obě zařízení si svá data ponechají."
       },
       "state": {
         "waiting": "Čeká na synchronizaci",
@@ -982,7 +956,6 @@
     "installedVersion": "TalkMate {{version}} je nainstalován.",
     "upToDateMessage": "TalkMate {{version}} je nejnovější verze.",
     "updateReadyMessage": "TalkMate {{version}} je připraven k instalaci.",
-    "updateReadyWhenYouAre": "Je připravená, až budete chtít.",
     "downloading": "Stahování... {{progress}}%",
     "installing": "Instalace...",
     "preparing": "Příprava...",
@@ -1079,7 +1052,6 @@
   },
   "pause": {
     "title": "TalkMate je pozastaven",
-    "description": "Klávesové zkratky a mikrofon jsou vypnuté, dokud TalkMate neobnovíte.",
     "resume": "Obnovit"
   },
   "licence": {

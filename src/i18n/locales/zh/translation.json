@@ -30,8 +30,7 @@
       "empty": "还没有词语",
       "suggestedBadge": "TalkMate 根据你的听写推荐",
       "promo": {
-        "learns": " 会学习*你的*用词",
-        "body": "名字、术语和缩写只需添加一次，之后 TalkMate 都会写对。",
+        "headline": "添加名字、*术语*和缩写",
         "addThisTerm": "添加这个词语",
         "reopen": "进一步了解词汇"
       },
@@ -65,7 +64,6 @@
       "noMatchesMessage": "换个关键词试试。",
       "promo": {
         "headline": "说出或输入一个词，插入整段文字",
-        "body": "保存经常输入的文字。以后只需说出或输入一个词，就能插入整段文字。",
         "addThisShortcut": "添加这个快捷短语",
         "reopen": "进一步了解快捷短语"
       },
@@ -160,7 +158,6 @@
       "emptyTitle": "还没有笔记",
       "promo": {
         "headline": "*说*出想法，随手留住",
-        "body": "把想法或计划说出来，TalkMate 会存成笔记。",
         "startThisNote": "开始这条笔记",
         "reopen": "进一步了解笔记"
       },
@@ -241,7 +238,6 @@
     "share": "占比",
     "empty": "此期间没有云端活动。",
     "error": "无法加载用量，请刷新重试。",
-    "rates": "按标准 API 费率以美元估算，不含订阅和未定价模型。",
     "pastDay": "过去 24 小时",
     "period": "时间段",
     "metric": "指标",
@@ -249,7 +245,6 @@
     "allProviders": "所有服务商",
     "noProviders": "无服务商",
     "close": "关闭 (Esc)",
-    "about": "关于 API 估算",
     "subscription": "订阅",
     "tokenCount": "{{value}} 个令牌",
     "audioMinuteCount": "{{value}} 音频分钟",
@@ -453,7 +448,6 @@
       "title": "通用",
       "privacy": "隐私",
       "privacyPolicy": "隐私政策",
-      "dailyCount": "为统计每日活跃安装数，TalkMate 会向 gettalkmate.com 发送一个随机标识符。Cloudflare 会将该标识符和发送时间保留三个月。统计不包含听写内容或公司信息。",
       "shortcut": {
         "errors": {
           "set": "无法设置快捷键: {{error}}"
@@ -476,8 +470,7 @@
         "more": "还有 {{count}} 张"
       },
       "learnVocabulary": {
-        "title": "从更正中学习",
-        "description": "使用云端模型整理时，可能会把更正内容发送给服务商并消耗额度。"
+        "title": "从更正中学习"
       },
       "contextAwareness": {
         "title": "上下文感知",
@@ -489,7 +482,7 @@
       },
       "realtimeScreenImage": {
         "title": "发送当前窗口画面",
-        "description": "使用 GPT-Realtime-2.1 时，将当前窗口的内存画面发送给 OpenAI（开启屏幕文本时也包括 Write for me）。会跳过密码框和检测到的敏感信息。"
+        "description": "仅限 GPT-Realtime-2.1。"
       },
       "showTalkmateBar": "始终显示 TalkMate Bar",
       "barPosition": {
@@ -533,7 +526,6 @@
       },
       "recordingRetention": {
         "label": "保留录音",
-        "description": "转录文本会一直保留。",
         "options": {
           "one_day": "1 天",
           "three_days": "3 天",
@@ -547,10 +539,7 @@
         "title": "输入时使用快捷短语",
         "off": "关闭",
         "suggest_only": "仅显示建议",
-        "expand_on_space": "按空格键展开",
-        "offDescription": "仅在说话时使用快捷短语。",
-        "suggest_onlyDescription": "点击建议即可插入。",
-        "expand_on_spaceDescription": "按空格键或点击建议即可插入。"
+        "expand_on_space": "按空格键展开"
       }
     },
     "sound": {
@@ -701,8 +690,7 @@
         "description": "结束听写，粘贴后按回车键"
       },
       "alwaysPasteAndSend": {
-        "title": "始终粘贴并发送",
-        "description": "每次听写后按回车键"
+        "title": "始终粘贴并发送"
       },
       "add": "添加另一个快捷键",
       "changeShortcut": "更改快捷键",
@@ -715,14 +703,12 @@
         "speechModel": "语音模型",
         "cleanupModel": "Cleanup 模型",
         "effort": "推理强度",
-        "geminiTiming": "“实时”会在你说话时显示文字，最长 10 分钟。录音更长时，请选择 Gemini Transcribe 1，在录音结束后转录。",
-        "timing": "实时模型会在你说话时显示文字，其他模型在录音结束后转录。",
+        "geminiTiming": "“实时”最长 10 分钟。",
         "transcription": "转录",
-        "smartTip": "“逐字”保留你的原话，并可自选 Cleanup。“智能”会替你整理文字。",
         "verbatim": "逐字",
         "smart": "智能",
         "delay": "实时文字延迟",
-        "delayTip": "越低，文字出现得越快；越高，准确度可能越好。",
+        "delayTip": "越高，准确度可能越好。",
         "minimal": "最低",
         "low": "低",
         "medium": "中",
@@ -742,17 +728,14 @@
         "replace": "替换",
         "enter": "输入 API 密钥",
         "key": "API 密钥",
-        "billing": "API 用量单独计费。额度用完后可能会产生费用。",
-        "confirmRemove": "从这台电脑移除此密钥？这会影响语音和 Cleanup。",
+        "confirmRemove": "移除此密钥？",
         "remove": "移除",
         "cancel": "取消",
         "save": "保存",
         "checking": "正在向 {{provider}} 验证密钥…",
         "checkingShort": "正在验证…",
         "keptKey": "已保存的密钥没有更改。",
-        "locked": "GPT-6.3 Astra 以“低”强度同时完成转录和整理。",
-        "realtimeLocked": "GPT-Realtime-2.1 会结合你的词汇表、开启上下文感知时的当前窗口文本，以及仅在同时开启“发送当前窗口画面”时的内存窗口画面，一步完成听写与整理。",
-        "gem": "Antigravity 会同时完成转录和整理。"
+        "setBy": "由 {{model}} 决定"
       },
       "title": "AI 模型",
       "speech": "语音",
@@ -769,7 +752,6 @@
       "onThisComputer": "这台电脑上",
       "fromYourSubscription": "来自你的订阅",
       "off": "关闭",
-      "offDetails": "你怎么说，文字就怎么写。",
       "languagesCount_one": "{{count}} 种语言",
       "languagesCount_other": "{{count}} 种语言",
       "advanced": "高级设置",
@@ -796,13 +778,6 @@
         "Writing style": "写作风格",
         "Varies": "不固定"
       },
-      "speedNotes": {
-        "emberon2": "预估速度 · 短样本约 40 毫秒，因电脑而异。",
-        "s1Mini": "预估速度 · 短样本约 52 毫秒，因电脑而异。",
-        "chatgpt": "预估速度 · 短样本约 2 秒，因模型和网络而异。",
-        "codex": "预估速度 · 短样本约 4.5 秒，因模型和网络而异。",
-        "chatPlan": "预估速度，因模型和网络而异。"
-      },
       "problems": {
         "failed": "出了点问题",
         "starting": "AI 模型仍在启动，请稍后再试。",
@@ -826,7 +801,6 @@
           "message": "这台电脑上的 Claude Code 也会退出登录。"
         },
         "cleanupLocked": "要切换 Cleanup，请先更改语音。",
-        "codexEstimateNote": "GPT‑6.3 Astra 预估 · 10 段英语短音频 · 约 4.6 秒 · 143 个词中错 2 个。速度因网络而异。",
         "codexTestedLanguages": "已测试的语言",
         "update": {
           "action": "立即更新",
@@ -891,7 +865,7 @@
         "remove": "移除",
         "removeDevice": "移除 {{name}}",
         "confirmRemove": "移除 {{name}}？",
-        "removeNote": "两台设备上的数据都会保留。要再次同步，请用新代码重新配对。"
+        "removeNote": "两台设备上的数据都会保留。"
       },
       "state": {
         "waiting": "等待同步",
@@ -962,7 +936,6 @@
     "installedVersion": "已安装 TalkMate {{version}}。",
     "upToDateMessage": "TalkMate {{version}} 已是最新版本。",
     "updateReadyMessage": "TalkMate {{version}} 已准备好安装。",
-    "updateReadyWhenYouAre": "已准备就绪，随时可以安装。",
     "downloading": "下载中... {{progress}}%",
     "installing": "安装中...",
     "preparing": "准备中...",
@@ -1055,7 +1028,6 @@
   },
   "pause": {
     "title": "TalkMate 已暂停",
-    "description": "在你恢复之前，快捷键和麦克风都处于关闭状态。",
     "resume": "恢复"
   },
   "licence": {

@@ -106,7 +106,7 @@ export function Devices() {
           </>
         ) : null}
         {busy && <ActivityIndicator />}
-        {problem && <Footnote text={problem} />}
+        {problem && <Footnote text={problem} error />}
         {!!computers.length && (
           <SettingsCard>
             <ActionRow
@@ -159,7 +159,7 @@ export function DeviceDetails({ id }: SettingsRoutes['device']) {
     if (
       !(await confirm(bridge, {
         title: 'Remove ' + computer.name + '?',
-        message: 'Saved items stay on both devices.',
+        message: 'Both devices keep their data.',
         action: 'Remove',
       }))
     )

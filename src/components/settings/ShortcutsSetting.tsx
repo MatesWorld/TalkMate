@@ -333,10 +333,7 @@ function AlwaysPasteAndSendRow() {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
   return (
-    <ShortcutRow
-      title={t("settings.shortcuts.alwaysPasteAndSend.title")}
-      description={t("settings.shortcuts.alwaysPasteAndSend.description")}
-    >
+    <ShortcutRow title={t("settings.shortcuts.alwaysPasteAndSend.title")}>
       <div className="flex h-[34px] w-[234px] items-center justify-end">
         <Switch
           checked={getSetting("auto_submit") ?? false}

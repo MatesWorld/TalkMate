@@ -74,6 +74,12 @@ export function HistoryList({
     [entries, texts, query, searching],
   );
 
+  // The search field goes with the last dictation, so its words can't stay behind.
+  const empty = entries.length === 0;
+  useEffect(() => {
+    if (empty) onQuery('');
+  }, [empty, onQuery]);
+
   const flip = useCallback((entry: HistoryEntry) => {
     setOriginals((current) => {
       const next = new Map(current);
@@ -131,15 +137,17 @@ export function HistoryList({
 
   return (
     <View style={styles.list}>
-      {/* Stays in one place across day groups, results, and empty states, keeping its focus. */}
-      <View style={stacked ? styles.headerStacked : styles.header}>
-        <View style={styles.shrinks}>
-          <Eyebrow text={groups.title} />
+      {/* Stays in one place across day groups and results, keeping its focus. Appears with the first dictation. */}
+      {entries.length === 0 ? null : (
+        <View style={stacked ? styles.headerStacked : styles.header}>
+          <View style={styles.shrinks}>
+            <Eyebrow text={groups.title} />
+          </View>
+          <View style={stacked ? styles.search : styles.searchBeside}>
+            <SearchField prompt="Search transcripts" text={query} onText={onQuery} />
+          </View>
         </View>
-        <View style={stacked ? styles.search : styles.searchBeside}>
-          <SearchField prompt="Search transcripts" text={query} onText={onQuery} />
-        </View>
-      </View>
+      )}
       {groups.items.length === 0 ? (
         searching ? (
           <EmptyState title="No matching transcripts" />

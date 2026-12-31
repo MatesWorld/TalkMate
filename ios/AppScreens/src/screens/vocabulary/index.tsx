@@ -7,7 +7,7 @@ import type { VocabularyTerm } from '../../../contract/bridge';
 import { useSnapshot } from '../../bridge';
 import { page, sheet, useNav } from '../../nav';
 import type { Routes } from '../../nav';
-import { corner, palette, sans } from '../../theme';
+import { corner, palette, sans, useTextSize } from '../../theme';
 import { CollectionRow, FlowLayout, LoadState, OnInkChip, Press, surface, Txt } from '../../ui';
 import type { CollectionOrder } from '../../ui';
 import { CollectionPage, counted, needle, useDelete, usePromoHidden } from '../words';
@@ -53,8 +53,7 @@ function VocabularyList() {
         set: promo.set,
         reopen: 'Show more about Vocabulary',
         backdrop: 'vocabulary',
-        title: 'TalkMate learns your words',
-        message: 'Add names, jargon and acronyms once. TalkMate spells them the same way after that.',
+        title: 'Add names, jargon and acronyms',
         children: (
           <FlowLayout>
             {suggestions.map((term) => (
@@ -88,10 +87,11 @@ function VocabularyList() {
 
 /** A word, over its misspellings. */
 function TermRow({ term, onEdit, onDelete }: { term: VocabularyTerm; onEdit: () => void; onDelete: () => void }) {
+  const large = useTextSize().accessibility;
   return (
     <CollectionRow name={term.term} onEdit={onEdit} onDelete={onDelete}>
       <View style={styles.label}>
-        <View style={styles.name}>
+        <View style={large ? styles.nameStacked : styles.name}>
           <Txt font={sans('subheadline', 'medium')} lines={1} style={styles.shrinks}>
             {term.term}
           </Txt>
@@ -123,6 +123,7 @@ export const Vocabulary = surface('vocabulary', routes, 'list');
 
 const styles = StyleSheet.create({
   label: { gap: 2 },
+  nameStacked: { alignItems: 'flex-start', gap: 4, paddingVertical: 6 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   shrinks: { flexShrink: 1 },
   learned: {

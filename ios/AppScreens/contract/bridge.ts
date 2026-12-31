@@ -228,6 +228,7 @@ export const Settings = z.object({
   microphoneOptions: z.array(Option),
   keepRecordings: z.string(),
   keepRecordingsOptions: z.array(Option),
+  liveTranscription: z.boolean(),
   autoSend: z.boolean(),
   /** What Finish setup still lists: the models and the keyboard. */
   stepsLeft: z.number().int(),
@@ -248,6 +249,7 @@ export const SettingsPatch = z.object({
   spokenFormatting: z.boolean().optional(),
   microphone: z.string().optional(),
   keepRecordings: z.string().optional(),
+  liveTranscription: z.boolean().optional(),
   autoSend: z.boolean().optional(),
 });
 

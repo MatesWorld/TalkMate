@@ -51,19 +51,6 @@ export const HeadlineText: React.FC<{ text: string }> = ({ text }) => (
   <span>{text.split("*").join("")}</span>
 );
 
-/** The slab's body copy, under the headline. */
-export const PromoBody: React.FC<{
-  maxWidth: number;
-  children: React.ReactNode;
-}> = ({ maxWidth, children }) => (
-  <p
-    className="pt-3.5 text-body-sm text-text-on-ink/[0.72]"
-    style={{ maxWidth }}
-  >
-    {children}
-  </p>
-);
-
 /** The dashed chip that brings a hidden promo back. */
 export const PromoReopenChip: React.FC<{
   label: string;

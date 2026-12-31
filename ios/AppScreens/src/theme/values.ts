@@ -15,6 +15,7 @@ export const colors = {
   field: ['#ffffff', '#201d1d'],
   sheet: ['#ffffff', '#171414'],
   tile: ['#ebebeb', '#322e2e'],
+  segment: ['#ffffff', '#4a4545'],
   ink: ['#0f0f0f', '#0f0f0f'],
   text: ['#1c1c1c', '#fdfcfc'],
   secondary: [ink(0.68), '#d4d0d0'],

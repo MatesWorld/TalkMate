@@ -18,6 +18,12 @@ Where the guide is silent, preserve the app's layout, control sizes, content,
 artwork, interactions, accessibility and responsive behaviour. Check new
 and changed controls in both themes, including focus and disabled states.
 
+## Keep it simple
+
+Our aim is to reduce the end user's cognitive load. When designing UI, make
+the intention clear at a glance. Show only what people need, nothing extra.
+If a screen works without something, leave it out.
+
 ## Non-blocking UX and latency hiding
 
 Let people start as soon as it’s safe. Prepare in the background while

@@ -168,6 +168,8 @@ _Avoid_: WebGPU bench, web engine, engine page
 
 ## Inserting text
 
+Hands-free dictation stays open for 15 seconds when the keyboard hides. If iOS pauses the microphone, bringing the keyboard back within that time resumes the same recording. In a different field, the words stay out until you tap Done or Send.
+
 A finished dictation goes in at the cursor, wherever it is then. If the keyboard is hidden by then, the text is only saved in History. A recording the keyboard could not transcribe before it hid waits for its text, which is saved in History once the keyboard next appears.
 
 ## Recordings

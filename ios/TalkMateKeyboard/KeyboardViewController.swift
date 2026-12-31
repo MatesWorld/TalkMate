@@ -73,13 +73,14 @@ final class KeyboardViewController: UIInputViewController {
     private let dictationState = DictationButtonState()
     /// All dictation, which runs in the keyboard itself.
     private let local = KeyboardDictation.shared
-    /// Whether the keyboard's own dictation may still insert its text: not once the keyboard was
-    /// hidden or the dictation cancelled. Hiding keeps the dictation. Cancel discards it.
+    /// Whether this field may receive the dictation. After changing fields while hidden,
+    /// only Done or Send permits insertion again.
     private var localInsertion = false
     /// The keyboard's own finished dictation, waiting for a finger to leave the keys.
     private var localText: (text: String, spoken: String, id: UUID, isRetry: Bool, saved: Bool)?
     /// A Talk tap waiting for storage or the Connected Computer before it starts recording.
     private var pendingStart: Task<Void, Never>?
+    private var pendingResume: DictationRecordings.Hidden?
     /// Covers the keys and the bar while a dictation is active (`DictationScreenView`), created
     /// lazily on first dictation or error message and released on memory warning while hidden.
     private var screen: DictationScreenView?
@@ -301,12 +302,6 @@ final class KeyboardViewController: UIInputViewController {
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
         bar.onKeyboardListTouch = { [weak self] sender, event in self?.handleInputModeList(from: sender, with: event) }
         bar.onNoticeAction = { [weak self] in self?.openPasteSettings() }
-        local.onChange = { [weak self] in self?.updateDictation() }
-        local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
-        local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
-        local.documentContext = { [weak self] in self?.draft?.context ?? DocumentContext(before: nil, after: nil) }
-        local.canPreview = { [weak self] in self?.canPreviewField == true }
-        local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
         let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
         stack.addArrangedSubview(bar)
@@ -424,8 +419,25 @@ final class KeyboardViewController: UIInputViewController {
         updateShift()
         rebuildKeys()
         updateSurfaces()
+        // iOS can reuse an older controller after showing a different one. Only the visible
+        // keyboard owns the waveform, preview and final insertion.
+        local.onChange = { [weak self] in self?.updateDictation() }
+        local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
+        local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
+        local.documentContext = { [weak self] in
+            guard let self, self.localInsertion, let draft = self.draft else { return DocumentContext(before: nil, after: nil) }
+            return draft.context
+        }
+        local.canPreview = { [weak self] in self?.canPreviewField == true }
+        local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
         local.keyboardAppeared(in: view) { [weak self] in self?.typingRecently == true }
+        let allowed = fullAccess && !secureField && SharedModels.microphoneAllowed
+        let hidden = local.returnToRecording(in: view, allowed: allowed)
+        if allowed, local.phase == .recording || local.phase == .starting {
+            resumeDraft(from: hidden?.document)
+        }
         refreshFieldOffers()
+        pendingResume = allowed && !local.isActive ? hidden : nil
         openStore()
         // Tells TalkMate the keyboard is added and has Full Access, so Home stops asking for setup.
         if fullAccess { KeyboardPreferences.markKeyboardReady() }
@@ -439,7 +451,7 @@ final class KeyboardViewController: UIInputViewController {
             while !Task.isCancelled {
                 await self?.reconcile()
                 let active = self?.dictationActive == true || self?.local.phase != nil
-                    || self?.localText != nil
+                    || self?.localText != nil || self?.pendingResume != nil
                 let interval: Duration = active ? .milliseconds(150) : .seconds(1)
                 do { try await Task.sleep(for: interval) } catch { break }
             }
@@ -462,7 +474,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var canWarmUp: Bool {
-        isVisible && !typingRecently && pendingStart == nil && !dictationActive && !local.isActive
+        isVisible && !typingRecently && pendingStart == nil && pendingResume == nil && !dictationActive && !local.isActive
     }
 
     private func scheduleLaunchWork() {
@@ -554,16 +566,18 @@ final class KeyboardViewController: UIInputViewController {
         touchLearningTask = nil
         storeOpening?.cancel()
         typingSync?.cancel()
-        // The recording ends with the keyboard: what was heard goes to History.
+        // A finished dictation cannot insert after dismissal. An ongoing hands-free one
+        // gets a new insertion point only when the keyboard returns.
+        let originalDocument = localInsertion ? dictationDocument : nil
         localInsertion = false
         if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away") }
         localText = nil
-        if local.phase == .recording { local.stop() } else if local.phase == .starting { local.cancel() }
-        local.keyboardWillHide(in: view)
+        pendingResume = nil
+        local.keyboardWillHide(in: view, document: originalDocument)
         // A Done Button tap held for the microphone to start would otherwise fire, and insert, when the keyboard returns.
         stopWhenRecording = false
         pendingStart?.cancel(); pendingStart = nil
-        // The keys are back when the keyboard returns.
+        // A message from the previous field doesn't follow the keyboard.
         screenMessage = nil
         poll?.cancel(); poll = nil
         optionsScreenModel.close()
@@ -686,8 +700,12 @@ final class KeyboardViewController: UIInputViewController {
         if talkStartedOnPress {
             talkStartedOnPress = false
             // A hold that ends before the computer answered never starts recording.
-            if held, let pendingStart { pendingStart.cancel(); self.pendingStart = nil; updateDictation() }
-            else if held { stopDictation() }
+            if held || !inside {
+                if let pendingStart { pendingStart.cancel(); self.pendingStart = nil; updateDictation() }
+                else { stopDictation() }
+            } else {
+                local.setHandsFree(true, in: view)
+            }
             return
         }
         guard inside else { return }
@@ -697,7 +715,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Stops the dictation in progress, or as soon as the microphone is recording.
     private func stopDictation() {
         guard dictationActive else { return }
-        if dictationState.phase == .recording { local.stop() } else { stopWhenRecording = true }
+        if dictationState.phase == .recording { local.stop() }
+        else if dictationState.phase == .starting {
+            local.setHandsFree(false, in: view)
+            stopWhenRecording = true
+        }
     }
 
     /// The Dictation Screen's Cancel: back to the keys, throwing away a dictation in progress.
@@ -747,7 +769,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether the Dictation Screen's Retry transcribes the last recording again: kept after the
     /// speech model failed on it, and still in the field it was made in.
     private var retriesRecording: Bool {
-        guard local.canRetry, let document = documentID else { return false }
+        guard localInsertion, local.canRetry, let document = documentID else { return false }
         return document == dictationDocument
     }
 
@@ -767,7 +789,8 @@ final class KeyboardViewController: UIInputViewController {
         case .text(let text, let spoken, let id, let isRetry, let saved):
             if localInsertion, isVisible { localText = (text, spoken, id, isRetry, saved); deliverLocal() }
             else {
-                KeyboardDictationLog.write("not inserted: the keyboard went away")
+                cancelDraft()
+                KeyboardDictationLog.write("not inserted: no confirmed field")
                 UIAccessibility.post(notification: .announcement, argument: Self.historyMessage(saved))
             }
         case .message(let text):
@@ -851,6 +874,17 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = draft == nil ? finalOnlyField : nil
         draftStarted = ProcessInfo.processInfo.systemUptime
         firstDraftConfirmed = false
+    }
+
+    private func resumeDraft(from document: UUID?) {
+        sendsDictation = false
+        screenMessage = nil
+        beginDraft()
+        // A different field must not receive live words or an automatic insertion on timeout.
+        // Done or Send explicitly confirms this new destination.
+        localInsertion = document != nil && document == documentID
+        dictationAppearance = appearances
+        updateDictation()
     }
 
     private var elapsedMilliseconds: UInt64 {
@@ -1256,10 +1290,13 @@ final class KeyboardViewController: UIInputViewController {
     private func tapDictation(computerAsked: Bool = false) {
         if dictationActive {
             guard settled else { return }
-            if dictationState.phase == .recording { local.stop() }
-            else if dictationState.phase == .starting { stopWhenRecording = true }
+            if dictationState.phase == .recording || dictationState.phase == .starting {
+                localInsertion = true
+            }
+            stopDictation()
             return
         }
+        abandonResume()
         lastReason = nil
         screenMessage = nil
         // Room this device lacks matters only with the Connected Computer, which may be back, or
@@ -1299,7 +1336,7 @@ final class KeyboardViewController: UIInputViewController {
         sendsDictation = false
         beginDraft()
         dictationAppearance = appearances
-        local.start(host: view, store: store)
+        local.start(host: view, store: store, handsFree: !talkStartedOnPress)
     }
 
     /// A message in place of the suggestions, which VoiceOver reads out too. A long one, or one
@@ -1308,8 +1345,30 @@ final class KeyboardViewController: UIInputViewController {
         bar.flash(text, seconds: long || text.count > 40 ? 5 : 2.5)
     }
 
+    private func abandonResume() {
+        guard let pendingResume else { return }
+        DictationRecordings.shared?.discardHidden(pendingResume)
+        self.pendingResume = nil
+    }
+
+    /// The old process can hold the file briefly after the new keyboard appears. Retry
+    /// on the existing poll until the user starts another action or the window closes.
+    private func resumeIfReady() {
+        guard let hidden = pendingResume else { return }
+        guard hidden.canResume(at: Date()), fullAccess, !secureField, SharedModels.microphoneAllowed,
+              !typingRecently, !optionsScreenOpen, !emojiOpen, pendingStart == nil, localText == nil,
+              !local.isActive else { abandonResume(); return }
+        guard let store else { return }
+        local.start(host: view, store: store, handsFree: true, continuing: hidden)
+        if local.phase == .starting {
+            pendingResume = nil
+            resumeDraft(from: hidden.document)
+        }
+    }
+
     private func reconcile() async {
         guard isVisible else { return }
+        resumeIfReady()
         // Fields can change without another appearance. Also catch a measurement deferred
         // during typing, dictation or search on the existing idle poll.
         refreshKeyboardFrame()
@@ -3794,6 +3853,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, !Task.isCancelled, self.isVisible else { return }
             self.store = opened ?? self.store
             self.storeFailed = self.store == nil
+            self.resumeIfReady()
             self.updateDictation()
             // A page opened before the store was ready showed as unavailable.
             if let page = self.optionsScreenModel.page, !self.optionsScreenModel.available { self.openOptionsScreen(page) }

@@ -80,31 +80,28 @@ The picture of a woman resting on a flowered hillside (`meadow-welcome.webp`), s
 ## Desktop
 
 **TalkMate Bar**:
-The bar at an edge of the screen between dictations (the bottom by default; the user picks the edge in Settings). A small pill that opens on hover into the **Bar Buttons**.
+The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General or Hotkeys. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
 
 **Bar Buttons**:
-The five buttons on the open **TalkMate Bar**, in this order: the **Clipboard Button**, the **Recent Dictations Button**, the **Dictate Button**, the **Shortcuts Button** and the **Microphone Button**. Linux has no Clipboard Button, so four.
+The three buttons on the open **TalkMate Bar**, in order from left to right or top to bottom, are the **Microphone Button**, **Recent Button** and **Shortcuts Button**.
 
 **Microphone Button**:
 The **Bar Button** that switches microphones.
 
-**Dictate Button**:
-The **Bar Button** that starts a dictation.
+**Recent Button**:
+The middle **Bar Button** opens **Recent**.
 
-**Clipboard Button**:
-The **Bar Button** that opens the Clipboard menu: the **Clipboard list** as a **Bar Menu**. Not on Linux.
+**Recent**:
+The **Bar Menu** of dictations and copied text, newest first. A microphone or clipboard icon shows the source. Linux lists only dictations.
 
 **Clipboard list**:
 The texts the user copied while the **TalkMate Bar** was turned on, newest first: text only, each text once, at most 50.
-
-**Recent Dictations Button**:
-The **Bar Button** that opens the Recent Dictations **Bar Menu**.
 
 **Shortcuts Button**:
 The **Bar Button** that opens the Shortcuts **Bar Menu**.
 
 **Bar Menu**:
-The list a **Bar Button** opens to paste from, such as the Recent Dictations menu or the Clipboard menu.
+The list a **Bar Button** opens to choose a microphone or paste from **Recent** or Shortcuts.
 
 **Dictation Capsule**:
 The floating overlay that replaces the **TalkMate Bar** while recording, transcribing, cleaning or pasting. It has two looks, chosen in the Indicator setting: the **Classic Capsule** and the **Orb Capsule**.

@@ -166,6 +166,12 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: "end dictation phrase",
   },
   {
+    labelKey: "settings.shortcuts.toggleTalkmateBar",
+    category: "shortcuts",
+    keywords: "talkmate bar show hide toggle hotkey keyboard pill",
+    shownWhen: capsuleShown,
+  },
+  {
     labelKey: "settings.shortcuts.pasteAndSend.title",
     category: "shortcuts",
     keywords: "submit message chat enter",

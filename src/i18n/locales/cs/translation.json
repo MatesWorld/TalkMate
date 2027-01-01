@@ -221,16 +221,12 @@
     "writeForMe": "Napiš za mě…"
   },
   "talkmateBar": {
-    "hold": "Podržte {{key}} a diktujte",
-    "press": "Stiskněte {{key}} a diktujte",
-    "doubleTap": "Dvakrát stiskněte {{key}} a diktujte",
-    "dictate": "Diktovat",
     "addVoiceShortcut": "Přidat zkratku",
     "voiceShortcuts": "Zkratky",
+    "recent": "Nedávné",
     "recentDictations": "Nedávné diktáty",
-    "noRecentDictations": "Zatím žádné diktáty",
+    "noRecent": "Zatím žádné nedávné položky",
     "clipboard": "Schránka",
-    "noClipboard": "Zatím nic nezkopírováno",
     "clipboardDeleted": "Smazáno ze schránky"
   },
   "usage": {
@@ -689,6 +685,7 @@
       "notSet": "Kliknutím přidáte klávesovou zkratku",
       "reset": "Obnovit výchozí",
       "doubleTap": "Dvojí stisk",
+      "toggleTalkmateBar": "Zobrazit nebo skrýt TalkMate Bar",
       "pasteLastDictation": "Vložit poslední diktát",
       "pasteLastClipboard": "Vložit poslední položku schránky",
       "copy": "Kopírovat",

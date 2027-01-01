@@ -213,16 +213,12 @@
     "writeForMe": "Skriv åt mig…"
   },
   "talkmateBar": {
-    "hold": "Håll ned {{key}} för att diktera",
-    "press": "Tryck på {{key}} för att diktera",
-    "doubleTap": "Dubbeltryck på {{key}} för att diktera",
-    "dictate": "Diktera",
     "addVoiceShortcut": "Lägg till genväg",
     "voiceShortcuts": "Genvägar",
+    "recent": "Senaste",
     "recentDictations": "Senaste dikteringar",
-    "noRecentDictations": "Inga dikteringar än",
+    "noRecent": "Inga senaste objekt än",
     "clipboard": "Urklipp",
-    "noClipboard": "Inget kopierat än",
     "clipboardDeleted": "Borttaget från urklipp"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Klicka för att lägga till ett kortkommando",
       "reset": "Återställ till standard",
       "doubleTap": "Dubbeltryck",
+      "toggleTalkmateBar": "Visa eller dölj TalkMate Bar",
       "pasteLastDictation": "Klistra in senaste dikteringen",
       "pasteLastClipboard": "Klistra in senaste urklippet",
       "copy": "Kopiera",

@@ -221,16 +221,12 @@
     "writeForMe": "Napisz za mnie…"
   },
   "talkmateBar": {
-    "hold": "Przytrzymaj {{key}}, aby dyktować",
-    "press": "Naciśnij {{key}}, aby dyktować",
-    "doubleTap": "Naciśnij dwukrotnie {{key}}, aby dyktować",
-    "dictate": "Dyktuj",
     "addVoiceShortcut": "Dodaj skrót",
     "voiceShortcuts": "Skróty",
+    "recent": "Ostatnie",
     "recentDictations": "Ostatnie dyktowania",
-    "noRecentDictations": "Brak dyktowań",
+    "noRecent": "Brak ostatnich elementów",
     "clipboard": "Schowek",
-    "noClipboard": "Nic jeszcze nie skopiowano",
     "clipboardDeleted": "Usunięto ze schowka"
   },
   "usage": {
@@ -689,6 +685,7 @@
       "notSet": "Kliknij, aby dodać skrót klawiszowy",
       "reset": "Przywróć domyślny",
       "doubleTap": "Dwukrotne naciśnięcie",
+      "toggleTalkmateBar": "Pokaż lub ukryj TalkMate Bar",
       "pasteLastDictation": "Wklej ostatnie dyktowanie",
       "pasteLastClipboard": "Wklej ostatni wpis ze schowka",
       "copy": "Kopiuj",

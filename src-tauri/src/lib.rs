@@ -543,7 +543,6 @@ pub fn run(cli_args: CliArgs) {
             commands::reveal_overlay,
             commands::set_bar_layout,
             commands::set_bar_toast_shown,
-            commands::toggle_transcription,
             commands::open_new_voice_shortcut,
             commands::dismiss_overlay_presentation,
             commands::arm_failure_toast_shortcut,
@@ -1059,7 +1058,7 @@ fn desktop_window_permissions() {
     for (window, needed) in [
         ("main", "copy_screenshot"),
         ("setup", "set_onboarding_practice"),
-        ("recording_overlay", "toggle_transcription"),
+        ("recording_overlay", "set_bar_layout"),
         ("write_editor", "write_submit"),
         ("bar_toast", "set_bar_toast_shown"),
         ("draw-screen-0", "draw_stroke"),

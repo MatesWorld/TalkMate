@@ -221,16 +221,12 @@
     "writeForMe": "Напиши за меня…"
   },
   "talkmateBar": {
-    "hold": "Удерживайте {{key}}, чтобы диктовать",
-    "press": "Нажмите {{key}}, чтобы диктовать",
-    "doubleTap": "Дважды нажмите {{key}}, чтобы диктовать",
-    "dictate": "Диктовать",
     "addVoiceShortcut": "Добавить сокращение",
     "voiceShortcuts": "Сокращения",
+    "recent": "Недавние",
     "recentDictations": "Недавние диктовки",
-    "noRecentDictations": "Диктовок пока нет",
+    "noRecent": "Пока нет недавних записей",
     "clipboard": "Буфер обмена",
-    "noClipboard": "Пока ничего не скопировано",
     "clipboardDeleted": "Удалено из буфера обмена"
   },
   "usage": {
@@ -689,6 +685,7 @@
       "notSet": "Нажмите, чтобы добавить горячую клавишу",
       "reset": "Сбросить по умолчанию",
       "doubleTap": "Двойное нажатие",
+      "toggleTalkmateBar": "Показать или скрыть TalkMate Bar",
       "pasteLastDictation": "Вставить последнюю диктовку",
       "pasteLastClipboard": "Вставить последнее из буфера обмена",
       "copy": "Копировать",

@@ -213,16 +213,12 @@
     "writeForMe": "代わりに書く…"
   },
   "talkmateBar": {
-    "hold": "{{key}} を長押しして音声入力",
-    "press": "{{key}} を押して音声入力",
-    "doubleTap": "{{key}} を2回押して音声入力",
-    "dictate": "音声入力",
     "addVoiceShortcut": "ショートカットを追加",
     "voiceShortcuts": "ショートカット",
+    "recent": "最近の項目",
     "recentDictations": "最近の音声入力",
-    "noRecentDictations": "音声入力はまだありません",
+    "noRecent": "最近の項目はありません",
     "clipboard": "クリップボード",
-    "noClipboard": "まだ何もコピーされていません",
     "clipboardDeleted": "クリップボードから削除しました"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "クリックしてホットキーを追加",
       "reset": "デフォルトに戻す",
       "doubleTap": "2回押し",
+      "toggleTalkmateBar": "TalkMate Bar の表示／非表示",
       "pasteLastDictation": "最後の音声入力を貼り付け",
       "pasteLastClipboard": "最後にコピーした項目を貼り付け",
       "copy": "コピー",

@@ -217,16 +217,12 @@
     "writeForMe": "כתוב בשבילי…"
   },
   "talkmateBar": {
-    "hold": "החזיקו את {{key}} כדי להכתיב",
-    "press": "הקישו {{key}} כדי להכתיב",
-    "doubleTap": "הקישו פעמיים על {{key}} כדי להכתיב",
-    "dictate": "הכתבה",
     "addVoiceShortcut": "הוספת קיצור",
     "voiceShortcuts": "קיצורים",
+    "recent": "אחרונים",
     "recentDictations": "הכתבות אחרונות",
-    "noRecentDictations": "אין עדיין הכתבות",
+    "noRecent": "עדיין אין פריטים אחרונים",
     "clipboard": "לוח העריכה",
-    "noClipboard": "עדיין לא הועתק דבר",
     "clipboardDeleted": "נמחק מלוח העריכה"
   },
   "usage": {
@@ -680,6 +676,7 @@
       "notSet": "לחצו להוספת קיצור מקשים",
       "reset": "איפוס לברירת המחדל",
       "doubleTap": "הקשה כפולה",
+      "toggleTalkmateBar": "הצגה או הסתרה של סרגל TalkMate",
       "pasteLastDictation": "הדבקת ההכתבה האחרונה",
       "pasteLastClipboard": "הדבקת הפריט האחרון בלוח",
       "copy": "העתקה",

@@ -213,16 +213,12 @@
     "writeForMe": "Schrijf voor mij…"
   },
   "talkmateBar": {
-    "hold": "Houd {{key}} ingedrukt om te dicteren",
-    "press": "Druk op {{key}} om te dicteren",
-    "doubleTap": "Tik twee keer op {{key}} om te dicteren",
-    "dictate": "Dicteren",
     "addVoiceShortcut": "Afkorting toevoegen",
     "voiceShortcuts": "Afkortingen",
+    "recent": "Recent",
     "recentDictations": "Recente dictaten",
-    "noRecentDictations": "Nog geen dictaten",
+    "noRecent": "Nog geen recente items",
     "clipboard": "Klembord",
-    "noClipboard": "Nog niets gekopieerd",
     "clipboardDeleted": "Verwijderd van klembord"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Klik om een sneltoets toe te voegen",
       "reset": "Standaard herstellen",
       "doubleTap": "Twee keer tikken",
+      "toggleTalkmateBar": "TalkMate Bar tonen of verbergen",
       "pasteLastDictation": "Laatste dictaat plakken",
       "pasteLastClipboard": "Laatste klemborditem plakken",
       "copy": "Kopiëren",

@@ -626,6 +626,59 @@ test("Paste and send opens the Pasting section", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Pasting" })).toBeVisible();
 });
 
+for (const [platform, hold, label] of [
+  ["windows", "alt_left", "Left Alt"],
+  ["macos", "option", "⌥ Opt"],
+] as const) {
+  test(
+    `the TalkMate Bar switch and hotkey share the General setting on ${platform}`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await setHotkeys(page, {
+        push_to_talk: [hold],
+        toggle_talkmate_bar: [`${hold}+b`],
+      });
+      await openSettings(page, platform);
+      const visibility = page.getByRole("switch", {
+        name: "Show between dictations",
+      });
+      await expect(visibility).toBeChecked();
+      await visibility.click();
+      await expect(page.getByText("Screen edge")).toHaveCount(0);
+
+      await page
+        .getByRole("combobox", { name: "Search settings" })
+        .fill("bar hotkey");
+      await page.keyboard.press("Enter");
+      const row = page.getByRole("group", {
+        name: "Show or hide TalkMate Bar",
+      });
+      await expect(row.locator("kbd")).toHaveText([label, "B"]);
+      await expect(row.getByRole("switch")).not.toBeChecked();
+      await expect(
+        row.getByRole("button", { name: "Remove hotkey" }),
+      ).toHaveCount(1);
+      await row.getByRole("switch").click();
+      await expect(row.getByRole("switch")).toBeChecked();
+      await page.getByRole("button", { name: "General", exact: true }).click();
+      await expect(visibility).toBeChecked();
+      await expect(
+        page.getByText("Screen edge", { exact: true }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          (window as any).settingsSearchTest.calls
+            .filter(
+              ([command]: [string]) =>
+                command === "change_show_talkmate_bar_setting",
+            )
+            .map(([, args]: [string, { enabled: boolean }]) => args.enabled),
+        ),
+      ).toEqual([false, true]);
+    },
+  );
+}
+
 test("Write for me is found by name and sits below the dictation shortcuts", async ({
   page,
 }) => {

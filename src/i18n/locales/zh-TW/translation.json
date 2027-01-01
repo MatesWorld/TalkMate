@@ -213,16 +213,12 @@
     "writeForMe": "幫我寫…"
   },
   "talkmateBar": {
-    "hold": "按住 {{key}} 開始聽寫",
-    "press": "按 {{key}} 開始聽寫",
-    "doubleTap": "連按兩下 {{key}} 開始聽寫",
-    "dictate": "聽寫",
     "addVoiceShortcut": "加入快捷詞組",
     "voiceShortcuts": "快捷詞組",
+    "recent": "最近項目",
     "recentDictations": "最近的聽寫",
-    "noRecentDictations": "尚無聽寫",
+    "noRecent": "尚無最近項目",
     "clipboard": "剪貼簿",
-    "noClipboard": "尚未複製任何內容",
     "clipboardDeleted": "已從剪貼簿刪除"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "按一下以加入快速鍵",
       "reset": "重設為預設值",
       "doubleTap": "連按兩下",
+      "toggleTalkmateBar": "顯示或隱藏 TalkMate Bar",
       "pasteLastDictation": "貼上上一次聽寫",
       "pasteLastClipboard": "貼上最近複製的內容",
       "copy": "複製",

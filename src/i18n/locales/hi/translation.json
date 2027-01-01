@@ -213,16 +213,12 @@
     "writeForMe": "मेरे लिए लिखें…"
   },
   "talkmateBar": {
-    "hold": "बोलकर लिखने के लिए {{key}} दबाए रखें",
-    "press": "बोलकर लिखने के लिए {{key}} दबाएँ",
-    "doubleTap": "बोलकर लिखने के लिए {{key}} दो बार दबाएँ",
-    "dictate": "बोलकर लिखें",
     "addVoiceShortcut": "शॉर्टकट जोड़ें",
     "voiceShortcuts": "शॉर्टकट",
+    "recent": "हाल के आइटम",
     "recentDictations": "हाल के डिक्टेशन",
-    "noRecentDictations": "अभी कोई डिक्टेशन नहीं",
+    "noRecent": "अभी कोई हाल का आइटम नहीं है",
     "clipboard": "क्लिपबोर्ड",
-    "noClipboard": "अभी कुछ कॉपी नहीं किया गया",
     "clipboardDeleted": "क्लिपबोर्ड से हटाया गया"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "हॉटकी जोड़ने के लिए क्लिक करें",
       "reset": "डिफ़ॉल्ट पर रीसेट करें",
       "doubleTap": "दो बार दबाएँ",
+      "toggleTalkmateBar": "TalkMate Bar दिखाएँ या छिपाएँ",
       "pasteLastDictation": "पिछला डिक्टेशन पेस्ट करें",
       "pasteLastClipboard": "क्लिपबोर्ड की पिछली चीज़ पेस्ट करें",
       "copy": "कॉपी करें",

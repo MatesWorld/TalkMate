@@ -1079,6 +1079,15 @@ pub struct RewritePreset {
 }
 
 #[uniffi::export]
+pub fn writing_models(
+    provider: String,
+    offered: Vec<String>,
+    standard: Option<String>,
+) -> Vec<String> {
+    talkmate_core::rewrite::writing_models(&provider, &offered, standard.as_deref())
+}
+
+#[uniffi::export]
 pub fn rewrite_presets() -> Vec<RewritePreset> {
     talkmate_core::rewrite::PRESETS
         .iter()

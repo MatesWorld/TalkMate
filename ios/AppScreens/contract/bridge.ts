@@ -297,6 +297,7 @@ export const APIChoice = z.object({
   cleanupModels: z.record(z.string(), z.string()),
   usesSmart: z.boolean(),
   usesRealtime: z.boolean(),
+  writing: APIProvider.nullable(),
 });
 
 /**

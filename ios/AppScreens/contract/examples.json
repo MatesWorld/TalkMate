@@ -948,7 +948,8 @@
               "claude": "claude-haiku"
             },
             "usesSmart": false,
-            "usesRealtime": false
+            "usesRealtime": false,
+            "writing": "openai"
           },
           "saved": [
             "openai"
@@ -2125,7 +2126,8 @@
             "claude": "claude-haiku"
           },
           "usesSmart": false,
-          "usesRealtime": false
+          "usesRealtime": false,
+          "writing": "openai"
         },
         "saved": [
           "openai"

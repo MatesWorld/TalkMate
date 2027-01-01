@@ -84,23 +84,51 @@ enum PersonalAPI {
         case rewrite(String)
     }
 
-    enum WritingError: Error { case needsChatModel }
+    static var writingProvider: CloudCleanup? {
+        savedChoice.writingProvider(connected: ChatGPT.connected, saved: APIKeys.saved,
+                                    pausedUntil: ChatGPT.pausedUntil, needsSignIn: ChatGPT.needsSignIn)
+    }
+
+    enum WritingRoute {
+        case computer(ReachedComputer, provider: String, models: [String?])
+        case device(CloudCleanup)
+    }
+
+    static func writingRoute() async -> WritingRoute? {
+        if let computer = await ComputerLink.shared.reached(), computer.status.hasWritingAccount {
+            guard let route = computer.status.writingChoice else { return nil }
+            return .computer(computer, provider: route.provider, models: route.models)
+        }
+        return writingProvider.map(WritingRoute.device)
+    }
 
     static func rewrite(_ text: String, instructions: String) async throws -> String {
         let task = TextTask.rewrite(instructions)
-        if let computer = await ComputerLink.shared.reached() {
-            guard case let .chat(provider, model) = computer.status.cleanupChoice else { throw WritingError.needsChatModel }
+        guard let route = await writingRoute() else { throw APIFailure.key }
+        SignedListStore.useSaved()
+        switch route {
+        case .computer(let computer, let provider, let models):
             return try await turns(text, task: task) { calls, instructions, input in
-                let body = ComputerRequest.text(provider: provider, model: model, instructions: instructions, input: input)
-                let reply: ComputerRequest.Generated = try calls.send(computer, "/v1/text", body)
-                SharedContainer.record(.cleanup(provider: provider, model: model, reported: reply.usage,
-                                                instructions: instructions, input: input, output: reply.text))
-                return reply.text
+                for model in models {
+                    let body = ComputerRequest.text(provider: provider, model: model, instructions: instructions, input: input)
+                    do {
+                        let reply: ComputerRequest.Generated = try calls.send(computer, "/v1/text", body)
+                        SharedContainer.record(.cleanup(provider: provider, model: model, reported: reply.usage,
+                                                        instructions: instructions, input: input, output: reply.text))
+                        return reply.text
+                    } catch ComputerProblem.unknownModel { continue }
+                }
+                throw ComputerProblem.unknownModel
             }.0
+        case .device(.api(let api)):
+            let models = CloudModels.current(api).forWriting(provider: api.serverID)
+            return try await generate(text, task: task, with: api, models: models).0
+        case .device(.chatGPT):
+            // API-key speed tiers do not establish subscription support.
+            let models = ChatGPT.models?.forWriting(provider: ChatGPTPlan.provider)
+                ?? CloudModels.current(.openai).forWriting(provider: ChatGPTPlan.provider).map { APIModel($0.id, $0.name) }
+            return try await ChatGPT.generate(text, task: task, models: models).0
         }
-        let api = choice
-        guard let provider = api.cloudCleanup else { throw WritingError.needsChatModel }
-        return try await generate(text, task: task, with: provider, choice: api).0
     }
 
     /// The choice as saved, whether or not its keys are there.
@@ -203,16 +231,20 @@ enum PersonalAPI {
     /// AI Text Cleanup with `provider`, under TalkMate's own rules (`core/`), as a plan's chat model
     /// cleans on the computer.
     private static func generate(_ raw: String, task: TextTask,
-                                 with provider: APIProvider, model: APIModel) async throws -> (String, CleanupOutcome) {
+                                 with provider: APIProvider, models: [APIModel]) async throws -> (String, CleanupOutcome) {
         guard let key = APIKeys.key(provider) else { throw APIFailure.key }
         return try await noting {
             try await turns(raw, task: task) { calls, instructions, input in
-                let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
-                let (data, status) = try calls.send(urlRequest(request))
-                let reply = try APIReply.cleanupReply(provider, status: status, body: data)
-                SharedContainer.record(.cleanup(provider: provider.serverID, model: model.id, reported: reply.usage,
-                                                instructions: instructions, input: input, output: reply.text))
-                return reply.text
+                for model in models {
+                    let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
+                    let (data, status) = try calls.send(urlRequest(request))
+                    if APIReply.modelUnavailable(status: status, body: data) { continue }
+                    let reply = try APIReply.cleanupReply(provider, status: status, body: data)
+                    SharedContainer.record(.cleanup(provider: provider.serverID, model: model.id, reported: reply.usage,
+                                                    instructions: instructions, input: input, output: reply.text))
+                    return reply.text
+                }
+                throw APIFailure.failed
             }
         }
     }
@@ -228,9 +260,10 @@ enum PersonalAPI {
                                  choice: PersonalAPIChoice) async throws -> (String, CleanupOutcome) {
         switch cleanup {
         case .api(let provider):
-            try await generate(raw, task: task, with: provider, model: choice.cleanupModel(for: provider))
+            return try await generate(raw, task: task, with: provider, models: [choice.cleanupModel(for: provider)])
         case .chatGPT:
-            try await ChatGPT.generate(raw, task: task, model: ChatGPT.model(choice).id)
+            let model = ChatGPT.model(choice)
+            return try await ChatGPT.generate(raw, task: task, models: [APIModel(model.id, model.name)])
         }
     }
 

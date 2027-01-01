@@ -1,7 +1,7 @@
 import SwiftUI
 import TalkMateCore
 
-/// Settings › API keys: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
+/// Settings › Your AI: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
 /// says what uses each. The model pickers choose what a key is used for. The keys live in this
 /// device's Keychain and are never shown again once saved. A build that offers it also connects
 /// and disconnects the user's ChatGPT plan here.
@@ -9,6 +9,7 @@ struct APIKeysView: View {
     /// The providers with a key saved, and what this device uses them for, read once the page shows.
     @State private var keys: Set<APIProvider> = []
     @State private var choice = PersonalAPIChoice()
+    @State private var writing: CloudCleanup?
     @State private var failure = PersonalAPI.lastFailure
     @State private var removing: APIProvider?
 
@@ -16,7 +17,7 @@ struct APIKeysView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if ChatGPT.offered { ChatGPTAccountCard() }
-                SettingsCard("Keys") {
+                SettingsCard("API keys") {
                     ForEach(APIProvider.allCases) { provider in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -48,7 +49,7 @@ struct APIKeysView: View {
             .readableWidth()
         }
         .canvasBackground()
-        .navigationTitle("API keys")
+        .navigationTitle("Your AI")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: APIKeys.changed).receive(on: RunLoop.main)) { _ in refresh() }
@@ -62,6 +63,13 @@ struct APIKeysView: View {
     }
 
     private func use(of provider: APIProvider) -> String {
+        if writing == .api(provider) {
+            let speech = choice.speech == provider
+            let cleanup = choice.usesCombined ? speech : choice.cleanup == provider
+            if speech && cleanup { return "Speech, cleanup and writing" }
+            if speech { return "Speech and writing" }
+            return cleanup ? "Cleanup and writing" : "Writing"
+        }
         if choice.usesSmart { return provider == .gemini ? "Used for speech and cleanup" : "Not in use" }
         if choice.usesRealtime { return provider == .openai ? "Used for speech and cleanup" : "Not in use" }
         let uses = choice.uses(of: provider).map(\.rawValue)
@@ -71,6 +79,7 @@ struct APIKeysView: View {
     private func refresh() {
         keys = APIKeys.saved
         choice = PersonalAPI.choice
+        writing = PersonalAPI.writingProvider
         failure = PersonalAPI.lastFailure
     }
 }

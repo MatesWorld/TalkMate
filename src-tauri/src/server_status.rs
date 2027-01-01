@@ -22,6 +22,8 @@ pub struct AiModelsStatus {
     pub(crate) prompts: talkmate_core::cleanup::chat::ServerPrompts,
     #[serde(default)]
     pub cloud: Option<CloudSettings>,
+    #[serde(default)]
+    pub can_write: bool,
     /// The name of the computer that runs these models.
     pub computer: String,
     /// What that computer runs: "Windows", "macOS", "Linux".
@@ -364,6 +366,54 @@ pub const TALKMATE_MODELS: [&str; 5] = [
 ];
 
 impl AiModelsStatus {
+    /// Use the active connection, never an unrelated CLI sign-in discovered on the computer.
+    pub(crate) fn writing_provider(&self, previous: Option<&str>) -> Option<&TextProvider> {
+        let route = self.cloud.as_ref().and_then(|cloud| cloud.route(None));
+        let speech = route.map(crate::settings::CloudSpeech::id);
+        let combined = self
+            .cloud
+            .as_ref()
+            .is_some_and(|cloud| cloud.combined(route));
+        let ready = |id: &str| {
+            self.text.iter().find(|p| {
+                p.id == id
+                    && p.kind == ProviderKind::Chat
+                    && p.ready
+                    && !(self.linked && id.ends_with("_api"))
+            })
+        };
+        // Resolve the account before checking readiness. A temporary outage
+        // must not redirect a later request to another account or paid key.
+        let cleanup = self
+            .cleanup
+            .as_ref()
+            .filter(|c| c.kind == ProviderKind::Chat);
+        if combined && !self.linked {
+            return speech.and_then(ready);
+        }
+        if let Some(choice) = cleanup {
+            return if choice.ready {
+                ready(&choice.provider)
+            } else {
+                None
+            };
+        }
+        if self.linked {
+            return None;
+        }
+        if let Some(id) = speech.or(previous) {
+            return ready(id);
+        }
+        // Codex and Antigravity have isolated sign-ins. Claude Code can be
+        // signed in outside TalkMate, so only use it when chosen here.
+        self.text.iter().find(|p| {
+            p.ready
+                && p.kind == ProviderKind::Chat
+                && (matches!(p.id.as_str(), "chatgpt" | "codex" | "antigravity")
+                    || p.id.ends_with("_api"))
+        })
+    }
+
     /// Marks the models TalkMate's lists show (`talkmate`): those in
     /// [`TALKMATE_MODELS`], and each model newer than a marked one, however
     /// many steps newer. A model an older server marked stays marked.

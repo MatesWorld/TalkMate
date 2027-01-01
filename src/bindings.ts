@@ -1574,7 +1574,7 @@ answered_new_models?: string[] | null }
  * Everything the AI Models screen shows: the server's status, and whose
  * models these are. The windows get each new one as an event.
  */
-export type AiModelsStatus = { cloud?: CloudSettings | null;
+export type AiModelsStatus = { cloud?: CloudSettings | null; can_write?: boolean;
 /**
  * The name of the computer that runs these models.
  */

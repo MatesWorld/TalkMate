@@ -247,6 +247,10 @@ public struct ComputerStatus: Decodable, Equatable, Sendable {
         /// `chat` for a plan or an API provider, `completion` for the computer's own text models.
         public let kind: String
         public let ready: Bool
+        struct Model: Decodable, Equatable, Sendable { let id: String }
+        let models: [Model]?
+        let defaultModel: String?
+        enum CodingKeys: String, CodingKey { case id, name, kind, ready, models, defaultModel = "default_model" }
     }
 
     struct Cloud: Decodable, Equatable, Sendable {
@@ -519,6 +523,7 @@ public enum ComputerProblem: Error, Equatable, Sendable {
     /// Only the computer's owner can do this, such as choose an API provider.
     case ownerOnly
     case modelInUse
+    case unknownModel
     case other
 
     public init(body: Data) {
@@ -530,6 +535,7 @@ public enum ComputerProblem: Error, Equatable, Sendable {
         case "wrong_code", "too_many_tries": self = .wrongCode
         case "wrong_key": self = .wrongKey
         case "owner_only": self = .ownerOnly
+        case "unknown_model": self = .unknownModel
         default: self = .other
         }
     }

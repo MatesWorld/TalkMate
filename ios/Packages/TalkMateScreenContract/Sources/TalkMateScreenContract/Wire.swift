@@ -547,8 +547,10 @@ public enum Wire {
         public var cleanupModels: [String: String]
         public var usesSmart: Bool
         public var usesRealtime: Bool
+        @Null public var writing: APIProvider?
         public init(speech: APIProvider?, live: Bool, geminiMode: GeminiMode, openaiRealtime: Bool, cleanup: APIProvider?,
-                    cleanupModels: [String: String], usesSmart: Bool, usesRealtime: Bool) {
+                    cleanupModels: [String: String], usesSmart: Bool, usesRealtime: Bool, writing: APIProvider? = nil) {
+            self.writing = writing
             (self.speech, self.live, self.geminiMode, self.openaiRealtime) = (speech, live, geminiMode, openaiRealtime)
             (self.cleanup, self.cleanupModels, self.usesSmart, self.usesRealtime) = (cleanup, cleanupModels, usesSmart, usesRealtime)
         }

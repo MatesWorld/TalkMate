@@ -1064,8 +1064,8 @@
     "send": "Skriv",
     "replace": "Erstat",
     "notice": {
-      "needsModel": "Skriv for mig kræver en AI-model, der følger instruktioner. Vælg en til Cleanup i Indstillinger → AI-modeller.",
-      "notReady": "Cleanup-modellen er ikke klar. Tjek den i Indstillinger → AI-modeller.",
+      "needsModel": "Tilknyt et abonnement eller tilføj en API-nøgle i Indstillinger.",
+      "notReady": "Din AI-udbyder er ikke klar. Prøv igen.",
       "failed": "Det virkede ikke. Prøv igen.",
       "unclear": "Svaret var uklart, så intet blev ændret. Prøv igen.",
       "notHeard": "Det kunne ikke høres. Tryk på tastaturgenvejen, og prøv igen.",

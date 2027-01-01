@@ -224,7 +224,6 @@ for (const platform of ["macos", "windows"]) {
       "Push to talk",
       "Hands-free",
       "Draw",
-      "Write for me",
       "Cancel",
       "Stop phrase",
       "Show or hide TalkMate Bar",

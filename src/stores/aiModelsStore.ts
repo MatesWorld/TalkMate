@@ -30,6 +30,9 @@ export const useAiModelsStore = create<AiModelsStore>(() => ({
   wantedChanges: 0,
 }));
 
+export const useCanWrite = () =>
+  useAiModelsStore(({ status }) => status?.can_write === true);
+
 /** Settles once the models' status is as `wanted` says, or after
     `withinMs`. */
 export function untilAiModels(

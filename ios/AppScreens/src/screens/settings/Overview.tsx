@@ -54,7 +54,7 @@ export function Overview() {
         />
         <NavRow
           icon="lock-closed"
-          title="API keys"
+          title="Your AI"
           value={savedKeysSummary(settings.data.savedKeys)}
           onPress={() => nav.open('apiKeys')}
         />

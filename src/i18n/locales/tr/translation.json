@@ -1064,8 +1064,8 @@
     "send": "Yaz",
     "replace": "Değiştir",
     "notice": {
-      "needsModel": "Benim için yaz, talimatları izleyen bir yapay zekâ modeli gerektirir. Ayarlar → Yapay Zekâ Modelleri bölümünde Cleanup için bir model seç.",
-      "notReady": "Cleanup modeli hazır değil. Ayarlar → Yapay Zekâ Modelleri bölümünden kontrol et.",
+      "needsModel": "Ayarlardan bir abonelik bağlayın veya API anahtarı ekleyin.",
+      "notReady": "Yapay zekâ sağlayıcınız henüz hazır değil. Tekrar deneyin.",
       "failed": "Olmadı. Tekrar dene.",
       "unclear": "Yanıt net değildi, bu yüzden hiçbir şey değiştirilmedi. Tekrar dene.",
       "notHeard": "Hiçbir şey duyulmadı. Klavye kısayoluna basıp tekrar deneyin.",

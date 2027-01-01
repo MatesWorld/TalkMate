@@ -38,8 +38,13 @@ const search = (query: string, context: Partial<SettingsSearchContext> = {}) =>
     settings: null,
     modelsElsewhere: false,
     canPickLanguages: true,
+    canWrite: true,
     ...context,
   }).map((item) => translate(item.labelKey));
+
+assert.deepEqual(search("write for me", { canWrite: false }), []);
+assert.ok(search("write for me").includes("Write for me"));
+assert.ok(search("write for me").includes("Screen text in Write for me"));
 
 // Every row and category label exists in English.
 for (const item of SETTINGS_SEARCH_ITEMS) {

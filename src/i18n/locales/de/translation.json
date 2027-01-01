@@ -1064,8 +1064,8 @@
     "send": "Schreiben",
     "replace": "Ersetzen",
     "notice": {
-      "needsModel": "„Für mich schreiben“ braucht ein KI-Modell, das Anweisungen befolgt. Wähle eines für Cleanup unter Einstellungen → KI-Modelle.",
-      "notReady": "Das Cleanup-Modell ist nicht bereit. Prüfe es unter Einstellungen → KI-Modelle.",
+      "needsModel": "Verbinde in den Einstellungen ein Abo oder füge einen API-Schlüssel hinzu.",
+      "notReady": "Dein KI-Anbieter ist noch nicht bereit. Versuche es erneut.",
       "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
       "unclear": "Die Antwort war nicht eindeutig, deshalb wurde nichts geändert. Versuch es noch einmal.",
       "notHeard": "Das war nicht zu verstehen. Drücke das Tastenkürzel und versuche es noch einmal.",

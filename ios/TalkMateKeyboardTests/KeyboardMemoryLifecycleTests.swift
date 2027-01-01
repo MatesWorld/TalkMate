@@ -361,6 +361,23 @@ struct EmojiKeyboardTests {
 
 @MainActor
 struct RecentsTests {
+    @Test func pasteReminderChecksTheNextCopyOnlyAfterSettingsOpens() throws {
+        let suite = "Recents.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tracker = KeyboardClipboardTracker(defaults: defaults)
+        let reminder = try #require(SetupLink(url: SetupLink.pasteSettings.url))
+        let next = KeyboardPasteboardSnapshot(changeCount: 2, hasStrings: true, hasURLs: false, types: ["public.utf8-plain-text"])
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0, refused: true))
+        reminder.settingsOpened(false, changeCount: 1, clipboard: tracker)
+        SetupLink.fullAccess.settingsOpened(true, changeCount: 1, clipboard: tracker)
+        #expect(!tracker.mayReadSharedCopy(next))
+        reminder.settingsOpened(true, changeCount: 1, clipboard: tracker)
+        #expect(!tracker.pastesWithoutAsking)
+        #expect(tracker.mayReadSharedCopy(next))
+        #expect(!tracker.mayReadSharedCopy(next))
+    }
+
     @Test func aCopyCapturedForSyncIsNotReadAgainWhenRecentsOpens() throws {
         let suite = "Recents.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))

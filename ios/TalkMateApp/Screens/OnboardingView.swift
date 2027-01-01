@@ -800,7 +800,7 @@ private struct PasteSetupPage: View {
         let change = UIPasteboard.general.changeCount
         openingSettings = true
         openURL(url) { accepted in
-            if accepted { KeyboardPreferences.clipboard.beganPasteSetup(changeCount: change) }
+            SetupLink.pasteSettings.settingsOpened(accepted, changeCount: change)
             // On iPad, Settings can open alongside TalkMate without backgrounding it.
             if accepted, openingSettings { finish() }
             openingSettings = false

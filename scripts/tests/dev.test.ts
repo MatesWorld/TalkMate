@@ -147,17 +147,25 @@ test("previews reuse verified model files without linking or writing to the inst
     const installed = join(path, "installed");
     mkdirSync(installed);
     const good = {
+      id: "main",
+      kind: "speech" as const,
       file: "model.gguf",
       recommended: true,
       bytes: 5,
       sha256: digest("model"),
     };
     const wrong = { ...good, file: "wrong.gguf" };
-    const optional = { ...good, file: "extra.gguf", recommended: false };
+    const optional = {
+      ...good,
+      id: "extra",
+      file: "extra.gguf",
+      recommended: false,
+      sha256: digest("extra"),
+    };
     const original = join(installed, good.file);
     writeFileSync(original, "model");
     writeFileSync(join(installed, wrong.file), "other");
-    writeFileSync(join(installed, optional.file), "model");
+    writeFileSync(join(installed, optional.file), "extra");
     const one = join(path, "dev-1");
     const two = join(path, "dev-2");
     await seedModels(
@@ -167,7 +175,7 @@ test("previews reuse verified model files without linking or writing to the inst
       one,
     );
     expect(existsSync(join(one, wrong.file))).toBe(false);
-    expect(existsSync(join(one, optional.file))).toBe(false);
+    expect(readFileSync(join(one, optional.file), "utf8")).toBe("extra");
     expect(statSync(original).nlink).toBe(1);
     await seedModels([good], installed, cache, two);
     rmSync(join(one, good.file));

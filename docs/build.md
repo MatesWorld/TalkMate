@@ -72,9 +72,15 @@ bun run dev:desktop
 
 To compare two desktop features, open the second thread and choose **Open side by side** (`bun run dev:compare`). Choose **Preview desktop** in the thread you want to keep to return to one window.
 
-Each checkout has its own settings, history, credentials and speech service. The last preview you select gets **Ctrl+Shift+F9** for Push to talk. Switching to another preview releases the first one's microphone and models after any current dictation. Close the window or press Ctrl+C to stop. Your regular TalkMate keeps its hotkeys.
+The first time you preview a new checkout, it takes a private copy of your dictations, recordings, screenshots, notes, Vocabulary, Shortcuts and everyday preferences, including your settings for apps and websites. Changes and deletions stay in that checkout. Opening it again keeps your test edits. Existing previews keep their data. Without an installed TalkMate, a preview starts empty.
 
-The first build can take several minutes. Later previews reuse matching builds and packages. Interface edits refresh live. Native edits rebuild the affected code. The launcher can copy the two recommended models from the installed app into a separate development cache after checking their contents. You can also choose models in Settings or open Setup Assistant from Help.
+Each preview runs its own speech service. The launcher checks downloaded and imported models, including speech models from a newer signed list, and keeps a separate development copy for previews to reuse. Preview starts with local models, even if you normally dictate online. If a copied setup has no usable speech model, Setup Assistant downloads one on first launch.
+
+Connect online providers separately in Settings. Each checkout has its own Claude Code login. Sign-ins, API keys, paired devices and the Clipboard list stay out of the copy.
+
+Select the preview you want to test, click a text field in any app, then hold **Ctrl+Shift+F9** to dictate. Your everyday TalkMate keeps its hotkeys. Typed Shortcuts and the TalkMate Bar start off in Preview so the two apps can run together. Switching previews releases the first one's microphone and models after any current dictation. Close the window or press Ctrl+C to stop.
+
+The first build can take several minutes. Later previews reuse matching builds and packages. Interface edits refresh live. Native edits rebuild the affected code. You can choose models in Settings or open Setup Assistant from Help.
 
 `bun run tauri dev` uses this launcher too. Pass Tauri options, such as `bun run tauri dev --no-watch`, to use the standard CLI with its fixed port and regenerate `src/bindings.ts`. Local previews never install official updates.
 

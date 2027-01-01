@@ -2,6 +2,7 @@
 //! entire field and edit a selection directly participate. A failed check is
 //! permanent: after an attempted write even a timeout could mean it went in.
 use super::{FocusedInsertionSnapshot, FocusedTextSelection, TextInsertionFormatter};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -20,8 +21,9 @@ pub(super) trait Editor: Send {
         Some(text)
     }
     fn read(&self) -> Option<Buffer>;
-    fn select(&self, range: FocusedTextSelection) -> bool;
-    fn replace(&self, expected: &Buffer, text: &str) -> bool;
+    /// Call `permit` after all native reads, immediately before each write.
+    fn select(&self, range: FocusedTextSelection, permit: &dyn Fn() -> bool) -> bool;
+    fn replace(&self, expected: &Buffer, text: &str, permit: &dyn Fn() -> bool) -> bool;
 }
 
 struct Range {
@@ -70,21 +72,21 @@ impl Range {
         self.editor.read().as_ref() == Some(&self.expected)
     }
 
-    fn select(&mut self, selection: FocusedTextSelection) -> bool {
+    fn select(&mut self, selection: FocusedTextSelection, permit: &dyn Fn() -> bool) -> bool {
         if self.expected.selection == selection {
             return self.intact();
         }
         if !self.intact() {
             return false;
         }
-        if !self.editor.select(selection) {
+        if !self.editor.select(selection, permit) {
             return false;
         }
         self.expected.selection = selection;
         self.intact()
     }
 
-    fn change(&mut self, next: &str, restoring: bool, current: impl Fn() -> bool) -> bool {
+    fn change(&mut self, next: &str, restoring: bool, permit: impl Fn() -> bool) -> bool {
         let start = self.original.location;
         let old = self.shown.as_deref().unwrap_or(&self.context.selected_text);
         let changes = edits(old, next);
@@ -94,10 +96,8 @@ impl Range {
                 location,
                 length: edit.length,
             };
-            if !current()
-                || !self.select(selection)
-                || !current()
-                || !self.editor.replace(&self.expected, &edit.text)
+            if !self.select(selection, &permit)
+                || !self.editor.replace(&self.expected, &edit.text, &permit)
             {
                 return false;
             }
@@ -125,7 +125,7 @@ impl Range {
             location: start + next.encode_utf16().count(),
             length: 0,
         };
-        if !current() || !self.select(if restoring { self.original } else { caret }) {
+        if !self.select(if restoring { self.original } else { caret }, &permit) {
             return false;
         }
         self.shown = Some(next.to_owned());
@@ -259,7 +259,20 @@ impl Drafts {
         if !current() {
             return;
         }
-        if !range.change(&next, false, current) {
+        let attempted = Cell::new(false);
+        let changed = range.change(&next, false, || {
+            if !current() {
+                return false;
+            }
+            attempted.set(true);
+            true
+        });
+        if !changed {
+            // Stop can interrupt the field read. If no native write was
+            // attempted, keep the last known range for final delivery.
+            if !attempted.get() && !current() {
+                return;
+            }
             session.range = None;
         } else if first {
             session.first_shown = Some(Instant::now());
@@ -344,23 +357,37 @@ mod tests {
         ignores_writes: bool,
         clamps: bool,
         writes: Vec<String>,
+        stop_on_read: Option<std::sync::Weak<Drafts>>,
+        stop_before_replace: Option<std::sync::Weak<Drafts>>,
     }
 
     impl Editor for Arc<Mutex<Host>> {
         fn read(&self) -> Option<Buffer> {
-            let host = self.lock().unwrap();
+            let mut host = self.lock().unwrap();
+            if let Some(drafts) = host.stop_on_read.take() {
+                drafts.upgrade().unwrap().stop(8);
+            }
             host.focused.then(|| host.buffer.clone())
         }
-        fn select(&self, range: FocusedTextSelection) -> bool {
+        fn select(&self, range: FocusedTextSelection, permit: &dyn Fn() -> bool) -> bool {
             let mut host = self.lock().unwrap();
+            if !permit() {
+                return false;
+            }
             if !host.clamps {
                 host.buffer.selection = range;
             }
             true
         }
-        fn replace(&self, expected: &Buffer, text: &str) -> bool {
+        fn replace(&self, expected: &Buffer, text: &str, permit: &dyn Fn() -> bool) -> bool {
             let mut host = self.lock().unwrap();
             if &host.buffer != expected || !host.focused {
+                return false;
+            }
+            if let Some(drafts) = host.stop_before_replace.take() {
+                drafts.upgrade().unwrap().stop(8);
+            }
+            if !permit() {
                 return false;
             }
             host.writes.push(text.into());
@@ -394,6 +421,8 @@ mod tests {
             ignores_writes: false,
             clamps: false,
             writes: Vec::new(),
+            stop_on_read: None,
+            stop_before_replace: None,
         }));
         let snapshot = FocusedInsertionSnapshot {
             target_identifier: FocusedTextTargetIdentifier {
@@ -483,6 +512,28 @@ mod tests {
         assert_eq!(host.read().unwrap(), start);
         drafts.preview(8, "late", true);
         assert_eq!(host.read().unwrap(), start);
+    }
+
+    #[test]
+    fn stop_inside_a_preview_read_never_writes_or_blocks_the_first_paste() {
+        for at_replace in [false, true] {
+            let (drafts, host) = setup("");
+            let drafts = Arc::new(drafts);
+            drafts.preview(8, "Draft words here", false);
+            drafts.active.lock().unwrap().as_mut().unwrap().started -=
+                std::time::Duration::from_millis(300);
+            if at_replace {
+                host.lock().unwrap().stop_before_replace = Some(Arc::downgrade(&drafts));
+            } else {
+                host.lock().unwrap().stop_on_read = Some(Arc::downgrade(&drafts));
+            }
+            drafts.preview(8, "Draft words here", false);
+            assert_eq!(drafts.stopped_through.load(Ordering::Acquire), 8);
+            assert!(host.lock().unwrap().writes.is_empty());
+            assert!(drafts
+                .finish(8, "final", || true, |_, _, _| panic!())
+                .is_none());
+        }
     }
 
     #[test]

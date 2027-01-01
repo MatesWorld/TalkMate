@@ -1151,7 +1151,7 @@ impl super::draft::Editor for DraftEditor {
         Self::buffer(&field)
     }
 
-    fn select(&self, selection: FocusedTextSelection) -> bool {
+    fn select(&self, selection: FocusedTextSelection, permit: &dyn Fn() -> bool) -> bool {
         let Some(field) = self.field() else {
             return false;
         };
@@ -1164,23 +1164,33 @@ impl super::draft::Editor for DraftEditor {
             else {
                 return false;
             };
+            if !permit() {
+                return false;
+            }
             field.set_attribute_value(&CFString::from_static_str("AXSelectedTextRange"), &value)
                 == AXError::Success
         }
     }
 
-    fn replace(&self, expected: &super::draft::Buffer, text: &str) -> bool {
+    fn replace(
+        &self,
+        expected: &super::draft::Buffer,
+        text: &str,
+        permit: &dyn Fn() -> bool,
+    ) -> bool {
         let Some(field) = self.field() else {
             return false;
         };
         if numeric_input(&field) || Self::buffer(&field).as_ref() != Some(expected) {
             return false;
         }
+        let value = CFString::from_str(text);
+        if !permit() {
+            return false;
+        }
         unsafe {
-            field.set_attribute_value(
-                &CFString::from_static_str("AXSelectedText"),
-                &CFString::from_str(text),
-            ) == AXError::Success
+            field.set_attribute_value(&CFString::from_static_str("AXSelectedText"), &value)
+                == AXError::Success
         }
     }
 }

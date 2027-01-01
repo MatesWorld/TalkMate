@@ -213,16 +213,12 @@
     "writeForMe": "मेरे लिए लिखें…"
   },
   "talkmateBar": {
-    "hold": "बोलकर लिखने के लिए {{key}} दबाए रखें",
-    "press": "बोलकर लिखने के लिए {{key}} दबाएँ",
-    "doubleTap": "बोलकर लिखने के लिए {{key}} दो बार दबाएँ",
-    "dictate": "बोलकर लिखें",
     "addVoiceShortcut": "शॉर्टकट जोड़ें",
     "voiceShortcuts": "शॉर्टकट",
+    "recent": "हाल के आइटम",
     "recentDictations": "हाल के डिक्टेशन",
-    "noRecentDictations": "अभी कोई डिक्टेशन नहीं",
+    "noRecent": "अभी कोई हाल का आइटम नहीं है",
     "clipboard": "क्लिपबोर्ड",
-    "noClipboard": "अभी कुछ कॉपी नहीं किया गया",
     "clipboardDeleted": "क्लिपबोर्ड से हटाया गया"
   },
   "usage": {
@@ -305,8 +301,6 @@
     "streak_other": "लगातार {{count}} दिन",
     "streakTitle": "लगातार दिन",
     "best": "सर्वश्रेष्ठ {{count}}",
-    "less": "कम",
-    "more": "ज़्यादा",
     "moreActions": "और विकल्प",
     "undoAiEdit": "AI के बदलाव हटाएँ",
     "redoAiEdit": "AI के बदलाव फिर लागू करें",
@@ -463,10 +457,6 @@
           "set": "शॉर्टकट सेट नहीं हो सका: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "टकराव से बचने के लिए सिस्टम सेटिंग्स → कीबोर्ड में Fn/ग्लोब कुंजी दबाने पर “कुछ न करें” चुनें।"
-      },
-      "aiTextCleanupEnglishOnly": "अंग्रेज़ी के अलावा अन्य भाषाओं के डिक्टेशन छोड़ दिए जाते हैं।",
       "showDockIcon": "Dock में दिखाएँ",
       "keepRunningOnClose": "बंद करने पर भी चालू रखें",
       "automaticUpdates": "स्वचालित अपडेट",
@@ -491,8 +481,7 @@
         "description": "उन ऐप्स के लिए स्क्रीनशॉट से भी नाम पढ़ें जो अपना टेक्स्ट साझा नहीं करते।"
       },
       "realtimeScreenImage": {
-        "title": "सक्रिय विंडो की तस्वीर भेजें",
-        "description": "केवल GPT-Realtime-2.1 के साथ।"
+        "title": "सक्रिय विंडो की तस्वीर भेजें"
       },
       "showTalkmateBar": "TalkMate Bar हमेशा दिखाएँ",
       "barPosition": {
@@ -564,8 +553,7 @@
         "keep_playing": "चलने दें",
         "lower": "आवाज़ घटाएँ",
         "muffle": "आवाज़ दबाएँ",
-        "mute": "म्यूट करें",
-        "permission": "गायन को हल्का करने और बास बनाए रखने के लिए सिस्टम ऑडियो रिकॉर्ड करने दें। अनुमति के बिना TalkMate आवाज़ घटा देगा।"
+        "mute": "म्यूट करें"
       },
       "audioFeedback": {
         "label": "ऑडियो फ़ीडबैक"
@@ -601,62 +589,50 @@
         "view": "देखें",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "डिवाइस पर चलने वाले स्पीच रिकग्निशन मॉडल",
           "details": "Cohere Labs के Cohere Transcribe 2 और Cohere Transcribe 2 Nano। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल",
           "details": "FluidVoice का Fluid Speech Pro, जो NVIDIA Parakeet TDT 0.6B v3 और Moondream Parakeet Ultra पर बना है। CC BY 4.0 के तहत लाइसेंस प्राप्त।"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल (macOS)",
           "details": "Alibaba Cloud की Qwen टीम का Qwen3-ASR 1.7B। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल",
           "details": "Reson8 का Rumble 2 Flash, जो Qwen3-ASR 0.6B का फ़ाइन-ट्यून है। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "MiniDictate के योगदानकर्ताओं का MiniDictate 01, जो “Superwhisper” के “S1-mini” का फ़ाइन-ट्यून है और Qwen3-0.6B पर आधारित है। S1-mini की नामकरण शर्त के साथ Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "Superwhisper का S1-mini, जो Qwen3-0.6B पर आधारित है। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "Promethic Labs का Emberon-2, जो Liquid AI के LFM2.5-350M का डिक्टेशन सुधार के लिए फ़ाइन-ट्यून है। LFM Open License v1.0 के तहत लाइसेंस प्राप्त।"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन इंजन (macOS)",
           "details": "कॉपीराइट FluidInference के योगदानकर्ता। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "लोकल AI इन्फ़रेंस रनटाइम",
           "details": "कॉपीराइट llama.cpp के योगदानकर्ता। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "आवाज़ की गतिविधि पहचानने वाला मॉडल",
           "details": "कॉपीराइट Silero Team। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "लोकल स्पीच रिकग्निशन रनटाइम",
           "details": "कॉपीराइट transcribe.cpp के लेखक। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate में इस्तेमाल हुआ ओपन-सोर्स सॉफ़्टवेयर",
           "details": "कॉपीराइट CJ Pais और योगदानकर्ता। MIT License के तहत लाइसेंस प्राप्त।",
           "button": "GitHub पर देखें"
         },
@@ -671,6 +647,7 @@
       "notSet": "हॉटकी जोड़ने के लिए क्लिक करें",
       "reset": "डिफ़ॉल्ट पर रीसेट करें",
       "doubleTap": "दो बार दबाएँ",
+      "toggleTalkmateBar": "TalkMate Bar दिखाएँ या छिपाएँ",
       "pasteLastDictation": "पिछला डिक्टेशन पेस्ट करें",
       "pasteLastClipboard": "क्लिपबोर्ड की पिछली चीज़ पेस्ट करें",
       "copy": "कॉपी करें",
@@ -713,12 +690,10 @@
         "speechModel": "स्पीच मॉडल",
         "cleanupModel": "टेक्स्ट सुधार मॉडल",
         "effort": "प्रयास",
-        "geminiTiming": "Live की सीमा 10 मिनट है।",
         "transcription": "ट्रांसक्रिप्शन",
         "verbatim": "शब्दशः",
         "smart": "स्मार्ट",
         "delay": "लाइव टेक्स्ट में देरी",
-        "delayTip": "ज़्यादा रखने पर सटीकता बढ़ सकती है।",
         "minimal": "न्यूनतम",
         "low": "कम",
         "medium": "मध्यम",
@@ -757,7 +732,6 @@
       },
       "retires": "{{day}} को बंद हो जाएगा। उसके बाद आप नए मॉडल पर आ जाएँगे।",
       "moreModels": "और मॉडल",
-      "moreModelsDetails": "सभी उपलब्ध मॉडल देखें।",
       "pairedCleanup": "पेयर किए गए कंप्यूटर के API से टेक्स्ट साफ़ नहीं किया जा सकता। अगर कोई लोकल मॉडल इंस्टॉल है, तो TalkMate उसका इस्तेमाल करता है।",
       "onThisComputer": "इस कंप्यूटर पर",
       "fromYourSubscription": "आपकी सदस्यता से",
@@ -1042,8 +1016,7 @@
   },
   "licence": {
     "licensed": "लाइसेंस प्राप्त",
-    "title": "सामुदायिक लाइसेंस",
-    "summary": "किसी भी आकार के संगठन में निजी और पेशेवर उपयोग मुफ़्त है।"
+    "title": "सामुदायिक लाइसेंस"
   },
   "windowControls": {
     "minimize": "छोटा करें",
@@ -1053,7 +1026,7 @@
   },
   "write": {
     "name": "मेरे लिए लिखें",
-    "duringDictation": "बोलना शुरू करें, फिर डिक्टेशन के दौरान W दबाएँ।",
+    "duringDictation": "डिक्टेशन के दौरान दबाएँ।",
     "switchUnavailable": "W उपलब्ध नहीं है। डिक्टेशन जारी रहेगा।",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1067,8 +1040,8 @@
     "send": "लिखें",
     "replace": "बदलें",
     "notice": {
-      "needsModel": "मेरे लिए लिखें को ऐसा AI मॉडल चाहिए जो निर्देश माने। सेटिंग → AI मॉडल में टेक्स्ट सुधार के लिए एक चुनें।",
-      "notReady": "टेक्स्ट सुधार मॉडल तैयार नहीं है। इसे सेटिंग → AI मॉडल में देखें।",
+      "needsModel": "सेटिंग में अपनी सदस्यता जोड़ें या API कुंजी डालें।",
+      "notReady": "आपका AI प्रदाता अभी तैयार नहीं है। फिर कोशिश करें।",
       "failed": "यह नहीं हो पाया। फिर कोशिश करें।",
       "unclear": "जवाब साफ़ नहीं था, इसलिए कुछ नहीं बदला गया। फिर कोशिश करें।",
       "notHeard": "कुछ सुनाई नहीं दिया। हॉटकी दबाएँ और फिर से कोशिश करें।",
@@ -1083,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "मेरे लिए लिखें में स्क्रीन टेक्स्ट",
-        "description": "मेरे लिए लिखें को विंडो का टेक्स्ट पढ़ने दें, ताकि जवाब बातचीत के अनुरूप हों।"
+        "title": "“मेरे लिए लिखें” को स्क्रीन पढ़ने दें"
       }
     }
   }

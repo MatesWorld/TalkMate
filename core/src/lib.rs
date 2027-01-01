@@ -17,6 +17,7 @@ pub mod hex;
 pub mod notes;
 pub mod prices;
 pub mod recognition;
+pub mod rewrite;
 pub mod seams;
 pub mod spoken_formatting;
 mod spoken_numbers;

@@ -466,6 +466,22 @@ private func computerStatus(cloud: String = "null", speech: String = "cohere_tra
     return try JSONDecoder().decode(ComputerStatus.self, from: Data(json.utf8))
 }
 
+@Test func writingOnAComputerUsesItsPermittedModelsEvenWithCombinedSpeech() throws {
+    let cloud = #"{"speech":"gemini_api","stored":["gemini_api"],"smart":true}"#
+    let plan = try computerStatus(cloud: cloud,
+        cleanup: #"{"provider":"codex","kind":"chat","model":"large","ready":true}"#,
+        text: #"[{"id":"codex","name":"ChatGPT","kind":"chat","ready":true,"models":[{"id":"large"},{"id":"gpt-6.1-terra"}]}]"#)
+    #expect(plan.cleanupChoice == nil)
+    #expect(plan.writingChoice?.models == ["gpt-6.1-terra", "large"])
+    let key = try computerStatus(cloud: cloud,
+        cleanup: #"{"provider":"gemini_api","kind":"chat","model":"owner-choice","ready":true}"#)
+    #expect(key.writingChoice?.models == ["owner-choice"])
+    let unavailable = try computerStatus(cloud: cloud, cleanup: #"{"provider":"codex","kind":"chat","ready":false}"#)
+    #expect(unavailable.hasWritingAccount && unavailable.writingChoice == nil)
+    let local = try computerStatus(cloud: cloud)
+    #expect(!local.hasWritingAccount && local.writingChoice == nil)
+}
+
 @Test func theComputersGeminiModeOnlyAppliesWhenItTranscribedTheRecording() throws {
     let unavailable = #"{"provider":"local","kind":"completion","model":"s1_mini","ready":false}"#
     let smart = try computerStatus(cloud: #"{"speech":"gemini_api","stored":["gemini_api"],"smart":true}"#, cleanup: unavailable)

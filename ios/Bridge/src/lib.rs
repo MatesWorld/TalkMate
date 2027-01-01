@@ -64,6 +64,15 @@ pub fn apply_spoken_formatting(text: String) -> String {
     spoken_formatting::apply(&text)
 }
 
+#[uniffi::export]
+pub fn numeric_dictation(
+    spoken: String,
+    text: String,
+    decimal_separator: Option<String>,
+) -> Option<String> {
+    spoken_formatting::numeric_field(&spoken, &text, decimal_separator.as_deref())
+}
+
 /// A word the user corrected in a dictation, worth learning: as heard, as
 /// meant, and whether it is a new word (else a new misspelling of a saved one).
 #[derive(uniffi::Record)]
@@ -1061,4 +1070,35 @@ mod tests {
             " before Friday.".into()
         ));
     }
+}
+
+#[derive(uniffi::Record)]
+pub struct RewritePreset {
+    pub name: String,
+    pub prompt: String,
+}
+
+#[uniffi::export]
+pub fn writing_models(
+    provider: String,
+    offered: Vec<String>,
+    standard: Option<String>,
+) -> Vec<String> {
+    talkmate_core::rewrite::writing_models(&provider, &offered, standard.as_deref())
+}
+
+#[uniffi::export]
+pub fn rewrite_presets() -> Vec<RewritePreset> {
+    talkmate_core::rewrite::PRESETS
+        .iter()
+        .map(|&(name, prompt)| RewritePreset {
+            name: name.to_owned(),
+            prompt: prompt.to_owned(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn rewrite_instructions(task: String) -> String {
+    talkmate_core::rewrite::instructions(&task)
 }

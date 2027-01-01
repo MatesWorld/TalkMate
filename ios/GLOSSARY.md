@@ -7,7 +7,7 @@ Each term has one name. Words under _Avoid_ are old or rejected names. When we a
 ## Keyboard Bar
 
 **Keyboard Bar**:
-The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone, swipe down on the row to hide the keyboard. On iPad, use the Hide keyboard key.
+The row above the keys. The **Options Button** and **Talk Button** sit at either end in matching key-coloured circles. **Left-handed mode** swaps them. On iPhone and iPad, swipe down between the buttons to hide the keyboard. The same gesture works across the top of the **Options Screens**, the **Dictation Screen** and the emoji keyboard. iPad also has a Hide keyboard key.
 _Avoid_: dictation bar, suggestion bar, TalkMate Bar
 
 **Options Button**:
@@ -15,7 +15,7 @@ The four-square grid at the left end of the **Keyboard Bar**, or the right in **
 _Avoid_: More, menu button
 
 **Options Menu**:
-The dropdown below the **Options Button**. It lists **Recents** first, then **Shortcuts**.
+The dropdown below the **Options Button**. It lists **Recents** first, then **Shortcuts**. When a writing provider is available, **Polish**, **Translate** and **Rewrite** follow. The scroll indicator appears only during scrolling.
 
 **Recents**:
 Copied text and dictations in one list, newest first. A clipboard or microphone icon shows the source, and the time shows how long ago it was copied or dictated. Tap to insert the text or hold for more actions. Search results show only the matching text.
@@ -85,7 +85,7 @@ _Avoid_: Add to Vocabulary
 ## Settings
 
 **Your AI**:
-The step of setup headed "Bring your own AI", as in the root glossary. ChatGPT connects with the **ChatGPT subscription** or an OpenAI key, Claude and Gemini with a key (**API keys**). An OpenAI or Gemini key does speech and cleanup; the subscription and Claude only clean. The last one connected is the one used.
+The step of setup headed "Bring your own AI" and the page in Settings for subscriptions and **API keys**. ChatGPT connects with the **ChatGPT subscription** or an OpenAI key, Claude and Gemini with a key (**API keys**). An OpenAI or Gemini key handles speech and cleanup. ChatGPT subscriptions and Claude handle cleanup. All four support keyboard edits. TalkMate picks the writing model automatically, even when transcription includes cleanup.
 
 **Finish setup**:
 The dark banner at the top of Settings while a model this iPhone needs is still to download or the keyboard is not set up, and the page it opens, which lists only what is left. The banner goes once nothing is left. A job that a provider does with the user's **API keys** needs no model, and neither does cleanup while AI Text Cleanup is off.
@@ -119,7 +119,7 @@ _Avoid_: Disconnect, Unpair
 ## API keys
 
 **API keys**:
-The page in Settings where the user adds and removes their own OpenAI, Gemini or Claude key. It says what uses each key; the **Model Picker** chooses what uses it. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider. Cleanup is always asked to run Fast on a model that offers it, which the provider charges more for.
+The section in Settings › Your AI where the user adds and removes OpenAI, Gemini or Claude keys. Each key lists its uses. A key is kept in this device's Keychain, shared with the keyboard, and never shown again. The keys work only while no **Connected Computer** does the work. A request that fails falls back to the iPhone's own models, never to another paid provider. Cleanup is always asked to run Fast on a model that offers it, which the provider charges more for.
 _Avoid_: personal API, BYOK (in what the user reads)
 
 **Model Picker**:
@@ -129,7 +129,7 @@ The sheet that opens from Speech model in Settings › Dictation or from Model i
 OpenAI, Gemini or Claude in a **Model Picker**. Claude is only for cleanup. Without a key, it opens **Add key**. The chosen card shows **Live** for speech or the provider's model for cleanup. Gemini speech also shows **Transcription**.
 
 **ChatGPT subscription**:
-The subscription of the ChatGPT account the user signs in to, used for **AI Text Cleanup** in place of an API key. It is offered only in a build with `CHATGPT_SIGN_IN` on. The user connects it from its card in the cleanup **Model Picker** or from **API keys**: **Connect ChatGPT** opens OpenAI's own page, which signs them in. Only text goes to it, never a recording, and nothing goes through TalkMate's servers. The sign-in is kept in this device's Keychain, shared with the keyboard so a dictation can be cleaned, and is never synced. Cleanup counts towards the subscription's usage, which the user sees and limits at OpenAI through Manage usage. A cleanup it cannot do falls back to the iPhone's own model, never to an API key. Disconnect in **API keys** signs out on this device at once, online or not, asks OpenAI to end the sign-in and changes nothing else. When OpenAI cannot confirm it, API keys says so with the way to ChatGPT's own settings. After a disconnect only the IDs OpenAI gave the connection stay, never a token or the address, so the same account connects again without a new registration at OpenAI.
+The subscription of the ChatGPT account the user signs in to, used for **AI Text Cleanup** in place of an API key. It is offered only in a build with `CHATGPT_SIGN_IN` on. The user connects it from its card in the cleanup **Model Picker** or from **Your AI**. **Connect ChatGPT** opens OpenAI's own page, which signs them in. Only text goes to it, never a recording, and nothing goes through TalkMate's servers. The sign-in is kept in this device's Keychain, shared with the keyboard so a dictation can be cleaned, and is never synced. Cleanup counts towards the subscription's usage, which the user sees and limits at OpenAI through Manage usage. A cleanup it cannot do falls back to the iPhone's own model, never to an API key. Disconnect in **Your AI** signs out on this device at once, online or not, asks OpenAI to end the sign-in and changes nothing else. When OpenAI cannot confirm it, Your AI says so with the way to ChatGPT's own settings. After a disconnect only the IDs OpenAI gave the connection stay, never a token or the address, so the same account connects again without a new registration at OpenAI.
 _Avoid_: ChatGPT key, ChatGPT login, ChatGPT plan (in what the user reads, except where OpenAI's guidelines give the words: "You’re using your ChatGPT plan" on the first sign-in, and the label beside Manage usage)
 
 **Connect ChatGPT**:
@@ -139,7 +139,7 @@ The sheet that connects the **ChatGPT subscription**. Continue with ChatGPT open
 How Gemini handles live speech and recordings. **Smart** is the default. Gemini cleans up the words and can follow spoken edits in the same request. **Verbatim** lets the user choose a separate cleanup model or turn off **AI Text Cleanup**. A **Connected Computer** uses its own choice.
 
 **Add key**:
-The page that takes a provider's key. Saved from a **Model Picker**, the key is used at once for that job only. Saved from **API keys**, it is used for nothing until the user chooses it.
+The page that takes a provider's key. Saving a key from a **Model Picker** also selects it for that job. Saving it from **Your AI** makes it available for keyboard edits without changing dictation.
 
 **Live**:
 The switch on the chosen **Provider Card** for speech, on by default. On, the provider hears the recording while the user speaks. Off, the recording is sent when the user stops. Retry and **Re-transcribe** always send the recording once it is over.
@@ -167,6 +167,8 @@ A hidden web page in the keyboard or TalkMate that runs the speech model and the
 _Avoid_: WebGPU bench, web engine, engine page
 
 ## Inserting text
+
+Hands-free dictation stays open for 15 seconds when the keyboard hides. If iOS pauses the microphone, bringing the keyboard back within that time resumes the same recording. In a different field, the words stay out until you tap Done or Send.
 
 A finished dictation goes in at the cursor, wherever it is then. If the keyboard is hidden by then, the text is only saved in History. A recording the keyboard could not transcribe before it hid waits for its text, which is saved in History once the keyboard next appears.
 

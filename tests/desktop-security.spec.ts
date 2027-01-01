@@ -96,9 +96,9 @@ test(
     const region = page.locator(".toasts");
     await region.waitFor({ state: "attached" });
     await page.evaluate(() =>
-      ((window as any).native as Native).emit("saved-to-notes", true),
+      ((window as any).native as Native).emit("save-to-notes-failed", null),
     );
-    await expect(region.getByText("Saved to Notes")).toBeVisible();
+    await expect(region.getByText("Couldn't save")).toBeVisible();
     await expect(region).toHaveCSS("position", "fixed");
     await expect(region).toHaveCSS("display", "flex");
     await expect(region).toHaveCSS("bottom", "0px");

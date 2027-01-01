@@ -2903,7 +2903,7 @@ impl ShortcutAction for WriteKeyAction {
 }
 
 /// Copy chord pressed while the Copy Fallback Modal is showing. The modal
-/// itself performs the copy so the Copy -> Copied animation matches a click.
+/// itself performs the copy, exactly as a click on its button does.
 struct CopyFallbackAction;
 
 impl ShortcutAction for CopyFallbackAction {
@@ -2913,7 +2913,7 @@ impl ShortcutAction for CopyFallbackAction {
 }
 
 /// Save chord pressed while the Copy Fallback Modal is showing. Like the copy
-/// chord, the modal performs the save so it animates exactly like a click.
+/// chord, the modal performs the save, which has no button.
 struct SaveToNotesAction;
 
 impl ShortcutAction for SaveToNotesAction {

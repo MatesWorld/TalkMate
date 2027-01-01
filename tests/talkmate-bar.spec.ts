@@ -56,7 +56,7 @@ async function mockBackend(
       const listeners = new Map<number, { event: string; handler: number }>();
       const calls: [string, any][] = [];
       Object.assign(window, {
-        barTest: { calls, microphone: null, fail: [] },
+        barTest: { calls, microphone: null, fail: [], presentation: 1 },
         emitNative: (event: string, payload: unknown) => {
           for (const [id, listener] of listeners) {
             if (listener.event === event)
@@ -109,6 +109,14 @@ async function mockBackend(
                 parked: true,
                 bar: true,
               };
+            if (command === "show_result_toast")
+              (window as any).emitNative("show-overlay", {
+                visible: true,
+                presentation: ++bar.presentation,
+                state: args.toast.kind,
+                recovery:
+                  args.toast.kind === "copy_failed" ? args.toast : undefined,
+              });
             if (command === "set_selected_microphone")
               bar.microphone = args.deviceName;
             if (command === "get_available_microphones")
@@ -354,10 +362,6 @@ test("Recent keeps clipboard and dictation actions separate even with matching i
   const rows = menu.locator(".bar-menu-row");
   const dictation = rows.filter({ hasText: "Can we move" });
   const clipboard = rows.filter({ hasText: COPIED[0] });
-  const copy = clipboard.getByRole("button", { name: "Copy" });
-  const icon = await copy.innerHTML();
-  await dictation.getByRole("button", { name: "Copy" }).click();
-  expect(await copy.innerHTML()).toBe(icon);
   await dictation.getByRole("button", { name: "Delete" }).click();
   await expect(dictation).toHaveCount(0);
   await expect(clipboard).toHaveCount(1);
@@ -746,16 +750,6 @@ test(
       "2 min. ago",
     );
 
-    // Copy puts the text on the system clipboard, and checks for a moment.
-    const copy = rows.nth(0).getByRole("button", { name: "Copy" });
-    const copyIcon = await copy.innerHTML();
-    await copy.click();
-    expect(await calls(page, "plugin:clipboard-manager|write_text")).toEqual([
-      expect.objectContaining({ text: COPIED[0] }),
-    ]);
-    await expect.poll(() => copy.innerHTML()).not.toBe(copyIcon);
-    await expect.poll(() => copy.innerHTML()).toBe(copyIcon);
-
     // Delete hides the row and asks the toast window; its Undo shows it again.
     // The row that slides under the cursor takes the hover. WebKit can
     // scroll the list when the button gets focus.
@@ -821,7 +815,7 @@ test(
   },
 );
 
-test("unavailable Bar entries report failed pastes and copies and leave the menu open", async ({
+test("unavailable Bar entries report failed pastes and leave the menu open", async ({
   page,
 }) => {
   await mountBar(page, { clipboard: ["Clip"] });
@@ -832,26 +826,20 @@ test("unavailable Bar entries report failed pastes and copies and leave the menu
       "insert_history_entry",
       "insert_clipboard_entry",
       "insert_voice_shortcut",
-      "plugin:clipboard-manager|write_text",
     ];
   });
-  const failures: string[] = [];
+  let failures = 0;
   for (const name of ["Recent", "Clipboard", "Shortcuts"]) {
     // Once the first dictation is removed, the clipboard row is first.
     if (name !== "Clipboard")
       await page.getByRole("button", { name, exact: true }).click();
     const menu = page.getByRole("menu");
     await menu.getByRole("menuitem").first().click();
-    failures.push("paste");
+    failures++;
     await expect
-      .poll(() => emitted(page, "bar-action-failed"))
-      .toEqual(failures);
+      .poll(() => emitted(page, "bar-paste-failed"))
+      .toHaveLength(failures);
     await expect(menu).toBeVisible();
-    await menu.getByRole("button", { name: "Copy" }).first().click();
-    failures.push("copy");
-    await expect
-      .poll(() => emitted(page, "bar-action-failed"))
-      .toEqual(failures);
     if (name === "Recent") {
       await page.evaluate(() =>
         (window as any).emitNative("history-update-payload", {
@@ -870,21 +858,57 @@ test("unavailable Bar entries report failed pastes and copies and leave the menu
   }
 });
 
-test("the toast window explains failed Bar actions", async ({ page }) => {
+test("Copy in a Bar menu closes it, and a toast says how it went", async ({
+  page,
+}) => {
+  await mountBar(page, { clipboard: COPIED });
+  const toast = page.locator(".confirm-toast");
+  const copyFirst = async (menu: string) => {
+    await expect(page.locator(".bar-idle")).toBeVisible();
+    await pointAt(page, page.locator(".bar-idle"));
+    await page.getByRole("button", { name: menu, exact: true }).click();
+    await page
+      .getByRole("menu")
+      .getByRole("button", { name: "Copy" })
+      .first()
+      .click();
+  };
+  await copyFirst("Recent");
+  await expect(toast).toHaveText("Copied");
+  await expect(page.locator(".bar, .bar-menu")).toHaveCount(0);
+  // The toast goes by itself, and the bar rests in its place again.
+  await expect
+    .poll(() => calls(page, "dismiss_overlay_presentation"))
+    .toHaveLength(1);
+  await page.evaluate(() => {
+    const { barTest, emitNative } = window as any;
+    emitNative("hide-overlay", ++barTest.presentation);
+    emitNative("overlay-parked", [barTest.presentation, true]);
+    barTest.fail = ["plugin:clipboard-manager|write_text"];
+  });
+
+  await copyFirst("Shortcuts");
+  await expect(toast).toContainText("Something went wrong");
+  await expect(page.locator(".bar, .bar-menu")).toHaveCount(0);
+  await page.evaluate(() => ((window as any).barTest.fail = []));
+  await toast.getByRole("button", { name: "Try again" }).click();
+  await expect(toast).toHaveText("Copied");
+  const texts = (await calls(page, "plugin:clipboard-manager|write_text")).map(
+    (args) => args.text,
+  );
+  expect(new Set(texts.slice(1)).size).toBe(1);
+  expect(texts.length).toBe(5);
+});
+
+test("the toast window explains a failed Bar paste", async ({ page }) => {
   await mockBackend(page);
   await page.goto("/src/overlay/toast.html");
-  for (const [action, title] of [
-    ["copy", "Couldn't copy"],
-    ["paste", "Failed to Paste Text"],
-  ]) {
-    await page.evaluate(
-      (action) => (window as any).emitNative("bar-action-failed", action),
-      action,
-    );
-    await expect(
-      page.getByLabel("Notifications").getByText(title),
-    ).toBeVisible();
-  }
+  await page.evaluate(() =>
+    (window as any).emitNative("bar-paste-failed", null),
+  );
+  await expect(
+    page.getByLabel("Notifications").getByText("Failed to Paste Text"),
+  ).toBeVisible();
 });
 
 test("the toast window deletes for real once Undo's time is over", async ({

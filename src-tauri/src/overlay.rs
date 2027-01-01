@@ -169,9 +169,11 @@ fn overlay_dimensions(state: &str, settings: &AppSettings) -> (f64, f64) {
             },
         ),
         "models_preparing" | "models_ready" => (480.0, 232.0),
-        // One-line toasts, 48px high, in 30px shadow margins. The words a
-        // vocabulary toast names make it wider.
-        "transcription_failure" | "models_failed" => (480.0, 100.0),
+        // One-line toasts, up to 48px high, in 30px shadow margins. The words
+        // a vocabulary toast names make it wider.
+        "transcription_failure" | "models_failed" | "copied" | "saved_to_notes" | "copy_failed" => {
+            (480.0, 100.0)
+        }
         "vocabulary_suggestion" => (640.0, 100.0),
         // This computer's models took over from the paired one, which a long
         // name puts on two lines.
@@ -233,7 +235,14 @@ fn overlay_side(state: &str, position: OverlayPosition) -> OverlayPosition {
 fn overlay_edge_offset(state: &str, side: OverlayPosition) -> f64 {
     let expanded_card = matches!(
         state,
-        "copy_fallback" | "transcription_failure" | "vocabulary_suggestion" | "took_over" | "write"
+        "copy_fallback"
+            | "transcription_failure"
+            | "vocabulary_suggestion"
+            | "took_over"
+            | "write"
+            | "copied"
+            | "saved_to_notes"
+            | "copy_failed"
     ) || is_model_readiness_state(state);
     match side {
         OverlayPosition::Top => OVERLAY_TOP_OFFSET,
@@ -1143,6 +1152,35 @@ pub enum RecoveryCard {
     TranscriptionFailure {
         recording_saved: bool,
     },
+    /// What a copy that failed was copying, for its toast's Try again.
+    CopyFailed {
+        text: String,
+        screenshots: Vec<crate::managers::history::Screenshot>,
+    },
+}
+
+/// The toast that takes a card's or the TalkMate Bar's place once its copy or
+/// save is done, or its copy has failed.
+#[derive(Deserialize, Type, Clone, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ResultToast {
+    Copied,
+    SavedToNotes,
+    CopyFailed {
+        text: String,
+        screenshots: Vec<crate::managers::history::Screenshot>,
+    },
+}
+
+/// Shows `toast` where the cards show, in place of whatever is there.
+pub(crate) fn show_result_toast(app: &AppHandle, toast: ResultToast) {
+    match toast {
+        ResultToast::Copied => show_overlay_presentation(app, "copied"),
+        ResultToast::SavedToNotes => show_overlay_presentation(app, "saved_to_notes"),
+        ResultToast::CopyFailed { text, screenshots } => {
+            show_recovery(app, RecoveryCard::CopyFailed { text, screenshots });
+        }
+    }
 }
 
 pub(crate) fn show_recovery(app: &AppHandle, card: RecoveryCard) {
@@ -1151,6 +1189,7 @@ pub(crate) fn show_recovery(app: &AppHandle, card: RecoveryCard) {
         let state = match card {
             RecoveryCard::CopyFallback { .. } => "copy_fallback",
             RecoveryCard::TranscriptionFailure { .. } => "transcription_failure",
+            RecoveryCard::CopyFailed { .. } => "copy_failed",
         };
         show_overlay_state_on_main(&handle, state, Some(card));
     });
@@ -1479,7 +1518,10 @@ fn is_model_readiness_state(state: &str) -> bool {
 
 /// The one-line "Something went wrong" toasts, which Escape closes.
 fn is_failure_toast(state: &str) -> bool {
-    matches!(state, "transcription_failure" | "models_failed")
+    matches!(
+        state,
+        "transcription_failure" | "models_failed" | "copy_failed"
+    )
 }
 
 pub fn failure_toast_visible() -> bool {
@@ -2254,6 +2296,9 @@ mod tests {
         for (state, width) in [
             ("transcription_failure", 480.0),
             ("models_failed", 480.0),
+            ("copied", 480.0),
+            ("saved_to_notes", 480.0),
+            ("copy_failed", 480.0),
             ("vocabulary_suggestion", 640.0),
         ] {
             assert_eq!(overlay_dimensions(state, &settings), (width, 100.0));

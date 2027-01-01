@@ -20,6 +20,8 @@ work; a screen draws what Swift sends and tells Swift what the user did.
   height, drags to full). Open one with `useNav<Routes>().open('name', params)`.
 - **Start a page with `Screen`** (canvas, scrolling, readable width on iPad, Undo banner). A
   sheet's body is `EditorSheet` or `Sheet`.
+- **Say when something is done** that the page does not show by itself, such as a copy:
+  `useToast()('Copied')`. A sheet that closes shows its toast on the page under it.
 - **Until the first value arrives** return `<LoadState of={[snapshot]} />`.
 - **Text size.** Type grows by itself. Where the Swift screen changes layout at accessibility
   sizes, read `useTextSize().accessibility`. Where it stops growing

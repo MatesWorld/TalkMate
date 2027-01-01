@@ -9,6 +9,7 @@
 @import "./styles/motion.css";
 @import "./styles/tailwind-theme.css";
 @import "./styles/controls.css";
+@import "./styles/confirm-toast.css";
 
 :root {
   font-size: 16px;

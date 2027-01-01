@@ -5,8 +5,8 @@ import type { VoiceShortcut } from '../../../contract/bridge';
 import { BridgeError, useBridge } from '../../bridge';
 import { useNav } from '../../nav';
 import { growth, useTextSize } from '../../theme';
-import { EditorBox, EditorBoxButton, EditorField, EditorInput, EditorSheet } from '../../ui';
-import { boxesFor, MisspellingFields, useFocusFields } from '../words';
+import { EditorBox, EditorBoxButton, EditorField, EditorInput, EditorSheet, useToast } from '../../ui';
+import { boxesFor, MisspellingFields, savedMessage, useFocusFields } from '../words';
 import type { BoxField } from '../words';
 import { problemText } from './shortcuts';
 
@@ -25,6 +25,7 @@ const line = 20;
 export function ShortcutEditor({ original, phrase: startPhrase, replacement: startReplacement }: Editing) {
   const bridge = useBridge();
   const nav = useNav();
+  const toast = useToast();
   const text = useTextSize();
   const adding = !original;
   const aliases = original?.aliases ?? [];
@@ -59,6 +60,7 @@ export function ShortcutEditor({ original, phrase: startPhrase, replacement: sta
         misspellings: correcting ? boxes.map((box) => box.text) : null,
       });
       if (saved.error) setError(problemText(saved.error));
+      else toast(savedMessage(phrase, adding));
       return !saved.error;
     } catch (error) {
       setError(

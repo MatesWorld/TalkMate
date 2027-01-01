@@ -113,7 +113,6 @@
       "title": "复制转录",
       "notPasted": "无法粘贴到这里",
       "copied": "已复制",
-      "copyFailed": "无法复制",
       "saveToNotes": "保存到笔记",
       "saveFailed": "无法保存"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "移除设备",
       "transcribe": "为这台 {{device}} 转录语音",
       "copy": "复制代码",
-      "scan": "打开 TalkMate → 设置 → 设备",
       "add": {
         "show": "显示代码",
         "showHint": "用于你的 iPhone 或另一台电脑",
-        "enter": "输入代码",
         "enterHint": "显示在另一台电脑上",
-        "bothOn": "两台设备都必须开启网络访问。"
+        "bothOn": "两台设备都必须开启网络访问。",
+        "which": "要添加的设备",
+        "phone": "iPhone 或 iPad",
+        "computer": "电脑",
+        "scan": "在 iPhone 或 iPad 上的 TalkMate 中，\n从 <b>Settings → Devices</b> 扫描",
+        "orEnter": "或输入",
+        "type": "在另一台电脑上打开<b>设置 → 设备</b>，\n选择<b>添加设备</b>并输入此代码",
+        "enterInstead": "改为输入代码"
       },
       "show": {
         "title": "配对设备",

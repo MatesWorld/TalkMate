@@ -113,7 +113,6 @@
       "title": "Sao chép bản phiên âm",
       "notPasted": "Không dán được vào đây",
       "copied": "Đã sao chép",
-      "copyFailed": "Không sao chép được",
       "saveToNotes": "Lưu vào Ghi chú",
       "saveFailed": "Không lưu được"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Xóa thiết bị",
       "transcribe": "Chuyển lời nói thành văn bản cho {{device}}",
       "copy": "Sao chép mã",
-      "scan": "Mở TalkMate → Cài đặt → Thiết bị",
       "add": {
         "show": "Hiện mã",
         "showHint": "Cho iPhone hoặc máy tính khác",
-        "enter": "Nhập mã",
         "enterHint": "Hiện trên máy tính khác",
-        "bothOn": "Truy cập mạng phải được bật trên cả hai thiết bị."
+        "bothOn": "Truy cập mạng phải được bật trên cả hai thiết bị.",
+        "which": "Thiết bị cần thêm",
+        "phone": "iPhone hoặc iPad",
+        "computer": "Máy tính",
+        "scan": "Quét từ <b>Settings → Devices</b>\ntrong TalkMate trên iPhone hoặc iPad",
+        "orEnter": "hoặc nhập",
+        "type": "Trên máy tính kia, mở <b>Cài đặt → Thiết bị</b>,\nchọn <b>Thêm thiết bị</b> và nhập mã này",
+        "enterInstead": "Nhập mã thay vào đó"
       },
       "show": {
         "title": "Ghép đôi thiết bị",

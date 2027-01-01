@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Snapshot } from '../bridge';
 import { palette, readableWidth, sans } from '../theme';
 import { SecondaryButton } from './buttons';
+import { Toast } from './Toast';
 import { Txt } from './Txt';
 import { UndoBanner } from './UndoBanner';
 
@@ -15,7 +16,7 @@ type Props = {
 
 /**
  * A page: the canvas, a native scroll view that keeps clear of the bars, the content in a
- * readable column (centred on an iPad), and the Undo banner over the bottom.
+ * readable column (centred on an iPad), and the Undo banner and toasts over the bottom.
  */
 export function Screen({ gap = 16, children }: Props) {
   const insets = useSafeAreaInsets();
@@ -31,6 +32,7 @@ export function Screen({ gap = 16, children }: Props) {
       </ScrollView>
       <View style={[styles.banner, { bottom: insets.bottom }]} pointerEvents="box-none">
         <UndoBanner />
+        <Toast />
       </View>
     </View>
   );

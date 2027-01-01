@@ -9,6 +9,7 @@ import { Stack } from '../nav';
 import type { Params, Routes } from '../nav';
 import { palette } from '../theme';
 import { FailureView } from './Screen';
+import { ToastProvider } from './Toast';
 
 /** When this JavaScript started, for the time a surface took to draw. */
 const started = Date.now();
@@ -54,7 +55,9 @@ export function surface<R extends Params>(
           <View style={styles.canvas}>
             <SurfaceBoundary name={name} bridge={over}>
               <Ready name={name} bridge={over} />
-              <Stack routes={routes} root={root} opened={opened} />
+              <ToastProvider>
+                <Stack routes={routes} root={root} opened={opened} />
+              </ToastProvider>
             </SurfaceBoundary>
           </View>
         </SurfaceContext.Provider>

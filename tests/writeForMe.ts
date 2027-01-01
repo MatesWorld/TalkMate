@@ -111,6 +111,12 @@ export async function mockNative(
             }
             return null;
           }
+          if (command === "show_result_toast") {
+            native.card = null;
+            emit("show-overlay", events.resultToast(args.toast));
+          }
+          if (command === "dismiss_overlay_presentation")
+            emit("hide-overlay", null);
           if (command === "cancel_operation") {
             native.card = null;
             emit("hide-overlay", null);

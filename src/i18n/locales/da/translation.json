@@ -113,7 +113,6 @@
       "title": "Kopiér transskription",
       "notPasted": "Kunne ikke indsætte her",
       "copied": "Kopieret",
-      "copyFailed": "Kunne ikke kopiere",
       "saveToNotes": "Gem i Noter",
       "saveFailed": "Kunne ikke gemme"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Fjern enhed",
       "transcribe": "Transskriber for {{device}}",
       "copy": "Kopiér kode",
-      "scan": "Åbn TalkMate → Indstillinger → Enheder",
       "add": {
         "show": "Vis en kode",
         "showHint": "Til din iPhone eller en anden computer",
-        "enter": "Indtast en kode",
         "enterHint": "Vises på en anden computer",
-        "bothOn": "Netværksadgang skal være slået til på begge enheder."
+        "bothOn": "Netværksadgang skal være slået til på begge enheder.",
+        "which": "Enhed, der skal tilføjes",
+        "phone": "iPhone eller iPad",
+        "computer": "Computer",
+        "scan": "Scan fra <b>Settings → Devices</b>\ni TalkMate på din iPhone eller iPad",
+        "orEnter": "eller indtast",
+        "type": "Åbn <b>Indstillinger → Enheder</b> på den anden computer,\nvælg <b>Tilføj enhed</b>, og indtast denne kode",
+        "enterInstead": "Indtast en kode i stedet"
       },
       "show": {
         "title": "Par en enhed",

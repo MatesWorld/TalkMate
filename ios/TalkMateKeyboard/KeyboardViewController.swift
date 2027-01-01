@@ -3684,7 +3684,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                 return
             }
             guard let self, self.optionsScreenOpen, self.optionsScreenGeneration == generation else { return }
-            self.optionsScreenModel.notify("Saved to Notes")
+            self.optionsScreenModel.confirm("Saved to Notes")
         }
     }
 

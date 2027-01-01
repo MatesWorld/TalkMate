@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import type { VocabularyTerm } from '../../../contract/bridge';
 import { BridgeError, useBridge } from '../../bridge';
 import { useNav } from '../../nav';
-import { EditorBox, EditorInput, EditorSheet } from '../../ui';
-import { boxesFor, MisspellingFields, useFocusFields } from '../words';
+import { EditorBox, EditorInput, EditorSheet, useToast } from '../../ui';
+import { boxesFor, MisspellingFields, savedMessage, useFocusFields } from '../words';
 import type { BoxField } from '../words';
 import { problemText } from './words';
 
@@ -20,6 +20,7 @@ export const editorTitle = (editing?: Editing) => (editing?.original ? 'Edit wor
 export function VocabularyEditor({ original, term: suggested }: Editing) {
   const bridge = useBridge();
   const nav = useNav();
+  const toast = useToast();
   const adding = !original;
   const aliases = original?.aliases ?? [];
   const [term, setTerm] = useState(original?.term ?? suggested ?? '');
@@ -44,6 +45,7 @@ export function VocabularyEditor({ original, term: suggested }: Editing) {
         misspellings: correcting ? boxes.map((box) => box.text) : null,
       });
       if (saved.error) setError(problemText(saved.error));
+      else toast(savedMessage(term, adding));
       return !saved.error;
     } catch (error) {
       setError(

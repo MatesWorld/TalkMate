@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { NoteRow } from '../../../contract/bridge';
-import { deletionMessage } from '../words/text';
+import { deletionMessage, savedMessage } from '../words/text';
 import { noteDay, noteName, shownNotes } from './notes';
 
 const note = (id: string, title: string, searchText = title.toLowerCase()): NoteRow => ({
@@ -54,4 +54,9 @@ test('long titles and names still fit in an Undo offer without cutting a charact
     expect(deletionMessage(long, kind)).toBe(`Deleted ${kind}`);
     expect(deletionMessage('👩🏽‍💻'.repeat(500), kind)).toBe(`Deleted ${kind}`);
   }
+});
+
+test('a saved word or shortcut is named without the spaces around it', () => {
+  expect(savedMessage(' Raghunathan ', true)).toBe('Added “Raghunathan”');
+  expect(savedMessage('my address', false)).toBe('Saved “my address”');
 });

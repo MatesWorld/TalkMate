@@ -1593,12 +1593,12 @@ mod tests {
     fn a_saved_hold_shortcut_keeps_its_keys_after_the_default_changes() {
         let mut stored = default_settings_json();
         for field in ["default_binding", "current_binding"] {
-            stored["bindings"]["push_to_talk"][field] = serde_json::json!("alt");
+            stored["bindings"]["push_to_talk"][field] = serde_json::json!("ctrl");
         }
         let mut settings: AppSettings = serde_json::from_value(stored).unwrap();
         assert!(add_missing_shortcuts(&mut settings));
         let saved = &settings.bindings["push_to_talk"];
-        assert_eq!(saved.current_binding, "alt");
+        assert_eq!(saved.current_binding, "ctrl");
         // Settings offers Reset while the two differ.
         assert_eq!(
             saved.default_binding,

@@ -16,7 +16,7 @@
 
 use std::sync::{mpsc::Sender, Arc, Mutex, Once};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use log::{info, warn};
 use tauri::Manager;
@@ -26,10 +26,7 @@ use windows::Win32::Foundation::{
     WPARAM,
 };
 
-use super::{
-    evaluate, inject_published_paste, read_report, send_chord, Payload, PublishedPaste, TxState,
-    WaitDecision,
-};
+use super::{evaluate, inject_published_paste, Payload, PublishedPaste, TxState, WaitDecision};
 use crate::clipboard::submit_at_target;
 use crate::input::EnigoState;
 use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
@@ -78,6 +75,7 @@ pub(super) struct WinTxShared {
         tauri::AppHandle,
         super::FocusedTextTargetIdentifier,
         AutoSubmitKey,
+        u64,
     )>,
     /// ClipboardHandling::CopyToClipboard — settle by leaving the transcript
     /// on the clipboard as plain text instead of restoring the snapshot.
@@ -104,16 +102,13 @@ unsafe fn shared_ptr(hwnd: HWND) -> *const WinTxShared {
 /// Sends the auto-submit Enter. Uses `try_lock` because the paste caller may
 /// currently hold the enigo lock while waiting for this worker.
 fn send_auto_submit(shared: &WinTxShared) {
-    let Some((app, target, key)) = &shared.submit else {
+    let Some((app, target, key, generation)) = &shared.submit else {
         return;
     };
-    if !shared.state.lock().is_ok_and(|st| st.can_auto_submit()) {
-        return;
-    }
     if let Some(enigo_state) = app.try_state::<EnigoState>() {
         match enigo_state.0.try_lock() {
             Ok(mut enigo) => {
-                let _ = submit_at_target(app, &mut enigo, *key, target, || true);
+                let _ = submit_at_target(app, &mut enigo, *key, target, *generation, || true);
             }
             Err(_) => warn!("[reliable-paste] skipping auto-submit: input state busy"),
         }
@@ -244,27 +239,11 @@ unsafe extern "system" fn paste_wnd_proc(
             }
             LRESULT(0)
         }
-        WM_RENDERALLFORMATS => {
-            // Sent when the window is destroyed while an unrendered promise is
-            // still on the clipboard — not a consumer read, so no receipt.
-            // Unlike WM_RENDERFORMAT the system does not open the clipboard on
-            // our behalf here: open it and confirm we still own it first.
-            if !shared.is_null() {
-                let shared = &*shared;
-                if OpenClipboard(Some(hwnd)).is_ok() {
-                    if GetClipboardOwner()
-                        .map(|owner| owner == hwnd)
-                        .unwrap_or(false)
-                    {
-                        for format in promised_formats(&shared.payload) {
-                            render(&shared.payload, format);
-                        }
-                    }
-                    let _ = CloseClipboard();
-                }
-            }
-            LRESULT(0)
-        }
+        // The same window owns both the temporary promise and the restored
+        // copy. Rendering the promise at teardown can overwrite that copy.
+        // Only WM_RENDERFORMAT serves a reader. Settlement writes any text
+        // the user actually asked to keep as immediate data.
+        WM_RENDERALLFORMATS => LRESULT(0),
         WM_DESTROYCLIPBOARD => {
             if !shared.is_null() {
                 if let Ok(mut st) = (&*shared).state.lock() {
@@ -300,13 +279,16 @@ fn ensure_window_class(hinstance: HINSTANCE) {
 
 /// Let the owning worker restore and release its own resources before a
 /// subsequent paste takes a snapshot. It wakes on the next timer tick.
-pub(super) fn flush_pending() {
-    let previous = PENDING.lock().unwrap().take();
+pub(super) fn flush_pending(expected: Option<&Arc<Mutex<TxState>>>) {
+    let previous = PENDING
+        .lock()
+        .unwrap()
+        .take_if(|pending| expected.is_none_or(|state| Arc::ptr_eq(state, &pending.shared.state)));
     if let Some(previous) = previous {
         {
             let mut st = previous.shared.state.lock().unwrap();
             if !st.receipts.is_empty() {
-                report_read(&mut st, Instant::now());
+                st.report_read(Instant::now());
             }
             st.cancelled = true;
         }
@@ -450,9 +432,33 @@ unsafe fn publish(
     write: impl FnOnce() -> Result<(), String>,
     close: impl FnOnce() -> windows::core::Result<()>,
 ) -> Result<(Snapshot, u32), StartError> {
-    OpenClipboard(Some(hwnd))
-        .map_err(|e| StartError::Setup(format!("OpenClipboard failed: {e}")))?;
+    open_for_publish(hwnd, thread::sleep)?;
     publish_open(hwnd, track_draw, write, close)
+}
+
+/// Clipboard viewers often hold the lock briefly. Retry only opening it,
+/// before publishing anything, and never overwrite a copy made in the gap.
+unsafe fn open_for_publish(hwnd: HWND, mut wait: impl FnMut(Duration)) -> Result<(), StartError> {
+    let before = GetClipboardSequenceNumber();
+    let mut remaining = Duration::from_millis(250);
+    let mut delay = Duration::from_millis(5);
+    while let Err(error) = OpenClipboard(Some(hwnd)) {
+        if remaining.is_zero() {
+            // An immediate write needs the same lock. A second attempt
+            // would outlive the original deadline and could follow Escape.
+            return Err(StartError::Aborted(format!(
+                "OpenClipboard failed: {error}"
+            )));
+        }
+        wait(delay);
+        remaining -= delay;
+        delay = (delay * 2).min(remaining);
+    }
+    if GetClipboardSequenceNumber() != before {
+        let _ = CloseClipboard();
+        return Err(StartError::Aborted("Clipboard changed before paste".into()));
+    }
+    Ok(())
 }
 
 /// Takes over the caller's open clipboard, including closing it on error.
@@ -542,7 +548,7 @@ pub(crate) fn copy_if_current(expected: i64, text: &str) -> Result<(), String> {
 /// The fixed-delay path uses the same exclusive snapshot and guarded
 /// restoration as reliable paste, but writes the text immediately.
 pub(crate) fn prepare_legacy(text: &str) -> Result<(impl Fn() -> bool, impl FnOnce(bool)), String> {
-    flush_pending();
+    flush_pending(None);
     let owner = unsafe { Owner::new()? };
     let hwnd = owner.0;
     let (snapshot, sequence) = unsafe {
@@ -574,31 +580,25 @@ pub(crate) fn prepare_legacy(text: &str) -> Result<(impl Fn() -> bool, impl FnOn
     Ok((still_ours, settle))
 }
 
-/// A reader may still have the clipboard open. Retry briefly, and only
-/// return true with the clipboard open and our ownership verified inside it.
-unsafe fn open_for_restore(
-    hwnd: HWND,
-    sequence: u32,
-    mut wait: impl FnMut(),
-) -> Result<bool, String> {
-    const ATTEMPTS: usize = 21;
-    for attempt in 1..=ATTEMPTS {
-        match OpenClipboard(Some(hwnd)) {
-            Ok(()) => {
-                if sequence != 0
-                    && GetClipboardSequenceNumber() == sequence
-                    && GetClipboardOwner().ok() == Some(hwnd)
-                {
-                    return Ok(true);
-                }
-                let _ = CloseClipboard();
-                return Ok(false);
+/// Retain the snapshot while another app holds the clipboard. A competing
+/// copy ends the wait, and ownership must still match inside the lock.
+unsafe fn open_for_restore(hwnd: HWND, sequence: u32, mut wait: impl FnMut()) -> bool {
+    let ours = || {
+        sequence != 0
+            && GetClipboardSequenceNumber() == sequence
+            && GetClipboardOwner().ok() == Some(hwnd)
+    };
+    while ours() {
+        if OpenClipboard(Some(hwnd)).is_ok() {
+            if ours() {
+                return true;
             }
-            Err(e) if attempt == ATTEMPTS => return Err(format!("OpenClipboard failed: {e}")),
-            Err(_) => wait(),
+            let _ = CloseClipboard();
+            break;
         }
+        wait();
     }
-    unreachable!("at least one open attempt")
+    false
 }
 
 unsafe fn settle_clipboard(
@@ -607,14 +607,16 @@ unsafe fn settle_clipboard(
     mut snapshot: Snapshot,
     transcript: Option<&str>,
 ) -> Result<bool, String> {
+    let mut delay = Duration::from_millis(10);
     if !open_for_restore(hwnd, sequence, || {
         // A late reader holding the clipboard can be waiting for this
         // worker to handle WM_RENDERFORMAT. Service sent messages only.
         if !shared_ptr(hwnd).is_null() {
             let _ = PeekMessageW(&mut MSG::default(), Some(hwnd), 0, 0, PM_QS_SENDMESSAGE);
         }
-        thread::sleep(std::time::Duration::from_millis(10));
-    })? {
+        thread::sleep(delay);
+        delay = (delay * 2).min(Duration::from_millis(100));
+    }) {
         return Ok(false);
     }
     let own = crate::clipboard_watch::own_write();
@@ -679,16 +681,6 @@ unsafe fn publish_formats(payload: &Payload) -> Result<(), String> {
     Ok(())
 }
 
-/// Decide and consume the sender under the same lock as cancellation.
-fn report_read(state: &mut TxState, now: Instant) {
-    if let Some(read) = read_report(state, now) {
-        state.read_reported = Some(read);
-        if let Some(sender) = state.read_sender.take() {
-            let _ = sender.send(read);
-        }
-    }
-}
-
 fn on_timer(_hwnd: HWND, shared: &WinTxShared) {
     let now = Instant::now();
     let finish = {
@@ -701,7 +693,7 @@ fn on_timer(_hwnd: HWND, shared: &WinTxShared) {
         if !st.cancelled && st.sent_at.is_none() {
             return;
         }
-        report_read(&mut st, now);
+        st.report_read(now);
         if st.cancelled {
             true
         } else {
@@ -750,9 +742,8 @@ fn worker_failed(st: &mut TxState) {
     st.cancelled = true;
     st.injection_failed = true;
     st.injection_succeeded = false;
-    if let Some(sender) = st.read_sender.take() {
+    if st.read_sender.is_some() {
         st.read_reported = Some(false);
-        let _ = sender.send(false);
     }
 }
 
@@ -793,7 +784,7 @@ impl Drop for Owner {
 
 fn pump_thread(shared: Arc<WinTxShared>, ready: Sender<Result<usize, StartError>>) {
     unsafe {
-        flush_pending();
+        flush_pending(None);
         let owner = match Owner::new() {
             Ok(owner) => owner,
             Err(e) => {
@@ -834,25 +825,27 @@ fn pump_thread(shared: Arc<WinTxShared>, ready: Sender<Result<usize, StartError>
         let normal = ready.send(Ok(hwnd.0 as usize)).is_ok()
             && pump_messages(|msg| GetMessageW(msg, None, 0, 0).0);
         let _ = KillTimer(Some(hwnd), TIMER_ID);
-        let injected = {
+        let delivered = {
             let mut st = shared.state.lock().unwrap();
             if !normal || !st.cancelled {
                 warn!("[reliable-paste] paste worker stopped unexpectedly");
                 worker_failed(&mut st);
             }
-            st.injection_succeeded
+            st.confirmed_delivery()
         };
-        if injected {
+        if delivered {
             send_auto_submit(&shared);
         }
         let transcript = match &shared.payload {
-            Payload::Text(text) if shared.preserve_transcript && injected => Some(text.as_str()),
+            Payload::Text(text) if shared.preserve_transcript && delivered => Some(text.as_str()),
             _ => None,
         };
         match settle_clipboard(hwnd, sequence, snapshot, transcript) {
             Ok(restored) => shared.state.lock().unwrap().restored = restored,
             Err(e) => warn!("[reliable-paste] {e}"),
         }
+        drop(owner);
+        shared.state.lock().unwrap().finish_read();
         {
             let mut pending = PENDING.lock().unwrap();
             if pending
@@ -881,27 +874,53 @@ fn target_program(field_process: u32) -> Option<String> {
     crate::insertion::program_file(field_process)
 }
 
+/// These editors also host terminals where Ctrl+V can be a command.
+/// Match the executable exactly so e.g. T3 Code keeps its normal Ctrl+V.
+fn text_method(program: Option<&str>, configured: PasteMethod) -> PasteMethod {
+    if configured == PasteMethod::CtrlV
+        && program.is_some_and(|file| {
+            ["Code.exe", "Cursor.exe", "Windsurf.exe", "Devin.exe"]
+                .iter()
+                .any(|name| file.eq_ignore_ascii_case(name))
+        })
+    {
+        PasteMethod::ShiftInsert
+    } else {
+        configured
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run(
     payload: Payload,
     app_handle: &tauri::AppHandle,
     paste_method: &PasteMethod,
-    enigo: &mut enigo::Enigo,
-    auto_submit: bool,
+    _enigo: &mut enigo::Enigo,
+    submit_generation: Option<u64>,
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
     target: &super::FocusedTextTargetIdentifier,
     check: impl FnOnce() -> Result<(), String>,
 ) -> Result<(PublishedPaste, Arc<Mutex<TxState>>), String> {
-    let program = target_program(target.process_identifier);
-    let (sender, receipt) = tokio::sync::oneshot::channel();
     let mut state = TxState::new();
-    state.read_wait = Some(super::read_wait_for(program.as_deref()));
-    state.read_sender = Some(sender);
+    let mut method = *paste_method;
+    let receipt = matches!(payload, Payload::Text(_)).then(|| {
+        let program = target_program(target.process_identifier);
+        method = text_method(program.as_deref(), method);
+        let (wait, restore) = super::text_timing_for(program.as_deref());
+        state.watch_read(wait, restore, submit_generation.is_some())
+    });
     let shared = Arc::new(WinTxShared {
         state: Arc::new(Mutex::new(state)),
         payload,
-        submit: auto_submit.then(|| (app_handle.clone(), target.clone(), auto_submit_key)),
+        submit: submit_generation.map(|generation| {
+            (
+                app_handle.clone(),
+                target.clone(),
+                auto_submit_key,
+                generation,
+            )
+        }),
         preserve_transcript: clipboard_handling == ClipboardHandling::CopyToClipboard,
     });
 
@@ -927,28 +946,45 @@ pub(super) fn run(
     };
     info!("[reliable-paste] published (delayed render)");
 
+    if receipt.is_some() {
+        // Give the target time to notice the new clipboard formats before
+        // the final focus check. Reads here must never authorize Enter.
+        thread::sleep(Duration::from_millis(50));
+    }
     let mut paste = inject_published_paste(&shared.state, check, || {
         if unsafe { GetClipboardOwner() }.ok() != Some(owner)
             || shared.state.lock().unwrap().cancelled
         {
             return Err("Clipboard changed before pasting".into());
         }
-        send_chord(enigo, paste_method)
+        crate::input::send_paste(&method)
     });
-    paste.receipt = Some(receipt);
+    paste.receipt = receipt;
     Ok((paste, shared.state.clone()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
-    #[ignore = "run alone: switches the test process to a noninteractive Windows clipboard"]
-    fn copied_dictation_has_text_html_and_a_native_image_together() {
-        use crate::draw::copied;
-        use clipboard_win::{formats::Html, raw, Clipboard};
+    fn only_the_default_text_shortcut_changes_for_code_editors() {
+        for name in ["code.EXE", "Cursor.exe", "Windsurf.exe", "Devin.exe"] {
+            assert_eq!(
+                text_method(Some(name), PasteMethod::CtrlV),
+                PasteMethod::ShiftInsert
+            );
+            assert_eq!(
+                text_method(Some(name), PasteMethod::CtrlShiftV),
+                PasteMethod::CtrlShiftV
+            );
+        }
+        for name in [Some("T3 Code (Beta).exe"), Some("T3 Code.exe"), None] {
+            assert_eq!(text_method(name, PasteMethod::CtrlV), PasteMethod::CtrlV);
+        }
+    }
+
+    fn isolate_clipboard() {
         // The interactive clipboard must stay untouched. Holding it open
         // across the whole test used to hide Windows' extra format writes.
         windows::core::link!("user32.dll" "system" fn CreateWindowStationW(name: *const u16, flags: u32, access: u32, security: *const std::ffi::c_void) -> isize);
@@ -961,6 +997,112 @@ mod tests {
             assert_ne!(SetProcessWindowStation(station), 0);
             assert_eq!(GetProcessWindowStation(), station);
         }
+    }
+
+    #[test]
+    #[ignore = "run alone: switches the test process to a noninteractive Windows clipboard"]
+    fn only_an_edit_that_reads_the_text_confirms_a_windows_paste() {
+        use clipboard_win::{raw, Clipboard};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowTextW, SendMessageW, WM_PASTE, WS_POPUP,
+        };
+
+        isolate_clipboard();
+        let edit = Owner(unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("EDIT"),
+                w!(""),
+                WS_POPUP,
+                0,
+                0,
+                200,
+                40,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        for handled in [false, true] {
+            {
+                let _clipboard = Clipboard::new_attempts(10).unwrap();
+                raw::set_string("Original copy").unwrap();
+            }
+            let mut state = TxState::new();
+            let receipt = state.watch_read(
+                super::super::READ_WAIT,
+                super::super::TEXT_RESTORE_DELAY,
+                false,
+            );
+            let state = Arc::new(Mutex::new(state));
+            let shared = Arc::new(WinTxShared {
+                state: state.clone(),
+                payload: Payload::Text("One dictation".into()),
+                submit: None,
+                // Even when successful dictations are kept, a failure
+                // should put the original copy back before reporting it.
+                preserve_transcript: !handled,
+            });
+            let (ready, published) = std::sync::mpsc::channel();
+            let worker = thread::spawn(move || pump_thread(shared, ready));
+            published
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap();
+            // A delayed cleanup from a different attempt cannot retire this paste.
+            flush_pending(Some(&Arc::new(Mutex::new(TxState::new()))));
+            assert!(!state.lock().unwrap().cancelled);
+            let paste = inject_published_paste(
+                &state,
+                || Ok(()),
+                || {
+                    if handled {
+                        // Target the private control directly. No keys go to the user's desktop.
+                        unsafe {
+                            SendMessageW(edit.0, WM_PASTE, None, None);
+                        }
+                    }
+                    Ok(())
+                },
+            );
+            assert!(paste.injection_result.is_ok());
+            let read = tauri::async_runtime::block_on(async {
+                tokio::time::timeout(
+                    super::super::RESTORE_TIMEOUT + Duration::from_secs(2),
+                    receipt,
+                )
+                .await
+                .unwrap()
+                .unwrap()
+            });
+            assert_eq!(read, handled);
+            if !read {
+                assert!(state.lock().unwrap().restored);
+                let _clipboard = Clipboard::new_attempts(10).unwrap();
+                let mut original = Vec::new();
+                raw::get_string(&mut original).unwrap();
+                assert_eq!(original, b"Original copy");
+            }
+            let mut buffer = [0; 64];
+            let len = unsafe { GetWindowTextW(edit.0, &mut buffer) };
+            assert_eq!(
+                String::from_utf16_lossy(&buffer[..len as usize]),
+                if handled { "One dictation" } else { "" }
+            );
+            flush_pending(Some(&state));
+            worker.join().unwrap();
+            assert!(state.lock().unwrap().restored);
+        }
+    }
+
+    #[test]
+    #[ignore = "run alone: switches the test process to a noninteractive Windows clipboard"]
+    fn copied_dictation_has_text_html_and_a_native_image_together() {
+        use crate::draw::copied;
+        use clipboard_win::{formats::Html, raw, Clipboard};
+        isolate_clipboard();
         // On this isolated station, verify the real Windows write contract,
         // rollback, and both settlement modes against a competing owner.
         unsafe {
@@ -1025,8 +1167,39 @@ mod tests {
             assert_eq!(read(), "newer");
             copy_if_current(i64::from(GetClipboardSequenceNumber()), "original").unwrap();
             assert_eq!(read(), "original");
-            // A competing reader releases the clipboard after one retry.
-            // If it copies instead, the old transaction must stand down.
+            for newer in [false, true] {
+                write(other.0, "original");
+                OpenClipboard(Some(other.0)).unwrap();
+                let mut delays = Vec::new();
+                let opened = open_for_publish(owner.0, |delay| {
+                    delays.push(delay.as_millis());
+                    if delays.len() == 2 {
+                        if newer {
+                            EmptyClipboard().unwrap();
+                            assert!(render_text("new copy"));
+                        }
+                        CloseClipboard().unwrap();
+                    }
+                });
+                assert_eq!(delays, [5, 10]);
+                if newer {
+                    assert!(matches!(opened, Err(StartError::Aborted(_))));
+                    assert_eq!(read(), "new copy");
+                } else {
+                    opened.unwrap();
+                    CloseClipboard().unwrap();
+                    assert_eq!(read(), "original");
+                }
+            }
+            OpenClipboard(Some(other.0)).unwrap();
+            let mut total = Duration::ZERO;
+            assert!(matches!(
+                open_for_publish(owner.0, |delay| total += delay),
+                Err(StartError::Aborted(_))
+            ));
+            assert_eq!(total, Duration::from_millis(250));
+            CloseClipboard().unwrap();
+            // Outlast the former retry limit, but never overwrite a new copy.
             for newer in [false, true] {
                 write(owner.0, "temporary");
                 let sequence = GetClipboardSequenceNumber();
@@ -1034,14 +1207,16 @@ mod tests {
                 let mut retries = 0;
                 let opened = open_for_restore(owner.0, sequence, || {
                     retries += 1;
+                    if retries < 25 {
+                        return;
+                    }
                     if newer {
                         EmptyClipboard().unwrap();
                         assert!(render_text("new copy"));
                     }
                     CloseClipboard().unwrap();
-                })
-                .unwrap();
-                assert_eq!(retries, 1);
+                });
+                assert_eq!(retries, 25);
                 assert_eq!(opened, !newer);
                 if opened {
                     CloseClipboard().unwrap();
@@ -1111,6 +1286,9 @@ mod tests {
                         write(other.0, "user copy");
                     }
                     settle_clipboard(owner.0, sequence, saved, keep).unwrap();
+                    // Windows can request all remaining formats while
+                    // destroying the owner, even after we restored a copy.
+                    paste_wnd_proc(owner.0, WM_RENDERALLFORMATS, WPARAM(0), LPARAM(0));
                     assert_eq!(
                         read(),
                         if newer {
@@ -1244,35 +1422,13 @@ mod tests {
         state.injected_at = Some(now);
         state.record_receipt(now);
         worker_failed(&mut state);
+        assert!(rx.try_recv().is_err());
+        state.finish_read();
         assert_eq!(rx.try_recv(), Ok(false));
-        assert!(!state.can_auto_submit());
+        assert!(!state.confirmed_delivery());
         assert!(matches!(
             super::super::step_result(&state, now, Duration::ZERO),
             Some(Err(_))
         ));
-    }
-
-    #[test]
-    fn reports_one_result_to_the_caller_for_each_paste() {
-        for read in [true, false] {
-            let (tx, mut rx) = tokio::sync::oneshot::channel();
-            let mut state = TxState::new();
-            state.read_sender = Some(tx);
-            state.read_wait = Some(Duration::from_secs(1));
-            let state = Mutex::new(state);
-            let result = inject_published_paste(&state, || Ok(()), || Ok(()));
-            assert!(result.injection_result.is_ok());
-            let mut state = state.lock().unwrap();
-            let sent = state.sent_at.unwrap();
-            report_read(&mut state, sent);
-            assert!(rx.try_recv().is_err());
-            if read {
-                state.record_receipt(sent);
-            }
-            report_read(&mut state, sent + Duration::from_secs(1));
-            assert_eq!(rx.try_recv(), Ok(read));
-            assert!(state.read_sender.is_none());
-            assert_eq!(state.can_auto_submit(), read);
-        }
     }
 }

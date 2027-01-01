@@ -297,6 +297,7 @@ export const APIChoice = z.object({
   cleanupModels: z.record(z.string(), z.string()),
   usesSmart: z.boolean(),
   usesRealtime: z.boolean(),
+  writing: APIProvider.nullable(),
 });
 
 /**
@@ -374,6 +375,8 @@ export const WholeLine = z.object({
 export const Keyboard = z.object({
   ready: z.boolean(),
   setUp: z.boolean(),
+  /** The keyboard's last paste from another app went through without iOS asking. */
+  pastesWithoutAsking: z.boolean(),
   /** The switches this device has, in order. A group with none is left out. */
   groups: z.array(
     z.object({
@@ -383,7 +386,7 @@ export const Keyboard = z.object({
   ),
   hapticStrength: z.string(),
   hapticStrengthOptions: z.array(Option),
-  adaptiveTouch: z.object({ on: z.boolean(), status: z.string() }),
+  adaptiveTouch: z.object({ on: z.boolean() }),
   wholeLine: WholeLine,
 });
 
@@ -632,6 +635,7 @@ export const methods = {
   'api.dismissChatGPTSignOut': { params: none, result: none },
 
   'keyboard.get': { params: none, result: Keyboard },
+  'keyboard.openPasteGuide': { params: none, result: none },
   'keyboard.set': { params: z.object({ id: z.string(), on: z.boolean() }), result: none },
   /** Also plays one tick at that strength. */
   'keyboard.setHapticStrength': { params: z.object({ id: z.string() }), result: none },

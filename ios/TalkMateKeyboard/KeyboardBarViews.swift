@@ -176,6 +176,9 @@ final class OptionsScreenModel: ObservableObject {
     private var onUndoExpired: (() -> Void)?
     private var noticeReset: Task<Void, Never>?
 
+    var showsFilter: Bool { page == .recents && available }
+    var showsSearch: Bool { !searching && available }
+
     /// The version shown and inserted: the AI-cleaned text, or the original after Undo AI edits.
     func text(for entry: HistoryEntry) -> String { rawShown.contains(entry.id) ? entry.rawText : entry.finalText }
 
@@ -433,7 +436,24 @@ struct OptionsScreenView: View {
     private static let rowFont = KeyboardAppearance.size(.optionsFont)
     private static let detailFont = KeyboardAppearance.size(.optionsDetailFont)
 
-    static var searchHeight: CGFloat { KeyboardBarView.topSpace + navHeight + 44 }
+    fileprivate static let buttonWidth: CGFloat = 44
+    private static let toolbarInset = KeyboardBarView.rowCenter - buttonWidth / 2
+    private static let searchInset: CGFloat = 4
+    private static var toolbarHeight: CGFloat { KeyboardBarView.topSpace + navHeight }
+    static var searchHeight: CGFloat { toolbarHeight + 44 }
+
+    /// SwiftUI handles the toolbar buttons inside one hosting view. Leave their tap areas free.
+    static func allowsDismissalSwipe(_ touch: UITouch, in view: UIView, model: OptionsScreenModel) -> Bool {
+        let point = touch.location(in: view)
+        guard point.y < toolbarHeight else { return false }
+        let width = view.bounds.width
+        let x = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? width - point.x : point.x
+        var end = width - toolbarInset
+        if model.showsFilter { end -= buttonWidth }
+        if model.showsSearch { end -= buttonWidth }
+        if model.searching && !model.query.isEmpty { end -= buttonWidth + searchInset }
+        return x >= toolbarInset + buttonWidth && x < end
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -468,15 +488,15 @@ struct OptionsScreenView: View {
             .buttonStyle(quietButtonStyle)
             .accessibilityLabel("Close")
             if model.searching {
-                searchField(page).padding(.horizontal, 4)
+                searchField(page).padding(.horizontal, Self.searchInset)
             } else {
                 Text(title(page)).font(.system(size: 18, weight: .semibold))
                     .padding(.leading, 4)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
             }
-            if page == .recents && model.available { filterButton }
-            if !model.searching && model.available {
+            if model.showsFilter { filterButton }
+            if model.showsSearch {
                 Button { model.beginSearch() } label: {
                     toolbarIcon("magnifyingglass")
                 }
@@ -486,7 +506,7 @@ struct OptionsScreenView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        .padding(.horizontal, KeyboardBarView.rowCenter - 22)
+        .padding(.horizontal, Self.toolbarInset)
     }
 
     private var filterButton: some View {
@@ -503,7 +523,7 @@ struct OptionsScreenView: View {
             .accessibilityLabel("Filter recents")
             .accessibilityValue(model.filter.rawValue)
         }
-        .frame(width: 44, height: 44)
+        .frame(width: Self.buttonWidth, height: Self.buttonWidth)
     }
 
     @ViewBuilder private var listView: some View {
@@ -726,7 +746,7 @@ struct OptionsScreenView: View {
             if !model.query.isEmpty {
                 Button { model.clearSearch() } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(hintColor)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .frame(width: Self.buttonWidth, height: Self.buttonWidth).contentShape(Rectangle())
                 }
                 .buttonStyle(.pressIcon)
             }
@@ -802,7 +822,7 @@ private struct RoundButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(Capsule().fill(configuration.isPressed ? pressed : fill))
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: OptionsScreenView.buttonWidth, minHeight: OptionsScreenView.buttonWidth)
             .contentShape(Rectangle())
             .opacity(isEnabled ? 1 : 0.4)
             .transaction { $0.animation = nil }

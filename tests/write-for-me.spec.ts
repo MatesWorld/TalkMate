@@ -718,7 +718,7 @@ test("a setup problem offers Open Settings", async ({ page }) => {
     request: null,
   });
   await expect(card.getByRole("alert")).toHaveText(
-    "Write for me needs an AI model that follows instructions. Choose one for Cleanup in Settings → AI Models.",
+    "Connect a subscription or API key in Settings → AI Models.",
   );
   await expect(card.getByRole("button", { name: "Edit request" })).toHaveCount(
     0,
@@ -1261,9 +1261,11 @@ test("a failed dictation start explains why without replacing the editor", async
   await emit(toast, "write-editor-unavailable", null);
   await expect(toast.getByText("Couldn't load the AI models")).toBeVisible();
   await emit(toast, "write-editor-unavailable", "not_ready");
-  await expect(toast.getByText(/The Cleanup model isn’t ready/)).toBeVisible();
+  await expect(toast.getByText(/Your AI provider isn’t ready/)).toBeVisible();
   await emit(toast, "write-editor-unavailable", "needs_model");
-  await expect(toast.getByText(/Write for me needs an AI model/)).toBeVisible();
+  await expect(
+    toast.getByText(/Connect a subscription or API key/),
+  ).toBeVisible();
   await expect(field).toHaveValue("reply to Sam warmly");
   await expect(field).toBeFocused();
   await page.keyboard.type("!");

@@ -643,7 +643,7 @@ private final class PinnedKey: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 
-private extension BlockingRequests {
+extension BlockingRequests {
     func send<Reply: Decodable>(_ reached: ReachedComputer, _ path: String, _ body: Data) throws -> Reply {
         let left = deadline.timeIntervalSinceNow
         guard left > 0, let request = reached.request(path, body: body, timeout: left) else { throw URLError(.timedOut) }

@@ -173,13 +173,22 @@ async function mountUpdater(
   await expect.poll(() => checks(page)).toBe(1);
 }
 
-test("Settings update button checks on the button, reopens a ready update and works with automatic updates off", async ({
+test("Settings update button checks by hand only with automatic updates off, and always offers a ready update", async ({
   page,
 }) => {
   await mountUpdater(page, { settings: true });
   await expect(
     page.getByText("TalkMate v1.0.11", { exact: true }),
   ).toBeVisible();
+  // With automatic updates on there is nothing to check by hand.
+  const check = page.getByRole("button", {
+    name: /^(Check for updates|Checking|Up to date|Preparing)/,
+  });
+  const inSettings = page
+    .getByRole("dialog")
+    .filter({ hasText: "TalkMate v1.0.11" });
+  await expect(inSettings.locator(check)).toHaveCount(0);
+  await page.evaluate(() => (window as any).setUpdateChecksEnabled(false));
   // The check at launch found nothing newer. Checking again shows no dialog.
   const upToDate = page.getByRole("button", {
     name: "Up to date",
@@ -201,10 +210,43 @@ test("Settings update button checks on the button, reopens a ready update and wo
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // With automatic updates off the button still works.
-  await page.evaluate(() => (window as any).setUpdateChecksEnabled(false));
+  // With automatic updates on a ready update is still offered.
+  await page.evaluate(() => (window as any).setUpdateChecksEnabled(true));
   await ready.click();
   await expect(dialog).toBeVisible();
+});
+
+test("an update found in the background shows its button only once it is ready", async ({
+  page,
+}) => {
+  await mountUpdater(page, { settings: true });
+  // Every label the button has had, so a moment of another one is caught.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as any).updateLabels = seen;
+    new MutationObserver(() => {
+      for (const button of document.querySelectorAll("button[data-tip]"))
+        seen.add(button.getAttribute("data-tip")!);
+    }).observe(document.body, { childList: true, subtree: true });
+    (window as any).updaterTest.available = true;
+    (window as any).updaterTest.delayDownload = true;
+    (window as any).updaterTest.dailyCheck();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => typeof (window as any).updaterTest.finishDownload),
+    )
+    .toBe("function");
+  await page.evaluate(() => (window as any).updaterTest.finishDownload());
+  await expect(
+    page.getByRole("button", { name: "TalkMate 1.0.12 is ready to install." }),
+  ).toBeVisible();
+  const labels: string[] = await page.evaluate(() => [
+    ...(window as any).updateLabels,
+  ]);
+  expect(
+    labels.filter((label) => /check|prepar|up to date/i.test(label)),
+  ).toEqual([]);
 });
 
 test(

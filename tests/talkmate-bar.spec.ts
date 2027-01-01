@@ -16,11 +16,20 @@ async function mockBackend(
     os = "macos",
     clipboard = COPIED,
     screenshots = false,
+    dictations = true,
     microphones = ["MacBook Pro Microphone", "AirPods Pro"],
   } = {},
 ) {
   await page.addInitScript(
-    ([withShortcuts, position, os, copied, withScreenshots, microphones]) => {
+    ([
+      withShortcuts,
+      position,
+      os,
+      copied,
+      withScreenshots,
+      microphones,
+      withDictations,
+    ]) => {
       const now = Math.floor(Date.now() / 1000);
       const entry = (id: number, text: string, cleaned: string | null) => ({
         id,
@@ -55,7 +64,6 @@ async function mockBackend(
           }
         },
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-        // The bar names the dictation key the way this system writes it.
         __TAURI_OS_PLUGIN_INTERNALS__: { os_type: os },
         __TAURI_INTERNALS__: {
           metadata: { currentWindow: { label: "recording_overlay" } },
@@ -114,17 +122,19 @@ async function mockBackend(
               ];
             if (command === "get_history_entries")
               return {
-                entries: [
-                  entry(1, "raw", "Can we move the review to Thursday?"),
-                  entry(2, "", null),
-                  entry(
-                    3,
-                    "Thanks, I'll send the updated numbers by end of day, and we can walk through them on Thursday.",
-                    null,
-                  ),
-                  entry(4, "Remind me to call the bank.", null),
-                  entry(5, "Sounds good.", null),
-                ],
+                entries: withDictations
+                  ? [
+                      entry(1, "raw", "Can we move the review to Thursday?"),
+                      entry(2, "", null),
+                      entry(
+                        3,
+                        "Thanks, I'll send the updated numbers by end of day, and we can walk through them on Thursday.",
+                        null,
+                      ),
+                      entry(4, "Remind me to call the bank.", null),
+                      entry(5, "Sounds good.", null),
+                    ]
+                  : [],
                 has_more: false,
               };
             if (command === "get_voice_shortcuts")
@@ -141,16 +151,25 @@ async function mockBackend(
                 : [];
             if (command === "get_clipboard_entries")
               return copied.map((text, index) => ({
-                id: `c${index + 1}`,
+                // Clipboard ids can match dictation ids.
+                id: String(index + 1),
                 text,
-                copiedAt: Date.now() - (index + 1) * 2 * 60_000,
+                copiedAt: (now - 120 - index * 90) * 1000,
               }));
             return null;
           },
         },
       });
     },
-    [shortcuts, position, os, clipboard, screenshots, microphones] as const,
+    [
+      shortcuts,
+      position,
+      os,
+      clipboard,
+      screenshots,
+      microphones,
+      dictations,
+    ] as const,
   );
 }
 
@@ -186,17 +205,19 @@ const buttonNames = (page: Page) =>
 /** The cursor watcher reports the cursor over `target`'s center, or gone. */
 const pointAt = async (page: Page, target: Locator | null) => {
   const box = target && (await target.boundingBox());
+  const point = box && {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+  };
   await page.evaluate(
     (point) => (window as any).emitNative("bar-pointer", point),
-    box && {
-      x: Math.round(box.x + box.width / 2),
-      y: Math.round(box.y + box.height / 2),
-    },
+    point,
   );
+  return point;
 };
 
 test(
-  "the TalkMate Bar opens on hover, switches microphones, pastes shortcuts, and starts dictation",
+  "the TalkMate Bar opens on hover, switches microphones and pastes shortcuts",
   { tag: "@webkit" },
   async ({ page }) => {
     await mountBar(page);
@@ -208,29 +229,24 @@ test(
       .poll(async () => (await calls(page, "reveal_overlay")).length)
       .toBeGreaterThan(0);
 
-    // The window grows before the bar opens, and the hint names the shortcut.
+    // The window grows before the bar opens.
     await pointAt(page, page.locator(".bar-idle"));
     await expect(bar).toHaveClass(/open/);
     expect(await calls(page, "set_bar_layout")).toEqual([{ layout: "open" }]);
-    await expect(page.locator(".bar-hint")).toHaveText("Hold fn to dictate");
     expect(await buttonNames(page)).toEqual([
-      "Clipboard",
-      "Recent dictations",
-      "Dictate",
-      "Shortcuts",
       "Microphone",
+      "Recent",
+      "Shortcuts",
     ]);
-
-    // Over a button, the hint names that button instead.
-    // Aimed again until the button has finished springing into place.
-    await expect
-      .poll(async () => {
-        await pointAt(page, page.locator(".bar-recent"));
-        return page.locator(".bar-hint").textContent();
-      })
-      .toBe("Recent dictations");
-    await pointAt(page, page.locator(".bar-dictate"));
-    await expect(page.locator(".bar-hint")).toHaveText("Hold fn to dictate");
+    for (const name of ["Microphone", "Recent", "Shortcuts"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect
+        .poll(async () => {
+          await pointAt(page, button);
+          return page.locator(".bar-hint").allTextContents();
+        })
+        .toEqual([name]);
+    }
 
     // The microphone menu checks System Default and switches on a pick.
     await page.getByRole("button", { name: "Microphone" }).click();
@@ -271,8 +287,7 @@ test(
     ).toHaveAttribute("aria-checked", "true");
     await page.getByRole("button", { name: "Microphone" }).click();
 
-    await page.getByRole("button", { name: "Dictate", exact: true }).click();
-    expect(await calls(page, "toggle_transcription")).toHaveLength(1);
+    expect(await calls(page, "toggle_transcription")).toHaveLength(0);
 
     // Leaving closes it; the watcher has the say, since a click entered the
     // bar but no leave follows in the macOS panel. The window shrinks once
@@ -298,42 +313,149 @@ test(
 );
 
 test(
-  "recent dictations paste on click and show whole on hover",
+  "the middle of the resting pill opens over Recent without another mouse movement",
   { tag: "@webkit" },
   async ({ page }) => {
     await mountBar(page);
     await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Recent dictations" }).click();
+    await expect(page.locator(".bar-recent")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".bar-hint")).toHaveText("Recent");
+    await expect(page.locator(".bar-recent")).toHaveAttribute("data-hover");
+  },
+);
+
+test(
+  "scrolling Recent previews the item that moves under the cursor",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountBar(page);
+    await pointAt(page, page.locator(".bar-idle"));
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toHaveCSS("transform", "none");
+    await pointAt(page, menu.getByRole("menuitem").first());
+    const preview = page.locator(".bar-preview.shown");
+    await expect(preview).toHaveText("Can we move the review to Thursday?");
+    await menu.locator(".bar-menu-scroll").evaluate((list) => {
+      list.scrollTop =
+        list.querySelector<HTMLElement>(".bar-menu-row")!.offsetHeight;
+    });
+    await expect(preview).toHaveText(COPIED[0]);
+  },
+);
+
+test("Recent keeps clipboard and dictation actions separate even with matching ids", async ({
+  page,
+}) => {
+  await mountBar(page);
+  await pointAt(page, page.locator(".bar-idle"));
+  await page.getByRole("button", { name: "Recent", exact: true }).click();
+  const menu = page.getByRole("menu");
+  const rows = menu.locator(".bar-menu-row");
+  const dictation = rows.filter({ hasText: "Can we move" });
+  const clipboard = rows.filter({ hasText: COPIED[0] });
+  const copy = clipboard.getByRole("button", { name: "Copy" });
+  const icon = await copy.innerHTML();
+  await dictation.getByRole("button", { name: "Copy" }).click();
+  expect(await copy.innerHTML()).toBe(icon);
+  await dictation.getByRole("button", { name: "Delete" }).click();
+  await expect(dictation).toHaveCount(0);
+  await expect(clipboard).toHaveCount(1);
+  expect(await emitted(page, "bar-delete")).toEqual([
+    { kind: "dictation", id: "1", title: "Dictation deleted" },
+  ]);
+  await page.evaluate(() =>
+    (window as any).emitNative("bar-delete-kept", { key: "dictation:1" }),
+  );
+  await expect(dictation).toHaveCount(1);
+});
+
+test("Recent can still show either source if the other is unavailable", async ({
+  page,
+}) => {
+  await mountBar(page);
+  await pointAt(page, page.locator(".bar-idle"));
+  const button = page.getByRole("button", { name: "Recent", exact: true });
+  for (const [unavailable, remaining] of [
+    ["get_history_entries", "Clipboard"],
+    ["get_clipboard_entries", "Dictation"],
+  ]) {
+    await page.evaluate((command) => {
+      (window as any).barTest.fail = [command];
+    }, unavailable);
+    await button.click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("img", { name: remaining })).toHaveCount(
+      remaining === "Clipboard" ? 2 : 4,
+    );
+    await expect(menu.getByRole("menuitem")).toHaveCount(
+      remaining === "Clipboard" ? 2 : 4,
+    );
+    await button.click();
+  }
+});
+
+test(
+  "Recent mixes both sources by time, previews full text and pastes the right dictation",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountBar(page);
+    await pointAt(page, page.locator(".bar-idle"));
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
     await expect(page.locator(".bar-menu-recent")).toHaveClass(/shown/);
     expect((await calls(page, "set_bar_layout")).at(-1)).toEqual({
       layout: "recent",
     });
 
-    // Those with text, cleaned text first.
+    // Dictation timestamps are seconds and clipboard timestamps milliseconds.
+    // Empty transcripts are skipped and cleaned text wins.
     const rows = page.locator(".bar-menu-recent [role=menuitem]");
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0).locator(".bar-menu-label")).toHaveText(
+    await expect(rows.locator(".bar-menu-label")).toHaveText([
       "Can we move the review to Thursday?",
-    );
+      COPIED[0],
+      "Thanks, I'll send the updated numbers by end of day, and we can walk through them on Thursday.",
+      COPIED[1],
+      "Remind me to call the bank.",
+      "Sounds good.",
+    ]);
+    expect(
+      await rows
+        .getByRole("img")
+        .evaluateAll((icons) =>
+          icons.map((icon) => icon.getAttribute("aria-label")),
+        ),
+    ).toEqual([
+      "Dictation",
+      "Clipboard",
+      "Dictation",
+      "Clipboard",
+      "Dictation",
+      "Dictation",
+    ]);
 
     // Resting on a row shows all of it beside the menu, and highlights it.
     const preview = page.locator(".bar-menu-recent + .bar-preview");
-    await pointAt(page, rows.nth(1));
+    await pointAt(page, rows.nth(2));
     await expect(
-      page.locator(".bar-menu-recent .bar-menu-row").nth(1),
+      page.locator(".bar-menu-recent .bar-menu-row").nth(2),
     ).toHaveAttribute("data-hover");
     await expect(preview).toHaveClass(/shown/);
     await expect(preview).toHaveText(
       "Thanks, I'll send the updated numbers by end of day, and we can walk through them on Thursday.",
     );
+    await pointAt(page, rows.nth(3));
+    await expect(preview).toHaveText(COPIED[1]);
     // Into the preview, it stays; off both, it goes.
     await pointAt(page, preview);
     await page.waitForTimeout(300);
     await expect(preview).toHaveClass(/shown/);
-    await pointAt(page, page.getByRole("button", { name: "Dictate" }));
+    await pointAt(
+      page,
+      page.getByRole("button", { name: "Recent", exact: true }),
+    );
     await expect(preview).not.toHaveClass(/shown/);
 
-    await rows.nth(2).click();
+    await rows.nth(4).click();
     expect(await calls(page, "insert_history_entry")).toEqual([{ id: 4 }]);
     await expect(page.locator(".bar-menu-recent")).not.toHaveClass(/shown/);
 
@@ -354,9 +476,9 @@ test(
   async ({ page }) => {
     await mountBar(page, { screenshots: true });
     await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Recent dictations" }).click();
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
     const rows = page.locator(".bar-menu-recent .bar-menu-row");
-    const row = rows.nth(2);
+    const row = rows.filter({ hasText: "Remind me" });
     await expect(row.locator(".bar-menu-label")).toHaveText(
       "Remind me to call the bank.",
     );
@@ -371,6 +493,7 @@ test(
       "2 screenshots",
     );
 
+    await row.scrollIntoViewIfNeeded();
     await pointAt(page, row);
     const preview = page.locator(".bar-menu-recent + .bar-preview");
     await expect(preview).toHaveClass(/shown/);
@@ -407,15 +530,18 @@ test(
     );
     await mountBar(page, { clipboard });
     await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Clipboard", exact: true }).click();
-    const menu = page.locator(".bar-menu-clipboard");
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    const menu = page.locator(".bar-menu-recent");
     await expect(menu).toHaveClass(/shown/);
-    const row = menu.locator(".bar-menu-row").first();
+    const row = menu
+      .locator(".bar-menu-row")
+      .filter({ hasText: "Copied text 0" });
     const label = row.locator(".bar-menu-label");
     // Layout sizes, unaffected by the menu's opening scale.
     const width = () => label.evaluate((node) => node.offsetWidth);
     const rowWidth = await row.evaluate((node) => node.offsetWidth);
-    expect(await width()).toBeGreaterThan(rowWidth - 24);
+    // 30px for the source icon and its spacing, 8px on the other side.
+    expect(await width()).toBe(rowWidth - 38);
     await pointAt(page, row);
     const copy = row.getByRole("button", { name: "Copy" });
     await expect
@@ -494,6 +620,31 @@ test(
   },
 );
 
+test("hiding and showing the bar dismisses its menu and restores the resting pill", async ({
+  page,
+}) => {
+  await mountBar(page);
+  const idle = page.locator(".bar-idle");
+  await pointAt(page, idle);
+  await page.getByRole("button", { name: "Recent", exact: true }).click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await page.evaluate(() =>
+    (window as any).emitNative("overlay-parked", [1, false]),
+  );
+  await expect(page.locator(".bar")).toHaveCount(0);
+  await pointAt(page, null);
+  await page.evaluate(() => {
+    (window as any).emitNative("overlay-parked", [2, true]);
+    (window as any).emitNative("overlay-parked", [1, false]);
+  });
+  await expect(idle).toBeVisible();
+  await expect(page.locator(".bar")).not.toHaveClass(/open/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await pointAt(page, idle);
+  await page.getByRole("button", { name: "Recent", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(6);
+});
+
 test("a dictation takes the bar's place", async ({ page }) => {
   await mountBar(page);
   await expect(page.locator(".bar-idle")).toBeVisible();
@@ -516,48 +667,79 @@ test("a dictation takes the bar's place", async ({ page }) => {
   await expect(page.locator(".cap")).toHaveCount(0);
 });
 
-test(
-  "on a side of the screen, the bar is upright and opens toward the middle",
-  { tag: "@webkit" },
-  async ({ page }) => {
-    await mountBar(page, { position: "left" });
-    const box = async (selector: string) =>
-      (await page.locator(selector).boundingBox())!;
-    await expect
-      .poll(async () => {
-        const idle = await box(".bar-idle");
-        return idle.height > idle.width;
-      })
-      .toBe(true);
+for (const position of ["bottom", "top", "left", "right"]) {
+  test(
+    `the bar at the ${position} centers Recent and points each menu at its button`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      const vertical = position === "left" || position === "right";
+      await page.setViewportSize(
+        vertical ? { width: 560, height: 360 } : { width: 786, height: 300 },
+      );
+      await mountBar(page, { position });
+      const idle = page.locator(".bar-idle");
+      await expect(idle).toHaveCSS("width", vertical ? "8px" : "40px");
+      await pointAt(page, idle);
+      const row = page.locator(".bar-row");
+      await expect(row).toHaveCSS(vertical ? "height" : "width", "96px");
+      for (const [index, name] of [
+        "Microphone",
+        "Recent",
+        "Shortcuts",
+      ].entries()) {
+        const button = page.getByRole("button", { name, exact: true });
+        await button.click();
+        await expect(button).toHaveAttribute("aria-expanded", "true");
+        const menu = page.getByRole("menu");
+        await expect(menu).toHaveCSS("transform", "none");
+        const center = await button.evaluate((el, vertical) => {
+          const r = el.getBoundingClientRect();
+          return vertical ? r.y + r.height / 2 : r.x + r.width / 2;
+        }, vertical);
+        expect(center).toBeCloseTo(
+          (vertical ? 180 : 393) + (index - 1) * 34,
+          0,
+        );
+        const geometry = await menu.evaluate((el, vertical) => {
+          const r = el.getBoundingClientRect();
+          const tail = getComputedStyle(el, "::after");
+          return {
+            x: r.x,
+            y: r.y,
+            right: r.right,
+            bottom: r.bottom,
+            point:
+              (vertical
+                ? r.y + parseFloat(tail.top)
+                : r.x + parseFloat(tail.left)) + 1,
+          };
+        }, vertical);
+        expect(geometry.point).toBeCloseTo(center, 0);
+        if (position === "bottom") expect(geometry.bottom).toBe(252);
+        if (position === "top") expect(geometry.y).toBe(48);
+        if (position === "left") expect(geometry.x).toBe(48);
+        if (position === "right") expect(geometry.right).toBe(512);
+      }
+    },
+  );
+}
 
-    await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Recent dictations" }).click();
-    await expect(page.locator(".bar-menu-recent")).toHaveClass(/shown/);
-    // The buttons stack in order, and the menu opens beside them.
-    const clipboard = await box(".bar-clipboard");
-    const recent = await box(".bar-recent");
-    expect(recent.y).toBeGreaterThan(clipboard.y + clipboard.height);
-    await expect
-      .poll(async () => (await box(".bar-menu-recent")).x)
-      .toBeGreaterThan(recent.x + recent.width);
-  },
-);
-
 test(
-  "the Clipboard menu pastes, copies, and deletes with Undo",
+  "Recent pastes, copies and deletes clipboard entries with Undo",
   { tag: "@webkit" },
   async ({ page }) => {
     await mountBar(page);
     await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Clipboard", exact: true }).click();
-    const menu = page.locator(".bar-menu-clipboard");
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    const menu = page.locator(".bar-menu-recent");
     await expect(menu).toHaveClass(/shown/);
     expect((await calls(page, "set_bar_layout")).at(-1)).toEqual({
       layout: "recent",
     });
 
-    // Newest first, each with when it was copied.
-    const rows = menu.locator(".bar-menu-row");
+    const rows = menu.locator(".bar-menu-row").filter({
+      has: page.getByRole("img", { name: "Clipboard" }),
+    });
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0).locator(".bar-menu-label")).toHaveText(COPIED[0]);
     await expect(rows.nth(0).locator(".bar-menu-detail")).toHaveText(
@@ -575,51 +757,67 @@ test(
     await expect.poll(() => copy.innerHTML()).toBe(copyIcon);
 
     // Delete hides the row and asks the toast window; its Undo shows it again.
-    // The row that slides under the cursor takes the hover.
+    // The row that slides under the cursor takes the hover. WebKit can
+    // scroll the list when the button gets focus.
     const remove = rows.nth(1).getByRole("button", { name: "Delete" });
-    await pointAt(page, remove);
+    const point = (await pointAt(page, remove))!;
     await remove.click();
     await expect(rows).toHaveCount(1);
-    await expect(rows.nth(0).locator("[data-hover]")).toHaveCount(1);
+    await expect
+      .poll(() =>
+        page.evaluate(({ x, y }) => {
+          const row = document.elementFromPoint(x, y)?.closest(".bar-menu-row");
+          return (
+            !!row &&
+            row ===
+              document
+                .querySelector(".bar-menu [data-hover]")
+                ?.closest(".bar-menu-row")
+          );
+        }, point),
+      )
+      .toBe(true);
     expect(await emitted(page, "bar-delete")).toEqual([
-      { kind: "clipboard", id: "c2", title: "Deleted from Clipboard" },
+      { kind: "clipboard", id: "2", title: "Deleted from Clipboard" },
     ]);
     await page.evaluate(() =>
-      (window as any).emitNative("bar-delete-kept", { key: "clipboard:c2" }),
+      (window as any).emitNative("bar-delete-kept", { key: "clipboard:2" }),
     );
     await expect(rows).toHaveCount(2);
 
     // A click pastes it where the user is typing.
     await rows.nth(0).getByRole("menuitem").click();
-    expect(await calls(page, "insert_clipboard_entry")).toEqual([{ id: "c1" }]);
+    expect(await calls(page, "insert_clipboard_entry")).toEqual([{ id: "1" }]);
     await expect(menu).not.toHaveClass(/shown/);
   },
 );
 
 test(
-  "with nothing copied, the Clipboard menu says so",
+  "Recent shows an empty state when neither source has entries",
   { tag: "@webkit" },
   async ({ page }) => {
-    await mountBar(page, { clipboard: [] });
+    await mountBar(page, { clipboard: [], dictations: false });
     await pointAt(page, page.locator(".bar-idle"));
-    await page.getByRole("button", { name: "Clipboard", exact: true }).click();
-    await expect(page.locator(".bar-menu-clipboard")).toContainText(
-      "Nothing copied yet",
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await expect(page.locator(".bar-menu-recent")).toContainText(
+      "Nothing recent yet",
     );
   },
 );
 
 test(
-  "on Linux, the bar has no Clipboard Button",
+  "Linux keeps the three buttons and only loads dictations in Recent",
   { tag: "@webkit" },
   async ({ page }) => {
     await hoverLinuxBar(page);
     expect(await buttonNames(page)).toEqual([
-      "Recent dictations",
-      "Dictate",
-      "Shortcuts",
       "Microphone",
+      "Recent",
+      "Shortcuts",
     ]);
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveCount(4);
+    expect(await calls(page, "get_clipboard_entries")).toEqual([]);
   },
 );
 
@@ -638,8 +836,10 @@ test("unavailable Bar entries report failed pastes and copies and leave the menu
     ];
   });
   const failures: string[] = [];
-  for (const name of ["Recent dictations", "Clipboard", "Shortcuts"]) {
-    await page.getByRole("button", { name, exact: true }).click();
+  for (const name of ["Recent", "Clipboard", "Shortcuts"]) {
+    // Once the first dictation is removed, the clipboard row is first.
+    if (name !== "Clipboard")
+      await page.getByRole("button", { name, exact: true }).click();
     const menu = page.getByRole("menu");
     await menu.getByRole("menuitem").first().click();
     failures.push("paste");
@@ -652,7 +852,7 @@ test("unavailable Bar entries report failed pastes and copies and leave the menu
     await expect
       .poll(() => emitted(page, "bar-action-failed"))
       .toEqual(failures);
-    if (name === "Recent dictations") {
+    if (name === "Recent") {
       await page.evaluate(() =>
         (window as any).emitNative("history-update-payload", {
           action: "deleted",
@@ -660,6 +860,7 @@ test("unavailable Bar entries report failed pastes and copies and leave the menu
         }),
       );
       await expect(menu.getByText(/move the review/)).toHaveCount(0);
+      await expect(menu.getByRole("menuitem").first()).toContainText("Clip");
     } else if (name === "Shortcuts") {
       await page.evaluate(() =>
         (window as any).emitNative("voice-shortcut-removed", "1"),

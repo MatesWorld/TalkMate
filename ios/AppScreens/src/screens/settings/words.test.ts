@@ -78,7 +78,7 @@ test('smart context autocorrect', () => {
   expect(wholeLineStatus({ ...line, state: 'notDownloaded' })).toBe('Not downloaded · 210 MB');
   expect(wholeLineStatus({ ...line, state: 'downloading' })).toBe('Downloading…');
   expect(wholeLineStatus({ ...line, state: 'preparing' })).toBe('Preparing model…');
-  expect(wholeLineStatus({ ...line, state: 'ready' })).toBe('Ready');
+  expect(wholeLineStatus({ ...line, state: 'ready' })).toBeNull();
   expect(wholeLineStatus({ ...line, state: 'failed', failure: 'Check your connection' })).toBe('Check your connection');
   expect(removeModelTitle({ installedSizeText: '212 MB' })).toBe('Remove model (212 MB)');
   expect(removeModelTitle({ installedSizeText: null })).toBe('Remove model');

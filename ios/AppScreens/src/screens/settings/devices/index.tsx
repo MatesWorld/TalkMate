@@ -184,12 +184,7 @@ export function DeviceDetails({ id }: SettingsRoutes['device']) {
               onChange={(on) => change(bridge.call('devices.setKind', { id: computer.id, kind: 'transcription', on }))}
             />
             {computer.transcription && !removed && (
-              <NavRow
-                icon="laptop"
-                title="Computer settings"
-                value={computer.name}
-                onPress={() => nav.open('computer')}
-              />
+              <NavRow icon="laptop" title="Computer settings" onPress={() => nav.open('computer')} />
             )}
           </SettingsCard>
         )}

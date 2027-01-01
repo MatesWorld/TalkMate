@@ -20,6 +20,7 @@ import {
   CollectionPage,
   CollectionRow,
   EmptyState,
+  GrowingRows,
   PageHeader,
   RowCard,
   SearchRow,
@@ -65,6 +66,15 @@ interface NoteView {
   preview: string;
   searchText: string;
 }
+
+const summaries = new WeakMap<Note, ReturnType<typeof noteSummary>>();
+
+/** A stored note's summary, read once: a save changes one note, not all. */
+const storedSummary = (note: Note) => {
+  const summary = summaries.get(note) ?? noteSummary(note.html);
+  summaries.set(note, summary);
+  return summary;
+};
 
 /** Notes: the saved dictations, as a searchable list or open in the editor. */
 export function NotesScreen() {
@@ -116,7 +126,7 @@ export function NotesScreen() {
         key: note.id,
         id: note.id,
         updatedAt: note.updatedAt,
-        ...noteSummary(note.html),
+        ...storedSummary(note),
       })),
     [notes],
   );
@@ -285,14 +295,16 @@ export function NotesScreen() {
           <EmptyState title={t("talkmateUi.notes.noMatchesTitle")} />
         ) : (
           <RowCard>
-            {visible.map((note) => (
-              <NoteRow
-                key={note.key}
-                note={note}
-                onOpen={() => openNote(note)}
-                onDelete={() => void removeView(note)}
-              />
-            ))}
+            <GrowingRows items={visible}>
+              {(note) => (
+                <NoteRow
+                  key={note.key}
+                  note={note}
+                  onOpen={() => openNote(note)}
+                  onDelete={() => void removeView(note)}
+                />
+              )}
+            </GrowingRows>
           </RowCard>
         )}
       </div>
@@ -378,27 +390,29 @@ const NoteSidebar: React.FC<{
         />
       </label>
       <div className="-mx-1 flex flex-1 flex-col gap-0.5 overflow-y-auto px-1">
-        {notes.map((note) => (
-          <button
-            key={note.key}
-            type="button"
-            onClick={() => onOpen(note)}
-            aria-current={isOpen(note)}
-            className={`flex w-full cursor-pointer flex-col rounded-sm px-2.5 py-1.5 text-start transition-colors ${
-              isOpen(note) ? "bg-nav-selection" : "hover:bg-overlay-hover"
-            }`}
-          >
-            <span className="w-full truncate text-caption text-text-primary">
-              {note.title || t("talkmateUi.notes.untitled")}
-            </span>
-            <span className="text-[13px] text-text-muted">
-              {formatNoteDay(note.updatedAt, i18n.language, {
-                today: t("home.today"),
-                yesterday: t("home.yesterday"),
-              })}
-            </span>
-          </button>
-        ))}
+        <GrowingRows items={notes}>
+          {(note) => (
+            <button
+              key={note.key}
+              type="button"
+              onClick={() => onOpen(note)}
+              aria-current={isOpen(note)}
+              className={`flex w-full cursor-pointer flex-col rounded-sm px-2.5 py-1.5 text-start transition-colors ${
+                isOpen(note) ? "bg-nav-selection" : "hover:bg-overlay-hover"
+              }`}
+            >
+              <span className="w-full truncate text-caption text-text-primary">
+                {note.title || t("talkmateUi.notes.untitled")}
+              </span>
+              <span className="text-[13px] text-text-muted">
+                {formatNoteDay(note.updatedAt, i18n.language, {
+                  today: t("home.today"),
+                  yesterday: t("home.yesterday"),
+                })}
+              </span>
+            </button>
+          )}
+        </GrowingRows>
       </div>
     </aside>
   );

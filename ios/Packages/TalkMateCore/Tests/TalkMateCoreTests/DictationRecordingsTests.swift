@@ -95,6 +95,102 @@ import Testing
         #expect(read.allSatisfy { abs($0 - 0.25) < 0.001 })
     }
 
+    @Test func aReplacementKeyboardContinuesOneUnfinishedRecording() throws {
+        let first = store()
+        defer { try? FileManager.default.removeItem(at: first.directory) }
+        let id = UUID(), document = UUID(), now = Date()
+        try first.begin(id)
+        do {
+            let file = try KeyboardPCMFile(url: first.recording(id))
+            try file.append([0.5, -0.25])
+            _ = first.hide(id, document: document, now: now)
+            // iOS ended the process before it could finalize the WAV.
+        }
+        let next = DictationRecordings(directory: first.directory)
+        let hidden = try #require(next.hiddenRecording(now: now + 2))
+        #expect(hidden.document == document)
+        // Dismiss again while opening storage, then race the old keyboard's lock.
+        let replacement = DictationRecordings(directory: first.directory)
+        do {
+            let busy = try #require(first.acquire(id))
+            defer { withExtendedLifetime(busy) {} }
+            #expect(replacement.reopen(hidden, now: now + 3) == nil)
+        }
+        #expect(replacement.hiddenRecording(now: now + 4) == hidden)
+        let (file, access) = try #require(replacement.reopen(hidden, now: now + 4))
+        #expect(next.hiddenRecording(now: now + 4) == nil)
+        defer { withExtendedLifetime(access) {} }
+        #expect(first.acquire(id) == nil)
+        try file.append([0.125, -0.5])
+        try file.finalize()
+        #expect(next.waiting().map(\.id) == [id])
+        #expect(try KeyboardPCMFile(reading: file.url).readAllSamples() == [0.5, -0.25, 0.125, -0.5])
+        let wav = try Data(contentsOf: file.url)
+        #expect(Array(wav[40..<44]) == [8, 0, 0, 0])
+    }
+
+    @Test func aReplacementKeyboardCanResumeBeforeTheFirstSample() throws {
+        let first = store()
+        defer { try? FileManager.default.removeItem(at: first.directory) }
+        let id = UUID(), now = Date()
+        try first.begin(id)
+        let url = first.recording(id)
+        _ = try KeyboardPCMFile(url: url)
+        let hidden = first.hide(id, document: UUID(), now: now)
+        let next = DictationRecordings(directory: first.directory)
+        let (file, access) = try #require(next.reopen(hidden, now: now + 1))
+        defer { withExtendedLifetime(access) {} }
+        #expect(file.sampleCount == 0)
+        try file.append([0.25])
+        try file.finalize()
+        #expect(try KeyboardPCMFile(reading: url).readAllSamples() == [0.25])
+        #expect(next.hiddenRecording(now: now + 2) == nil)
+
+        let bad = UUID()
+        try first.begin(bad)
+        try Data(repeating: 0, count: KeyboardPCMFile.wavHeaderBytes).write(to: first.recording(bad))
+        let invalid = first.hide(bad, document: nil, now: now)
+        #expect(next.reopen(invalid, now: now + 1) == nil)
+    }
+
+    @Test func aStaleKeyboardCannotClaimOrDiscardANewerInterruption() throws {
+        let recordings = store()
+        defer { try? FileManager.default.removeItem(at: recordings.directory) }
+        let id = UUID(), now = Date()
+        try record(id, in: recordings)
+        let first = recordings.hide(id, document: UUID(), now: now)
+        let second = recordings.hide(id, document: UUID(), now: now + 1)
+        recordings.discardHidden(first)
+        #expect(recordings.reopen(first, now: now + 2) == nil)
+        #expect(recordings.hiddenRecording(now: now + 2) == second)
+        recordings.discardHidden(second)
+        #expect(recordings.reopen(second, now: now + 2) == nil)
+        #expect(recordings.isWaiting(id))
+    }
+
+    @Test func onlyRecentInterruptedAudioCanReopenTheMicrophone() throws {
+        let recordings = store()
+        defer { try? FileManager.default.removeItem(at: recordings.directory) }
+        let id = UUID(), now = Date()
+        try record(id, in: recordings)
+        #expect(recordings.hiddenRecording() == nil)
+        let hidden = recordings.hide(id, document: nil, now: now)
+        #expect(!hidden.canResume(at: now - 1))
+        #expect(recordings.hiddenRecording(now: now + 15) == nil)
+        #expect(recordings.reopen(hidden, now: now + 15) == nil)
+        #expect(recordings.isWaiting(id))
+        do {
+            let access = try #require(recordings.acquire(id))
+            defer { withExtendedLifetime(access) {} }
+            #expect(recordings.reopen(hidden, now: now) == nil)
+        }
+        recordings.textSaved(id)
+        #expect(recordings.reopen(hidden, now: now) == nil)
+        #expect(recordings.contains(id))
+        recordings.remove(id)
+        #expect(recordings.reopen(hidden, now: now) == nil)
+    }
+
     @Test func waitingIsOldestFirst() throws {
         let recordings = store()
         defer { try? FileManager.default.removeItem(at: recordings.directory) }

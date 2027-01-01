@@ -319,8 +319,6 @@
     "streak_other": "{{count}} dní v řadě",
     "streakTitle": "Dny v řadě",
     "best": "Rekord: {{count}}",
-    "less": "Méně",
-    "more": "Více",
     "moreActions": "Další možnosti",
     "undoAiEdit": "Vrátit úpravy AI",
     "redoAiEdit": "Obnovit úpravy AI",
@@ -477,10 +475,6 @@
           "set": "Nepodařilo se nastavit zkratku: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Abyste předešli konfliktům, nastavte Nastavení systému → Klávesnice → Stisknutí klávesy Fn/zeměkoule → Nedělat nic."
-      },
-      "aiTextCleanupEnglishOnly": "Přeskakuje diktáty, které nejsou v angličtině.",
       "showDockIcon": "Zobrazovat v Docku",
       "keepRunningOnClose": "Po zavření okna běžet dál",
       "automaticUpdates": "Automatické aktualizace",
@@ -505,8 +499,7 @@
         "description": "Čti jména i ze snímku obrazovky, u aplikací, které nesdílejí svůj text."
       },
       "realtimeScreenImage": {
-        "title": "Odesílat obrázek aktivního okna",
-        "description": "Jen s GPT-Realtime-2.1."
+        "title": "Odesílat obrázek aktivního okna"
       },
       "showTalkmateBar": "Vždy zobrazovat TalkMate Bar",
       "barPosition": {
@@ -578,8 +571,7 @@
         "keep_playing": "Přehrávat dál",
         "lower": "Ztišit",
         "muffle": "Ztlumit výšky",
-        "mute": "Vypnout zvuk",
-        "permission": "Povolte nahrávání systémového zvuku pro potlačení zpěvu a zachování basů. Bez přístupu TalkMate sníží hlasitost."
+        "mute": "Vypnout zvuk"
       },
       "audioFeedback": {
         "label": "Zvuková odezva"
@@ -615,62 +607,50 @@
         "view": "Zobrazit",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modely rozpoznávání řeči běžící v zařízení",
           "details": "Cohere Transcribe 2 a Cohere Transcribe 2 Nano od Cohere Labs. Pod licencí Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Model rozpoznávání řeči běžící v zařízení",
           "details": "Fluid Speech Pro od FluidVoice, postavený na NVIDIA Parakeet TDT 0.6B v3 a Moondream Parakeet Ultra. Pod licencí CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Model rozpoznávání řeči běžící v zařízení (macOS)",
           "details": "Qwen3-ASR 1.7B od týmu Qwen z Alibaba Cloud. Pod licencí Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Model rozpoznávání řeči běžící v zařízení",
           "details": "Rumble 2 Flash od Reson8, doladěná verze Qwen3-ASR 0.6B. Pod licencí Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Model pro úpravu textu běžící v zařízení",
           "details": "MiniDictate 01 od přispěvatelů MiniDictate, doladěná verze „S1-mini“ od „Superwhisper“, založená na Qwen3-0.6B. Pod licencí Apache License 2.0 s podmínkou S1-mini ohledně názvu."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Model pro úpravu textu běžící v zařízení",
           "details": "S1-mini od Superwhisper, založený na Qwen3-0.6B. Pod licencí Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Model pro úpravu textu běžící v zařízení",
           "details": "Emberon-2 od Promethic Labs, verze LFM2.5-350M od Liquid AI doladěná pro úpravu diktátů. Pod licencí LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Jádro rozpoznávání řeči běžící v zařízení (macOS)",
           "details": "Copyright: přispěvatelé FluidInference. Pod licencí Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Lokální běhové prostředí pro AI",
           "details": "Copyright: přispěvatelé llama.cpp. Pod licencí MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Model detekce hlasové aktivity",
           "details": "Copyright: Silero Team. Pod licencí MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Lokální běhové prostředí pro rozpoznávání řeči",
           "details": "Copyright: autoři transcribe.cpp. Pod licencí MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "Open-source software, který TalkMate používá",
           "details": "Copyright: CJ Pais a přispěvatelé. Pod licencí MIT License.",
           "button": "Zobrazit na GitHubu"
         },
@@ -728,12 +708,10 @@
         "speechModel": "Model řeči",
         "cleanupModel": "Model úpravy",
         "effort": "Úsilí",
-        "geminiTiming": "Live je omezen na 10 minut.",
         "transcription": "Přepis",
         "verbatim": "Doslovný",
         "smart": "Chytrý",
         "delay": "Zpoždění živého textu",
-        "delayTip": "Vyšší může být přesnější.",
         "minimal": "Minimální",
         "low": "Nízké",
         "medium": "Střední",
@@ -772,7 +750,6 @@
       },
       "retires": "Skončí {{day}}. Pak přejdete na novější model.",
       "moreModels": "Další modely",
-      "moreModelsDetails": "Prozkoumejte všechny dostupné modely.",
       "pairedCleanup": "Úprava přes API spárovaného počítače není dostupná. TalkMate použije místní model, pokud je nainstalovaný.",
       "onThisComputer": "V tomto počítači",
       "fromYourSubscription": "Z vašeho předplatného",
@@ -1063,8 +1040,7 @@
   },
   "licence": {
     "licensed": "Licencováno",
-    "title": "Komunitní licence",
-    "summary": "Zdarma pro osobní i pracovní použití v organizacích jakékoli velikosti."
+    "title": "Komunitní licence"
   },
   "windowControls": {
     "minimize": "Minimalizovat",
@@ -1074,7 +1050,7 @@
   },
   "write": {
     "name": "Napiš za mě",
-    "duringDictation": "Začněte mluvit a během diktování stiskněte W.",
+    "duringDictation": "Stiskněte při diktování.",
     "switchUnavailable": "Klávesa W není dostupná. Diktování bude pokračovat.",
     "quoted": "„{{text}}“",
     "placeholder": {
@@ -1104,8 +1080,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Text z obrazovky v Napiš za mě",
-        "description": "Dovol funkci Napiš za mě číst text v okně, aby odpovědi seděly ke konverzaci."
+        "title": "Dovolit funkci Napiš za mě číst obrazovku"
       }
     }
   }

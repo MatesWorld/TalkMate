@@ -39,12 +39,13 @@ const search = (query: string, context: Partial<SettingsSearchContext> = {}) =>
     modelsElsewhere: false,
     canPickLanguages: true,
     canWrite: true,
+    realtimeSpeech: true,
     ...context,
   }).map((item) => translate(item.labelKey));
 
 assert.deepEqual(search("write for me", { canWrite: false }), []);
 assert.ok(search("write for me").includes("Write for me"));
-assert.ok(search("write for me").includes("Screen text in Write for me"));
+assert.ok(search("write for me").includes("Let Write for me read the screen"));
 
 // Every row and category label exists in English.
 for (const item of SETTINGS_SEARCH_ITEMS) {
@@ -114,6 +115,8 @@ assert.deepEqual(
   search("dictation languages", { canPickLanguages: false }),
   [],
 );
+assert.deepEqual(search("window picture"), ["Send active window picture"]);
+assert.deepEqual(search("window picture", { realtimeSpeech: false }), []);
 assert.deepEqual(search("draw", { platform: "linux" }), []);
 const capsuleOff = {
   overlay_style: "none",

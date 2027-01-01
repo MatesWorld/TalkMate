@@ -301,8 +301,6 @@
     "streak_other": "連續 {{count}} 天",
     "streakTitle": "連續天數",
     "best": "最長 {{count}} 天",
-    "less": "較少",
-    "more": "更多",
     "moreActions": "更多選項",
     "undoAiEdit": "還原 AI 修改",
     "redoAiEdit": "重做 AI 修改",
@@ -459,10 +457,6 @@
           "set": "無法設定快捷鍵: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "為避免衝突，請在「系統設定 → 鍵盤」中將「按下 🌐 鍵時」設為「無動作」。"
-      },
-      "aiTextCleanupEnglishOnly": "非英文的聽寫內容會被略過。",
       "showDockIcon": "在 Dock 中顯示",
       "keepRunningOnClose": "關閉視窗後繼續執行",
       "automaticUpdates": "自動更新",
@@ -487,8 +481,7 @@
         "description": "對於不分享文字的 App，也從截圖中讀取名稱。"
       },
       "realtimeScreenImage": {
-        "title": "傳送目前視窗畫面",
-        "description": "僅限 GPT-Realtime-2.1。"
+        "title": "傳送目前視窗畫面"
       },
       "showTalkmateBar": "始終顯示 TalkMate Bar",
       "barPosition": {
@@ -560,8 +553,7 @@
         "keep_playing": "繼續播放",
         "lower": "降低音量",
         "muffle": "保留低音",
-        "mute": "靜音",
-        "permission": "允許錄製系統音訊以減弱人聲並保留低音。若未授權，TalkMate 會降低音量。"
+        "mute": "靜音"
       },
       "audioFeedback": {
         "label": "聲音回饋"
@@ -597,62 +589,50 @@
         "view": "檢視",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "裝置端語音辨識模型",
           "details": "Cohere Transcribe 2 和 Cohere Transcribe 2 Nano 由 Cohere Labs 開發。以 Apache License 2.0 授權。"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "裝置端語音辨識模型",
           "details": "Fluid Speech Pro 由 FluidVoice 開發，以 NVIDIA Parakeet TDT 0.6B v3 和 Moondream Parakeet Ultra 為基礎。以 CC BY 4.0 授權。"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "裝置端語音辨識模型（macOS）",
           "details": "Qwen3-ASR 1.7B 由 Alibaba Cloud 的 Qwen 團隊開發。以 Apache License 2.0 授權。"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "裝置端語音辨識模型",
           "details": "Rumble 2 Flash 由 Reson8 開發，是 Qwen3-ASR 0.6B 的微調版本。以 Apache License 2.0 授權。"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "裝置端文字整理模型",
           "details": "MiniDictate 01 由 MiniDictate 貢獻者開發，是「Superwhisper」的「S1-mini」的微調版本，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權，並遵守 S1-mini 的命名條款。"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "裝置端文字整理模型",
           "details": "S1-mini 由 Superwhisper 開發，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權。"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "裝置端文字整理模型",
           "details": "Emberon-2 由 Promethic Labs 開發，是 Liquid AI 的 LFM2.5-350M 針對聽寫整理的微調版本。以 LFM Open License v1.0 授權。"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "裝置端語音辨識引擎（macOS）",
           "details": "著作權屬於 FluidInference 貢獻者。以 Apache License 2.0 授權。"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "本機 AI 推論執行環境",
           "details": "著作權屬於 llama.cpp 貢獻者。以 MIT License 授權。"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "語音活動偵測模型",
           "details": "著作權屬於 Silero Team。以 MIT License 授權。"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "本機語音辨識執行環境",
           "details": "著作權屬於 transcribe.cpp 作者。以 MIT License 授權。"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate 使用的開放原始碼軟體",
           "details": "著作權屬於 CJ Pais 及貢獻者。以 MIT License 授權。",
           "button": "在 GitHub 上檢視"
         },
@@ -710,12 +690,10 @@
         "speechModel": "語音模型",
         "cleanupModel": "Cleanup 模型",
         "effort": "推理強度",
-        "geminiTiming": "「即時」最長 10 分鐘。",
         "transcription": "轉錄",
         "verbatim": "逐字",
         "smart": "智慧",
         "delay": "即時文字延遲",
-        "delayTip": "越高，準確度可能越好。",
         "minimal": "最低",
         "low": "低",
         "medium": "中",
@@ -754,7 +732,6 @@
       },
       "retires": "將於 {{day}} 停用，之後會改用較新的模型。",
       "moreModels": "更多模型",
-      "moreModelsDetails": "瀏覽所有可用的模型。",
       "pairedCleanup": "無法透過已配對電腦的 API 整理文字。若已安裝本機模型，TalkMate 會使用該模型。",
       "onThisComputer": "這台電腦上",
       "fromYourSubscription": "來自你的訂閱",
@@ -1039,8 +1016,7 @@
   },
   "licence": {
     "licensed": "已授權",
-    "title": "社群授權條款",
-    "summary": "個人及任何規模的組織都可免費用於個人與工作用途。"
+    "title": "社群授權條款"
   },
   "windowControls": {
     "minimize": "最小化",
@@ -1050,7 +1026,7 @@
   },
   "write": {
     "name": "幫我寫",
-    "duringDictation": "開始說話後，在聽寫時按下 W 鍵。",
+    "duringDictation": "在聽寫時按下。",
     "switchUnavailable": "無法使用 W 鍵。聽寫將繼續。",
     "quoted": "「{{text}}」",
     "placeholder": {
@@ -1080,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "在「幫我寫」中使用螢幕文字",
-        "description": "允許「幫我寫」讀取視窗中的文字,讓回覆更符合對話。"
+        "title": "允許「幫我寫」讀取螢幕"
       }
     }
   }

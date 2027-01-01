@@ -647,8 +647,7 @@ public enum Wire {
 
     public struct AdaptiveTouch: Value {
         public var on: Bool
-        public var status: String
-        public init(on: Bool, status: String) { (self.on, self.status) = (on, status) }
+        public init(on: Bool) { self.on = on }
     }
 
     public enum WholeLineState: String, Value { case unsupported, notDownloaded, downloading, preparing, ready, failed }
@@ -669,14 +668,15 @@ public enum Wire {
     public struct Keyboard: Value {
         public var ready: Bool
         public var setUp: Bool
+        public var pastesWithoutAsking: Bool
         public var groups: [KeyboardGroup]
         public var hapticStrength: String
         public var hapticStrengthOptions: [Option]
         public var adaptiveTouch: AdaptiveTouch
         public var wholeLine: WholeLine
-        public init(ready: Bool, setUp: Bool, groups: [KeyboardGroup], hapticStrength: String, hapticStrengthOptions: [Option],
-                    adaptiveTouch: AdaptiveTouch, wholeLine: WholeLine) {
-            (self.ready, self.setUp, self.groups) = (ready, setUp, groups)
+        public init(ready: Bool, setUp: Bool, pastesWithoutAsking: Bool, groups: [KeyboardGroup], hapticStrength: String,
+                    hapticStrengthOptions: [Option], adaptiveTouch: AdaptiveTouch, wholeLine: WholeLine) {
+            (self.ready, self.setUp, self.pastesWithoutAsking, self.groups) = (ready, setUp, pastesWithoutAsking, groups)
             (self.hapticStrength, self.hapticStrengthOptions) = (hapticStrength, hapticStrengthOptions)
             (self.adaptiveTouch, self.wholeLine) = (adaptiveTouch, wholeLine)
         }

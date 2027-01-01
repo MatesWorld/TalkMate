@@ -310,8 +310,6 @@
     "streak_other": "Série de {{count}} jours",
     "streakTitle": "Série",
     "best": "Record : {{count}}",
-    "less": "Moins",
-    "more": "Plus",
     "moreActions": "Plus d’options",
     "undoAiEdit": "Annuler les modifications de l’IA",
     "redoAiEdit": "Rétablir les modifications de l’IA",
@@ -468,10 +466,6 @@
           "set": "Échec de la définition du raccourci : {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Pour éviter les conflits, choisissez Réglages Système → Clavier → Appuyer sur la touche Fn/Globe pour → Ne rien faire."
-      },
-      "aiTextCleanupEnglishOnly": "Ignore les dictées qui ne sont pas en anglais.",
       "showDockIcon": "Afficher dans le Dock",
       "keepRunningOnClose": "Garder actif après fermeture",
       "automaticUpdates": "Mises à jour automatiques",
@@ -496,8 +490,7 @@
         "description": "Lit aussi les noms dans une capture d’écran, pour les apps qui ne partagent pas leur texte."
       },
       "realtimeScreenImage": {
-        "title": "Envoyer l’image de la fenêtre active",
-        "description": "Uniquement avec GPT-Realtime-2.1."
+        "title": "Envoyer l’image de la fenêtre active"
       },
       "showTalkmateBar": "Toujours afficher la TalkMate Bar",
       "barPosition": {
@@ -569,8 +562,7 @@
         "keep_playing": "Continuer la lecture",
         "lower": "Baisser le volume",
         "muffle": "Assourdir",
-        "mute": "Couper le son",
-        "permission": "Autorisez l’enregistrement du son du système pour atténuer les voix et garder les basses. Sans accès, TalkMate baisse le volume."
+        "mute": "Couper le son"
       },
       "audioFeedback": {
         "label": "Signal sonore"
@@ -606,62 +598,50 @@
         "view": "Afficher",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modèles de reconnaissance vocale sur l’appareil",
           "details": "Cohere Transcribe 2 et Cohere Transcribe 2 Nano par Cohere Labs. Sous licence Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Modèle de reconnaissance vocale sur l’appareil",
           "details": "Fluid Speech Pro par FluidVoice, basé sur NVIDIA Parakeet TDT 0.6B v3 et Moondream Parakeet Ultra. Sous licence CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Modèle de reconnaissance vocale sur l’appareil (macOS)",
           "details": "Qwen3-ASR 1.7B par l’équipe Qwen d’Alibaba Cloud. Sous licence Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Modèle de reconnaissance vocale sur l’appareil",
           "details": "Rumble 2 Flash par Reson8, une version affinée de Qwen3-ASR 0.6B. Sous licence Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Modèle de correction de texte sur l’appareil",
           "details": "MiniDictate 01 par les contributeurs de MiniDictate, une version affinée de « S1-mini » de « Superwhisper », basée sur Qwen3-0.6B. Sous licence Apache 2.0, avec la clause de dénomination de S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Modèle de correction de texte sur l’appareil",
           "details": "S1-mini par Superwhisper, basé sur Qwen3-0.6B. Sous licence Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Modèle de correction de texte sur l’appareil",
           "details": "Emberon-2 par Promethic Labs, une version de LFM2.5-350M de Liquid AI affinée pour corriger les dictées. Sous licence LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Moteur de reconnaissance vocale sur l’appareil (macOS)",
           "details": "Copyright les contributeurs de FluidInference. Sous licence Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Moteur d’inférence IA locale",
           "details": "Copyright les contributeurs de llama.cpp. Sous licence MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modèle de détection d’activité vocale",
           "details": "Copyright Silero Team. Sous licence MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Moteur de reconnaissance vocale locale",
           "details": "Copyright les auteurs de transcribe.cpp. Sous licence MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Logiciel open source utilisé par TalkMate",
           "details": "Copyright CJ Pais et contributeurs. Sous licence MIT.",
           "button": "Voir sur GitHub"
         },
@@ -719,12 +699,10 @@
         "speechModel": "Modèle vocal",
         "cleanupModel": "Modèle de correction",
         "effort": "Effort",
-        "geminiTiming": "Live est limité à 10 minutes.",
         "transcription": "Transcription",
         "verbatim": "Mot à mot",
         "smart": "Intelligent",
         "delay": "Délai du texte en direct",
-        "delayTip": "Plus haut, la précision peut s’améliorer.",
         "minimal": "Minimal",
         "low": "Faible",
         "medium": "Moyen",
@@ -763,7 +741,6 @@
       },
       "retires": "Retiré le {{day}}. Vous passerez alors à un modèle plus récent.",
       "moreModels": "Plus de modèles",
-      "moreModelsDetails": "Découvrez tous les modèles disponibles.",
       "pairedCleanup": "Le nettoyage via l’API de l’ordinateur jumelé est indisponible. TalkMate utilise un modèle local s’il est installé.",
       "onThisComputer": "Sur cet ordinateur",
       "fromYourSubscription": "Avec votre abonnement",
@@ -1051,8 +1028,7 @@
   },
   "licence": {
     "licensed": "Sous licence",
-    "title": "Licence communautaire",
-    "summary": "Gratuit pour un usage personnel et professionnel dans les organisations de toute taille."
+    "title": "Licence communautaire"
   },
   "windowControls": {
     "minimize": "Réduire",
@@ -1062,7 +1038,7 @@
   },
   "write": {
     "name": "Écrire pour moi",
-    "duringDictation": "Commencez à parler, puis appuyez sur W pendant la dictée.",
+    "duringDictation": "Appuyez pendant la dictée.",
     "switchUnavailable": "La touche W est indisponible. La dictée continue.",
     "quoted": "« {{text}} »",
     "placeholder": {
@@ -1092,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Texte à l’écran dans Écrire pour moi",
-        "description": "Autoriser Écrire pour moi à lire le texte de la fenêtre, pour que les réponses collent à la conversation."
+        "title": "Autoriser Écrire pour moi à lire l’écran"
       }
     }
   }

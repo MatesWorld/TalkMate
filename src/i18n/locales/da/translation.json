@@ -301,8 +301,6 @@
     "streak_other": "{{count}} dage i træk",
     "streakTitle": "Dage i træk",
     "best": "Rekord: {{count}}",
-    "less": "Mindre",
-    "more": "Mere",
     "moreActions": "Flere muligheder",
     "undoAiEdit": "Fortryd AI-ændringer",
     "redoAiEdit": "Gentag AI-ændringer",
@@ -459,10 +457,6 @@
           "set": "Kunne ikke indstille genvej: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Undgå konflikter: Sæt handlingen for Fn-/globustasten til ”Gør ingenting” i Systemindstillinger → Tastatur."
-      },
-      "aiTextCleanupEnglishOnly": "Springer dikteringer over, der ikke er på engelsk.",
       "showDockIcon": "Vis i Dock",
       "keepRunningOnClose": "Bliv ved med at køre efter lukning",
       "automaticUpdates": "Automatiske opdateringer",
@@ -487,8 +481,7 @@
         "description": "Læs også navne fra et skærmbillede i apps, der ikke deler deres tekst."
       },
       "realtimeScreenImage": {
-        "title": "Send billede af aktivt vindue",
-        "description": "Kun med GPT-Realtime-2.1."
+        "title": "Send billede af aktivt vindue"
       },
       "showTalkmateBar": "Vis altid TalkMate Bar",
       "barPosition": {
@@ -560,8 +553,7 @@
         "keep_playing": "Fortsæt afspilning",
         "lower": "Skru ned",
         "muffle": "Dæmp diskanten",
-        "mute": "Slå lyden fra",
-        "permission": "Tillad optagelse af systemlyd for at dæmpe sangen og bevare bassen. Uden adgang skruer TalkMate ned."
+        "mute": "Slå lyden fra"
       },
       "audioFeedback": {
         "label": "Lydfeedback"
@@ -597,62 +589,50 @@
         "view": "Vis",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Lokale modeller til talegenkendelse",
           "details": "Cohere Transcribe 2 og Cohere Transcribe 2 Nano fra Cohere Labs. Licenseret under Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Lokal model til talegenkendelse",
           "details": "Fluid Speech Pro fra FluidVoice, bygget på NVIDIA Parakeet TDT 0.6B v3 og Moondream Parakeet Ultra. Licenseret under CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Lokal model til talegenkendelse (macOS)",
           "details": "Qwen3-ASR 1.7B fra Qwen-teamet hos Alibaba Cloud. Licenseret under Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Lokal model til talegenkendelse",
           "details": "Rumble 2 Flash fra Reson8, en finjustering af Qwen3-ASR 0.6B. Licenseret under Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Lokal cleanup-model",
           "details": "MiniDictate 01 fra MiniDictate-bidragyderne, en finjustering af ”S1-mini” fra ”Superwhisper”, baseret på Qwen3-0.6B. Licenseret under Apache License 2.0 med S1-minis navnevilkår."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Lokal cleanup-model",
           "details": "S1-mini fra Superwhisper, baseret på Qwen3-0.6B. Licenseret under Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Lokal cleanup-model",
           "details": "Emberon-2 fra Promethic Labs, en finjustering af LFM2.5-350M fra Liquid AI til oprydning i dikteringer. Licenseret under LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Lokal motor til talegenkendelse (macOS)",
           "details": "Copyright FluidInference-bidragyderne. Licenseret under Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Lokal runtime til AI-inferens",
           "details": "Copyright llama.cpp-bidragyderne. Licenseret under MIT-licensen."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Model til registrering af tale",
           "details": "Copyright Silero Team. Licenseret under MIT-licensen."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Lokal runtime til talegenkendelse",
           "details": "Copyright forfatterne af transcribe.cpp. Licenseret under MIT-licensen."
         },
         "handy": {
           "title": "Handy",
-          "description": "Open source-software, som TalkMate bruger",
           "details": "Copyright CJ Pais og bidragydere. Licenseret under MIT-licensen.",
           "button": "Se på GitHub"
         },
@@ -710,12 +690,10 @@
         "speechModel": "Talemodel",
         "cleanupModel": "Cleanup-model",
         "effort": "Indsats",
-        "geminiTiming": "Live er begrænset til 10 minutter.",
         "transcription": "Transskription",
         "verbatim": "Ordret",
         "smart": "Smart",
         "delay": "Forsinkelse af livetekst",
-        "delayTip": "Højere kan være mere nøjagtigt.",
         "minimal": "Minimal",
         "low": "Lav",
         "medium": "Mellem",
@@ -754,7 +732,6 @@
       },
       "retires": "Udgår den {{day}}. Derefter skifter du til en nyere model.",
       "moreModels": "Flere modeller",
-      "moreModelsDetails": "Se alle tilgængelige modeller.",
       "pairedCleanup": "Tekstrettelse via den parrede computers API er ikke tilgængelig. TalkMate bruger en lokal model, hvis der er en installeret.",
       "onThisComputer": "På denne computer",
       "fromYourSubscription": "Fra dit abonnement",
@@ -1039,8 +1016,7 @@
   },
   "licence": {
     "licensed": "Licenseret",
-    "title": "Fællesskabslicens",
-    "summary": "Gratis til privat og professionel brug i organisationer af enhver størrelse."
+    "title": "Fællesskabslicens"
   },
   "windowControls": {
     "minimize": "Minimer",
@@ -1050,7 +1026,7 @@
   },
   "write": {
     "name": "Skriv for mig",
-    "duringDictation": "Begynd at tale, og tryk så på W, mens du dikterer.",
+    "duringDictation": "Tryk, mens du dikterer.",
     "switchUnavailable": "W er ikke tilgængelig. Dikteringen fortsætter.",
     "quoted": "”{{text}}”",
     "placeholder": {
@@ -1080,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Skærmtekst i Skriv for mig",
-        "description": "Lad Skriv for mig læse teksten i vinduet, så svar passer til samtalen."
+        "title": "Lad Skriv for mig læse skærmen"
       }
     }
   }

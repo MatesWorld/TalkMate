@@ -106,7 +106,7 @@ size, give the inner surface a smaller radius than its container.
 
 | Token          | Size  | Use                                                                                          |
 | -------------- | ----- | -------------------------------------------------------------------------------------------- |
-| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells and their legend                        |
+| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells                                         |
 | `rounded-sm`   | 5px   | Sidebar rows, menu rows, list rows                                                           |
 | `rounded-md`   | 8px   | Buttons, text fields, search boxes, dropdowns, shortcut boxes, menus, icon buttons, tooltips |
 | `rounded-lg`   | 12px  | Cards, lists, grouped settings, toast notifications                                          |
@@ -389,7 +389,7 @@ at their native size.
   in the shortcut editor. Keep group labels and error text unchanged.
 - **Editors.** The app’s word and shortcut editors use the desktop layout
   and its keyboard icon.
-- **Streak grid.** Use 4pt corners for the cells and legend squares.
+- **Streak grid.** Use 4pt corners for the cells.
   Keep the five-week layout and today's outline, which follows the cell's
   corners. Follow the Graphs table for empty cells in both modes.
 - **Layers.** Use page `#f5f5f5` with cards `#ffffff` in light mode and

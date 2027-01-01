@@ -301,8 +301,6 @@
     "streak_other": "{{count}}일 연속",
     "streakTitle": "연속 사용",
     "best": "최고 {{count}}일",
-    "less": "적게",
-    "more": "더 많이",
     "moreActions": "추가 옵션",
     "undoAiEdit": "AI 편집 실행 취소",
     "redoAiEdit": "AI 편집 다시 실행",
@@ -459,10 +457,6 @@
           "set": "단축키 설정 실패: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "충돌을 막으려면 시스템 설정 → 키보드에서 Fn/지구본 키를 누를 때의 동작을 ‘아무 작업 안 함’으로 설정하세요."
-      },
-      "aiTextCleanupEnglishOnly": "영어가 아닌 받아쓰기는 건너뜁니다.",
       "showDockIcon": "Dock에 표시",
       "keepRunningOnClose": "창을 닫아도 계속 실행",
       "automaticUpdates": "자동 업데이트",
@@ -487,8 +481,7 @@
         "description": "텍스트를 공유하지 않는 앱에서는 스크린샷에서도 이름을 읽습니다."
       },
       "realtimeScreenImage": {
-        "title": "활성 창 이미지 전송",
-        "description": "GPT-Realtime-2.1에서만 사용됩니다."
+        "title": "활성 창 이미지 전송"
       },
       "showTalkmateBar": "TalkMate Bar 항상 표시",
       "barPosition": {
@@ -560,8 +553,7 @@
         "keep_playing": "계속 재생",
         "lower": "볼륨 낮추기",
         "muffle": "저음만 강조",
-        "mute": "음소거",
-        "permission": "시스템 오디오 녹음을 허용하면 보컬을 줄이고 저음을 유지합니다. 허용하지 않으면 TalkMate가 볼륨을 낮춥니다."
+        "mute": "음소거"
       },
       "audioFeedback": {
         "label": "오디오 피드백"
@@ -597,62 +589,50 @@
         "view": "보기",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "온디바이스 음성 인식 모델",
           "details": "Cohere Labs의 Cohere Transcribe 2 및 Cohere Transcribe 2 Nano. Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "온디바이스 음성 인식 모델",
           "details": "FluidVoice의 Fluid Speech Pro. NVIDIA Parakeet TDT 0.6B v3와 Moondream Parakeet Ultra를 기반으로 합니다. CC BY 4.0에 따라 라이선스가 부여됩니다."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "온디바이스 음성 인식 모델(macOS)",
           "details": "Alibaba Cloud Qwen 팀의 Qwen3-ASR 1.7B. Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "온디바이스 음성 인식 모델",
           "details": "Reson8의 Rumble 2 Flash. Qwen3-ASR 0.6B를 미세 조정한 모델입니다. Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "온디바이스 텍스트 정리 모델",
           "details": "MiniDictate 기여자들의 MiniDictate 01. Qwen3-0.6B 기반인 “Superwhisper”의 “S1-mini”를 미세 조정한 모델입니다. S1-mini의 명칭 조건이 포함된 Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "온디바이스 텍스트 정리 모델",
           "details": "Superwhisper의 S1-mini. Qwen3-0.6B를 기반으로 합니다. Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "온디바이스 텍스트 정리 모델",
           "details": "Promethic Labs의 Emberon-2. Liquid AI의 LFM2.5-350M을 받아쓰기 정리용으로 미세 조정한 모델입니다. LFM Open License v1.0에 따라 라이선스가 부여됩니다."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "온디바이스 음성 인식 엔진(macOS)",
           "details": "Copyright FluidInference contributors. Apache License 2.0에 따라 라이선스가 부여됩니다."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "로컬 AI 추론 런타임",
           "details": "Copyright llama.cpp contributors. MIT License에 따라 라이선스가 부여됩니다."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "음성 활동 감지 모델",
           "details": "Copyright Silero Team. MIT License에 따라 라이선스가 부여됩니다."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "로컬 음성 인식 런타임",
           "details": "Copyright the transcribe.cpp authors. MIT License에 따라 라이선스가 부여됩니다."
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate에서 사용하는 오픈 소스 소프트웨어",
           "details": "Copyright CJ Pais and contributors. MIT License에 따라 라이선스가 부여됩니다.",
           "button": "GitHub에서 보기"
         },
@@ -710,12 +690,10 @@
         "speechModel": "음성 모델",
         "cleanupModel": "정리 모델",
         "effort": "추론 강도",
-        "geminiTiming": "Live는 최대 10분까지 가능합니다.",
         "transcription": "전사",
         "verbatim": "그대로",
         "smart": "스마트",
         "delay": "실시간 텍스트 지연",
-        "delayTip": "높을수록 정확도가 좋아질 수 있습니다.",
         "minimal": "최소",
         "low": "낮음",
         "medium": "보통",
@@ -754,7 +732,6 @@
       },
       "retires": "{{day}}에 지원이 종료됩니다. 그 후에는 최신 모델로 바뀝니다.",
       "moreModels": "모델 더 보기",
-      "moreModelsDetails": "사용할 수 있는 모든 모델을 살펴보세요.",
       "pairedCleanup": "페어링된 컴퓨터의 API로 텍스트를 다듬을 수 없습니다. 로컬 모델이 설치되어 있으면 TalkMate가 해당 모델을 사용합니다.",
       "onThisComputer": "이 컴퓨터",
       "fromYourSubscription": "내 구독",
@@ -1039,8 +1016,7 @@
   },
   "licence": {
     "licensed": "라이선스 등록됨",
-    "title": "커뮤니티 라이선스",
-    "summary": "조직 규모와 관계없이 개인용과 업무용 모두 무료입니다."
+    "title": "커뮤니티 라이선스"
   },
   "windowControls": {
     "minimize": "최소화",
@@ -1050,7 +1026,7 @@
   },
   "write": {
     "name": "대신 써 주기",
-    "duringDictation": "말하기 시작한 다음 받아쓰기 중에 W를 누르세요.",
+    "duringDictation": "받아쓰기 중에 누르세요.",
     "switchUnavailable": "W 키를 사용할 수 없습니다. 받아쓰기를 계속합니다.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1080,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "대신 써 주기의 화면 텍스트",
-        "description": "답장이 대화에 맞도록 대신 써 주기가 창의 텍스트를 읽을 수 있게 합니다."
+        "title": "대신 써 주기가 화면을 읽도록 허용"
       }
     }
   }

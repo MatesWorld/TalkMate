@@ -80,7 +80,7 @@ The picture of a woman resting on a flowered hillside (`meadow-welcome.webp`), s
 ## Desktop
 
 **TalkMate Bar**:
-The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General or Hotkeys. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
+The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General, or with its hotkey. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
 
 **Bar Buttons**:
 The three buttons on the open **TalkMate Bar**, in order from left to right or top to bottom, are the **Microphone Button**, **Recent Button** and **Shortcuts Button**.

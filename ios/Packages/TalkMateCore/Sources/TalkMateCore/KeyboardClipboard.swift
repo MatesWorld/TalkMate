@@ -246,6 +246,11 @@ public struct KeyboardClipboardTracker {
         defaults?.bool(forKey: Key.allowPastePrompted) ?? false
     }
 
+    /// Whether the keyboard's last cross-app paste went through without iOS asking. False until one has.
+    public var pastesWithoutAsking: Bool {
+        (defaults?.object(forKey: Key.allowPastePrompted) as? Bool) == false
+    }
+
     /// After a Paste tap's read: whether to show the Allow Paste notice. A refused read always
     /// shows it; a slow read (>= 0.3 s) shows it up to `allowPasteHintLimit` times.
     public func shouldPointToAllowPaste(readDuration: TimeInterval, refused: Bool) -> Bool {
@@ -279,10 +284,6 @@ public struct KeyboardClipboardTracker {
         if isOwnedCopy(changeCount: changeCount) { return }
         defaults.set(false, forKey: Key.allowPastePrompted)
         defaults.set(0, forKey: Key.allowPasteHints)
-    }
-
-    public func dismissAllowPasteSetting() {
-        defaults?.set(false, forKey: Key.allowPastePrompted)
     }
 
     public func markPasted(changeCount: Int) {

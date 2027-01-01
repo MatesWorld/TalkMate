@@ -3,6 +3,13 @@ use std::time::Duration;
 
 use super::{CorrectionObservationValue, FocusedInsertionSnapshot, ReadOnlySelection};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Capture {
+    Target,
+    Text,
+    TextAndDestination,
+}
+
 pub struct FocusedInsertionService {
     pub(crate) drafts: super::draft::Drafts,
     #[cfg(target_os = "windows")]
@@ -80,18 +87,32 @@ impl FocusedInsertionService {
     /// The focused target now. `with_destination` also reads the app and,
     /// in a browser, the website's host name, for Automatic styling.
     pub fn capture(&self, with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
+        self.read(if with_destination {
+            Capture::TextAndDestination
+        } else {
+            Capture::Text
+        })
+    }
+
+    /// Identify the keyboard destination and check its safety without
+    /// fetching the selection or surrounding text again.
+    pub(crate) fn target(&self) -> Result<Option<FocusedInsertionSnapshot>> {
+        self.read(Capture::Target)
+    }
+
+    fn read(&self, capture: Capture) -> Result<Option<FocusedInsertionSnapshot>> {
         #[cfg(target_os = "windows")]
         {
-            self.windows_worker.capture(with_destination)
+            self.windows_worker.capture(capture)
         }
         #[cfg(target_os = "macos")]
         {
-            super::macos::capture(with_destination)
+            super::macos::capture(capture)
         }
         #[cfg(target_os = "linux")]
         {
             // Linux only needs a field identity. It never reads the field's contents.
-            let _ = with_destination;
+            let _ = capture;
             Ok(super::linux::capture())
         }
     }

@@ -19,12 +19,18 @@ use std::time::{Duration, Instant};
 use crate::asr::{Plan, SegmentCache, Segmenter, SpeechModel, TalkMateAsr};
 use crate::audio_toolkit::constants::ASR_SAMPLE_RATE;
 use crate::audio_toolkit::LiveRecording;
+use crate::talkmate_server::{may_recover, Planned};
 use talkmate_core::recognition::RecognitionTerm;
 
 /// Finished windows are looked for this often when no live transcript is
 /// active: one found late is still being decoded, or not yet started, when
 /// the user stops.
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
+/// After a window fails, it is tried again this much later, then twice as long
+/// after each further failure up to the limit. Each try already waits several
+/// seconds for a server that does not answer.
+const RETRY_DELAY: Duration = Duration::from_secs(2);
+const RETRY_DELAY_LIMIT: Duration = Duration::from_secs(15);
 /// While live typing is active, re-read unfinished audio this often, or as
 /// often as the last decode took if that was longer, so live updates take at
 /// most half the model's time.
@@ -232,6 +238,9 @@ impl LiveTranscription {
         };
         let mut heard = 0;
         let mut decoded_windows = 0;
+        // Set while the last try failed: when the next is due, and the delay
+        // that led to it.
+        let mut retry: Option<(Instant, Duration)> = None;
         while !self.is_stopped() && !is_cancelled() {
             std::thread::sleep(interval);
             let available = recording.sample_count();
@@ -245,6 +254,9 @@ impl LiveTranscription {
             if !models_ready(Some(model)) {
                 continue;
             }
+            if retry.is_some_and(|(due, _)| Instant::now() < due) {
+                continue;
+            }
             if let Err(error) = asr.transcribe_finished_segments(
                 &segmenter,
                 heard,
@@ -253,11 +265,22 @@ impl LiveTranscription {
                 vocabulary,
                 cache,
                 || self.is_stopped(),
-                is_cancelled,
+                // Another try at a server that just failed must not hold up
+                // the release path, so stopping aborts it too.
+                || is_cancelled() || (retry.is_some() && self.is_stopped()),
             ) {
-                log::debug!("Live transcription stopped: {error:#}");
-                return;
+                // A paired computer that fails is not asked again.
+                if cache.plan().server != Planned::Own || !may_recover(&error) {
+                    log::debug!("Live transcription stopped: {error:#}");
+                    return;
+                }
+                let delay =
+                    retry.map_or(RETRY_DELAY, |(_, delay)| (delay * 2).min(RETRY_DELAY_LIMIT));
+                log::debug!("Live transcription tries again in {delay:?}: {error:#}");
+                retry = Some((Instant::now() + delay, delay));
+                continue;
             }
+            retry = None;
             if let Some(send) = &mut settled {
                 // Rejoin the transcript only when a new window has been decoded.
                 let count = cache.decoded_window_count();
@@ -494,6 +517,149 @@ mod tests {
         not_ready.store(true, Ordering::SeqCst);
         std::thread::sleep(POLL_INTERVAL + Duration::from_millis(200));
         assert!(live.cache().is_none());
+    }
+
+    /// Dictates 45 seconds of speech to a server that gives `answers`, with
+    /// the requests it gets.
+    fn dictate_to(
+        answers: impl Iterator<Item = (&'static str, String)> + Send + 'static,
+    ) -> (
+        Arc<TalkMateAsr>,
+        Vec<f32>,
+        Arc<LiveTranscription>,
+        std::sync::mpsc::Receiver<String>,
+    ) {
+        use crate::talkmate_server::{
+            tests::{link_to, recording_answers},
+            Connection,
+        };
+        let (port, requests) = recording_answers(answers);
+        let link = link_to(Some(Connection {
+            address: format!("http://127.0.0.1:{port}"),
+            key: None,
+            pin: None,
+        }));
+        let asr = Arc::new(TalkMateAsr::new(Arc::new(link)));
+        // A pause every eight seconds.
+        let audio: Vec<f32> = (0..45 * ASR_SAMPLE_RATE as usize)
+            .map(|i| match i % (8 * ASR_SAMPLE_RATE as usize) {
+                0..4_000 => 0.0,
+                _ => (i as f32 * 0.05).sin() * 0.3,
+            })
+            .collect();
+        let recording = Arc::new(LiveRecording::default());
+        recording.push_for_test(&audio, true);
+        let live = LiveTranscription::start(
+            Arc::clone(&asr),
+            recording,
+            Some(asr.plan()),
+            Vec::new(),
+            || false,
+            |_: Option<&SpeechModel>| true,
+            None,
+            None,
+            None,
+        );
+        (asr, audio, live, requests)
+    }
+
+    fn failure(problem: &str) -> (&'static str, String) {
+        let body = serde_json::json!({ "error": { "problem": problem, "message": "no" } });
+        ("500 Internal Server Error", body.to_string())
+    }
+
+    fn segmenter_of(asr: &TalkMateAsr, audio: &[f32]) -> Segmenter {
+        let mut segmenter = asr.segmenter(&asr.plan().model);
+        segmenter.push(audio);
+        segmenter
+    }
+
+    #[test]
+    fn one_failed_window_is_tried_again_and_the_rest_follow_in_order() {
+        let words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+        let answer = |word: &str| {
+            let transcript = transcribe_cpp::Transcript {
+                text: word.into(),
+                ..Default::default()
+            };
+            ("200 OK", serde_json::to_string(&transcript).unwrap())
+        };
+        let answers: Vec<_> = [answer(words[0]), failure("upstream")]
+            .into_iter()
+            .chain(words[1..].iter().map(|word| answer(word)))
+            .collect();
+        let (asr, audio, live, requests) = dictate_to(answers.into_iter());
+        let finished = segmenter_of(&asr, &audio)
+            .segments(audio.len(), false)
+            .len();
+        assert!(finished >= 3);
+        assert!(soon(
+            || live.cache().unwrap().decoded_window_count() == finished
+        ));
+        live.stop();
+        assert_eq!(requests.try_iter().count(), finished + 1);
+
+        // Release decodes only the last window, and has each word once.
+        let text = asr
+            .transcribe_with_cache(
+                &audio,
+                &crate::audio_toolkit::audio::SpeechRanges::UNKNOWN,
+                &[],
+                live.cache(),
+                None,
+                || false,
+            )
+            .unwrap();
+        assert_eq!(requests.try_iter().count(), 1);
+        assert_eq!(text.to_lowercase(), words[..=finished].join(" "));
+    }
+
+    #[test]
+    fn stopping_ends_another_try_at_a_server_that_failed() {
+        // After its failure the server never answers.
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let mut answers = vec![failure("upstream")].into_iter();
+        let (asr, audio, live, _requests) = dictate_to(std::iter::from_fn(move || {
+            answers.next().or_else(|| {
+                let _ = held.recv();
+                None
+            })
+        }));
+        let window = segmenter_of(&asr, &audio)
+            .segments(audio.len(), false)
+            .remove(0);
+        // Whether the release path would wait for the worker's decode.
+        let waits = || {
+            let started = Instant::now();
+            let mut reached = false;
+            let _ = live.cache().unwrap().get_or_decode(
+                &window,
+                &|| started.elapsed() > Duration::from_millis(100),
+                || {
+                    reached = true;
+                    anyhow::bail!("not decoded here")
+                },
+            );
+            !reached
+        };
+        // Let the first failure pass, then catch the next try.
+        std::thread::sleep(POLL_INTERVAL + RETRY_DELAY / 2);
+        assert!(soon(waits));
+        live.stop();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!waits());
+        drop(hold);
+    }
+
+    #[test]
+    fn a_model_that_is_gone_is_not_asked_for_again() {
+        let (_asr, _audio, live, requests) =
+            dictate_to(std::iter::repeat_with(|| failure("not_installed")));
+        assert!(requests.recv_timeout(Duration::from_secs(5)).is_ok());
+        assert!(requests
+            .recv_timeout(RETRY_DELAY + 3 * POLL_INTERVAL)
+            .is_err());
+        live.stop();
     }
 
     #[test]

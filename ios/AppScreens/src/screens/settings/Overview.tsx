@@ -13,7 +13,6 @@ export function Overview() {
   const nav = useNav<SettingsRoutes>();
   const settings = useSnapshot('settings.get', { changed: 'settings.changed' });
   const dictation = useSnapshot('dictation.get', { changed: 'dictation.changed' });
-  const about = useSnapshot('about.get');
   if (!settings.data || !dictation.data) return <LoadState of={[settings, dictation]} />;
 
   const { stepsLeft } = settings.data;
@@ -54,17 +53,12 @@ export function Overview() {
         />
         <NavRow
           icon="lock-closed"
-          title="API keys"
+          title="Your AI"
           value={savedKeysSummary(settings.data.savedKeys)}
           onPress={() => nav.open('apiKeys')}
         />
         <NavRow icon="histogram" title="Usage" onPress={() => nav.open('usage')} />
-        <NavRow
-          icon="info"
-          title="About"
-          value={about.data ? `Version ${about.data.version}` : ' '}
-          onPress={() => nav.open('about')}
-        />
+        <NavRow icon="info" title="About" onPress={() => nav.open('about')} />
       </SettingsCard>
     </Screen>
   );

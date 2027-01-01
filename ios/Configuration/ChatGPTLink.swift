@@ -88,6 +88,10 @@ enum ChatGPT {
     // MARK: Failures
 
     private static let failureKey = "chatgpt.lastFailure"
+    private static let lostSessionKey = "chatgpt.needsSignIn"
+    static var needsSignIn: Bool {
+        KeyboardPreferences.store?.bool(forKey: lostSessionKey) == true || lastFailure == .signIn
+    }
     private static let pauseKey = "chatgpt.pausedUntil"
 
     /// Why the last cleanup with the plan failed, for Settings. Cleared by the next success.
@@ -105,6 +109,7 @@ enum ChatGPT {
 
     /// Forgets what the last failure left, such as after signing in.
     static func clearFailure() {
+        KeyboardPreferences.store?.removeObject(forKey: lostSessionKey)
         if lastFailure != nil { lastFailure = nil }
         if pausedUntil != nil { pausedUntil = nil }
     }
@@ -144,23 +149,28 @@ enum ChatGPT {
         ChatGPTClient(send: { try calls.send(PersonalAPI.urlRequest($0)) },
                       renew: { try BlockingRequests(deadline: Date().addingTimeInterval(15)).send(PersonalAPI.urlRequest($0)) },
                       load: { ChatGPT.session },
-                      save: { _ = ChatGPT.keep($0) },
+                      save: { session in
+                          // Renewal can end during a model refresh or after cancellation.
+                          // Only a new sign-in or explicit disconnect releases the account.
+                          if session == nil { KeyboardPreferences.store?.set(true, forKey: lostSessionKey) }
+                          _ = ChatGPT.keep(session)
+                      },
                       exclusively: ChatGPT.exclusively)
     }
 
     /// AI Text Cleanup with the plan, under TalkMate's own rules (`core/`). Only the text and the
     /// lines around the cursor that cleanup works from are sent, never a recording. A failure is
     /// thrown, and the caller cleans on this device instead: nothing else paid is asked.
-    static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
-                      model: String) async throws -> (String, CleanupOutcome) {
+    static func generate(_ raw: String, task: PersonalAPI.TextTask,
+                         models: [APIModel]) async throws -> (String, CleanupOutcome) {
         if let until = pausedUntil {
             guard until <= Date() else { throw lastFailure ?? ChatGPTFailure.usageLimit }
             pausedUntil = nil
         }
         do {
-            let cleaned = try await PersonalAPI.turns(raw, settings: settings, context: context) { calls, instructions, input in
-                let reply = try ChatGPT.client(calls).respond(model: model, instructions: instructions, input: input)
-                SharedContainer.record(.cleanup(provider: ChatGPTPlan.provider, model: model, reported: reply.usage,
+            let cleaned = try await PersonalAPI.turns(raw, task: task) { calls, instructions, input in
+                let reply = try ChatGPT.client(calls).respond(models: models, instructions: instructions, input: input)
+                SharedContainer.record(.cleanup(provider: ChatGPTPlan.provider, model: reply.model, reported: reply.usage,
                                                 instructions: instructions, input: input, output: reply.text))
                 return reply.text
             }

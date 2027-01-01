@@ -185,6 +185,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             coordinator.interruptRetranscription()
+            coordinator.network.freeMemory()
         }
         .task(id: reviewCheckTrigger) {
             guard scenePhase == .active, tab == .home else { return }
@@ -382,6 +383,10 @@ struct RootView: View {
         Group {
             if value == .notes {
                 NotesSurface(coordinator: coordinator, presenter: ScreenHost.shared.presenter, route: route)
+            } else if value == .settings {
+                @Bindable var presenter = ScreenHost.shared.presenter
+                ScreenSurface(value.rawValue, route: route)
+                    .fullScreenCover(isPresented: $presenter.showsPasteGuide) { PasteSettingsView() }
             } else {
                 ScreenSurface(value.rawValue, route: route)
             }

@@ -129,13 +129,13 @@ enum ScreenFixtures {
         return String(data: data, encoding: .utf8)
     }
 
-    /// The response to a request, from the examples. Nil when the app should answer: without
-    /// fixtures, for what is not a request, and for `app.` methods, which say what really happened.
+    /// The examples supply screen data. Keep app events and the native paste guide live.
     static func answer(to json: String) -> String? {
         guard !examples.isEmpty,
               let request = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               request["t"] as? String == "req", let id = request["id"] as? Int,
-              let method = request["m"] as? String, !method.hasPrefix("app.") else { return nil }
+              let method = request["m"] as? String, !method.hasPrefix("app."),
+              method != "keyboard.openPasteGuide" else { return nil }
         guard examples[method] != nil else { return #"{"t":"res","id":\#(id),"ok":false,"e":{"code":"unknown_method"}}"# }
         return #"{"t":"res","id":\#(id),"ok":true\#(result(of: method, params: request["p"]).map { #","r":\#($0)"# } ?? "")}"#
     }

@@ -1,6 +1,7 @@
 //! Ctrl+V or Command+V for an explicit Draw copy. The clipboard still holds ordinary
 //! text, HTML and a picture for menu pastes and when TalkMate isn't running.
 use crate::clipboard_watch::change_count as sequence;
+use crate::insertion::{foreground, ForegroundWindow};
 use crate::managers::history::Screenshot;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -21,25 +22,7 @@ struct Dictation {
     pasting: AtomicBool,
 }
 
-pub(crate) struct Paste(Arc<Dictation>, Option<isize>);
-
-// A native paste into a canvas or file manager has no text-field
-// identifier. Pin the foreground window (the frontmost app on macOS).
-fn foreground() -> Option<isize> {
-    #[cfg(windows)]
-    {
-        let window = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-        (!window.is_invalid()).then_some(window.0 as isize)
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Some(
-            objc2_app_kit::NSWorkspace::sharedWorkspace()
-                .frontmostApplication()?
-                .processIdentifier() as isize,
-        )
-    }
-}
+pub(crate) struct Paste(Arc<Dictation>, Option<ForegroundWindow>);
 
 impl Drop for Paste {
     fn drop(&mut self) {

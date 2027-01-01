@@ -3,7 +3,12 @@ import { dirname, join } from "node:path";
 import { branchName, cacheRoot, id, root } from "./shared";
 import { requestDesktop } from "./switch";
 import { executable, nativeBuild } from "./native";
-import { prepareModels } from "./models";
+import {
+  activateProfile,
+  previewEnvironment,
+  profilePaths,
+  shouldSeedProfile,
+} from "./profile";
 import { webServer } from "./web";
 
 export async function desktop(compare = false) {
@@ -16,9 +21,10 @@ export async function desktop(compare = false) {
   const { session, activate, release: releaseSession } = request;
   const label = branchName();
   console.log(`TalkMate Dev · ${label}`);
-  const web = await webServer(label);
+  const { installed, preview } = profilePaths();
+  const web = await webServer(label, shouldSeedProfile(installed, preview));
   const env = {
-    ...process.env,
+    ...previewEnvironment(preview),
     TALKMATE_DEV_PORT: String(web.port),
     TALKMATE_DEV_ID: id,
     TALKMATE_DEV_LABEL: label,
@@ -76,24 +82,29 @@ export async function desktop(compare = false) {
       while (changed && !closed) {
         changed = false;
         const { dir, release } = await nativeBuild();
-        if (!loaded) {
-          await prepareModels(session).catch((error) => {
-            console.warn(
-              "Could not reuse the default models. Choose models in Settings.",
-              error,
-            );
-          });
-        }
         // Don't take focus back from a different preview when a slow build finishes.
         pending = !!app && loaded !== dir && !selected();
         if (closed || changed || pending || loaded === dir) {
           release();
           continue;
         }
-        if (!loaded && !(await activate())) {
-          release();
-          await stop(0);
-          return;
+        if (!loaded) {
+          let opening;
+          try {
+            opening = await activateProfile(
+              cache,
+              async () => !closed && !changed && (await activate()) && !closed,
+            );
+          } catch (error) {
+            release();
+            throw error;
+          }
+          if (!opening) {
+            release();
+            if (changed && !closed) continue;
+            await stop(0);
+            return;
+          }
         }
         const previous = app;
         app = undefined;

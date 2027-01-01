@@ -1071,3 +1071,34 @@ mod tests {
         ));
     }
 }
+
+#[derive(uniffi::Record)]
+pub struct RewritePreset {
+    pub name: String,
+    pub prompt: String,
+}
+
+#[uniffi::export]
+pub fn writing_models(
+    provider: String,
+    offered: Vec<String>,
+    standard: Option<String>,
+) -> Vec<String> {
+    talkmate_core::rewrite::writing_models(&provider, &offered, standard.as_deref())
+}
+
+#[uniffi::export]
+pub fn rewrite_presets() -> Vec<RewritePreset> {
+    talkmate_core::rewrite::PRESETS
+        .iter()
+        .map(|&(name, prompt)| RewritePreset {
+            name: name.to_owned(),
+            prompt: prompt.to_owned(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn rewrite_instructions(task: String) -> String {
+    talkmate_core::rewrite::instructions(&task)
+}

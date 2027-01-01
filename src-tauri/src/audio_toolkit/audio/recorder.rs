@@ -1852,6 +1852,32 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_recorder_ends_when_it_is_dropped() {
+        let (_sample_tx, sample_rx) = mpsc::channel();
+        let (cmd_tx, cmd_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        thread::spawn(move || {
+            run_consumer(
+                48_000,
+                None,
+                sample_rx,
+                cmd_rx,
+                None,
+                Arc::new(AtomicU8::new(CAPTURE)),
+                Arc::new(AtomicBool::new(false)),
+                false,
+                false,
+                || Ok(()),
+                || Ok(()),
+                || Err("no reconnect in this test".into()),
+            );
+            let _ = done_tx.send(());
+        });
+        drop(cmd_tx);
+        assert!(done_rx.recv_timeout(Duration::from_secs(1)).is_ok());
+    }
+
+    #[test]
     fn detects_access_is_denied() {
         assert!(is_microphone_access_denied("Access is denied"));
     }
@@ -2085,12 +2111,16 @@ fn run_consumer(
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         } else {
-            let wait = standby.as_ref().map_or(Duration::from_millis(50), |hold| {
-                hold.until
-                    .min(hold.next_check)
-                    .saturating_duration_since(Instant::now())
-            });
-            match cmd_rx.recv_timeout(wait) {
+            let received = match &standby {
+                Some(hold) => cmd_rx.recv_timeout(
+                    hold.until
+                        .min(hold.next_check)
+                        .saturating_duration_since(Instant::now()),
+                ),
+                // Paused: nothing changes until a command arrives.
+                None => cmd_rx.recv().map_err(Into::into),
+            };
+            match received {
                 Ok(cmd) => queued_cmd = Some(cmd),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,

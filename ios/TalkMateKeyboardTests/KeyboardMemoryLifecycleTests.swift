@@ -80,7 +80,7 @@ struct EmojiKeyboardTests {
 
     @Test func colonSearchUpdatesTheBarAndDeleteRestoresTheQuery() async throws {
         let keyboard = try TypedKeyboard("Try this! ")
-        let height = keyboard.controller.preferredContentSize.height
+        let height = keyboard.controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
         keyboard.type(":s")
         let strip = try await results(in: keyboard)
         #expect(!strip.isHidden && strip.bounds.height == KeyboardBarView.controlHeight)
@@ -90,7 +90,7 @@ struct EmojiKeyboardTests {
         keyboard.controller.textDidChange(nil)
         let narrowed = try await results(in: keyboard, startingWith: "😊")
         #expect(narrowed === strip)
-        #expect(keyboard.controller.preferredContentSize.height == height)
+        #expect(keyboard.controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == height)
         let index = try #require(narrowed.matches.firstIndex { $0.title == "😇" })
         let path = IndexPath(item: index, section: 0)
         let cell = try #require(narrowed.cellForItem(at: path))
@@ -106,11 +106,38 @@ struct EmojiKeyboardTests {
         #expect(!keyboard.bar.subviews.contains { $0 is InlineEmojiStrip })
     }
 
+    @Test func pasteRemindersAreCenteredAndTappableUntilDismissed() throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        var taps = 0
+        bar.onNoticeAction = { taps += 1 }
+        for (width, leftHanded) in [(320.0, false), (402.0, true), (1024.0, false)] {
+            bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+            bar.leftHanded = leftHanded
+            for notice in [KeyboardClipboardNotice.prompted, .refused] {
+                bar.actionNotice = notice
+                bar.layoutIfNeeded()
+                let label = try #require(bar.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+                #expect(label.text == notice.message)
+                #expect(label.textAlignment == .center)
+                #expect(abs(label.frame.midX - bar.bounds.midX) < 1)
+                #expect(!label.isAccessibilityElement)
+                let center = CGPoint(x: bar.bounds.midX, y: KeyboardBarView.rowCenter)
+                let button = try #require(bar.hitTest(center, with: nil) as? UIButton)
+                #expect(button.accessibilityLabel == notice.message.replacingOccurrences(of: "\n", with: " "))
+                #expect(button.frame.height >= 44)
+                button.sendActions(for: .touchUpInside)
+                bar.actionNotice = nil
+                #expect(bar.hitTest(center, with: nil) !== button)
+            }
+        }
+        #expect(taps == 6)
+    }
+
     @Test func noticesTakePriorityOverEmojiSearch() throws {
         let bar = KeyboardBarView(state: DictationButtonState())
         bar.show([.init(title: "❤️", kind: .emoji)], emojiSearch: true)
         let strip = try #require(bar.subviews.compactMap { $0 as? InlineEmojiStrip }.first)
-        bar.actionNotice = KeyboardClipboardTracker.allowPasteNotice
+        bar.actionNotice = .prompted
         #expect(strip.isHidden)
         bar.actionNotice = nil
         #expect(!strip.isHidden)
@@ -273,7 +300,7 @@ struct EmojiKeyboardTests {
         let stack = try #require(input.subviews.compactMap { $0 as? UIStackView }.first)
         let keys = try #require(stack.arrangedSubviews.compactMap { $0 as? TypingKeyboardView }.first)
         let bar = try #require(stack.arrangedSubviews.compactMap { $0 as? KeyboardBarView }.first)
-        let typingHeight = controller.preferredContentSize.height
+        let typingHeight = controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
         input.frame = CGRect(x: 0, y: 0, width: 393, height: typingHeight)
         for searching in [false, true] {
             keys.onAction?(.emoji)
@@ -286,8 +313,13 @@ struct EmojiKeyboardTests {
             let expected = searching
                 ? EmojiKeyboardView.searchHeight(compactLandscape: false) + keys.phoneRows.height
                 : EmojiKeyboardView.browseHeight(rows: 5, compactLandscape: false)
-            #expect(controller.preferredContentSize.height == expected)
+            #expect(controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expected)
             let close = try #require(picker.accessibilityElements?.first as? BarButton)
+            // iOS can still be showing the old typing height when the picker first draws.
+            let search = try #require(picker.subviews.first { $0.accessibilityLabel == "Search emoji" })
+            for control in [close, search] {
+                #expect(input.bounds.contains(control.convert(control.bounds, to: input)))
+            }
             let glyph = try #require(close.subviews.compactMap { $0 as? UIImageView }.first)
             #expect(glyph.image?.isSymbolImage == true && glyph.contentMode == .center)
             #expect(close.accessibilityLabel == "Close")
@@ -298,7 +330,7 @@ struct EmojiKeyboardTests {
             close.sendActions(for: .touchUpInside)
             input.layoutIfNeeded()
             #expect(!keys.isHidden && !bar.isHidden && picker.isHidden)
-            #expect(controller.preferredContentSize.height == typingHeight)
+            #expect(controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == typingHeight)
         }
     }
 

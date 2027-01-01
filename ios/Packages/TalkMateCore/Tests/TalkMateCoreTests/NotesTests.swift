@@ -18,6 +18,35 @@ import Testing
     #expect(NoteText.summary("<p></p>").title.isEmpty)
 }
 
+@Test func noteRowsFollowEveryChangeAndForgetDeletedNotes() {
+    func note(_ id: String, _ html: String, _ second: Int = 0) -> Note {
+        Note(html: html, id: id, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:0\(second).000Z")
+    }
+    let summaries = NoteSummaries()
+    // Each list is read with what the one before left behind.
+    let lists = [
+        [note("a", "<p>One</p><p>Two</p>"), note("b", "<p>Café 👋</p>"), note("c", "")],
+        // An edit moves its note to the top.
+        [note("b", "<p>Café</p><p>noir</p>", 1), note("a", "<p>One</p><p>Two</p>"), note("c", "")],
+        // Only the text or only the date changed.
+        [note("b", "<p>Tea</p>", 1), note("a", "<p>One</p><p>Two</p>", 2), note("c", "")],
+        // Deleted, then back with other text.
+        [note("a", "<p>One</p><p>Two</p>", 2)],
+        [note("c", "<p>Back</p>"), note("b", "<p>Tea</p>", 1)],
+        []
+    ]
+    for list in lists + lists.reversed() {
+        let rows = summaries.rows(list)
+        #expect(rows.map(\.id) == list.map(\.id))
+        for (note, item) in zip(list, rows) {
+            let (title, preview, searchText) = NoteText.summary(note.html)
+            #expect((item.row.title, item.row.preview, item.row.searchText) == (title, preview, searchText))
+            #expect(item.row.updated == note.updated)
+        }
+        #expect(summaries.keptIDs == Set(list.map(\.id)))
+    }
+}
+
 @Test func dictatedTextBecomesAParagraphPerLine() {
     #expect(NoteText.html(fromPlainText: "Use a < b & c > d\r\n\nNext line\n") == "<p>Use a &lt; b &amp; c &gt; d</p><p></p><p>Next line</p>")
     #expect(NoteText.html(fromPlainText: "").isEmpty)

@@ -76,18 +76,26 @@ public struct KeyboardPasteboardSnapshot: Equatable, Sendable {
     }
 }
 
-/// User-facing notice shown in the Keyboard Bar after iOS asks Allow Paste or refuses a read.
-public struct KeyboardClipboardNotice: Equatable, Sendable {
-    public let title: String
-    public let detail: String
-    public let buttonTitle: String
-    public let announcement: String
+/// What the paste guide can do without reading clipboard contents.
+public enum PasteSetupAction: Equatable, Sendable {
+    case copyFirst, request, openSettings
+}
 
-    public init(title: String, detail: String, buttonTitle: String, announcement: String) {
-        self.title = title
-        self.detail = detail
-        self.buttonTitle = buttonTitle
-        self.announcement = announcement
+public enum KeyboardClipboardNotice: Equatable, Sendable {
+    case prompted, refused
+
+    public var message: String {
+        switch self {
+        case .prompted: "Stop these prompts:\nAllow Paste in Settings"
+        case .refused: "In Settings, set\nPaste from Other Apps to Allow."
+        }
+    }
+
+    public var announcement: String {
+        switch self {
+        case .prompted: "To paste without being asked, go to Settings, Apps, TalkMate, Paste from Other Apps, and choose Allow."
+        case .refused: "Paste was blocked. Go to Settings, Apps, TalkMate, Paste from Other Apps, and choose Allow."
+        }
     }
 }
 
@@ -160,13 +168,6 @@ public struct KeyboardClipboardTracker {
     /// counts, and pasting would type the file path.
     public static let fileURLType = "public.file-url"
 
-    public static let allowPasteNotice = KeyboardClipboardNotice(
-        title: "Paste without asking",
-        detail: "Paste from Other Apps › Allow",
-        buttonTitle: "Settings",
-        announcement: "To paste without being asked, go to Settings, Apps, TalkMate, Paste from Other Apps, and choose Allow."
-    )
-
     private enum Key {
         static let seenChange = "keyboard.clipboard.seenChange"
         static let seenAt = "keyboard.clipboard.seenAt"
@@ -174,6 +175,7 @@ public struct KeyboardClipboardTracker {
         static let ownedChange = "keyboard.clipboard.ownedChange"
         static let allowPasteHints = "keyboard.clipboard.allowPasteHints"
         static let allowPastePrompted = "keyboard.clipboard.allowPastePrompted"
+        static let pasteRequested = "keyboard.clipboard.pasteRequested"
     }
 
     private let defaults: UserDefaults?
@@ -220,6 +222,22 @@ public struct KeyboardClipboardTracker {
 
     public static func isNumberPad(_ inputType: KeyboardInputType?) -> Bool {
         [.numberPad, .asciiCapableNumberPad, .decimalPad, .phonePad].contains(inputType)
+    }
+
+    /// Older builds recorded only onboarding and keyboard prompts. Even a cleared prompt
+    /// flag means a cross-app paste was attempted, so the setting can be opened directly.
+    public func pasteSetupAction(requested: Bool, snapshot: @autoclosure () -> KeyboardPasteboardSnapshot) -> PasteSetupAction {
+        if requested || defaults?.bool(forKey: Key.pasteRequested) == true ||
+            defaults?.object(forKey: Key.allowPastePrompted) != nil { return .openSettings }
+        let copy = snapshot()
+        guard copy.hasStrings, copy.holdsPasteableText, !isOwnedCopy(changeCount: copy.changeCount) else { return .copyFirst }
+        return .request
+    }
+
+    /// A refused request also reveals the setting. Never store the value that was read.
+    func recordPasteRequest(changeCount: Int) {
+        guard !isOwnedCopy(changeCount: changeCount), defaults?.bool(forKey: Key.pasteRequested) != true else { return }
+        defaults?.set(true, forKey: Key.pasteRequested)
     }
 
     /// Whether the keyboard has seen iOS prompt or refuse a cross-app paste and has not yet seen a
@@ -324,17 +342,30 @@ public extension KeyboardClipboardTracker {
         )
     }
 
-    /// Reads the pasteboard once on an explicit Paste tap: text first, else a URL string.
+    /// Explicit pastes of a pairing code or API key can include password manager text.
+    /// Keep these reads separate from history and the keyboard's filtered Paste offer.
+    @MainActor
+    func readString(_ pasteboard: UIPasteboard = .general) -> String? {
+        let changeCount = pasteboard.changeCount
+        guard pasteboard.hasStrings else { return nil }
+        let text = pasteboard.string
+        guard pasteboard.changeCount == changeCount else { return nil }
+        recordPasteRequest(changeCount: changeCount)
+        return text
+    }
+
+    /// Reads the pasteboard for Paste or Recents: text first, else a URL string.
     /// Always inspects fresh metadata and checks that `changeCount` did not change across the read.
     @MainActor
-    static func read(_ pasteboard: UIPasteboard = .general) -> String? {
-        let snap = snapshot(of: pasteboard, bypassCache: true)
+    func read(_ pasteboard: UIPasteboard = .general) -> String? {
+        let snap = Self.snapshot(of: pasteboard, bypassCache: true)
         guard snap.holdsPasteableText else { return nil }
         let value: String?
         if pasteboard.hasStrings { value = pasteboard.string }
         else if pasteboard.hasURLs { value = pasteboard.url?.absoluteString }
         else { return nil }
         guard pasteboard.changeCount == snap.changeCount else { return nil }
+        recordPasteRequest(changeCount: snap.changeCount)
         return value
     }
 

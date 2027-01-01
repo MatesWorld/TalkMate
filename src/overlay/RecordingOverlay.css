@@ -113,12 +113,10 @@
 }
 
 /* ============================================================
-   TalkMate Bar (TalkMateBar.tsx) — the capsule at rest: a 40x8 pill that
-   opens into five separate charcoal buttons (Clipboard and recent
-   dictations circles, a dictation pill, then Shortcuts and microphone
-   circles) with the dictation hint above, and a menu with a tail pointing at
-   the button that opened it. Resting on a recent dictation or a copied text
-   shows its whole text beside the menu. Always the dark theme (warm near-black), so it reads on
+   TalkMate Bar (TalkMateBar.tsx) — a 40x8 pill opens into three round
+   buttons: Microphone, Recent and Shortcuts. The menu points to its
+   button. Hovering a Recent item shows its full text beside the menu.
+   Always the dark theme (warm near-black), so it reads on
    any desktop. Every part stays drawn and eases between states by
    transition. Its window fits each layout (BarLayout::size in overlay.rs);
    keep the two in sync, and CLOSE_MS in TalkMateBar.tsx with the closing
@@ -169,16 +167,13 @@
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* The dictation pill opens right where the idle pill was, two circles on
-   each side of it, so the row's left edge is 91px left of center (half the
-   46px pill, then two 6px gaps and 28px circles). The buttons gather small
-   and clear behind the idle pill and spring out from it on open. Linux has
-   no Clipboard: its place stays empty, so the pill stays centred. */
+/* Three 28px buttons, 6px apart. They gather behind the idle pill and
+   spring out around Recent at the center. */
 .bar-row {
   bottom: 8px;
-  width: 182px;
+  width: 96px;
   height: 28px;
-  margin-left: -91px;
+  margin-left: -48px;
   pointer-events: none;
 }
 .bar.open .bar-row {
@@ -211,26 +206,17 @@
 .bar-btn.on {
   background: var(--dark-color-surface-hover-tile);
 }
-.bar-clipboard {
+.bar-mic {
   left: 0;
-  transform: translateX(77px) scale(0.35);
+  transform: translateX(34px) scale(0.35);
 }
 .bar-recent {
   left: 34px;
-  transform: translateX(43px) scale(0.35);
-}
-.bar-dictate {
-  left: 68px;
-  width: 46px;
   transform: translateY(6px) scale(0.35);
 }
 .bar-shortcuts {
-  left: 120px;
-  transform: translateX(-43px) scale(0.35);
-}
-.bar-mic {
-  left: 154px;
-  transform: translateX(-77px) scale(0.35);
+  left: 68px;
+  transform: translateX(-34px) scale(0.35);
 }
 .bar.open .bar-btn {
   opacity: 1;
@@ -240,9 +226,7 @@
     transform 320ms cubic-bezier(0.34, 1.32, 0.5, 1),
     background-color 120ms ease;
 }
-.bar.open .bar-clipboard,
 .bar.open .bar-mic,
-.bar.open .bar-recent,
 .bar.open .bar-shortcuts {
   transition-delay: 50ms, 50ms, 0ms;
 }
@@ -288,10 +272,11 @@
     transform 100ms ease;
 }
 
-/* A menu grows out of its tail, which points at the button below it: the
-   button's center, from the dictation pill's. */
+/* The menu grows from the button that opened it. On a screen edge,
+   the same anchor locates the menu vertically. */
 .bar-menu {
-  --tail: 50%;
+  --anchor: 50%;
+  --tail: var(--anchor);
   bottom: 48px;
   width: 230px;
   margin-left: -115px;
@@ -310,17 +295,11 @@
     opacity 100ms ease,
     transform 140ms ease;
 }
-.bar-menu-clipboard {
-  --tail: calc(50% - 77px);
-}
-.bar-menu-recent {
-  --tail: calc(50% - 43px);
+.bar-menu-mic {
+  --anchor: calc(50% - 34px);
 }
 .bar-menu-shortcuts {
-  --tail: calc(50% + 43px);
-}
-.bar-menu-mic {
-  --tail: calc(50% + 77px);
+  --anchor: calc(50% + 34px);
 }
 .bar-menu.shown {
   pointer-events: auto;
@@ -410,7 +389,7 @@
   color: var(--dark-color-accent);
   font-weight: 500;
 }
-/* A row of the Recent Dictations, Clipboard and Shortcuts menus, a
+/* A row of the Recent and Shortcuts menus, a
    text and a line beneath: the text pastes; Copy and Delete show over its end
    while the cursor is on the row, and the text makes room for them. */
 .bar-menu-row {
@@ -437,6 +416,16 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+.bar-menu-recent .bar-menu-paste {
+  padding-inline-start: 30px;
+}
+.bar-menu-source {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: calc(50% - 7px);
+  display: flex;
+  color: var(--dark-color-text-muted);
 }
 .bar-menu-icon {
   position: absolute;
@@ -624,13 +613,8 @@
   transform: rotate(225deg);
 }
 
-/* On a side of the screen the bar is upright (BarLayout::size in
-   overlay.rs): the pill and the buttons stack 8px from the edge, the
-   dictation button at the window's middle. The hint, the menus and the
-   preview open toward the middle of the screen. A menu's tail is 20px from
-   the end nearest its button: the Clipboard and recent dictations menus
-   grow down from there, the other two grow up, so each stays inside the
-   window. */
+/* On a side of the screen the buttons stack 8px from the edge.
+   The hints, menus and previews open toward the middle of the screen. */
 .ov-stage:is(.left, .right) .bar-zone {
   top: 50%;
   bottom: auto;
@@ -652,8 +636,8 @@
   top: 50%;
   bottom: auto;
   width: 28px;
-  height: 182px;
-  margin: -91px 0 0;
+  height: 96px;
+  margin: -48px 0 0;
 }
 .ov-stage.left .bar-zone {
   left: 0;
@@ -673,41 +657,26 @@
   left: 0;
   bottom: auto;
 }
-.ov-stage:is(.left, .right) .bar-clipboard {
+.ov-stage:is(.left, .right) .bar-mic {
   top: 0;
 }
 .ov-stage:is(.left, .right) .bar-recent {
   top: 34px;
 }
-.ov-stage:is(.left, .right) .bar-dictate {
-  top: 68px;
-  width: 28px;
-  height: 46px;
-}
 .ov-stage:is(.left, .right) .bar-shortcuts {
-  top: 120px;
+  top: 68px;
 }
-.ov-stage:is(.left, .right) .bar-mic {
-  top: 154px;
+.ov-stage:is(.left, .right) .bar:not(.open) .bar-mic {
+  transform: translateY(34px) scale(0.35);
 }
-/* Closed, the buttons gather behind the idle pill, as at the bottom. */
-.ov-stage:is(.left, .right) .bar:not(.open) .bar-clipboard {
-  transform: translateY(77px) scale(0.35);
-}
-.ov-stage:is(.left, .right) .bar:not(.open) .bar-recent {
-  transform: translateY(43px) scale(0.35);
-}
-.ov-stage.left .bar:not(.open) .bar-dictate {
+.ov-stage.left .bar:not(.open) .bar-recent {
   transform: translateX(-6px) scale(0.35);
 }
-.ov-stage.right .bar:not(.open) .bar-dictate {
+.ov-stage.right .bar:not(.open) .bar-recent {
   transform: translateX(6px) scale(0.35);
 }
 .ov-stage:is(.left, .right) .bar:not(.open) .bar-shortcuts {
-  transform: translateY(-43px) scale(0.35);
-}
-.ov-stage:is(.left, .right) .bar:not(.open) .bar-mic {
-  transform: translateY(-77px) scale(0.35);
+  transform: translateY(-34px) scale(0.35);
 }
 
 .ov-stage:is(.left, .right) .bar-hint {
@@ -734,24 +703,11 @@
 }
 
 .ov-stage:is(.left, .right) .bar-menu {
-  --tail: calc(100% - 20px);
+  --tail: 50%;
+  top: var(--anchor);
+  bottom: auto;
   margin-left: 0;
-}
-.ov-stage:is(.left, .right) .bar-menu-clipboard {
-  --tail: 20px;
-  top: calc(50% - 97px);
-  bottom: auto;
-}
-.ov-stage:is(.left, .right) .bar-menu-recent {
-  --tail: 20px;
-  top: calc(50% - 63px);
-  bottom: auto;
-}
-.ov-stage:is(.left, .right) .bar-menu-shortcuts {
-  bottom: calc(50% - 63px);
-}
-.ov-stage:is(.left, .right) .bar-menu-mic {
-  bottom: calc(50% - 97px);
+  translate: 0 -50%;
 }
 .ov-stage.left .bar-menu {
   left: 48px;

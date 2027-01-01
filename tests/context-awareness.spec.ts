@@ -220,16 +220,17 @@ for (const platform of ["macos", "windows"]) {
       .getByRole("dialog")
       .locator("[data-setting-row] h3")
       .allTextContents();
-    expect(titles.slice(0, 8)).toEqual([
+    const expected = [
       "Push to talk",
       "Hands-free",
       "Draw",
-      "Write for me",
       "Cancel",
       "Stop phrase",
+      "Show or hide TalkMate Bar",
       "Paste and send",
       "Always paste and send",
-    ]);
+    ];
+    expect(titles.slice(0, expected.length)).toEqual(expected);
     const always = page.getByRole("switch", { name: "Always paste and send" });
     await expect(always).not.toBeChecked();
     await always.click();

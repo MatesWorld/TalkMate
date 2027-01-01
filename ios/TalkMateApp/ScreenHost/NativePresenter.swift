@@ -10,6 +10,7 @@ import UIKit
 final class NativePresenter: NativePresenting {
     /// The Notes tab's navigation: empty at the list, or the one note the editor shows.
     var notePath: [NoteRoute] = []
+    var showsPasteGuide = ScreenHost.openScreen == "settings/keyboard/paste"
 
     @ObservationIgnored private var coordinator: DictationCoordinator?
     @ObservationIgnored private var deletes: UndoDelete?
@@ -20,6 +21,11 @@ final class NativePresenter: NativePresenting {
     func attach(coordinator: DictationCoordinator, deletes: UndoDelete) {
         self.coordinator = coordinator
         self.deletes = deletes
+    }
+
+    func openPasteGuide() {
+        deletes?.keepAll()
+        showsPasteGuide = true
     }
 
     func addAPIKey(provider: APIProvider, use: ModelKind?) {

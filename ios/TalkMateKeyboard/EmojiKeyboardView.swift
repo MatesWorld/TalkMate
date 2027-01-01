@@ -346,6 +346,11 @@ final class EmojiKeyboardView: UIView, UICollectionViewDataSource, UICollectionV
 
     // MARK: Layout
 
+    func allowsDismissalSwipe(at point: CGPoint) -> Bool {
+        point.y < field.frame.maxY && point.x >= field.frame.minX
+            && (field.clear.isHidden || point.x < field.frame.minX + field.clear.frame.minX)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width

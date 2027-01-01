@@ -1,3 +1,4 @@
+import { useCanWrite } from "@/stores/aiModelsStore";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -54,7 +55,9 @@ let resets = 0;
 export function ShortcutsSetting() {
   const { t } = useTranslation();
   const os = useOsType();
-  const { settings, refreshSettings } = useSettings();
+  const canWrite = useCanWrite();
+  const { settings, refreshSettings, updateSetting, isUpdating } =
+    useSettings();
   // The slot being recorded, which may be a still-empty slot.
   const [recording, setRecording] = useState<string | null>(null);
   const bindings = { ...settings?.bindings, ...settings?.modal_bindings };
@@ -211,25 +214,40 @@ export function ShortcutsSetting() {
             {family("draw")}
           </ShortcutRow>
         )}
-        <ShortcutRow
-          title={t("write.name")}
-          description={
-            slotsOf("write_for_me").some(
-              (id) =>
-                bindings[id]?.current_binding.trim().toLowerCase() === "w",
-            )
-              ? t("write.duringDictation")
-              : undefined
-          }
-        >
-          {family("write_for_me")}
-        </ShortcutRow>
+        {canWrite && (
+          <ShortcutRow
+            title={t("write.name")}
+            description={
+              slotsOf("write_for_me").some(
+                (id) =>
+                  bindings[id]?.current_binding.trim().toLowerCase() === "w",
+              )
+                ? t("write.duringDictation")
+                : undefined
+            }
+          >
+            {family("write_for_me")}
+          </ShortcutRow>
+        )}
         {onDemand && (
           <ShortcutRow title={t("settings.shortcuts.cancel.title")}>
             {family("cancel")}
           </ShortcutRow>
         )}
         <StopPhraseRow />
+        {settings?.overlay_style !== "none" && (
+          <ShortcutRow title={t("settings.shortcuts.toggleTalkmateBar")}>
+            <div className="flex items-center gap-3">
+              <Switch
+                checked={settings?.show_talkmate_bar ?? true}
+                onChange={(on) => updateSetting("show_talkmate_bar", on)}
+                disabled={isUpdating("show_talkmate_bar")}
+                aria-label={t("settings.shortcuts.toggleTalkmateBar")}
+              />
+              {family("toggle_talkmate_bar")}
+            </div>
+          </ShortcutRow>
+        )}
       </SettingsGroup>
       <SettingsGroup title={t("settings.general.groups.pasting")}>
         <ShortcutRow title={t("settings.shortcuts.pasteAndSend.title")}>

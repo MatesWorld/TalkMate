@@ -5,7 +5,7 @@ import TalkMateStorage
 import notify
 
 @MainActor
-final class KeyboardViewController: UIInputViewController {
+final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
     private var store: TransportStore?
     private var storeOpening: Task<Void, Never>?
     private var typingSync: Task<Void, Never>?
@@ -48,7 +48,11 @@ final class KeyboardViewController: UIInputViewController {
     private var deleteSwipe: DeleteWordSwipe?
     private var initialDeletedText: String?
     private var keyboardHeight: NSLayoutConstraint?
+    private var keysHeight: NSLayoutConstraint!
     private var stackTop: NSLayoutConstraint!
+    // iOS reuses the previous height for its placeholder, even for a new controller.
+    // Start with the same inset and correct it only if the host's glass has changed.
+    private static var lastPhoneTopSpace: CGFloat?
     private var systemTopSpace: CGFloat = 0
     private var frameReader: KeyboardFrameReader?
     private var frameCheck: Task<Void, Never>?
@@ -73,13 +77,14 @@ final class KeyboardViewController: UIInputViewController {
     private let dictationState = DictationButtonState()
     /// All dictation, which runs in the keyboard itself.
     private let local = KeyboardDictation.shared
-    /// Whether the keyboard's own dictation may still insert its text: not once the keyboard was
-    /// hidden or the dictation cancelled. Hiding keeps the dictation. Cancel discards it.
+    /// Whether this field may receive the dictation. After changing fields while hidden,
+    /// only Done or Send permits insertion again.
     private var localInsertion = false
     /// The keyboard's own finished dictation, waiting for a finger to leave the keys.
-    private var localText: (text: String, id: UUID, isRetry: Bool, saved: Bool)?
+    private var localText: (text: String, spoken: String, id: UUID, isRetry: Bool, saved: Bool)?
     /// A Talk tap waiting for storage or the Connected Computer before it starts recording.
     private var pendingStart: Task<Void, Never>?
+    private var pendingResume: DictationRecordings.Hidden?
     /// Covers the keys and the bar while a dictation is active (`DictationScreenView`), created
     /// lazily on first dictation or error message and released on memory warning while hidden.
     private var screen: DictationScreenView?
@@ -167,9 +172,12 @@ final class KeyboardViewController: UIInputViewController {
     private var dictationWatch = DictationEditWatch()
     /// The dictation "Undo dictation" can take back for 12 seconds after insertion.
     private var lastDictation: DictationUndo?
+    var generateWriting: @MainActor (String, String) async throws -> String = PersonalAPI.rewrite
+    private var writingTask: Task<Void, Never>?
+    private var writingOriginal: String?
     private var undoHideTask: Task<Void, Never>?
     /// Tracks fresh copies and Allow Paste prompt hints for the Keyboard Bar's Paste / Code buttons.
-    private let clipboardTracker = KeyboardClipboardTracker(defaults: KeyboardPreferences.store)
+    private let clipboardTracker = KeyboardPreferences.clipboard
     private var allowPasteHideTask: Task<Void, Never>?
     /// The tap behind the key action about to arrive.
     private var pendingTap: KeyTap?
@@ -250,6 +258,20 @@ final class KeyboardViewController: UIInputViewController {
         stack.removeFromSuperview()
     }
 
+    override func loadView() {
+        // Give iOS the typing height before it measures the extension for the opening animation.
+        let input = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        input.allowsSelfSizing = true
+        if #available(iOS 27, *), UIDevice.current.userInterfaceIdiom == .phone {
+            systemTopSpace = Self.lastPhoneTopSpace ?? (extensionContext == nil ? 0 : KeyboardBarView.buttonInset)
+        }
+        let height = input.heightAnchor.constraint(equalToConstant: keys.phoneRows.height + KeyboardBarView.height - systemTopSpace)
+        height.priority = .init(999)
+        height.isActive = true
+        keyboardHeight = height
+        view = input
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         #if DEBUG
@@ -269,8 +291,17 @@ final class KeyboardViewController: UIInputViewController {
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
+        // All keyboard screens share this view, including the Dictation Screen above the stack.
+        let hideSwipe = UISwipeGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        hideSwipe.direction = .down
+        hideSwipe.delegate = self
+        hideSwipe.delaysTouchesEnded = false
+        view.addGestureRecognizer(hideSwipe)
         // The first 17 points of the bar are empty. Count them only once if iOS supplies them.
         stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
+        // iOS can draw the extension at full-screen and default keyboard heights before
+        // accepting ours. Anchor the rows to the bottom even when the top is clipped.
+        stackTop.priority = .init(998)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -286,6 +317,12 @@ final class KeyboardViewController: UIInputViewController {
         }
         bar.onSuggestion = { [weak self] index in self?.acceptSuggestion(index) }
         bar.onPage = { [weak self] page in self?.openOptionsScreen(page) }
+        bar.onCancelWriting = { [weak self] in self?.cancelWriting() }
+        bar.canWrite = { [weak self] in
+            guard self?.fullAccess == true else { return false }
+            return await PersonalAPI.writingRoute() != nil
+        }
+        bar.onWrite = { [weak self] action in self?.write(action) }
         bar.onHide = { [weak self] in self?.dismissKeyboard() }
         bar.onDeselect = { [weak self] in
             self?.finishReturnMark()
@@ -296,24 +333,16 @@ final class KeyboardViewController: UIInputViewController {
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
         bar.onKeyboardListTouch = { [weak self] sender, event in self?.handleInputModeList(from: sender, with: event) }
         bar.onNoticeAction = { [weak self] in self?.openPasteSettings() }
-        local.onChange = { [weak self] in self?.updateDictation() }
-        local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
-        local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
-        local.documentContext = { [weak self] in self?.draft?.context ?? DocumentContext(before: nil, after: nil) }
-        local.canPreview = { [weak self] in self?.canPreviewField == true }
-        local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
-        let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
+        // Let spare space fall below the bar's buttons instead of stretching every key.
+        let barHeight = bar.heightAnchor.constraint(greaterThanOrEqualToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
+        keysHeight = keys.heightAnchor.constraint(equalToConstant: keys.phoneRows.height)
+        keysHeight.priority = .init(999)
+        keysHeight.isActive = true
         stack.addArrangedSubview(bar)
         stack.addArrangedSubview(keys)
         keys.popupHeadroom = KeyboardBarView.height
-        // The first height iOS reads, so it must already be the phone's; layout corrects it for others.
         configureSurfaces()
-        let height = keys.phoneRows.height + KeyboardBarView.height
-        keyboardHeight = view.heightAnchor.constraint(equalToConstant: height)
-        keyboardHeight?.priority = .init(999)
-        keyboardHeight?.isActive = true
-        preferredContentSize.height = height
         keys.onSwipeBegan = { [weak self] in self?.beginSwipe() }
         keys.onSwipeMoved = { [weak self] points in self?.previewSwipe(points) }
         keys.onSwipe = { [weak self] points in
@@ -352,7 +381,24 @@ final class KeyboardViewController: UIInputViewController {
             button.addTarget(self, action: #selector(self.handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         // The keys are built in viewWillAppear, once the text field's details are known.
-        updateDictation()
+        if local.phase != nil { updateDictation() }
+    }
+
+    /// Only a swipe starting in the top row hides the keyboard. The keys, lists and
+    /// search results below it keep their own gestures.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let hit = touch.view, hit !== keys else { return false }
+        if let screen, !screen.isHidden {
+            return hit === screen && touch.location(in: screen).y < KeyboardBarView.height
+        }
+        if optionsScreenOpen, let host = optionsScreenHost {
+            if let filterMenu, hit !== filterMenu, hit.isDescendant(of: filterMenu) { return false }
+            return OptionsScreenView.allowsDismissalSwipe(touch, in: host.view, model: optionsScreenModel)
+        }
+        if emojiOpen, let emojiPicker {
+            return emojiPicker.allowsDismissalSwipe(at: touch.location(in: emojiPicker))
+        }
+        return bar.allowsDismissalSwipe(from: hit, at: touch.location(in: bar))
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -360,6 +406,7 @@ final class KeyboardViewController: UIInputViewController {
         // Hides iOS's own dictation microphone below the keys, since Talk is the dictation key. iOS
         // ignores this when set in viewDidLoad, as tested on iOS 27.
         hasDictationKey = true
+        if needsInputModeSwitchKey { systemTopSpace = 0 }
         isVisible = true
         appearances += 1
         #if DEBUG
@@ -419,11 +466,26 @@ final class KeyboardViewController: UIInputViewController {
         updateShift()
         rebuildKeys()
         updateSurfaces()
+        // iOS can reuse an older controller after showing a different one. Only the visible
+        // keyboard owns the waveform, preview and final insertion.
+        local.onChange = { [weak self] in self?.updateDictation() }
+        local.onLevel = { [weak self] level in self?.screen?.push(level: level) }
+        local.onEnd = { [weak self] ending in self?.finishLocal(ending) }
+        local.documentContext = { [weak self] in
+            guard let self, self.localInsertion, let draft = self.draft else { return DocumentContext(before: nil, after: nil) }
+            return draft.context
+        }
+        local.canPreview = { [weak self] in self?.canPreviewField == true }
+        local.onPreview = { [weak self] text, beforeCleanup in self?.showDraft(text, beforeCleanup: beforeCleanup) }
         local.keyboardAppeared(in: view) { [weak self] in self?.typingRecently == true }
-        refreshClipboardOffer()
+        let allowed = fullAccess && !secureField && SharedModels.microphoneAllowed
+        let hidden = local.returnToRecording(in: view, allowed: allowed)
+        if allowed, local.phase == .recording || local.phase == .starting {
+            resumeDraft(from: hidden?.document)
+        }
+        refreshFieldOffers()
+        pendingResume = allowed && !local.isActive ? hidden : nil
         openStore()
-        // Tells TalkMate the keyboard is added and has Full Access, so Home stops asking for setup.
-        if fullAccess { KeyboardPreferences.markKeyboardReady() }
         // What dictation still needs set up shows as the keyboard appears, before a tap on Talk
         // leaves for TalkMate.
         if let setup = blocker, setup.setup != nil { bar.flash(setup.message, seconds: 5, setupHint: true) }
@@ -434,7 +496,7 @@ final class KeyboardViewController: UIInputViewController {
             while !Task.isCancelled {
                 await self?.reconcile()
                 let active = self?.dictationActive == true || self?.local.phase != nil
-                    || self?.localText != nil
+                    || self?.localText != nil || self?.pendingResume != nil
                 let interval: Duration = active ? .milliseconds(150) : .seconds(1)
                 do { try await Task.sleep(for: interval) } catch { break }
             }
@@ -445,8 +507,16 @@ final class KeyboardViewController: UIInputViewController {
         // Eliminate edge-key touch delay caused by system gesture recognizers on the keyboard window.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         scheduleLaunchWork()
+        if fullAccess {
+            KeyboardPreferences.markKeyboardReady()
+            local.keyboardDidAppear(in: view)
+        }
         if #available(iOS 27, *), traitCollection.userInterfaceIdiom == .phone, !needsInputModeSwitchKey {
             frameReader = KeyboardFrameReader()
+            if frameReader == nil, systemTopSpace != 0 {
+                systemTopSpace = 0
+                view.setNeedsLayout()
+            }
             checkKeyboardFrame()
         }
     }
@@ -457,7 +527,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var canWarmUp: Bool {
-        isVisible && !typingRecently && pendingStart == nil && !dictationActive && !local.isActive
+        isVisible && !typingRecently && pendingStart == nil && pendingResume == nil && !dictationActive && !local.isActive
     }
 
     private func scheduleLaunchWork() {
@@ -526,6 +596,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        cancelWriting()
         filterMenu?.removeFromSuperview()
         bar.closeOptions()
         cancelReturnSelection()
@@ -535,7 +606,6 @@ final class KeyboardViewController: UIInputViewController {
         isVisible = false
         frameCheck?.cancel()
         frameReader = nil
-        systemTopSpace = 0
         mayPrepareDictation = false
         launchWork.forEach { $0.cancel() }
         launchWork = []
@@ -548,16 +618,18 @@ final class KeyboardViewController: UIInputViewController {
         touchLearningTask = nil
         storeOpening?.cancel()
         typingSync?.cancel()
-        // The recording ends with the keyboard: what was heard goes to History.
+        // A finished dictation cannot insert after dismissal. An ongoing hands-free one
+        // gets a new insertion point only when the keyboard returns.
+        let originalDocument = localInsertion ? dictationDocument : nil
         localInsertion = false
         if localText != nil { KeyboardDictationLog.write("not inserted: the keyboard went away") }
         localText = nil
-        if local.phase == .recording { local.stop() } else if local.phase == .starting { local.cancel() }
-        local.keyboardWillHide(in: view)
+        pendingResume = nil
+        local.keyboardWillHide(in: view, document: originalDocument)
         // A Done Button tap held for the microphone to start would otherwise fire, and insert, when the keyboard returns.
         stopWhenRecording = false
         pendingStart?.cancel(); pendingStart = nil
-        // The keys are back when the keyboard returns.
+        // A message from the previous field doesn't follow the keyboard.
         screenMessage = nil
         poll?.cancel(); poll = nil
         optionsScreenModel.close()
@@ -566,6 +638,7 @@ final class KeyboardViewController: UIInputViewController {
         clearSuggestions()
         hideUndo()
         hideAllowPasteNotice()
+        bar.showsAutoFillHint = false
         bar.clipboardOffer = nil
         keptShortcutAt = nil
         revert = nil
@@ -588,7 +661,6 @@ final class KeyboardViewController: UIInputViewController {
         // Turning the screen moves every key, so a key held through it could no longer be released.
         // The keyboard's own height changes leave the keys in place.
         guard size.width != view.bounds.width else { return }
-        systemTopSpace = 0
         checkKeyboardFrame()
         keys.cancelTouches()
         wordTaps = []
@@ -617,7 +689,7 @@ final class KeyboardViewController: UIInputViewController {
         dictionary.touch?.learner.hostChanged(before: textDocumentProxy.documentContextBeforeInput)
         if let swipedWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(swipedWord.word) != true { self.swipedWord = nil }
         reconcileUndo()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         if replacement?.anchor != typingAnchor() { refreshSuggestions() }
         dismissRetryIfFieldChanged()
@@ -639,7 +711,7 @@ final class KeyboardViewController: UIInputViewController {
         reconcileUndo()
         if let swipedWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(swipedWord.word) != true { self.swipedWord = nil }
         dictionary.touch?.learner.hostChanged(before: textDocumentProxy.documentContextBeforeInput)
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         refreshSuggestions()
     }
@@ -659,6 +731,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A press on a ready Talk starts dictating at once, so holding it loses none of the first words.
     private func talkDown() {
+        cancelWriting()
         cancelReturnSelection()
         bar.closeOptions()
         talkPressedAt = Date()
@@ -678,8 +751,12 @@ final class KeyboardViewController: UIInputViewController {
         if talkStartedOnPress {
             talkStartedOnPress = false
             // A hold that ends before the computer answered never starts recording.
-            if held, let pendingStart { pendingStart.cancel(); self.pendingStart = nil; updateDictation() }
-            else if held { stopDictation() }
+            if held || !inside {
+                if let pendingStart { pendingStart.cancel(); self.pendingStart = nil; updateDictation() }
+                else { stopDictation() }
+            } else {
+                local.setHandsFree(true, in: view)
+            }
             return
         }
         guard inside else { return }
@@ -689,7 +766,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Stops the dictation in progress, or as soon as the microphone is recording.
     private func stopDictation() {
         guard dictationActive else { return }
-        if dictationState.phase == .recording { local.stop() } else { stopWhenRecording = true }
+        if dictationState.phase == .recording { local.stop() }
+        else if dictationState.phase == .starting {
+            local.setHandsFree(false, in: view)
+            stopWhenRecording = true
+        }
     }
 
     /// The Dictation Screen's Cancel: back to the keys, throwing away a dictation in progress.
@@ -739,7 +820,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether the Dictation Screen's Retry transcribes the last recording again: kept after the
     /// speech model failed on it, and still in the field it was made in.
     private var retriesRecording: Bool {
-        guard local.canRetry, let document = documentID else { return false }
+        guard localInsertion, local.canRetry, let document = documentID else { return false }
         return document == dictationDocument
     }
 
@@ -756,10 +837,11 @@ final class KeyboardViewController: UIInputViewController {
     /// The dictation ended. Its text goes in at the cursor once no key is held.
     private func finishLocal(_ ending: KeyboardDictation.Ending) {
         switch ending {
-        case .text(let text, let id, let isRetry, let saved):
-            if localInsertion, isVisible { localText = (text, id, isRetry, saved); deliverLocal() }
+        case .text(let text, let spoken, let id, let isRetry, let saved):
+            if localInsertion, isVisible { localText = (text, spoken, id, isRetry, saved); deliverLocal() }
             else {
-                KeyboardDictationLog.write("not inserted: the keyboard went away")
+                cancelDraft()
+                KeyboardDictationLog.write("not inserted: no confirmed field")
                 UIAccessibility.post(notification: .announcement, argument: Self.historyMessage(saved))
             }
         case .message(let text):
@@ -843,6 +925,17 @@ final class KeyboardViewController: UIInputViewController {
         finalOnly = draft == nil ? finalOnlyField : nil
         draftStarted = ProcessInfo.processInfo.systemUptime
         firstDraftConfirmed = false
+    }
+
+    private func resumeDraft(from document: UUID?) {
+        sendsDictation = false
+        screenMessage = nil
+        beginDraft()
+        // A different field must not receive live words or an automatic insertion on timeout.
+        // Done or Send explicitly confirms this new destination.
+        localInsertion = document != nil && document == documentID
+        dictationAppearance = appearances
+        updateDictation()
     }
 
     private var elapsedMilliseconds: UInt64 {
@@ -976,9 +1069,15 @@ final class KeyboardViewController: UIInputViewController {
             let target = finalOnly
             finalOnly = nil
             guard let target, target == finalOnlyField else { return keepInHistory(pending.saved) }
+            let field = KeyboardFieldRouting.route(for: target.keyboardType).field
+            guard let text = InsertionFormatter.finalOnly(pending.text, spoken: pending.spoken, field: field) else {
+                updateDictation()
+                flash("Couldn't read a number. Try again.")
+                return
+            }
             KeyboardPreferences.insertedDictation = pending.id
-            textDocumentProxy.insertText(pending.text)
-            if !pending.text.isEmpty { local.fieldVisible(.final, id: pending.id) }
+            textDocumentProxy.insertText(text)
+            if !text.isEmpty { local.fieldVisible(.final, id: pending.id) }
             KeyboardPreferences.recordCompletedDictation()
             updateDictation()
             UIAccessibility.post(notification: .announcement, argument: "Inserted")
@@ -1075,17 +1174,100 @@ final class KeyboardViewController: UIInputViewController {
                 after: after,
                 documentID: draft.original.document
             )
-            bar.showsUndo = true
+            bar.undoState = .dictation
             undoHideTask?.cancel()
             undoHideTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(12))
                 guard !Task.isCancelled else { return }
-                self?.hideUndo()
+                self?.clearUndo()
             }
         }
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
+    }
+
+    private func cancelWriting() {
+        guard let writingTask else { return }
+        writingTask.cancel()
+        finishWriting()
+    }
+
+    private func finishWriting() {
+        writingTask = nil
+        reconcileUndo()
+        bar.undoState = lastDictation.map { _ in writingOriginal == nil ? .dictation : .writing }
+    }
+
+    private func write(_ action: WritingAction) {
+        cancelWriting()
+        guard fullAccess else { bar.flash("Turn on Full Access for writing tools"); return }
+        guard isVisible, !secureField, !dictationActive, let documentID else {
+            bar.flash("Can’t edit this field")
+            return
+        }
+        let anchor = typingAnchor()
+        let target: WritingTarget
+        do {
+            target = try WritingTarget(document: documentID, before: anchor.before ?? "",
+                                       selection: anchor.selection ?? "", after: anchor.after ?? "")
+        } catch {
+            bar.flash((error as? WritingTarget.Failure)?.rawValue ?? "Can’t edit this field")
+            return
+        }
+        bar.undoState = .processing(action.label)
+        writingTask = Task { [weak self, generateWriting] in
+            do {
+                let reply = try await generateWriting(target.text, action.instructions)
+                guard let self, !Task.isCancelled else { return }
+                finishWriting()
+                guard isVisible, fullAccess, !secureField, !dictationActive, !optionsScreenOpen, !emojiOpen,
+                      typingAnchor() == anchor else {
+                    bar.flash("Text changed. Try again.")
+                    return
+                }
+                guard let output = target.replacement(reply) else {
+                    bar.flash("Couldn’t edit the text. Try again.")
+                    return
+                }
+                guard output != target.text else { bar.flash("No changes needed"); return }
+                applyWriting(output, to: target, action: action)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                finishWriting()
+                bar.flash("Couldn’t edit the text. Try again.")
+            }
+        }
+    }
+
+    private func applyWriting(_ output: String, to target: WritingTarget, action: WritingAction) {
+        clearUndo()
+        cancelPendingSwipe()
+        clearSuggestions()
+        dictationWatch.cancel()
+        revert = nil
+        retroactiveState.cursorMoved()
+        finishedWord = nil
+        wordTaps = []
+        swipedWord = nil
+        dictionary.touch?.learner.forget()
+        returnMark = nil
+        for _ in 0..<target.deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(output)
+        lastDictation = DictationUndo(text: output, before: target.before, after: target.after, documentID: target.document)
+        writingOriginal = target.text
+        bar.undoState = .writing
+        if case .translate(let language) = action {
+            bar.lastTranslation = language
+            let store = KeyboardPreferences.store
+            let key = "keyboard.translationRecents"
+            let previous = store?.stringArray(forKey: key) ?? []
+            store?.set(Array(([language] + previous.filter { $0 != language }).prefix(3)), forKey: key)
+        }
+        updateShift()
+        rebuildKeys()
+        refreshSuggestions()
+        UIAccessibility.post(notification: .announcement, argument: "Text updated. Undo available.")
     }
 
     private func undoDictation() {
@@ -1100,6 +1282,7 @@ final class KeyboardViewController: UIInputViewController {
         ) {
             if plan.toEnd != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: plan.toEnd) }
             for _ in 0..<plan.delete { textDocumentProxy.deleteBackward() }
+            if let writingOriginal { textDocumentProxy.insertText(writingOriginal) }
             if plan.back != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: plan.back) }
             dictationWatch.cancel()
             UIAccessibility.post(notification: .announcement, argument: "Undone")
@@ -1113,15 +1296,25 @@ final class KeyboardViewController: UIInputViewController {
         dictionary.touch?.learner.forget()
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         refreshSuggestions()
     }
 
     private func hideUndo() {
+        writingTask?.cancel()
+        writingTask = nil
+        clearUndo()
+    }
+
+    private func clearUndo() {
+        if writingOriginal != nil {
+            writingOriginal = nil
+            bar.lastTranslation = nil
+        }
         undoHideTask?.cancel()
         undoHideTask = nil
-        if lastDictation != nil { lastDictation = nil }
-        bar.showsUndo = false
+        lastDictation = nil
+        if writingTask == nil { bar.undoState = nil }
     }
 
     private func reconcileUndo() {
@@ -1134,7 +1327,7 @@ final class KeyboardViewController: UIInputViewController {
             selected: textDocumentProxy.selectedText,
             documentID: documentID
         ) == nil {
-            hideUndo()
+            clearUndo()
         }
     }
 
@@ -1144,10 +1337,13 @@ final class KeyboardViewController: UIInputViewController {
     private func tapDictation(computerAsked: Bool = false) {
         if dictationActive {
             guard settled else { return }
-            if dictationState.phase == .recording { local.stop() }
-            else if dictationState.phase == .starting { stopWhenRecording = true }
+            if dictationState.phase == .recording || dictationState.phase == .starting {
+                localInsertion = true
+            }
+            stopDictation()
             return
         }
+        abandonResume()
         lastReason = nil
         screenMessage = nil
         // Room this device lacks matters only with the Connected Computer, which may be back, or
@@ -1187,7 +1383,7 @@ final class KeyboardViewController: UIInputViewController {
         sendsDictation = false
         beginDraft()
         dictationAppearance = appearances
-        local.start(host: view, store: store)
+        local.start(host: view, store: store, handsFree: !talkStartedOnPress)
     }
 
     /// A message in place of the suggestions, which VoiceOver reads out too. A long one, or one
@@ -1196,8 +1392,30 @@ final class KeyboardViewController: UIInputViewController {
         bar.flash(text, seconds: long || text.count > 40 ? 5 : 2.5)
     }
 
+    private func abandonResume() {
+        guard let pendingResume else { return }
+        DictationRecordings.shared?.discardHidden(pendingResume)
+        self.pendingResume = nil
+    }
+
+    /// The old process can hold the file briefly after the new keyboard appears. Retry
+    /// on the existing poll until the user starts another action or the window closes.
+    private func resumeIfReady() {
+        guard let hidden = pendingResume else { return }
+        guard hidden.canResume(at: Date()), fullAccess, !secureField, SharedModels.microphoneAllowed,
+              !typingRecently, !optionsScreenOpen, !emojiOpen, pendingStart == nil, localText == nil,
+              !local.isActive else { abandonResume(); return }
+        guard let store else { return }
+        local.start(host: view, store: store, handsFree: true, continuing: hidden)
+        if local.phase == .starting {
+            pendingResume = nil
+            resumeDraft(from: hidden.document)
+        }
+    }
+
     private func reconcile() async {
         guard isVisible else { return }
+        resumeIfReady()
         // Fields can change without another appearance. Also catch a measurement deferred
         // during typing, dictation or search on the existing idle poll.
         refreshKeyboardFrame()
@@ -1205,7 +1423,7 @@ final class KeyboardViewController: UIInputViewController {
         checkDraft()
         observeDictation()
         deliverLocal()
-        if fieldIsEmpty { refreshClipboardOffer() }
+        if fieldIsEmpty || bar.showsAutoFillHint { refreshFieldOffers() }
         prepareIfIdle()
         updateDictation()
     }
@@ -1252,6 +1470,7 @@ final class KeyboardViewController: UIInputViewController {
             suspendLingoboard()
             hideUndo()
             hideAllowPasteNotice()
+            bar.showsAutoFillHint = false
             bar.clipboardOffer = nil
             bar.dictationStarted()
             // An open Options Screen or emoji keyboard hides the Talk and Cancel Buttons, so a dictation closes it.
@@ -1262,7 +1481,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if wasActive, !dictationActive {
             stopWhenRecording = false
             reconcileNeuralLM()
-            refreshClipboardOffer()
+            refreshFieldOffers()
             syncNeuralTypingLM(debounced: true)
             refreshSuggestions()
             // A field change during dictation may have rebuilt the hidden
@@ -1309,6 +1528,7 @@ final class KeyboardViewController: UIInputViewController {
     /// on the computer, or a message from the last Talk stands. The keys and bar stay under it,
     /// unseen rather than hidden, so a finger holding Talk keeps its touch.
     private func updateScreen(_ phase: DictationButtonState.Phase?) {
+        guard phase != nil || pendingStart != nil || screenMessage != nil || screen?.isHidden == false else { return }
         let takeover = local.takeover?.message
         let starting = DictationScreenView.Content(action: .spinner, waveform: .idle, title: "Starting…", detail: nil, dim: true)
         var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: local.microphoneName)
@@ -1464,6 +1684,7 @@ final class KeyboardViewController: UIInputViewController {
         if abs(extra) < 1 { space = 0 }
         else if abs(extra - KeyboardBarView.buttonInset) < 1 { space = KeyboardBarView.buttonInset }
         else { return }
+        if frameReader != nil { Self.lastPhoneTopSpace = space }
         guard space != systemTopSpace else { return }
         systemTopSpace = space
         view.setNeedsLayout()
@@ -1479,6 +1700,7 @@ final class KeyboardViewController: UIInputViewController {
             keys.phoneRows = KeyboardAppearance.phoneRows(longSide: longSide, landscape: compactLandscape)
         }
         let height = family.keysHeight(landscape: landscape, phoneRows: keys.phoneRows)
+        keysHeight.constant = height
         // In browse mode the emoji keyboard replaces the bar and keys; in search mode it sits above QWERTY.
         let browseRows = compactLandscape ? 3 : 5
         emojiPicker?.isCompactLandscape = compactLandscape
@@ -1491,7 +1713,7 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             EmojiKeyboardView.searchHeight(compactLandscape: compactLandscape)
         }
-        emojiHeight?.constant = emoji
+        if emojiSearchOpen { emojiHeight?.constant = emoji }
         let topSpace = pad || compactLandscape ? 0 : systemTopSpace
         let barHeight = KeyboardBarView.height - topSpace
         bar.coveredTop = topSpace
@@ -1500,19 +1722,14 @@ final class KeyboardViewController: UIInputViewController {
         let toolbarSpace = min(topSpace, KeyboardBarView.topSpace + (OptionsScreenView.navHeight - 44) / 2)
         stackTop.constant = emojiOpen ? 0 : optionsScreenOpen ? -toolbarSpace : -topSpace
         let typing = barHeight + height
-        // Browsing replaces the keys. Search shares their space, keeping the host app still.
-        optionsScreenHeight?.constant = optionsScreenModel.searching ? OptionsScreenView.searchHeight : typing + toolbarSpace
         let total: CGFloat = switch emojiMode {
         case .browse: emoji
         case .search: emoji + height
         case .closed: typing
         }
-        // iOS reads the preferred size while switching keyboards, before Auto Layout settles.
+        // The self-sizing input view is the only height request sent to the host.
         guard keyboardHeight?.constant != total else { return }
-        UIView.performWithoutAnimation {
-            keyboardHeight?.constant = total
-            preferredContentSize.height = total
-        }
+        keyboardHeight?.constant = total
     }
 
     /// Follows the screen: an iPad's size picks Apple's layout for it, and sideways rows are taller.
@@ -1578,7 +1795,8 @@ final class KeyboardViewController: UIInputViewController {
                              needsGlobe: needsInputModeSwitchKey,
                              variant: emojiSearchOpen || optionsScreenOpen ? .emojiSearch : variant,
                              fieldKind: emojiOpen || optionsScreenOpen ? .text : fieldKind,
-                             dictating: dictationActive))
+                             dictating: dictationActive,
+                             holdForNumbers: settings.contains(.holdForNumbers)))
     }
     private var variant: KeyboardVariant {
         switch textDocumentProxy.keyboardType {
@@ -1778,7 +1996,7 @@ final class KeyboardViewController: UIInputViewController {
         reconcileUndo()
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM(debounced: true)
         refreshSuggestions()
     }
@@ -2119,7 +2337,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         updateShift()
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2204,7 +2422,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         updateShift()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2471,7 +2689,7 @@ final class KeyboardViewController: UIInputViewController {
         retroactiveState.suppress(wrong: unit.wrong, right: unit.right)
         if fieldLearns { dictionary.recordRetroactiveUndone(wrong: unit.wrong, right: unit.right) }
         retroactiveState.reapplyUnit = unit
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         showRetroactiveBar()
         return true
@@ -2492,7 +2710,7 @@ final class KeyboardViewController: UIInputViewController {
         if !edit.insertText.isEmpty { textDocumentProxy.insertText(edit.insertText) }
         retroactiveState.unsuppress(wrong: unit.wrong, right: unit.right)
         retroactiveState.liveUndo = unit
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         showRetroactiveBar()
         return true
@@ -2566,9 +2784,9 @@ final class KeyboardViewController: UIInputViewController {
         picker.needsGlobe = needsInputModeSwitchKey
         picker.showsHideKeyboard = family != .phone
         picker.edgeInset = keys.metrics.edgeInset
-        emojiHeight = picker.heightAnchor.constraint(equalToConstant: EmojiKeyboardView.browseHeight(rows: 5, compactLandscape: false))
+        emojiHeight = picker.heightAnchor.constraint(equalToConstant: EmojiKeyboardView.searchHeight(compactLandscape: false))
         emojiHeight?.priority = .init(999)
-        emojiHeight?.isActive = true; picker.isHidden = true
+        picker.isHidden = true
         picker.onClose = { [weak self] in self?.closeEmoji() }
         picker.onBeginSearch = { [weak self] in self?.enterEmojiSearch() }
         picker.onClear = { [weak self] in self?.emojiQuery = ""; self?.updateEmojiSearch() }
@@ -2633,7 +2851,7 @@ final class KeyboardViewController: UIInputViewController {
         revert = .init(anchor: typingAnchor(), original: match.typed, correction: match.replacement,
                        inserted: inserted, learns: false, shortcut: true)
         if !fieldKind.isNumberPad { keyboardPage = .letters }
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2905,7 +3123,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if emoji != nil { emojiHistory.record(choice) }
         lastSpace = .distantPast
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
@@ -2938,7 +3156,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             clearSuggestions()
             restoreOriginal(edit)
-            updateShift(); rebuildKeys(); refreshClipboardOffer()
+            updateShift(); rebuildKeys(); refreshFieldOffers()
             syncNeuralTypingLM()
             refreshSuggestions()
             return
@@ -2997,7 +3215,7 @@ final class KeyboardViewController: UIInputViewController {
             if learn, fieldLearns { dictionary.recordPicked(typed: word.word, final: chosen) } else { dictionary.didFinish(nil) }
         }
         lastSpace = .distantPast
-        updateShift(); rebuildKeys(); refreshClipboardOffer()
+        updateShift(); rebuildKeys(); refreshFieldOffers()
         syncNeuralTypingLM()
     }
 
@@ -3124,7 +3342,7 @@ final class KeyboardViewController: UIInputViewController {
                 + candidates.dropFirst().map { self.dictionary.textReplacement(for: $0) ?? $0 }
             for item in readings where item != first && !alternatives.contains(item) { alternatives.append(item) }
             self.swipedWord = SwipedWord(inserted: inserted, word: first, alternatives: Array(alternatives.prefix(3)))
-            self.updateShift(); self.rebuildKeys(); self.refreshClipboardOffer()
+            self.updateShift(); self.rebuildKeys(); self.refreshFieldOffers()
             self.syncNeuralTypingLM()
             self.refreshSuggestions()
             self.drainDeferredInputs()
@@ -3265,14 +3483,14 @@ final class KeyboardViewController: UIInputViewController {
         let route = KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType)
         keyboardPage = route.initialPage == .numbers ? .numbers : .letters
         emojiPicker?.showResults([])
-        updateSurfaces(); updateShift(); rebuildKeys(); refreshClipboardOffer(); refreshSuggestions()
+        updateSurfaces(); updateShift(); rebuildKeys(); refreshFieldOffers(); refreshSuggestions()
     }
 
     private func insertEmoji(_ emoji: String, preferredBase: String? = nil) {
         guard isVisible else { return }
         clearSuggestions(); hideUndo(); hideAllowPasteNotice(); revert = nil; retroactiveState.cursorMoved(); finishedWord = nil; wordTaps = []; swipedWord = nil
         dictionary.touch?.learner.forget(); textDocumentProxy.insertText(emoji)
-        refreshClipboardOffer()
+        refreshFieldOffers()
         guard !secureField else { return }
         // The emoji keyboard's recent emoji update the next time it opens, as on Apple's keyboard.
         emojiHistory.record(emoji, preferredBase: preferredBase)
@@ -3323,6 +3541,11 @@ final class KeyboardViewController: UIInputViewController {
     /// over keys, or the Keyboard Bar over keys.
     private func updateSurfaces() {
         filterMenu?.removeFromSuperview()
+        // Only typing pins the key rows. Keep Close and Search visible while iOS
+        // resizes the host by letting the grid, list or search keys take the remaining space.
+        keysHeight.isActive = !optionsScreenOpen && !emojiOpen
+        emojiHeight?.isActive = emojiSearchOpen
+        optionsScreenHeight?.isActive = optionsScreenModel.searching
         optionsScreenHost?.view.isHidden = !optionsScreenOpen
         bar.isHidden = emojiOpen || optionsScreenOpen
         emojiPicker?.isHidden = optionsScreenOpen || !emojiOpen
@@ -3430,9 +3653,8 @@ final class KeyboardViewController: UIInputViewController {
         addChild(host)
         stack.insertArrangedSubview(host.view, at: stack.arrangedSubviews.firstIndex(of: keys) ?? 0)
         host.didMove(toParent: self)
-        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: preferredContentSize.height)
+        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: OptionsScreenView.searchHeight)
         optionsScreenHeight?.priority = .init(999)
-        optionsScreenHeight?.isActive = true
         optionsScreenHost = host
     }
 
@@ -3442,7 +3664,7 @@ final class KeyboardViewController: UIInputViewController {
         let route = KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType)
         keyboardPage = route.initialPage == .numbers ? .numbers : .letters
         capsLock = false
-        updateSurfaces(); updateShift(); rebuildKeys(); refreshClipboardOffer(); refreshSuggestions()
+        updateSurfaces(); updateShift(); rebuildKeys(); refreshFieldOffers(); refreshSuggestions()
     }
 
     // MARK: Recent Dictations actions
@@ -3498,20 +3720,25 @@ final class KeyboardViewController: UIInputViewController {
             && (textDocumentProxy.selectedText ?? "").isEmpty
     }
 
-    /// Updates the Keyboard Bar's Paste and Code from Messages buttons using pasteboard metadata
-    /// only (never reads `.string` until Paste is tapped).
-    private func refreshClipboardOffer() {
+    /// Empty-field actions and guidance share the same visibility and text checks.
+    /// Paste only needs pasteboard metadata until the user taps it.
+    private func refreshFieldOffers() {
         guard isVisible, !emojiOpen, !optionsScreenOpen, !dictationActive else {
+            bar.showsAutoFillHint = false
             bar.clipboardOffer = nil
             return
         }
         let proxy = textDocumentProxy
         let contentType: UITextContentType? = proxy.textContentType ?? nil
+        let empty = fieldIsEmpty
+        let loginField = contentType == .username || contentType == .emailAddress
+            || (contentType?.rawValue.isEmpty != false && proxy.keyboardType == .emailAddress)
+        bar.showsAutoFillHint = empty && loginField && proxy.isSecureTextEntry != true
         bar.clipboardOffer = clipboardTracker.offer(
             textContentType: contentType,
             keyboardType: proxy.keyboardType,
             autocorrectionType: proxy.autocorrectionType,
-            fieldIsEmpty: fieldIsEmpty,
+            fieldIsEmpty: empty,
             hasFullAccess: fullAccess
         )
     }
@@ -3525,18 +3752,22 @@ final class KeyboardViewController: UIInputViewController {
         let pasteboard = UIPasteboard.general
         let snap = KeyboardClipboardTracker.snapshot(of: pasteboard, bypassCache: true)
         guard snap.holdsPasteableText else {
-            refreshClipboardOffer()
+            refreshFieldOffers()
             return
         }
         let start = ProcessInfo.processInfo.systemUptime
-        let read = KeyboardClipboardTracker.read(pasteboard)
+        let read = clipboardTracker.read(pasteboard)
         let readDuration = ProcessInfo.processInfo.systemUptime - start
         let text = read.flatMap { $0.isEmpty ? nil : $0 }
-        let refused = read == nil && pasteboard.changeCount == snap.changeCount
+        guard pasteboard.changeCount == snap.changeCount else {
+            refreshFieldOffers()
+            return
+        }
+        let refused = read == nil
         let pointsToSetting = clipboardTracker.shouldPointToAllowPaste(readDuration: readDuration, refused: refused)
-        guard let text, pasteboard.changeCount == snap.changeCount else {
-            if pointsToSetting { showAllowPasteNotice() }
-            refreshClipboardOffer()
+        guard let text else {
+            if refused { showAllowPasteNotice(.refused) }
+            refreshFieldOffers()
             return
         }
         let changeCount = snap.changeCount
@@ -3557,15 +3788,14 @@ final class KeyboardViewController: UIInputViewController {
         textDocumentProxy.insertText(text)
         updateShift()
         rebuildKeys()
-        if pointsToSetting { showAllowPasteNotice() }
-        refreshClipboardOffer()
+        if pointsToSetting { showAllowPasteNotice(.prompted) }
+        refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
 
-    private func showAllowPasteNotice() {
+    private func showAllowPasteNotice(_ notice: KeyboardClipboardNotice) {
         allowPasteHideTask?.cancel()
-        let notice = KeyboardClipboardTracker.allowPasteNotice
         bar.actionNotice = notice
         UIAccessibility.post(notification: .announcement, argument: notice.announcement)
         allowPasteHideTask = Task { [weak self] in
@@ -3603,7 +3833,7 @@ final class KeyboardViewController: UIInputViewController {
     private func captureClipboard() {
         let board = UIPasteboard.general
         if let text = Self.newClipboardText(changeCount: board.changeCount, defaults: .standard,
-                                            read: KeyboardClipboardTracker.read(board)) {
+                                            read: clipboardTracker.read(board)) {
             rememberCopy(text)
         }
     }
@@ -3675,6 +3905,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, !Task.isCancelled, self.isVisible else { return }
             self.store = opened ?? self.store
             self.storeFailed = self.store == nil
+            self.resumeIfReady()
             self.updateDictation()
             // A page opened before the store was ready showed as unavailable.
             if let page = self.optionsScreenModel.page, !self.optionsScreenModel.available { self.openOptionsScreen(page) }
@@ -3825,7 +4056,7 @@ final class KeyboardViewController: UIInputViewController {
         initialDeletedText = nil
         isDeleting = false
         rebuildKeys()
-        refreshClipboardOffer()
+        refreshFieldOffers()
         refreshSuggestions()
     }
 }

@@ -213,16 +213,12 @@
     "writeForMe": "Skriv åt mig…"
   },
   "talkmateBar": {
-    "hold": "Håll ned {{key}} för att diktera",
-    "press": "Tryck på {{key}} för att diktera",
-    "doubleTap": "Dubbeltryck på {{key}} för att diktera",
-    "dictate": "Diktera",
     "addVoiceShortcut": "Lägg till genväg",
     "voiceShortcuts": "Genvägar",
+    "recent": "Senaste",
     "recentDictations": "Senaste dikteringar",
-    "noRecentDictations": "Inga dikteringar än",
+    "noRecent": "Inga senaste objekt än",
     "clipboard": "Urklipp",
-    "noClipboard": "Inget kopierat än",
     "clipboardDeleted": "Borttaget från urklipp"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Klicka för att lägga till ett kortkommando",
       "reset": "Återställ till standard",
       "doubleTap": "Dubbeltryck",
+      "toggleTalkmateBar": "Visa eller dölj TalkMate Bar",
       "pasteLastDictation": "Klistra in senaste dikteringen",
       "pasteLastClipboard": "Klistra in senaste urklippet",
       "copy": "Kopiera",
@@ -1067,8 +1064,8 @@
     "send": "Skriv",
     "replace": "Ersätt",
     "notice": {
-      "needsModel": "Skriv åt mig behöver en AI-modell som följer instruktioner. Välj en för Rättning i Inställningar → AI-modeller.",
-      "notReady": "Rättningsmodellen är inte redo. Kontrollera den i Inställningar → AI-modeller.",
+      "needsModel": "Anslut ett abonnemang eller lägg till en API-nyckel i Inställningar.",
+      "notReady": "Din AI-leverantör är inte redo. Försök igen.",
       "failed": "Det fungerade inte. Försök igen.",
       "unclear": "Svaret var otydligt, så inget ändrades. Försök igen.",
       "notHeard": "Det gick inte att höra. Tryck på kortkommandot och försök igen.",

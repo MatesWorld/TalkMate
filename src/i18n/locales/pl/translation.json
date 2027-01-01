@@ -221,16 +221,12 @@
     "writeForMe": "Napisz za mnie…"
   },
   "talkmateBar": {
-    "hold": "Przytrzymaj {{key}}, aby dyktować",
-    "press": "Naciśnij {{key}}, aby dyktować",
-    "doubleTap": "Naciśnij dwukrotnie {{key}}, aby dyktować",
-    "dictate": "Dyktuj",
     "addVoiceShortcut": "Dodaj skrót",
     "voiceShortcuts": "Skróty",
+    "recent": "Ostatnie",
     "recentDictations": "Ostatnie dyktowania",
-    "noRecentDictations": "Brak dyktowań",
+    "noRecent": "Brak ostatnich elementów",
     "clipboard": "Schowek",
-    "noClipboard": "Nic jeszcze nie skopiowano",
     "clipboardDeleted": "Usunięto ze schowka"
   },
   "usage": {
@@ -689,6 +685,7 @@
       "notSet": "Kliknij, aby dodać skrót klawiszowy",
       "reset": "Przywróć domyślny",
       "doubleTap": "Dwukrotne naciśnięcie",
+      "toggleTalkmateBar": "Pokaż lub ukryj TalkMate Bar",
       "pasteLastDictation": "Wklej ostatnie dyktowanie",
       "pasteLastClipboard": "Wklej ostatni wpis ze schowka",
       "copy": "Kopiuj",
@@ -1091,8 +1088,8 @@
     "send": "Napisz",
     "replace": "Zastąp",
     "notice": {
-      "needsModel": "Napisz za mnie wymaga modelu AI, który wykonuje polecenia. Wybierz go dla Korekty w Ustawienia → Modele AI.",
-      "notReady": "Model Korekty nie jest gotowy. Sprawdź go w Ustawienia → Modele AI.",
+      "needsModel": "Połącz subskrypcję lub dodaj klucz API w ustawieniach.",
+      "notReady": "Dostawca AI nie jest jeszcze gotowy. Spróbuj ponownie.",
       "failed": "Nie udało się. Spróbuj ponownie.",
       "unclear": "Odpowiedź była niejasna, więc nic nie zmieniono. Spróbuj ponownie.",
       "notHeard": "Nic nie usłyszano. Naciśnij skrót klawiszowy i spróbuj ponownie.",

@@ -5,8 +5,7 @@
 //! - registers no dictation shortcut, so every keystroke reaches the app in
 //!   front (Cancel and the Copy Fallback Modal keys only exist during a
 //!   dictation, and none can start);
-//! - starts no dictation, from any shortcut, the TalkMate Bar, the command
-//!   line or a Retry;
+//! - starts no dictation, from any shortcut, the command line or a Retry;
 //! - closes the microphone stream it keeps ready;
 //! - has its own server let go of its speech and cleanup models, and does not
 //!   load them again. A paired computer, and devices that use this computer's

@@ -18,6 +18,12 @@ Where the guide is silent, preserve the app's layout, control sizes, content,
 artwork, interactions, accessibility and responsive behaviour. Check new
 and changed controls in both themes, including focus and disabled states.
 
+## Keep it simple
+
+Our aim is to reduce the end user's cognitive load. When designing UI, make
+the intention clear at a glance. Show only what people need, nothing extra.
+If a screen works without something, leave it out.
+
 ## Non-blocking UX and latency hiding
 
 Let people start as soon as it’s safe. Prepare in the background while
@@ -441,5 +447,7 @@ at their native size.
   Tap the rest of the row to insert. Add, edit and delete shortcuts in
   the app. Shortcuts have no hold menu or swipe action on the keyboard.
   Search shares the keyboard's height with the keys and a horizontal
-  strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
+  strip of live matches. On iPhone and iPad, swipe down between the top
+  buttons on any keyboard screen to hide the keyboard. Keep the iPad's
+  Hide keyboard key.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

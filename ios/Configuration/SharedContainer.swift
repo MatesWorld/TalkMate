@@ -8,7 +8,7 @@ import TalkMateCore
 /// Apple's keyboard default, which the keyboard also uses when it cannot read the group.
 enum KeyboardSetting: String, CaseIterable, Identifiable {
     case autoCapitalization, autocorrect, lingoboard, spatialAutocorrect, learnHowIType, capsLock, predictiveText, shortcuts, emojiSuggestions, smartPunctuation, slideToType,
-         characterPreview, returnSelection, periodShortcut, leftHanded, sounds, haptics
+         characterPreview, returnSelection, periodShortcut, holdForNumbers, leftHanded, sounds, haptics
 
     var id: String { rawValue }
     var key: String { "keyboard.\(rawValue)" }
@@ -28,13 +28,14 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
         case .characterPreview: "Character preview"
         case .returnSelection: "Hold Return or Send to select text"
         case .periodShortcut: "Double-space period"
+        case .holdForNumbers: "Hold or swipe down for numbers"
         case .leftHanded: "Left-handed mode"
         case .sounds: "Sounds"
         case .haptics: "Haptic feedback"
         }
     }
     /// Return keeps its normal action until the user opts into selection, and Talk stays on the right.
-    var appleDefault: Bool { ![.haptics, .returnSelection, .leftHanded].contains(self) }
+    var appleDefault: Bool { ![.haptics, .returnSelection, .holdForNumbers, .leftHanded].contains(self) }
     var isOn: Bool { KeyboardPreferences.store?.object(forKey: key) as? Bool ?? appleDefault }
 }
 
@@ -50,6 +51,7 @@ enum KeyboardPreferences {
     /// Opened once per process: the keyboard reads it many times each time it appears.
     /// UserDefaults is thread-safe, which Swift cannot see.
     nonisolated(unsafe) static let store: UserDefaults? = SharedContainer.identifier.flatMap(UserDefaults.init(suiteName:))
+    static var clipboard: KeyboardClipboardTracker { KeyboardClipboardTracker(defaults: store) }
     private static let readyKey = "keyboard.ready"
     /// Whether the keyboard has run with Full Access, which it needs to reach this shared store.
     static var keyboardReady: Bool { store?.bool(forKey: readyKey) ?? false }

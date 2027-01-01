@@ -297,6 +297,7 @@ export const APIChoice = z.object({
   cleanupModels: z.record(z.string(), z.string()),
   usesSmart: z.boolean(),
   usesRealtime: z.boolean(),
+  writing: APIProvider.nullable(),
 });
 
 /**
@@ -632,6 +633,7 @@ export const methods = {
   'api.dismissChatGPTSignOut': { params: none, result: none },
 
   'keyboard.get': { params: none, result: Keyboard },
+  'keyboard.openPasteGuide': { params: none, result: none },
   'keyboard.set': { params: z.object({ id: z.string(), on: z.boolean() }), result: none },
   /** Also plays one tick at that strength. */
   'keyboard.setHapticStrength': { params: z.object({ id: z.string() }), result: none },

@@ -79,6 +79,58 @@ enum APIKeys {
 /// while no Connected Computer does the work. A request that fails is never sent to another paid
 /// provider: this device's own models do the work instead.
 enum PersonalAPI {
+    enum TextTask: Sendable {
+        case dictation(DictationSettings, CleanupContext?)
+        case rewrite(String)
+    }
+
+    static var writingProvider: CloudCleanup? {
+        savedChoice.writingProvider(connected: ChatGPT.connected, saved: APIKeys.saved,
+                                    pausedUntil: ChatGPT.pausedUntil, needsSignIn: ChatGPT.needsSignIn)
+    }
+
+    enum WritingRoute {
+        case computer(ReachedComputer, provider: String, models: [String?])
+        case device(CloudCleanup)
+    }
+
+    static func writingRoute() async -> WritingRoute? {
+        if let computer = await ComputerLink.shared.reached(), computer.status.hasWritingAccount {
+            guard let route = computer.status.writingChoice else { return nil }
+            return .computer(computer, provider: route.provider, models: route.models)
+        }
+        return writingProvider.map(WritingRoute.device)
+    }
+
+    static func rewrite(_ text: String, instructions: String) async throws -> String {
+        let task = TextTask.rewrite(instructions)
+        guard let route = await writingRoute() else { throw APIFailure.key }
+        SignedListStore.useSaved()
+        switch route {
+        case .computer(let computer, let provider, let models):
+            return try await turns(text, task: task) { calls, instructions, input in
+                for model in models {
+                    let body = ComputerRequest.text(provider: provider, model: model, instructions: instructions, input: input)
+                    do {
+                        let reply: ComputerRequest.Generated = try calls.send(computer, "/v1/text", body)
+                        SharedContainer.record(.cleanup(provider: provider, model: model, reported: reply.usage,
+                                                        instructions: instructions, input: input, output: reply.text))
+                        return reply.text
+                    } catch ComputerProblem.unknownModel { continue }
+                }
+                throw ComputerProblem.unknownModel
+            }.0
+        case .device(.api(let api)):
+            let models = CloudModels.current(api).forWriting(provider: api.serverID)
+            return try await generate(text, task: task, with: api, models: models).0
+        case .device(.chatGPT):
+            // API-key speed tiers do not establish subscription support.
+            let models = ChatGPT.models?.forWriting(provider: ChatGPTPlan.provider)
+                ?? CloudModels.current(.openai).forWriting(provider: ChatGPTPlan.provider).map { APIModel($0.id, $0.name) }
+            return try await ChatGPT.generate(text, task: task, models: models).0
+        }
+    }
+
     /// The choice as saved, whether or not its keys are there.
     static var savedChoice: PersonalAPIChoice {
         get { PersonalAPIChoice.load(from: KeyboardPreferences.store) }
@@ -178,17 +230,21 @@ enum PersonalAPI {
 
     /// AI Text Cleanup with `provider`, under TalkMate's own rules (`core/`), as a plan's chat model
     /// cleans on the computer.
-    static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
-                      with provider: APIProvider, model: APIModel) async throws -> (String, CleanupOutcome) {
+    private static func generate(_ raw: String, task: TextTask,
+                                 with provider: APIProvider, models: [APIModel]) async throws -> (String, CleanupOutcome) {
         guard let key = APIKeys.key(provider) else { throw APIFailure.key }
         return try await noting {
-            try await turns(raw, settings: settings, context: context) { calls, instructions, input in
-                let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
-                let (data, status) = try calls.send(urlRequest(request))
-                let reply = try APIReply.cleanupReply(provider, status: status, body: data)
-                SharedContainer.record(.cleanup(provider: provider.serverID, model: model.id, reported: reply.usage,
-                                                instructions: instructions, input: input, output: reply.text))
-                return reply.text
+            try await turns(raw, task: task) { calls, instructions, input in
+                for model in models {
+                    let request = APIRequest.cleanup(provider, model: model, instructions: instructions, input: input, key: key)
+                    let (data, status) = try calls.send(urlRequest(request))
+                    if APIReply.modelUnavailable(status: status, body: data) { continue }
+                    let reply = try APIReply.cleanupReply(provider, status: status, body: data)
+                    SharedContainer.record(.cleanup(provider: provider.serverID, model: model.id, reported: reply.usage,
+                                                    instructions: instructions, input: input, output: reply.text))
+                    return reply.text
+                }
+                throw APIFailure.failed
             }
         }
     }
@@ -197,18 +253,24 @@ enum PersonalAPI {
     /// Whichever it is, a failure is thrown and nothing else paid is asked in its place.
     static func clean(_ raw: String, settings: DictationSettings, context: CleanupContext?,
                       with cleanup: CloudCleanup, choice: PersonalAPIChoice) async throws -> (String, CleanupOutcome) {
+        try await generate(raw, task: .dictation(settings, context), with: cleanup, choice: choice)
+    }
+
+    private static func generate(_ raw: String, task: TextTask, with cleanup: CloudCleanup,
+                                 choice: PersonalAPIChoice) async throws -> (String, CleanupOutcome) {
         switch cleanup {
         case .api(let provider):
-            try await clean(raw, settings: settings, context: context, with: provider, model: choice.cleanupModel(for: provider))
+            return try await generate(raw, task: task, with: provider, models: [choice.cleanupModel(for: provider)])
         case .chatGPT:
-            try await ChatGPT.clean(raw, settings: settings, context: context, model: ChatGPT.model(choice).id)
+            let model = ChatGPT.model(choice)
+            return try await ChatGPT.generate(raw, task: task, models: [APIModel(model.id, model.name)])
         }
     }
 
     /// Runs the cleanup rules off the caller's thread. `reply` is one model turn, a call that
     /// waits for its answer over `BlockingRequests`; all the turns together end within
     /// `cleanupBudget`, or at once when the dictation is cancelled.
-    static func turns(_ raw: String, settings: DictationSettings, context: CleanupContext?,
+    static func turns(_ raw: String, task: TextTask,
                       reply: @escaping @Sendable (_ calls: BlockingRequests, _ instructions: String, _ input: String) throws -> String)
         async throws -> (String, CleanupOutcome) {
         let calls = BlockingRequests(deadline: Date().addingTimeInterval(cleanupBudget))
@@ -216,8 +278,13 @@ enum PersonalAPI {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     continuation.resume(with: Result {
-                        try CleanupPipeline.clean(raw, settings: settings, context: context) { instructions, input in
-                            try reply(calls, instructions, input)
+                        switch task {
+                        case .rewrite(let instructions):
+                            return (try reply(calls, instructions, raw), .cleaned)
+                        case .dictation(let settings, let context):
+                            return try CleanupPipeline.clean(raw, settings: settings, context: context) { instructions, input in
+                                try reply(calls, instructions, input)
+                            }
                         }
                     })
                 }

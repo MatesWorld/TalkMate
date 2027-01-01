@@ -12,7 +12,7 @@ export function devicesSummary(names: readonly string[]): string {
   return names.length === 1 ? names[0]! : `${names.length} computers`;
 }
 
-/** The API keys row: whose keys are saved. */
+/** The Your AI row: whose keys are saved. */
 export const savedKeysSummary = (names: readonly string[]) => (names.length === 0 ? 'None' : names.join(', '));
 
 /** The Computer row. */

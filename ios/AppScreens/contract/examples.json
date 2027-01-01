@@ -948,7 +948,8 @@
               "claude": "claude-haiku"
             },
             "usesSmart": false,
-            "usesRealtime": false
+            "usesRealtime": false,
+            "writing": "openai"
           },
           "saved": [
             "openai"
@@ -1214,6 +1215,9 @@
           }
         }
       }
+    ],
+    "keyboard.openPasteGuide": [
+      {}
     ],
     "keyboard.set": [
       {
@@ -2122,7 +2126,8 @@
             "claude": "claude-haiku"
           },
           "usesSmart": false,
-          "usesRealtime": false
+          "usesRealtime": false,
+          "writing": "openai"
         },
         "saved": [
           "openai"

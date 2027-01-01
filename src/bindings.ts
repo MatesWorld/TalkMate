@@ -636,13 +636,6 @@ async setBarToastShown(shown: boolean) : Promise<void> {
     await TAURI_INVOKE("set_bar_toast_shown", { shown });
 },
 /**
- * Starts hands-free dictation, or stops it, as `--toggle-transcription`
- * does. The TalkMate Bar's click.
- */
-async toggleTranscription() : Promise<void> {
-    await TAURI_INVOKE("toggle_transcription");
-},
-/**
  * Opens TalkMate on its Voice Shortcuts page with the new-shortcut dialog
  * open. The TalkMate Bar's empty shortcut list.
  */
@@ -1581,7 +1574,7 @@ answered_new_models?: string[] | null }
  * Everything the AI Models screen shows: the server's status, and whose
  * models these are. The windows get each new one as an event.
  */
-export type AiModelsStatus = { cloud?: CloudSettings | null;
+export type AiModelsStatus = { cloud?: CloudSettings | null; can_write?: boolean;
 /**
  * The name of the computer that runs these models.
  */
@@ -1828,10 +1821,7 @@ write_screen_text?: boolean | null }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 /**
- * What the TalkMate Bar shows: the small resting pill, the open bar with
- * its buttons, the open bar with a menu above it, or with the Recent
- * Dictations or Clipboard menu, which has room beside it for a row's whole
- * text.
+ * The resting pill, the three buttons, a menu, or Recent with a preview.
  */
 export type BarLayout = "idle" | "open" | "menu" | "recent"
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }

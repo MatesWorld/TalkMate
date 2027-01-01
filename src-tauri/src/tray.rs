@@ -46,6 +46,7 @@ impl TrayIconState {
 /// it is inserted or removed in place (see [`TrayMenu`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MenuInputs {
+    can_write: bool,
     warning: bool,
     /// macOS Accessibility permission is missing. Shows a "Missing: Accessibility"
     /// nudge that opens the Setup Assistant. Always false off macOS.
@@ -398,6 +399,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
         icon_path: get_icon_path(theme, icon_state, warning, paused),
         busy: icon_state.is_busy(),
         menu: MenuInputs {
+            can_write: crate::write::available(app),
             warning,
             permission_warning: permission_warning_active(),
             locale: settings.app_language,
@@ -676,7 +678,6 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
             &header_i,
             &separator()?,
             &pause_i,
-            &write_i,
             &separator()?,
             &home_i,
             &vocabulary_i,
@@ -689,6 +690,9 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(TrayMenu, 
             &quit_i,
         ],
     )?;
+    if inputs.can_write {
+        menu.insert(&write_i, 3)?;
+    }
     let cancel = MenuItem::with_id(app, "cancel", &strings.cancel, true, None::<&str>)?;
 
     // Warnings sit directly under the brand header, so they are the first
@@ -820,6 +824,7 @@ mod tests {
 
     fn inputs() -> MenuInputs {
         MenuInputs {
+            can_write: false,
             warning: false,
             permission_warning: false,
             locale: "en".to_string(),
@@ -879,6 +884,20 @@ mod tests {
             busy: state.is_busy(),
             menu,
         }
+    }
+
+    #[test]
+    fn connecting_a_writing_provider_refreshes_the_menu() {
+        let current = inputs();
+        let connected = MenuInputs {
+            can_write: true,
+            ..current.clone()
+        };
+        let next = desired(TrayIconState::Idle, connected);
+        assert_eq!(
+            menu_update(Some((&current, false)), &next),
+            MenuUpdate::Rebuild
+        );
     }
 
     #[test]

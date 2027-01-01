@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { platform } from "@tauri-apps/plugin-os";
 import {
   dictationLanguageOptions,
+  useCanWrite,
   useAiModelsStore,
 } from "../../stores/aiModelsStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -55,6 +56,7 @@ export const SettingsSearch: React.FC<{
   const canPickLanguages = useAiModelsStore(
     ({ status }) => !!dictationLanguageOptions(status, settings?.cloud_speech),
   );
+  const canWrite = useCanWrite();
   const searching = query.trim().length > 0;
   const results = searching
     ? searchSettings(query, {
@@ -64,6 +66,7 @@ export const SettingsSearch: React.FC<{
         settings,
         modelsElsewhere,
         canPickLanguages,
+        canWrite,
       })
     : [];
 

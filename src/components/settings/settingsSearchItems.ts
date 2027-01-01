@@ -13,6 +13,7 @@ export interface SettingsSearchContext {
   > | null;
   modelsElsewhere: boolean;
   canPickLanguages: boolean;
+  canWrite: boolean;
 }
 
 /** One settings row the search can find and jump to. */
@@ -153,6 +154,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     labelKey: "write.name",
     category: "shortcuts",
     keywords: "draft rewrite reply",
+    shownWhen: ({ canWrite }) => canWrite,
   },
   {
     labelKey: "settings.shortcuts.cancel.title",
@@ -164,6 +166,12 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     labelKey: "settings.shortcuts.stopPhrase.title",
     category: "shortcuts",
     keywords: "end dictation phrase",
+  },
+  {
+    labelKey: "settings.shortcuts.toggleTalkmateBar",
+    category: "shortcuts",
+    keywords: "talkmate bar show hide toggle hotkey keyboard pill",
+    shownWhen: capsuleShown,
   },
   {
     labelKey: "settings.shortcuts.pasteAndSend.title",
@@ -255,7 +263,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     labelKey: "write.settings.screenText.title",
     category: "privacy",
     keywords: "write for me screen window conversation reply context",
-    shownWhen: ({ platform, settings }) =>
+    shownWhen: ({ platform, settings, canWrite }) =>
+      canWrite &&
       (platform === "macos" || platform === "windows") &&
       (settings?.screen_vocabulary ?? true),
   },

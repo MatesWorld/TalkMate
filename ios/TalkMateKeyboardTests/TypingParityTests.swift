@@ -1708,7 +1708,8 @@ struct KeyboardWritingTests {
         #expect(held.map { $0.map(\.kind) } == plain.map { $0.map(\.kind) })
         for (index, digit) in "1234567890".enumerated() {
             #expect(held[0][index].secondary == String(digit))
-            #expect(held[0][index].alternates == [String(digit)] + plain[0][index].alternates)
+            let letter = plain[0][index]
+            #expect(held[0][index].alternates == [String(digit)] + (letter.alternates.isEmpty ? [letter.label] : letter.alternates))
         }
         #expect(held.dropFirst().joined().allSatisfy { $0.secondary == nil })
     }
@@ -1762,9 +1763,11 @@ struct KeyboardWritingTests {
         #expect(keyboard.field.text == "we 8")
     }
 
-    /// Holds `letter` on a keyboard of this size, moves the finger by each offset, and lifts it.
+    /// Holds `letter` on a keyboard of this size, `from` points right of its centre, moves the finger
+    /// by each offset, and lifts it. Gives every alternative highlighted on the way, in order, then
+    /// checks that the last one is typed.
     private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, digits: Bool = false,
-                      moves: [CGVector]) async throws -> String? {
+                      from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
         let rows = KeyboardAppearance.phoneRows(longSide: max(screen.width, screen.height), landscape: landscape)
         let keys = TypingKeyboardView()
@@ -1783,37 +1786,52 @@ struct KeyboardWritingTests {
         keys.onAction = { if case .literal(let text) = $0 { typed = text } }
         let cap = try #require(keys.letterLayout?.keys.first { $0.letter == letter }?.cap)
         let touch = TypedKeyboard.Touch()
-        touch.point = CGPoint(x: cap.midX, y: cap.midY)
+        touch.point = CGPoint(x: cap.midX + from, y: cap.midY)
+        keys.previewEnabled = false
+        let resting = keys.subviews
         keys.touchesBegan([touch], with: nil)
         try await Task.sleep(for: .milliseconds(550))
+        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
+        var seen: [String] = []
+        func look() {
+            let label = popup.subviews.compactMap { $0 as? UILabel }.first { $0.frame == highlight.frame }
+            if let text = label?.text, text != seen.last { seen.append(text) }
+        }
+        look()
         for move in moves {
             touch.point.x += move.dx
             touch.point.y += move.dy
             keys.touchesMoved([touch], with: nil)
+            look()
         }
         keys.touchesEnded([touch], with: nil)
-        return typed
+        #expect(typed == seen.last)
+        return seen
     }
 
-    @Test func slidingFromAHeldKeyReachesTheNextAlternative() async throws {
+    @Test(arguments: [-28.0, 0, 28])
+    func slidingFromAnywhereOnAHeldKeyReachesEachAlternative(from: Double) async throws {
         let pad = CGSize(width: 1366, height: 1024)
-        #expect(try await held("e", family: .padLarge, screen: pad, moves: [CGVector(dx: 10, dy: 0)]) == "e")
-        #expect(try await held("e", family: .padLarge, screen: pad, moves: [CGVector(dx: 31, dy: 0)]) == "è")
-        #expect(try await held("e", family: .padLarge, screen: pad, moves: [CGVector(dx: 62, dy: 0)]) == "é")
+        let across = Array(repeating: CGVector(dx: 2, dy: 0), count: 50)
+        let seen = try await held("e", family: .padLarge, screen: pad, from: from, moves: across)
+        #expect(seen.prefix(3) == ["e", "è", "é"])
     }
 
-    @Test func slidingStraightUpKeepsTheDigitOverItsKey() async throws {
-        let phone = CGSize(width: 667, height: 375)
-        for dx in [-8.0, 0, 8] {
-            let moves = [CGVector(dx: dx, dy: 0), CGVector(dx: 0, dy: -22), CGVector(dx: 0, dy: -20)]
-            #expect(try await held("o", family: .phone, screen: phone, digits: true, moves: moves) == "9")
+    @Test(arguments: [-14.0, 0, 14])
+    func slidingStraightUpKeepsTheDigitOverItsKey(from: Double) async throws {
+        let up = Array(repeating: CGVector(dx: 0, dy: -12), count: 5)
+        for (letter, digit) in [("u", "7"), ("o", "9"), ("p", "0"), ("e", "3")] as [(Character, String)] {
+            for screen in [CGSize(width: 402, height: 874), CGSize(width: 667, height: 375)] {
+                #expect(try await held(letter, family: .phone, screen: screen, digits: true, from: from, moves: up) == [digit])
+            }
         }
     }
 
     @Test func theSecondRowOfAlternativesIsReachable() async throws {
         let phone = CGSize(width: 402, height: 874)
-        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 0, dy: -50)]) == "a")
-        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 187, dy: -100)]) == "ą")
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 0, dy: -50)]) == ["a"])
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 187, dy: -100)]) == ["a", "ą"])
     }
 
     @Test func capitalAlternativesStaySingleLetters() {

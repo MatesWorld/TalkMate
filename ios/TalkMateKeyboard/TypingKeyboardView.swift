@@ -602,6 +602,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             if configuration.holdForNumbers {
                 for (index, digit) in "1234567890".enumerated() {
                     rows[0][index].secondary = String(digit)
+                    // The letter stays beside its digit, even when it has no accents.
+                    if rows[0][index].alternates.isEmpty { rows[0][index].alternates = [rows[0][index].label] }
                     rows[0][index].alternates.insert(String(digit), at: 0)
                 }
             }
@@ -1617,8 +1619,7 @@ private final class KeyPopupView: UIView {
     /// The chosen alternative, and where each one sits.
     private(set) var selected = 0
     private var slots: [CGRect] = []
-    /// Where the finger rests on the held key. Until it leaves by half a slot, or reaches the
-    /// panel, it keeps the first alternative.
+    /// Where the finger rests on the held key, which can be well off the first slot's centre.
     var restingX: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -1692,12 +1693,16 @@ private final class KeyPopupView: UIView {
         setSelected(0)
     }
 
-    /// Selects the alternative nearest `point`.
+    /// Selects the alternative nearest `point`. The first one holds until the finger moves half a
+    /// slot sideways or reaches the second row, so a press near the key's edge neither slips off it
+    /// nor skips the next one.
     func select(at point: CGPoint) {
-        if point.y >= bounds.height, abs(point.x - restingX) <= slots[0].width / 2 { return setSelected(0) }
-        func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - point.x, slot.midY - point.y) }
+        let first = slots[0], reach = first.width / 2
+        let offset = restingX - first.midX
+        let x = point.x - offset + min(max(offset, -reach), reach)
+        func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - x, slot.midY - point.y) }
         guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
-        setSelected(nearest)
+        setSelected(slots[nearest].minY == first.minY && abs(point.x - restingX) <= reach ? 0 : nearest)
     }
 
     private func setSelected(_ index: Int) {

@@ -1137,6 +1137,7 @@ struct ActionRow: View {
 /// The keyboard's page: whether it is set up, with the steps when it isn't, then its switches in
 /// Apple's order, grouped, and Labs.
 struct KeyboardSettingsView: View {
+    @State private var showsPasteGuide = false
     @AppStorage(KeyboardSetting.autocorrect.key, store: KeyboardPreferences.store) private var autocorrect = true
     @AppStorage(KeyboardSetting.haptics.key, store: KeyboardPreferences.store) private var haptics = false
     @AppStorage(KeyHapticStrength.key, store: KeyboardPreferences.store) private var hapticStrength = KeyHapticStrength.light
@@ -1152,6 +1153,10 @@ struct KeyboardSettingsView: View {
                     SettingsCard {
                         ReadyRow(text: "The TalkMate keyboard is ready")
                         Button { openSettings() } label: { LinkRow(title: "Open Settings", icon: .open) }
+                            .buttonStyle(.plain)
+                    }
+                    SettingsCard {
+                        Button { showsPasteGuide = true } label: { NavRow(icon: .clipboard, title: "Paste without asking") }
                             .buttonStyle(.plain)
                     }
                 } else {
@@ -1191,6 +1196,7 @@ struct KeyboardSettingsView: View {
         .canvasBackground()
         .navigationTitle("Keyboard")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showsPasteGuide) { PasteSettingsView() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { ready = KeyboardPreferences.keyboardSetUp } }
         .onDisappear { hapticDriver.tearDown() }
     }

@@ -106,11 +106,38 @@ struct EmojiKeyboardTests {
         #expect(!keyboard.bar.subviews.contains { $0 is InlineEmojiStrip })
     }
 
+    @Test func pasteRemindersAreCenteredAndTappableUntilDismissed() throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        var taps = 0
+        bar.onNoticeAction = { taps += 1 }
+        for (width, leftHanded) in [(320.0, false), (402.0, true), (1024.0, false)] {
+            bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+            bar.leftHanded = leftHanded
+            for notice in [KeyboardClipboardNotice.prompted, .refused] {
+                bar.actionNotice = notice
+                bar.layoutIfNeeded()
+                let label = try #require(bar.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+                #expect(label.text == notice.message)
+                #expect(label.textAlignment == .center)
+                #expect(abs(label.frame.midX - bar.bounds.midX) < 1)
+                #expect(!label.isAccessibilityElement)
+                let center = CGPoint(x: bar.bounds.midX, y: KeyboardBarView.rowCenter)
+                let button = try #require(bar.hitTest(center, with: nil) as? UIButton)
+                #expect(button.accessibilityLabel == notice.message.replacingOccurrences(of: "\n", with: " "))
+                #expect(button.frame.height >= 44)
+                button.sendActions(for: .touchUpInside)
+                bar.actionNotice = nil
+                #expect(bar.hitTest(center, with: nil) !== button)
+            }
+        }
+        #expect(taps == 6)
+    }
+
     @Test func noticesTakePriorityOverEmojiSearch() throws {
         let bar = KeyboardBarView(state: DictationButtonState())
         bar.show([.init(title: "❤️", kind: .emoji)], emojiSearch: true)
         let strip = try #require(bar.subviews.compactMap { $0 as? InlineEmojiStrip }.first)
-        bar.actionNotice = KeyboardClipboardTracker.allowPasteNotice
+        bar.actionNotice = .prompted
         #expect(strip.isHidden)
         bar.actionNotice = nil
         #expect(!strip.isHidden)

@@ -177,7 +177,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     private var writingOriginal: String?
     private var undoHideTask: Task<Void, Never>?
     /// Tracks fresh copies and Allow Paste prompt hints for the Keyboard Bar's Paste / Code buttons.
-    private let clipboardTracker = KeyboardClipboardTracker(defaults: KeyboardPreferences.store)
+    private let clipboardTracker = KeyboardPreferences.clipboard
     private var allowPasteHideTask: Task<Void, Never>?
     /// The tap behind the key action about to arrive.
     private var pendingTap: KeyTap?
@@ -3756,13 +3756,17 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
             return
         }
         let start = ProcessInfo.processInfo.systemUptime
-        let read = KeyboardClipboardTracker.read(pasteboard)
+        let read = clipboardTracker.read(pasteboard)
         let readDuration = ProcessInfo.processInfo.systemUptime - start
         let text = read.flatMap { $0.isEmpty ? nil : $0 }
-        let refused = read == nil && pasteboard.changeCount == snap.changeCount
+        guard pasteboard.changeCount == snap.changeCount else {
+            refreshFieldOffers()
+            return
+        }
+        let refused = read == nil
         let pointsToSetting = clipboardTracker.shouldPointToAllowPaste(readDuration: readDuration, refused: refused)
-        guard let text, pasteboard.changeCount == snap.changeCount else {
-            if pointsToSetting { showAllowPasteNotice() }
+        guard let text else {
+            if refused { showAllowPasteNotice(.refused) }
             refreshFieldOffers()
             return
         }
@@ -3784,15 +3788,14 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         textDocumentProxy.insertText(text)
         updateShift()
         rebuildKeys()
-        if pointsToSetting { showAllowPasteNotice() }
+        if pointsToSetting { showAllowPasteNotice(.prompted) }
         refreshFieldOffers()
         syncNeuralTypingLM()
         refreshSuggestions()
     }
 
-    private func showAllowPasteNotice() {
+    private func showAllowPasteNotice(_ notice: KeyboardClipboardNotice) {
         allowPasteHideTask?.cancel()
-        let notice = KeyboardClipboardTracker.allowPasteNotice
         bar.actionNotice = notice
         UIAccessibility.post(notification: .announcement, argument: notice.announcement)
         allowPasteHideTask = Task { [weak self] in
@@ -3830,7 +3833,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     private func captureClipboard() {
         let board = UIPasteboard.general
         if let text = Self.newClipboardText(changeCount: board.changeCount, defaults: .standard,
-                                            read: KeyboardClipboardTracker.read(board)) {
+                                            read: clipboardTracker.read(board)) {
             rememberCopy(text)
         }
     }

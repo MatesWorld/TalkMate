@@ -11,6 +11,7 @@ import {
   CompactButton,
   LinkRow,
   LoadState,
+  NavRow,
   ProgressBar,
   Screen,
   SegmentedChoice,
@@ -45,6 +46,15 @@ export function Keyboard() {
         ) : (
           <KeyboardSetupSteps />
         )}
+        {data.setUp ? (
+          <SettingsCard>
+            <NavRow
+              icon="clipboard"
+              title="Paste without asking"
+              onPress={() => change(bridge.call('keyboard.openPasteGuide'))}
+            />
+          </SettingsCard>
+        ) : null}
         {data.groups.map((group) => {
           const haptics = group.id === 'feedback' && group.settings.some((setting) => setting.id === 'haptics' && setting.on);
           return (

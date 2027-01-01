@@ -26,6 +26,7 @@ final class KeyboardHandler {
             .sink { [haptics] _ in Task { @MainActor in haptics.tearDown() } }
 
         handlers.answer(.keyboardGet) { feed.value() }
+        handlers.run(.keyboardOpenPasteGuide) { app.presenter.openPasteGuide() }
         handlers.run(.keyboardSet) { (change: Wire.KeyboardSet) in
             guard let setting = KeyboardSetting.available.first(where: { $0.id == change.id }) else { throw BridgeError.badParams }
             KeyboardPreferences.store?.set(change.on, forKey: setting.key)

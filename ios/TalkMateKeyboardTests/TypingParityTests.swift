@@ -1764,8 +1764,8 @@ struct KeyboardWritingTests {
     }
 
     /// Holds `letter` on a keyboard of this size, `from` points right of its centre, moves the finger
-    /// by each offset, and lifts it. Gives every alternative highlighted on the way, in order, then
-    /// checks that the last one is typed.
+    /// by each offset, and lifts it. Gives every alternative highlighted on the way, in order, and
+    /// checks that the last one is typed. First checks that the finger can go straight to each one.
     private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, digits: Bool = false,
                       from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
@@ -1793,6 +1793,14 @@ struct KeyboardWritingTests {
         try await Task.sleep(for: .milliseconds(550))
         let popup = try #require(keys.subviews.first { !resting.contains($0) })
         let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
+        let start = touch.point
+        for label in popup.subviews.compactMap({ $0 as? UILabel }) {
+            touch.point = keys.convert(label.center, from: popup)
+            keys.touchesMoved([touch], with: nil)
+            #expect(highlight.frame == label.frame, "\(label.text ?? "") from \(from)")
+        }
+        touch.point = start
+        keys.touchesMoved([touch], with: nil)
         var seen: [String] = []
         func look() {
             let label = popup.subviews.compactMap { $0 as? UILabel }.first { $0.frame == highlight.frame }
@@ -1810,7 +1818,7 @@ struct KeyboardWritingTests {
         return seen
     }
 
-    @Test(arguments: [-28.0, 0, 28])
+    @Test(arguments: [-34.0, -20, 0, 20, 34])
     func slidingFromAnywhereOnAHeldKeyReachesEachAlternative(from: Double) async throws {
         let pad = CGSize(width: 1366, height: 1024)
         let across = Array(repeating: CGVector(dx: 2, dy: 0), count: 50)

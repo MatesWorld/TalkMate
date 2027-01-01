@@ -1694,15 +1694,23 @@ private final class KeyPopupView: UIView {
     }
 
     /// Selects the alternative nearest `point`. The first one holds until the finger moves half a
-    /// slot sideways or reaches the second row, so a press near the key's edge neither slips off it
-    /// nor skips the next one.
+    /// slot sideways or reaches the second row, so a press near the key's edge doesn't slip off it.
     func select(at point: CGPoint) {
         let first = slots[0], reach = first.width / 2
-        let offset = restingX - first.midX
-        let x = point.x - offset + min(max(offset, -reach), reach)
+        var x = point.x
+        var holds = abs(x - restingX) <= reach
+        if point.y < bounds.height {
+            // On the panel, the alternative under the finger wins, as on Apple's. The neighbour's
+            // centre is two reaches away, so it can always be chosen directly.
+            holds = holds && abs(x - first.midX) <= reach * 1.75
+        } else {
+            // On the keys, a press well off the first slot still moves to the next one, not past it.
+            let offset = restingX - first.midX
+            x -= offset - min(max(offset, -reach), reach)
+        }
         func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - x, slot.midY - point.y) }
         guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
-        setSelected(slots[nearest].minY == first.minY && abs(point.x - restingX) <= reach ? 0 : nearest)
+        setSelected(holds && slots[nearest].minY == first.minY ? 0 : nearest)
     }
 
     private func setSelected(_ index: Int) {

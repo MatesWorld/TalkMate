@@ -1,7 +1,7 @@
 {
   "name": "talkmate-app",
   "private": true,
-  "version": "1.0.60",
+  "version": "1.0.61",
   "type": "module",
   "scripts": {
     "prepare": "bun scripts/install-git-hooks.ts",

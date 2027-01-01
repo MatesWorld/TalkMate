@@ -457,9 +457,7 @@ mod imp {
                 .bindings
                 .iter()
                 .filter(|(id, binding)| {
-                    binding.is_set()
-                        && !binding.is_write_switch()
-                        && !crate::settings::is_dynamic_binding(id)
+                    binding.is_set() && !binding.is_write_switch() && settings.is_idle_binding(id)
                 })
                 .map(|(id, binding)| (id.as_str(), binding))
                 .chain(cancel.iter().map(|binding| (binding.id.as_str(), binding)))

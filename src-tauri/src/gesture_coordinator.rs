@@ -116,7 +116,7 @@ enum Command {
         at: Instant,
         binding_id: String,
         hotkey: String,
-        pressed: bool,
+        input: GestureInput,
         push_to_talk: bool,
         kind: TranscribeHotkeyKind,
     },
@@ -280,10 +280,11 @@ impl TranscriptionCoordinator {
                             at,
                             binding_id,
                             hotkey,
-                            pressed,
+                            input,
                             push_to_talk,
                             kind,
                         } => {
+                            let pressed = input != GestureInput::BindingReleased;
                             // Paused, or just resumed with a key still held.
                             if !crate::pause::accepts_input() {
                                 continue;
@@ -442,11 +443,6 @@ impl TranscriptionCoordinator {
                                 continue;
                             };
 
-                            let input = if pressed {
-                                GestureInput::BindingPressed
-                            } else {
-                                GestureInput::BindingReleased
-                            };
                             let was_latched = gesture.machine.is_latched();
                             let actions = gesture.machine.handle(input, at);
                             apply_actions(&app, gesture, actions);
@@ -620,10 +616,13 @@ impl TranscriptionCoordinator {
                                 // A spoken hold keeps recording. Otherwise B
                                 // interrupts its Option/Alt prefix just like
                                 // an ordinary keyboard shortcut.
-                                if app
-                                    .state::<Arc<AudioRecordingManager>>()
-                                    .current_recording()
-                                    .is_some_and(|live| crate::write::has_spoken(&live))
+                                if active
+                                    .as_ref()
+                                    .is_some_and(|g| !is_hands_free(g) && g.machine.is_held())
+                                    && app
+                                        .state::<Arc<AudioRecordingManager>>()
+                                        .current_recording()
+                                        .is_some_and(|live| crate::write::has_spoken(&live))
                                 {
                                     continue;
                                 }
@@ -664,11 +663,11 @@ impl TranscriptionCoordinator {
 
     /// CLI, signals and menu actions have no physical key-up.
     pub fn toggle(&self, binding_id: &str, source: &str) {
-        for pressed in [true, false] {
+        for input in [GestureInput::BindingPressed, GestureInput::BindingReleased] {
             self.send_input(
                 binding_id,
                 source,
-                pressed,
+                input,
                 false,
                 TranscribeHotkeyKind::Standard,
             );
@@ -679,7 +678,7 @@ impl TranscriptionCoordinator {
         &self,
         binding_id: &str,
         hotkey: &str,
-        is_pressed: bool,
+        input: GestureInput,
         push_to_talk: bool,
         kind: TranscribeHotkeyKind,
     ) {
@@ -689,7 +688,7 @@ impl TranscriptionCoordinator {
                 at: Instant::now(),
                 binding_id: binding_id.into(),
                 hotkey: hotkey.into(),
-                pressed: is_pressed,
+                input,
                 push_to_talk,
                 kind,
             })
@@ -1164,7 +1163,7 @@ mod tests {
                     binding_id,
                     hotkey,
                     at,
-                    pressed,
+                    input,
                     push_to_talk,
                     ..
                 } = command
@@ -1176,7 +1175,7 @@ mod tests {
                     &mut active,
                     &mut pending,
                     gesture(&binding_id, &hotkey, TriggerMode::Toggle),
-                    pressed,
+                    input == GestureInput::BindingPressed,
                     at,
                 ));
             }

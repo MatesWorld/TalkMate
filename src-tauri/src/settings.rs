@@ -189,6 +189,13 @@ pub fn is_dictation_slot(id: &str) -> bool {
 }
 
 impl AppSettings {
+    /// The bar can be brought back while hidden, but not when the whole
+    /// overlay is disabled and its controls are unavailable in Settings.
+    pub fn is_idle_binding(&self, id: &str) -> bool {
+        !is_dynamic_binding(id)
+            && (action_of(id) != TOGGLE_BAR_ID || self.overlay_style != OverlayStyle::None)
+    }
+
     /// A shortcut by id, from `bindings` or `modal_bindings`.
     pub fn shortcut(&self, id: &str) -> Option<&ShortcutBinding> {
         self.bindings

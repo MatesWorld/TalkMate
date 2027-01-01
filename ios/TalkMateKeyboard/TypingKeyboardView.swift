@@ -1740,7 +1740,8 @@ private struct AlternatesPanel {
         // A keyboard extension cannot draw above its own view, so Apple's height shrinks to fit there.
         let bottom = cap.minY - 3
         let room = bottom + headroom - 2
-        let rows = options.count > Self.longestRow && room >= cap.height * 2 ? 2 : 1
+        // A second row covers the keys above. The top row of keys has none, so it keeps to one.
+        let rows = options.count > Self.longestRow && cap.minY > cap.height && room >= cap.height * 2 ? 2 : 1
         let columns = (options.count + rows - 1) / rows
         let rowHeight = min(cap.height + (pad ? 17 : 25), room / CGFloat(rows))
         let padding = min(10, max(4, (rowHeight - cap.height - (pad ? -3 : 5)) / 2))

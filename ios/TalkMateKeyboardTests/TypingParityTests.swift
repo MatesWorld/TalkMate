@@ -1771,10 +1771,11 @@ struct KeyboardWritingTests {
     /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted on the way, in order, and
     /// checks that the last one is typed. First checks that the finger can go straight to each one
     /// that isn't straight above it.
-    private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, digits: Bool = false,
-                      from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
+    private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, iOS26: Bool = false,
+                      digits: Bool = false, from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
-        let rows = KeyboardAppearance.phoneRows(longSide: max(screen.width, screen.height), landscape: landscape)
+        let rows = PhoneKeyboardRows(longSide: max(screen.width, screen.height), landscape: landscape, iOS26: iOS26,
+                                     look: KeyboardAppearance.look)
         let keys = TypingKeyboardView()
         keys.traitOverrides.userInterfaceIdiom = family == .phone ? .phone : .pad
         keys.updateTraitsIfNeeded()
@@ -1835,8 +1836,10 @@ struct KeyboardWritingTests {
     func slidingStraightUpKeepsTheDigitOverItsKey(from: Double) async throws {
         let up = Array(repeating: CGVector(dx: 0, dy: -12), count: 5)
         for (letter, digit) in [("u", "7"), ("o", "9"), ("p", "0"), ("e", "3")] as [(Character, String)] {
-            for screen in [CGSize(width: 402, height: 874), CGSize(width: 667, height: 375), CGSize(width: 874, height: 402)] {
-                #expect(try await held(letter, family: .phone, screen: screen, digits: true, from: from, moves: up) == [digit])
+            for (width, height, iOS26) in [(402.0, 874.0, false), (667, 375, false), (874, 402, false), (874, 402, true)] {
+                let seen = try await held(letter, family: .phone, screen: CGSize(width: width, height: height), iOS26: iOS26,
+                                          digits: true, from: from, moves: up)
+                #expect(seen == [digit])
             }
         }
     }

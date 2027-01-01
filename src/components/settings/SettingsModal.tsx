@@ -1,3 +1,8 @@
+import {
+  useAiModelsStore,
+  useCanWrite,
+  usesRealtimeSpeech,
+} from "@/stores/aiModelsStore";
 import { SecondaryButton, fieldChrome } from "../shared/dialogChrome";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -376,16 +381,7 @@ const DictationSoundRow: React.FC = () => {
       : "keep_playing";
   const label = t("settings.sound.dictation.label");
   return (
-    <SettingContainer
-      title={label}
-      description=""
-      caption={
-        selected === "muffle"
-          ? t("settings.sound.dictation.permission")
-          : undefined
-      }
-      grouped
-    >
+    <SettingContainer title={label} description="" grouped>
       <Dropdown
         label={label}
         options={options.map((value) => ({
@@ -406,12 +402,18 @@ const DictationSoundRow: React.FC = () => {
     dictation goes into are spelled as the window shows them. Screenshot
     Recognition, off by default, also reads a screenshot of the window; it is
     offered only while Context Awareness is on. So is Write for me's reading
-    of the window, which the user is asked about the first time they use it.
+    of the window, which the user is asked about the first time they use it,
+    and the picture of the window, which only GPT-Realtime-2.1 can take.
     Only macOS and Windows can read a window. */
 const ContextAwarenessRows: React.FC = () => {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
+  const canWrite = useCanWrite();
   const contextAwareness = getSetting("screen_vocabulary") ?? true;
+  const cloudSpeech = getSetting("cloud_speech");
+  const takesPicture = useAiModelsStore(({ status }) =>
+    usesRealtimeSpeech(status, cloudSpeech),
+  );
   return (
     <>
       <ToggleSwitch
@@ -450,7 +452,7 @@ const ContextAwarenessRows: React.FC = () => {
           grouped
         />
       )}
-      {contextAwareness && (
+      {contextAwareness && takesPicture && (
         <ToggleSwitch
           checked={getSetting("realtime_screen_image") ?? false}
           onChange={async (enabled) => {
@@ -471,18 +473,16 @@ const ContextAwarenessRows: React.FC = () => {
           isUpdating={isUpdating("realtime_screen_image")}
           label={t("settings.general.realtimeScreenImage.title")}
           description=""
-          caption={t("settings.general.realtimeScreenImage.description")}
           grouped
         />
       )}
-      {contextAwareness && (
+      {contextAwareness && canWrite && (
         <ToggleSwitch
           checked={getSetting("write_screen_text") ?? false}
           onChange={(enabled) => updateSetting("write_screen_text", enabled)}
           isUpdating={isUpdating("write_screen_text")}
           label={t("write.settings.screenText.title")}
           description=""
-          caption={t("write.settings.screenText.description")}
           grouped
         />
       )}
@@ -890,9 +890,6 @@ const AcknowledgementsRow: React.FC = () => {
                   </button>
                 )}
               </div>
-              <p className="text-caption text-text-secondary">
-                {t(`settings.about.acknowledgments.${key}.description`)}
-              </p>
               <p className="text-caption text-text-secondary">
                 {t(`settings.about.acknowledgments.${key}.details`)}
               </p>

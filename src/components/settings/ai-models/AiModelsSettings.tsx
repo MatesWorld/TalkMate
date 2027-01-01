@@ -20,7 +20,6 @@ import {
   clearSwitchError,
   dictationLanguageOptions,
   speechRoute,
-  spokenLanguages,
   useAiModelsStore,
 } from "../../../stores/aiModelsStore";
 import { ExternalLinkIcon, LockIcon } from "../../icons/sf";
@@ -117,9 +116,6 @@ export const AiModelsSettings: React.FC = () => {
     clearSwitchError();
   }, [switchError, t]);
 
-  // The local cleanup models only know English: say so when the user may
-  // dictate in another language with the local speech model in use.
-  const spoken = status ? spokenLanguages(status) : null;
   const offered = dictationLanguageOptions(status, previous) ?? [];
   const saved = status?.dictation_languages ?? ["en"];
   const known = saved.filter((code) => offered.includes(code));
@@ -128,10 +124,6 @@ export const AiModelsSettings: React.FC = () => {
     ? known
     : [offered.includes("en") ? "en" : offered[0]];
   const base = known.length ? saved : [...saved, ...picks];
-  const englishOnly =
-    cloudSpeech ||
-    spoken === null ||
-    (spoken.length === 1 && spoken[0] === "en");
 
   return (
     <div className="flex flex-col gap-5">
@@ -215,11 +207,7 @@ export const AiModelsSettings: React.FC = () => {
             <Row
               title={t("settings.aiModels.cleanup")}
               caption={
-                pairedCleanup
-                  ? t("settings.aiModels.pairedCleanup")
-                  : englishOnly
-                    ? undefined
-                    : t("settings.general.aiTextCleanupEnglishOnly")
+                pairedCleanup ? t("settings.aiModels.pairedCleanup") : undefined
               }
             >
               {locked && route ? (

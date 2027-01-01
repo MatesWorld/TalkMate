@@ -180,7 +180,7 @@ private struct DeviceSettings: View {
                                 .disabled(network.states[id] == .removed)
                             if enabled("transcription").wrappedValue && network.states[id] != .removed {
                                 NavigationLink { ComputerView(network: network) } label: {
-                                    NavRow(icon: .laptop, title: "Computer settings", value: computer.name)
+                                    NavRow(icon: .laptop, title: "Computer settings")
                                 }.buttonStyle(.plain)
                             }
                         }

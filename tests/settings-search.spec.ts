@@ -14,6 +14,13 @@ function setHotkeys(page: Page, actions: Record<string, string[]>) {
     );
   }, actions);
 }
+function setWriting(page: Page, canWrite: boolean) {
+  return page.evaluate(
+    (status) => (window as any).settingsSearchTest.setModels(status),
+    { ...aiModelsStatus(), can_write: canWrite },
+  );
+}
+
 /** Mounts Settings on General and records closes. */
 async function openSettings(page: Page, platform = "macos", version = "14.2") {
   await page.addInitScript(
@@ -83,6 +90,7 @@ async function openSettings(page: Page, platform = "macos", version = "14.2") {
       const { useAiModelsStore } = await import('/src/stores/aiModelsStore.ts');
       window.settingsSearchTest.setModels = status => useAiModelsStore.setState({ status });
       useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en', overlay_style: 'minimal', bindings: window.testBindings } });
+      window.settingsSearchTest.setBindings = changed => useSettingsStore.setState(state => ({ settings: { ...state.settings, bindings: { ...state.settings.bindings, ...changed } } }));
       const { AppToaster } = await import('/src/components/AppToaster.tsx');
       const { SettingsModal } = await import('/src/components/settings/SettingsModal.tsx');
       const Harness = () => {
@@ -122,10 +130,6 @@ for (const [platform, version, muffle] of [
     expect(
       await page.evaluate(() => (window as any).settingsSearchTest.sound),
     ).toBe(choice.toLowerCase());
-    if (muffle)
-      await expect(
-        page.getByText(/Allow system audio recording/),
-      ).toBeVisible();
   });
 }
 
@@ -197,7 +201,6 @@ test("the Community Licence opens offline and the daily count leads to the priva
   const row = page
     .locator("[data-setting-row]")
     .filter({ hasText: "Community Licence" });
-  await expect(row).toContainText("work in organisations of any size");
   await row.getByRole("button", { name: "View" }).click();
   const terms = page.getByRole("dialog", { name: "Community Licence" });
   await expect(terms).toContainText("including paid client work");
@@ -330,13 +333,12 @@ test(
       paste_last_dictation: ["ctrl+alt+v"],
     });
     await openSettings(page, "windows", "11");
+    await setWriting(page, true);
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
     const row = (name: string) => page.getByRole("group", { name });
     const push = row("Push to talk");
     const write = row("Write for me");
-    await expect(
-      page.getByText("Start speaking, then press W during dictation."),
-    ).toHaveCount(0);
+    await expect(page.getByText("Press while dictating.")).toHaveCount(0);
 
     // Fields are 188 by 34 and line up whether or not Add shows.
     const pushField = push.getByRole("button", {
@@ -379,10 +381,12 @@ test(
     await expect(push.getByRole("status")).toHaveCount(0);
     await expect(push.locator("kbd")).toHaveCount(1);
 
-    // An action with no shortcut offers Add too, which records its first.
+    // An action with no shortcut records its first in the field, without Add.
     const draw = row("Draw");
-    await expect(draw).toContainText("Click to add a hotkey");
-    await draw.getByRole("button", { name: "Add another hotkey" }).click();
+    await expect(
+      draw.getByRole("button", { name: "Add another hotkey" }),
+    ).toHaveCount(0);
+    await draw.getByRole("button", { name: "Click to add a hotkey" }).click();
     await expect(draw.getByRole("status")).toHaveText("Press a hotkey");
     await expect(draw).not.toContainText("Click to add a hotkey");
   },
@@ -398,6 +402,7 @@ test(
       write_for_me: ["ctrl+alt+shift+super+f13"],
     });
     await openSettings(page, "windows", "11");
+    await setWriting(page, true);
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
     const row = (name: string) => page.getByRole("group", { name });
     const size = async (field: import("@playwright/test").Locator) => {
@@ -464,13 +469,12 @@ test("recording takes mouse buttons and modifiers, cancels cleanly and survives 
     cancel: ["escape"],
   });
   await openSettings(page, "windows", "11");
+  await setWriting(page, true);
   await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
   const row = (name: string) => page.getByRole("group", { name });
   const push = row("Push to talk");
   const add = push.getByRole("button", { name: "Add another hotkey" });
-  await expect(
-    page.getByText("Start speaking, then press W during dictation."),
-  ).toBeVisible();
+  await expect(page.getByText("Press while dictating.")).toBeVisible();
   const status = push.getByRole("status");
   const key = (payload: object) =>
     page.evaluate(
@@ -626,10 +630,129 @@ test("Paste and send opens the Pasting section", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Pasting" })).toBeVisible();
 });
 
+for (const [platform, hold, label] of [
+  ["windows", "alt_left", "Left Alt"],
+  ["macos", "option", "⌥ Opt"],
+] as const) {
+  test(
+    `the TalkMate Bar hotkey stays on offer while the bar is hidden on ${platform}`,
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await setHotkeys(page, {
+        push_to_talk: [hold],
+        toggle_talkmate_bar: [`${hold}+b`],
+      });
+      await openSettings(page, platform);
+      const visibility = page.getByRole("switch", {
+        name: "Show between dictations",
+      });
+      await expect(visibility).toBeChecked();
+      await visibility.click();
+      await expect(page.getByText("Screen edge")).toHaveCount(0);
+
+      await page
+        .getByRole("combobox", { name: "Search settings" })
+        .fill("bar hotkey");
+      await page.keyboard.press("Enter");
+      const row = page.getByRole("group", {
+        name: "Show or hide TalkMate Bar",
+      });
+      await expect(row.locator("kbd")).toHaveText([label, "B"]);
+      await expect(row.getByRole("switch")).toHaveCount(0);
+      await expect(
+        row.getByRole("button", { name: "Remove hotkey" }),
+      ).toHaveCount(1);
+      await page.getByRole("button", { name: "General", exact: true }).click();
+      await visibility.click();
+      await expect(visibility).toBeChecked();
+      await expect(
+        page.getByText("Screen edge", { exact: true }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          (window as any).settingsSearchTest.calls
+            .filter(
+              ([command]: [string]) =>
+                command === "change_show_talkmate_bar_setting",
+            )
+            .map(([, args]: [string, { enabled: boolean }]) => args.enabled),
+        ),
+      ).toEqual([false, true]);
+    },
+  );
+}
+
+test("writing controls follow the connection while Settings is open", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+  const write = page.getByRole("group", { name: "Write for me" });
+  await expect(write).toHaveCount(0);
+  await setWriting(page, true);
+  await expect(write).toBeVisible();
+  await setWriting(page, false);
+  await expect(write).toHaveCount(0);
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await search.fill("write for me");
+  const results = page.getByRole("option", { name: /Write for me/ });
+  await expect(results).toHaveCount(0);
+  await setWriting(page, true);
+  await expect(results).toHaveCount(2);
+  await setWriting(page, false);
+  await expect(results).toHaveCount(0);
+});
+
+test("Reset to default shows only once a hotkey differs from its default", async ({
+  page,
+}) => {
+  const binding = (id: string, keys: string, saved = keys) => ({
+    [id]: { id, name: id, default_binding: keys, current_binding: saved },
+  });
+  await page.addInitScript(
+    (bindings) => ((window as any).testBindings = bindings),
+    {
+      ...binding("push_to_talk", "ctrl+super"),
+      ...binding("push_to_talk_2", ""),
+      ...binding("hands_free", "ctrl+space"),
+    },
+  );
+  await openSettings(page, "windows", "11");
+  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Push to talk" })).toBeVisible();
+  const reset = page.getByRole("button", { name: "Reset to default" });
+  await expect(reset).toHaveCount(0);
+  const change = (bindings: object) =>
+    page.evaluate((bindings) => {
+      (window as any).settingsSearchTest.setBindings(bindings);
+    }, bindings);
+  // Another key, a removed one, one more and a double-tap each count.
+  for (const one of [
+    binding("hands_free", "ctrl+space", "f13"),
+    binding("hands_free", "ctrl+space", ""),
+    binding("push_to_talk_2", "", "f13"),
+    {
+      hands_free: {
+        ...binding("hands_free", "ctrl").hands_free,
+        double_tap: true,
+      },
+    },
+  ]) {
+    await change(one);
+    await expect(reset).toBeVisible();
+    await change({
+      ...binding("push_to_talk_2", ""),
+      ...binding("hands_free", "ctrl+space"),
+    });
+    await expect(reset).toHaveCount(0);
+  }
+});
+
 test("Write for me is found by name and sits below the dictation shortcuts", async ({
   page,
 }) => {
   await openSettings(page, "windows", "11");
+  await setWriting(page, true);
   await page
     .getByRole("combobox", { name: "Search settings" })
     .fill("write for me");

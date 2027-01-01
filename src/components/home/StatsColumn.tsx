@@ -313,14 +313,6 @@ export const HomeStatsColumn: React.FC = () => {
               )}
             </div>
             <StreakHeatmap activity={stats.activity} />
-            <div className="flex items-center gap-2 mt-4 text-small text-text-muted">
-              <span>{t("home.less")}</span>
-              <div className="w-[11px] h-[11px] rounded-xs bg-heat-empty" />
-              <div className="w-[11px] h-[11px] rounded-xs bg-chart/25" />
-              <div className="w-[11px] h-[11px] rounded-xs bg-chart/55" />
-              <div className="w-[11px] h-[11px] rounded-xs bg-chart" />
-              <span>{t("home.more")}</span>
-            </div>
           </Card>
         </div>
       )}

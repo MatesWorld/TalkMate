@@ -123,7 +123,7 @@ struct KeyboardTestScreen: View {
 
 /// Renders the keyboard's bar and keys where iOS places a keyboard, in the layout the keyboard
 /// picks for this screen, for pixel comparison with Apple's. `-keyboardPreview` opens it at launch; `-previewPage numbers|symbols`,
-/// `-previewShift`, and `-previewVariant email|url|search|twitter` choose what it shows, and
+/// `-previewShift`, `-previewDigits` (the number row on the top letters), and `-previewVariant email|url|search|twitter` choose what it shows, and
 /// `-previewSurface recording|working` shows dictation in the bar, and
 /// `history|clipboard|shortcuts|search|locked` an Options Screen over the keys, or the Full Access message.
 struct KeyboardLayoutPreview: View {
@@ -176,6 +176,7 @@ private struct KeyboardPanel: UIViewRepresentable {
         configuration.page = value("-previewPage") == "numbers" ? .numbers : (value("-previewPage") == "symbols" ? .symbols : .letters)
         configuration.shifted = arguments.contains("-previewShift")
         configuration.symbolShift = configuration.shifted
+        configuration.holdForNumbers = arguments.contains("-previewDigits")
         switch value("-previewVariant") {
         case "email": configuration.variant = .email
         case "url": configuration.variant = .url

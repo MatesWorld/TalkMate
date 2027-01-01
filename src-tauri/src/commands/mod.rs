@@ -139,14 +139,6 @@ pub fn set_bar_toast_shown(app: AppHandle, shown: bool) {
     crate::overlay::set_bar_toast_shown(&app, shown);
 }
 
-/// Starts hands-free dictation, or stops it, as `--toggle-transcription`
-/// does. The TalkMate Bar's click.
-#[tauri::command]
-#[specta::specta]
-pub fn toggle_transcription(app: AppHandle) {
-    crate::signal_handle::send_transcription_input(&app, "transcribe", "TalkMate Bar");
-}
-
 /// Opens TalkMate on its Voice Shortcuts page with the new-shortcut dialog
 /// open. The TalkMate Bar's empty shortcut list.
 #[tauri::command]

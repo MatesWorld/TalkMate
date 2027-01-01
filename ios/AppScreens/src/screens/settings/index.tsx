@@ -30,7 +30,7 @@ const routes: Routes<SettingsRoutes> = {
   notices: page(Notices, { title: 'Acknowledgements' }),
   notice: page<SettingsRoutes['notice']>(Notice, { title: ({ name }) => noticeTitle(name) }),
 
-  apiKeys: page(APIKeys, { title: 'API keys' }),
+  apiKeys: page(APIKeys, { title: 'Your AI' }),
   devices: page(Devices, { title: 'Devices' }),
   device: page<SettingsRoutes['device']>(DeviceDetails, { title: (params) => params?.name ?? 'Device' }),
   computer: page(Computer, { title: 'Computer' }),

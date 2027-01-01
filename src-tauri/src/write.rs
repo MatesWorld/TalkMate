@@ -40,7 +40,7 @@ use crate::insertion::{
 };
 use crate::overlay::WriteLayout;
 use crate::settings::{get_settings, write_settings, PasteMethod, WRITE_ID};
-use crate::talkmate_server::{ServerCleanupTarget, ServerError, ServerLink};
+use crate::talkmate_server::{ServerCleanupTarget, ServerError, ServerLink, ServerProblem};
 use crate::tray::{set_tray_state, TrayIconState};
 
 /// How long the model may take to write.
@@ -85,7 +85,7 @@ pub enum WriteAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteNotice {
-    /// No model that can write is chosen for AI Text Cleanup.
+    /// The writing provider was disconnected.
     NeedsModel,
     /// The chosen provider cannot take requests now.
     NotReady,
@@ -546,6 +546,7 @@ impl State {
 
 #[derive(Default)]
 pub struct WriteStore {
+    available: std::sync::atomic::AtomicBool,
     state: Mutex<State>,
 }
 
@@ -623,21 +624,31 @@ fn store(app: &AppHandle) -> Arc<WriteStore> {
 
 // --- Which model writes ----------------------------------------------------
 
-/// The chat provider that writes. Only the provider chosen for AI Text
-/// Cleanup writes, and only one that takes instructions: the small models on
-/// this computer clean dictations, and cannot write.
+pub(crate) fn available(app: &AppHandle) -> bool {
+    app.try_state::<Arc<ServerLink>>()
+        .is_some_and(|link| link.can_write())
+}
+
+pub(crate) fn sync_availability(app: &AppHandle) {
+    let link = app.state::<Arc<ServerLink>>();
+    if let Some(id) = link.changed_writing_provider() {
+        crate::settings::remember_writing_provider(app, &id);
+    }
+    let enabled = link.can_write();
+    if store(app)
+        .available
+        .swap(enabled, std::sync::atomic::Ordering::Relaxed)
+        != enabled
+    {
+        crate::tray::sync_tray(app);
+        crate::shortcut::sync_writing_shortcuts(app, enabled);
+    }
+}
+
 fn availability(app: &AppHandle) -> Result<ServerCleanupTarget, WriteNotice> {
-    let target = app
-        .state::<Arc<ServerLink>>()
-        .configured_cleanup()
-        .ok_or(WriteNotice::NeedsModel)?;
-    if !target.is_chat() {
-        return Err(WriteNotice::NeedsModel);
-    }
-    if target.unavailable.is_some() {
-        return Err(WriteNotice::NotReady);
-    }
-    Ok(target)
+    app.state::<Arc<ServerLink>>()
+        .writing_target()
+        .ok_or(WriteNotice::NeedsModel)
 }
 
 // --- Reading the field -----------------------------------------------------
@@ -1284,6 +1295,15 @@ pub(crate) fn watch_for_switch(app: &AppHandle, recording: Arc<LiveRecording>, g
     });
 }
 
+/// Whether the user has already spoken in this hold, even if they paused
+/// before pressing a second key. The start chime alone doesn't count.
+pub(crate) fn has_spoken(recording: &LiveRecording) -> bool {
+    recording.has_transcript()
+        || recording
+            .spoken_since(speech_from(recording, 0), usize::MAX)
+            .is_some_and(|spoken| spoken >= samples(SPEECH_ONSET))
+}
+
 /// A dictation that records as `session` becomes a request where it
 /// stands, as when W is pressed during Push to talk. Its recording goes on
 /// as the request's, and what was already said in it counts: the card says
@@ -1291,16 +1311,13 @@ pub(crate) fn watch_for_switch(app: &AppHandle, recording: Arc<LiveRecording>, g
 /// started in. A field Write for me may not read still records, and then
 /// shows its notice with the request to copy (`submit`).
 pub(crate) fn take_over(app: &AppHandle, edit: EditRequest, recording: Arc<LiveRecording>) {
-    let from = speech_from(&recording, 0);
-    let spoken = recording.has_transcript()
-        || recording
-            .spoken_since(from, usize::MAX)
-            .is_some_and(|spoken| spoken >= samples(SPEECH_ONSET));
+    let spoken = has_spoken(&recording);
     let run = listen(app, spoken);
     keep_listening(app, edit);
     if !spoken {
         // The chime happened when dictation started. Don't restart its
         // guard or lose a syllable that straddles the W press.
+        let from = speech_from(&recording, 0);
         let app = app.clone();
         std::thread::spawn(move || {
             watch(
@@ -1711,18 +1728,27 @@ fn app_class(app: &AppHandle, field: &Field) -> Option<AppClass> {
 }
 
 /// One reply, read: from the `result` form when the provider fills it in,
-/// else from the text format. Either is asked for once.
+/// else from the text format. Only an explicit model rejection allows another attempt.
 async fn written(
     server: &ServerLink,
     target: &ServerCleanupTarget,
     turn: &ChatTurn<'_>,
     has_target: bool,
 ) -> Result<Result<Reply, ReplyError>, ServerError> {
-    Ok(if target.result {
-        rules::read_form(&server.write_form(target, turn, BUDGET).await?, has_target)
-    } else {
-        rules::read_reply(&server.write_text(target, turn, BUDGET).await?, has_target)
-    })
+    let attempt = async |target: &ServerCleanupTarget| -> Result<_, ServerError> {
+        Ok(if target.result {
+            rules::read_form(&server.write_form(target, turn, BUDGET).await?, has_target)
+        } else {
+            rules::read_reply(&server.write_text(target, turn, BUDGET).await?, has_target)
+        })
+    };
+    match attempt(target).await {
+        Err(error) if error.problem == ServerProblem::UnknownModel => {
+            let alternative = server.writing_alternative(target).ok_or(error)?;
+            attempt(&alternative).await
+        }
+        result => result,
+    }
 }
 
 /// `text` with the spaces and line breaks `original` starts and ends with,
@@ -2666,6 +2692,34 @@ mod tests {
     use talkmate_core::styling::{Destination, Place};
     use talkmate_core::FocusedTextContext;
 
+    #[tokio::test]
+    async fn writing_retries_a_rejected_model_but_never_a_rate_limit() {
+        use crate::talkmate_server::tests::{cleanup_link, recording_replies};
+        for (problem, count) in [("unknown_model", 2), ("usage_limit", 1)] {
+            let error =
+                serde_json::json!({"error":{"problem":problem,"message":"refused"}}).to_string();
+            let (port, requests) = recording_replies("400 Bad Request", std::iter::repeat(error));
+            let status = crate::server_status::tests::status(serde_json::json!({
+                "text": [{"id":"claude_api","name":"Claude","kind":"chat","ready":true,
+                    "models":[{"id":"other","name":"Other"},{"id":"claude-haiku-5-5","name":"Haiku"}]}]
+            }));
+            let link = cleanup_link(&format!("http://127.0.0.1:{port}"), status);
+            let target = link.writing_target().unwrap();
+            let turn = ChatTurn {
+                instructions: "Write.",
+                input: "Say hi.",
+            };
+            assert!(written(&link, &target, &turn, false).await.is_err());
+            let sent: Vec<_> = requests.try_iter().collect();
+            assert_eq!(sent.len(), count);
+            assert!(sent[0].contains("claude-haiku-5-5"));
+            if count == 2 {
+                assert!(sent[1].contains(r#""model":"other""#));
+                assert!(sent[1].contains(r#""provider":"claude_api""#));
+            }
+        }
+    }
+
     fn editor(opened: u32, request: &str, card: Option<WriteCard>) -> Editor {
         Editor {
             opened,
@@ -3022,6 +3076,7 @@ mod tests {
             }),
             secure: false,
             destination: Some(Destination::new(Place::app("notepad.exe", "Notepad"))),
+            numeric: None,
             unverified: false,
         }
     }
@@ -3325,14 +3380,18 @@ mod tests {
         let live = LiveRecording::default();
         live.push_for_test(&[0.0; 16000], false);
         assert!(!switch_ready(&live, 0));
+        assert!(!has_spoken(&live));
         live.push_for_test(&[0.1; 1600], true);
         assert!(!switch_ready(&live, 0));
         live.push_for_test(&[0.1; 1600], true);
         assert!(switch_ready(&live, 0));
+        live.push_for_test(&[0.0; 32000], false);
+        assert!(has_spoken(&live));
         let quiet = LiveRecording::default();
         assert!(!switch_ready(&quiet, 0));
         quiet.mark_transcribed();
         assert!(switch_ready(&quiet, 0));
+        assert!(has_spoken(&quiet));
     }
 
     #[test]
@@ -3805,6 +3864,32 @@ mod tests {
         let selected = Some((TargetSource::Selection, "Sam, "));
         assert_eq!(before_target("Hi Sam, ", selected), "Hi Sam, ");
         assert_eq!(before_target("Hi Sam, ", None), "Hi Sam, ");
+    }
+
+    #[test]
+    fn a_shared_modifier_hands_the_typed_request_to_the_recorder_on_press() {
+        use crate::shortcut::gesture::{
+            GestureAction, GestureInput, GestureMachine, HotkeyShape, TriggerMode,
+        };
+        let store = WriteStore::default();
+        let (_, opened) = store
+            .open_editor(EditRequest::default(), Previous::default(), |_| {})
+            .unwrap();
+        store.lock().update_editor(
+            opened,
+            1,
+            "reply to Sam warmly".into(),
+            WriteCaret { start: 9, end: 12 },
+        );
+        assert!(store.set_editor_dictating(true));
+        let mut machine = GestureMachine::new(HotkeyShape::KeyCombo, TriggerMode::Toggle);
+        let actions = machine.handle(GestureInput::ChordPrefixPressed, std::time::Instant::now());
+        assert_eq!(actions, [GestureAction::StartDictation]);
+        assert!(store.lock().start_handoff().is_some());
+        assert!(!store.set_editor_dictating(false));
+        let edit = store.lock().listening.take().unwrap();
+        assert!(edit.dictating);
+        assert_eq!(edit.with_words("Alex").0, "reply to Alex warmly");
     }
 
     #[test]

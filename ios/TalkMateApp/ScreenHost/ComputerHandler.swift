@@ -24,9 +24,9 @@ final class ComputerHandler {
         feed.follow(shared.objectWillChange)
         // Asks again each second while a model downloads there, so its progress moves.
         shared.$status.sink { [weak self] _ in Task { @MainActor [weak self] in self?.followDownloads() } }.store(in: &following)
-        // Connected or forgotten elsewhere, such as from a code opened with the Camera app.
+        // Pairing can save or forget a computer on a background thread.
         NotificationCenter.default.publisher(for: ComputerStore.changed)
-            .sink { [weak self] _ in Task { @MainActor [weak self] in await self?.check() } }.store(in: &following)
+            .sink { @Sendable [weak self] _ in Task { @MainActor [weak self] in await self?.check() } }.store(in: &following)
         // The computer can disconnect this device, and come and go, while TalkMate is in the background.
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in Task { @MainActor [weak self] in if self?.asked == true { await self?.check() } } }.store(in: &following)

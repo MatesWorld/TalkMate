@@ -1,4 +1,4 @@
-// The words of Settings › API keys that depend on a value (`APIKeysView.swift`).
+// The words of Settings › Your AI that depend on a value (`APIKeysView.swift`).
 import type { API } from '../../../../contract/bridge';
 
 type Provider = API['providers'][number];
@@ -7,12 +7,18 @@ type Plan = NonNullable<API['chatgpt']>;
 /** Where the user sees and limits what TalkMate uses of their ChatGPT plan. */
 export const planUsagePage = 'https://chatgpt.com/settings/usage';
 
-/** What a saved key is used for now. Gemini Smart and GPT-Realtime-2.1 do both jobs, so no other key is in use. */
+/** Only the active speech provider cleans when transcription includes cleanup. */
 export function keyUse(choice: API['choice'], provider: Provider['id']): string {
-  if (choice.usesSmart) return provider === 'gemini' ? 'Used for speech and cleanup' : 'Not in use';
-  if (choice.usesRealtime) return provider === 'openai' ? 'Used for speech and cleanup' : 'Not in use';
-  const uses = (['speech', 'cleanup'] as const).filter((kind) => choice[kind] === provider);
-  return uses.length === 0 ? 'Not in use' : `Used for ${uses.join(' and ')}`;
+  const speech = choice.speech === provider;
+  const cleanup = choice.usesSmart || choice.usesRealtime ? speech : choice.cleanup === provider;
+  if (choice.writing === provider) {
+    if (speech && cleanup) return 'Speech, cleanup and writing';
+    if (speech) return 'Speech and writing';
+    return cleanup ? 'Cleanup and writing' : 'Writing';
+  }
+  if (speech && cleanup) return 'Used for speech and cleanup';
+  if (speech) return 'Used for speech';
+  return cleanup ? 'Used for cleanup' : 'Not in use';
 }
 
 /** What a ChatGPT plan that is not connected offers to do, or null for one that is. */

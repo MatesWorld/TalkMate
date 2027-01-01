@@ -209,6 +209,10 @@ pub struct Ledger {
     /// already here without making it a change.
     tracked: Vec<Kind>,
     peers: BTreeMap<String, Peer>,
+    /// [`LocalData::mark`] of each kind the entries match. Only this run's:
+    /// a ledger just read looks at every item first.
+    #[serde(skip)]
+    marks: BTreeMap<Kind, i64>,
     /// Whether something changed since the app last saved it.
     #[serde(skip)]
     changed: bool,
@@ -248,6 +252,7 @@ impl Ledger {
             entries: BTreeMap::new(),
             tracked: Vec::new(),
             peers: BTreeMap::new(),
+            marks: BTreeMap::new(),
             changed: true,
             moved: false,
         }
@@ -325,6 +330,12 @@ impl Ledger {
         kinds: &[Kind],
     ) -> Result<(), L::Error> {
         for &kind in kinds {
+            // Taken before the look, so a change made during it shows next time.
+            let mark = local.mark(kind).await?;
+            if mark.is_some() && self.marks.get(&kind) == mark.as_ref() {
+                continue;
+            }
+            self.marks.remove(&kind);
             let here = local.versions(kind).await?;
             if kind == Kind::Dictation {
                 // Read after the live list so a concurrent prune can never
@@ -355,6 +366,7 @@ impl Ledger {
                 }
                 self.tracked.push(kind);
                 self.changed = true;
+                self.marks.extend(mark.map(|mark| (kind, mark)));
                 continue;
             }
             let live: Vec<String> = self
@@ -388,6 +400,7 @@ impl Ledger {
                     self.put(kind, id, None, stamp);
                 }
             }
+            self.marks.extend(mark.map(|mark| (kind, mark)));
         }
         Ok(())
     }
@@ -410,6 +423,7 @@ impl Ledger {
     /// reads every paired device from the start, which puts the list back.
     fn lose(&mut self, kind: Kind) {
         self.entries.retain(|_, entry| entry.kind != kind);
+        self.marks.remove(&kind);
         for peer in self.peers.values_mut() {
             peer.read = Cursor::default();
         }
@@ -570,6 +584,8 @@ impl Ledger {
                 self.put(kind, id, Some(version), stamp);
             }
 
+            // The mark holds again only once everything stored is recorded.
+            let mark = self.marks.remove(&kind);
             let applied = if incoming.is_empty() && removed.is_empty() {
                 Default::default()
             } else {
@@ -591,6 +607,7 @@ impl Ledger {
                 let stamp = self.stamp(now);
                 self.put(kind, id, None, stamp);
             }
+            self.marks.extend(mark.map(|mark| (kind, mark)));
         }
         Ok(touched)
     }
@@ -823,6 +840,10 @@ mod tests {
         ledger: Mutex<Ledger>,
         kinds: Mutex<Vec<Kind>>,
         clock: Cell<i64>,
+        /// Counts this device's own changes, on one that can tell.
+        mark: Cell<Option<i64>>,
+        /// How many times every version was read.
+        looks: Cell<usize>,
         /// How many times an item was stored, to catch churn.
         writes: Cell<usize>,
         /// The ledger as last saved, and whether to save it only when it must be.
@@ -838,6 +859,8 @@ mod tests {
                 ledger: Mutex::new(Ledger::new(id, format!("{id}-1"))),
                 kinds: Mutex::new(Kind::PEER.to_vec()),
                 clock: Cell::new(1_000),
+                mark: Cell::new(None),
+                looks: Cell::new(0),
                 writes: Cell::new(0),
                 disk: Mutex::new(String::new()),
                 lazy: Cell::new(false),
@@ -858,6 +881,10 @@ mod tests {
             }
         }
 
+        fn touch(&self) {
+            self.mark.set(self.mark.get().map(|mark| mark + 1));
+        }
+
         /// The time on this device; each read moves it on a little.
         fn now(&self) -> i64 {
             self.clock.set(self.clock.get() + 1);
@@ -871,6 +898,7 @@ mod tests {
                 .entry(kind)
                 .or_default()
                 .insert(id.into(), serde_json::json!({ "text": text }));
+            self.touch();
         }
 
         fn delete(&self, kind: Kind, id: &str) {
@@ -880,6 +908,7 @@ mod tests {
                 .entry(kind)
                 .or_default()
                 .remove(id);
+            self.touch();
         }
 
         fn all(&self, kind: Kind) -> Vec<String> {
@@ -990,7 +1019,12 @@ mod tests {
     impl LocalData for Device {
         type Error = Infallible;
 
+        async fn mark(&self, _kind: Kind) -> Done<Option<i64>> {
+            Ok(self.mark.get())
+        }
+
         async fn versions(&self, kind: Kind) -> Done<Vec<(String, String)>> {
+            self.looks.set(self.looks.get() + 1);
             Ok(self
                 .items
                 .lock()
@@ -1411,6 +1445,86 @@ mod tests {
         let after = request();
         assert_eq!((after.after, after.since), (0, 0));
         assert_eq!(after.changes.len(), 2);
+    }
+
+    #[test]
+    fn a_device_that_can_tell_looks_only_after_its_own_changes() {
+        let (a, b) = (Device::new("a"), Device::new("b"));
+        for device in [&a, &b] {
+            device.mark.set(Some(1));
+        }
+        for index in 0..(MAX_PAGE_CHANGES * 3) {
+            a.set(Kind::Note, &format!("n{index:04}"), "text");
+        }
+        a.sync_with(&b);
+        assert_eq!(a.all(Kind::Note), b.all(Kind::Note));
+        let every_kind = Kind::PEER.len();
+        assert_eq!((a.looks.get(), b.looks.get()), (every_kind, every_kind));
+        // Nothing that B stored is taken for a change made there.
+        assert_eq!(b.ledger_seq(), (MAX_PAGE_CHANGES * 3) as u64);
+
+        b.set(Kind::Note, "n0000", "edited");
+        b.delete(Kind::Note, "n0001");
+        a.sync_with(&b);
+        assert_eq!((a.looks.get(), b.looks.get()), (every_kind, every_kind * 2));
+        assert_eq!(a.all(Kind::Note), b.all(Kind::Note));
+        assert_eq!(a.all(Kind::Note)[0], "n0000=edited");
+        assert_eq!(a.all(Kind::Note).len(), MAX_PAGE_CHANGES * 3 - 1);
+    }
+
+    /// A device that stops looking while nothing changed ends with exactly
+    /// the same record and items as one that always looks.
+    #[test]
+    fn looking_only_after_changes_ends_the_same_as_always_looking() {
+        let play = |seed: u64, mark: Option<i64>| {
+            let mut random = seed;
+            let mut next = |below: u64| {
+                random = random
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (random >> 33) % below
+            };
+            let devices = [Device::new("a"), Device::new("b"), Device::new("c")];
+            let kinds = [Kind::Shortcut, Kind::Vocabulary, Kind::Dictation];
+            for device in &devices {
+                device.mark.set(mark);
+            }
+            for step in 0..120 {
+                let at = next(3) as usize;
+                let (device, other) = (&devices[at], &devices[(at + 1 + next(2) as usize) % 3]);
+                let (kind, id) = (kinds[next(3) as usize], format!("i{}", next(6)));
+                match next(7) {
+                    0 | 1 => device.delete(kind, &id),
+                    2 | 3 => {
+                        let _ = device.try_sync(other, Some(1 + next(3) as usize));
+                    }
+                    4 => {
+                        // Restarted, or a list found missing.
+                        let mut ledger = device.ledger.lock().unwrap();
+                        if next(2) == 0 {
+                            let saved = serde_json::to_string(&*ledger).unwrap();
+                            *ledger = serde_json::from_str(&saved).unwrap();
+                        } else {
+                            ledger.recover_missing(kind);
+                        }
+                    }
+                    _ => device.set(kind, &id, &format!("t{}", next(4) + step / 40)),
+                }
+            }
+            devices.map(|device| {
+                // Change numbers within one page follow no fixed order.
+                let ledger = device.ledger.lock().unwrap();
+                let entries: Vec<_> = ledger
+                    .entries
+                    .iter()
+                    .map(|(slot, entry)| (slot.clone(), entry.version.clone(), entry.stamp.clone()))
+                    .collect();
+                (entries, ledger.clock, kinds.map(|kind| device.all(kind)))
+            })
+        };
+        for seed in 1..=60 {
+            assert!(play(seed, Some(1)) == play(seed, None), "seed {seed}");
+        }
     }
 
     /// Edits, deletes and syncs in a random order on three devices, with

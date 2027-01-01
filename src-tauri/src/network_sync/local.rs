@@ -44,6 +44,14 @@ impl AppData {
 }
 
 impl Data for AppData {
+    /// Dictations are the one list that grows without end.
+    async fn mark(&self, kind: Kind) -> anyhow::Result<Option<i64>> {
+        match kind {
+            Kind::Dictation => self.history().sync_mark().map(Some),
+            _ => Ok(None),
+        }
+    }
+
     async fn versions(&self, kind: Kind) -> anyhow::Result<Vec<(String, String)>> {
         Ok(match kind {
             Kind::Shortcut => self

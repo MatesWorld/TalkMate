@@ -60,6 +60,18 @@ impl WriteHold {
 }
 
 impl ActiveGesture {
+    // An editor hold records as a Write toggle. It still owns the
+    // original modifier until it is released or used for the bar.
+    fn holding_editor_prefix(&self) -> bool {
+        self.dictated_by.is_some()
+            && self.machine.is_pressed()
+            && self.machine.is_dictating()
+            && self
+                .hotkey
+                .parse::<handy_keys::Hotkey>()
+                .is_ok_and(|key| key.key.is_none())
+    }
+
     fn released_write_hold(&mut self, id: &str, at: Instant) -> bool {
         if !self.write_hold.as_ref().is_some_and(|h| h.release_id == id) {
             return false;
@@ -616,15 +628,25 @@ impl TranscriptionCoordinator {
                                 // A spoken hold keeps recording. Otherwise B
                                 // interrupts its Option/Alt prefix just like
                                 // an ordinary keyboard shortcut.
-                                if active
+                                let editor = active
                                     .as_ref()
-                                    .is_some_and(|g| !is_hands_free(g) && g.machine.is_held())
+                                    .is_some_and(ActiveGesture::holding_editor_prefix);
+                                let held = active
+                                    .as_ref()
+                                    .is_some_and(|g| !is_hands_free(g) && g.machine.is_held());
+                                if (editor || held)
                                     && app
                                         .state::<Arc<AudioRecordingManager>>()
                                         .current_recording()
                                         .is_some_and(|live| crate::write::has_spoken(&live))
                                 {
                                     continue;
+                                }
+                                if editor {
+                                    // Cancellation restores the typed request.
+                                    cancel(&app);
+                                    pending_release = None;
+                                    active = None;
                                 }
                             }
                             practice_tap = None;
@@ -1567,6 +1589,46 @@ mod tests {
         request.dictated_by = Some(by.into());
         request.write_hold = ptt.then(|| WriteHold::new(None, hotkey, at));
         request
+    }
+
+    #[test]
+    fn an_editor_hold_starts_on_the_shared_modifier_and_finishes_on_release() {
+        let now = Instant::now();
+        for key in ["alt_left", "option"] {
+            let mut request = dictated("push_to_talk", key, true, now);
+            assert_eq!(
+                request
+                    .machine
+                    .handle(GestureInput::ChordPrefixPressed, now),
+                [StartDictation]
+            );
+            assert!(request.holding_editor_prefix());
+            assert!(request.released_write_hold(WRITE_ID, now + Duration::from_secs(1)));
+            request.machine.handle(
+                GestureInput::PipelineBusy(true),
+                now + Duration::from_secs(1),
+            );
+            assert!(!request.holding_editor_prefix());
+        }
+    }
+
+    #[test]
+    fn the_bar_chord_does_not_discard_a_hands_free_editor_request() {
+        use GestureInput::{BindingReleased, ChordPrefixPressed, OtherKeyDown};
+        let now = Instant::now();
+        let mut request = dictated("hands_free", "option", false, now);
+        assert_eq!(
+            request.machine.handle(ChordPrefixPressed, now),
+            [StartDictation]
+        );
+        assert!(request.holding_editor_prefix());
+        assert!(request.machine.handle(BindingReleased, now).is_empty());
+        assert!(!request.holding_editor_prefix());
+        assert!(request.machine.handle(ChordPrefixPressed, now).is_empty());
+        assert!(!request.holding_editor_prefix());
+        assert!(request.machine.handle(OtherKeyDown, now).is_empty());
+        assert!(request.machine.handle(BindingReleased, now).is_empty());
+        assert!(request.machine.is_dictating());
     }
 
     #[test]

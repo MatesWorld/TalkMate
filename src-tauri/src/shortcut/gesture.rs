@@ -197,6 +197,11 @@ impl GestureMachine {
         self.hold_down
     }
 
+    /// A toggle can be recording after the physical key has come up.
+    pub fn is_pressed(&self) -> bool {
+        self.binding_active
+    }
+
     /// When a Push to talk hold that is still down began.
     pub fn held_since(&self) -> Option<Instant> {
         self.hold_press_started_at.filter(|_| self.hold_down)
@@ -242,8 +247,13 @@ impl GestureMachine {
     /// Feed one input observed at monotonic time `now`.
     pub fn handle(&mut self, input: GestureInput, now: Instant) -> Vec<GestureAction> {
         match input {
+            // A modifier routed into the Write editor uses a KeyCombo
+            // toggle even for Push to talk. Capture its first press now,
+            // while the editor can still hand over the request and caret.
             GestureInput::ChordPrefixPressed
-                if self.latched || self.mode == TriggerMode::Toggle =>
+                if self.latched
+                    || (self.mode == TriggerMode::Toggle
+                        && (self.dictating || self.shape != HotkeyShape::KeyCombo)) =>
             {
                 if !self.binding_active {
                     self.pending_prefix.get_or_insert(now);

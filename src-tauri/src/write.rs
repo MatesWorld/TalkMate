@@ -3819,6 +3819,32 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_modifier_hands_the_typed_request_to_the_recorder_on_press() {
+        use crate::shortcut::gesture::{
+            GestureAction, GestureInput, GestureMachine, HotkeyShape, TriggerMode,
+        };
+        let store = WriteStore::default();
+        let (_, opened) = store
+            .open_editor(EditRequest::default(), Previous::default(), |_| {})
+            .unwrap();
+        store.lock().update_editor(
+            opened,
+            1,
+            "reply to Sam warmly".into(),
+            WriteCaret { start: 9, end: 12 },
+        );
+        assert!(store.set_editor_dictating(true));
+        let mut machine = GestureMachine::new(HotkeyShape::KeyCombo, TriggerMode::Toggle);
+        let actions = machine.handle(GestureInput::ChordPrefixPressed, std::time::Instant::now());
+        assert_eq!(actions, [GestureAction::StartDictation]);
+        assert!(store.lock().start_handoff().is_some());
+        assert!(!store.set_editor_dictating(false));
+        let edit = store.lock().listening.take().unwrap();
+        assert!(edit.dictating);
+        assert_eq!(edit.with_words("Alex").0, "reply to Alex warmly");
+    }
+
+    #[test]
     fn a_failed_dictation_start_keeps_the_same_editor_request_and_selection() {
         let store = WriteStore::default();
         assert!(!store.keep_editor_on_failed_start(None, |_| panic!("no editor to notify")));

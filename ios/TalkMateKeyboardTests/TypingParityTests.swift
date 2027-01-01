@@ -1768,9 +1768,10 @@ struct KeyboardWritingTests {
     }
 
     /// Holds `letter` on a keyboard of this size, `from` its centre (-1 is the key's left edge and 1
-    /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted on the way, in order, and
-    /// checks that the last one is typed. First checks that the finger can go straight to each one
-    /// that isn't straight above it.
+    /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted
+    /// on the way, in order, and checks that the last one is typed. Then holds it again and checks
+    /// that the finger can go to each one that isn't straight above it, back through all of them,
+    /// and home to the first.
     private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, iOS26: Bool = false,
                       digits: Bool = false, from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
@@ -1791,25 +1792,22 @@ struct KeyboardWritingTests {
         var typed: String?
         keys.onAction = { if case .literal(let text) = $0 { typed = text } }
         let cap = try #require(keys.letterLayout?.keys.first { $0.letter == letter }?.cap)
-        let touch = TypedKeyboard.Touch()
-        touch.point = CGPoint(x: cap.midX + from * cap.width / 2, y: cap.midY)
+        let start = CGPoint(x: cap.midX + from * cap.width / 2, y: cap.midY)
         keys.previewEnabled = false
-        let resting = keys.subviews
-        keys.touchesBegan([touch], with: nil)
-        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
-        let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
-        let start = touch.point
-        for label in popup.subviews.compactMap({ $0 as? UILabel }) {
-            touch.point = keys.convert(label.center, from: popup)
-            guard abs(touch.point.x - start.x) > 10 || label.frame.minY != highlight.frame.minY else { continue }
-            keys.touchesMoved([touch], with: nil)
-            #expect(highlight.frame == label.frame, "\(label.text ?? "") from \(from)")
+        func hold() async throws -> (TypedKeyboard.Touch, UIView, highlight: UIView, labels: [UILabel]) {
+            let touch = TypedKeyboard.Touch()
+            touch.point = start
+            let resting = keys.subviews
+            keys.touchesBegan([touch], with: nil)
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+            let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
+            return (touch, popup, highlight, popup.subviews.compactMap { $0 as? UILabel })
         }
-        touch.point = start
-        keys.touchesMoved([touch], with: nil)
+
+        let (touch, _, highlight, labels) = try await hold()
         var seen: [String] = []
         func look() {
-            let label = popup.subviews.compactMap { $0 as? UILabel }.first { $0.frame == highlight.frame }
+            let label = labels.first { $0.frame == highlight.frame }
             if let text = label?.text, text != seen.last { seen.append(text) }
         }
         look()
@@ -1821,6 +1819,21 @@ struct KeyboardWritingTests {
         }
         keys.touchesEnded([touch], with: nil)
         #expect(typed == seen.last)
+
+        let (again, popup, chosen, choices) = try await hold()
+        func go(to label: UILabel) {
+            again.point = keys.convert(label.center, from: popup)
+            keys.touchesMoved([again], with: nil)
+            #expect(chosen.frame == label.frame, "\(label.text ?? "") from \(from)")
+        }
+        for label in choices where label.frame.minY != chosen.frame.minY
+            || abs(keys.convert(label.center, from: popup).x - start.x) > 10 { go(to: label) }
+        for label in choices.reversed() { go(to: label) }
+        go(to: choices[choices.count - 1])
+        again.point = start
+        keys.touchesMoved([again], with: nil)
+        #expect(chosen.frame == choices[0].frame, "back from \(from)")
+        keys.touchesEnded([again], with: nil)
         return seen
     }
 

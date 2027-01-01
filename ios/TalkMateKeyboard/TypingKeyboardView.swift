@@ -1623,6 +1623,8 @@ private final class KeyPopupView: UIView {
     private static let straightUp: CGFloat = 10
     /// Where the finger rests on the held key, which can be well off the first slot's centre.
     var restingX: CGFloat = 0
+    /// Whether the finger has chosen another alternative. From then on only its position counts.
+    private var hasSlid = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1692,6 +1694,7 @@ private final class KeyPopupView: UIView {
             label.textColor = palette.text
             label.frame = slots[index]
         }
+        hasSlid = false
         setSelected(0)
     }
 
@@ -1701,19 +1704,21 @@ private final class KeyPopupView: UIView {
         let first = slots[0], reach = first.width / 2
         var x = point.x
         let sideways = abs(x - restingX)
-        var holds = sideways <= reach
+        var holds = !hasSlid && sideways <= reach
         if point.y < bounds.height {
             // On the panel, the alternative under the finger wins, as on Apple's. The neighbour's
             // centre is two reaches away, so the first one lets go before the finger gets there.
             holds = holds && (sideways <= Self.straightUp || abs(x - first.midX) <= reach * 1.75)
         } else {
-            // On the keys, a press well off the first slot still moves to the next one, not past it.
+            // On the keys, a press well off the first slot still moves to the next one, not past it,
+            // and sliding back to where it began finds the first one again.
             let offset = restingX - first.midX
-            x -= offset - min(max(offset, -reach), reach)
+            x -= offset - min(max(offset, -reach / 2), reach / 2)
         }
         func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - x, slot.midY - point.y) }
         guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
         setSelected(holds && slots[nearest].minY == first.minY ? 0 : nearest)
+        hasSlid = hasSlid || selected != 0
     }
 
     private func setSelected(_ index: Int) {

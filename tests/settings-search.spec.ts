@@ -204,7 +204,6 @@ test("the Community Licence opens offline and the daily count leads to the priva
   const row = page
     .locator("[data-setting-row]")
     .filter({ hasText: "Community Licence" });
-  await expect(row).toContainText("work in organisations of any size");
   await row.getByRole("button", { name: "View" }).click();
   const terms = page.getByRole("dialog", { name: "Community Licence" });
   await expect(terms).toContainText("including paid client work");

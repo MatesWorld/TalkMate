@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "Çakışmaları önlemek için Sistem Ayarları → Klavye bölümünde “Fn/Dünya tuşuna basınca” seçeneğini “Hiçbir Şey Yapma” olarak ayarlayın."
       },
-      "aiTextCleanupEnglishOnly": "İngilizce olmayan dikteler atlanır.",
       "showDockIcon": "Dock’ta göster",
       "keepRunningOnClose": "Pencere kapanınca çalışmayı sürdür",
       "automaticUpdates": "Otomatik güncellemeler",
@@ -597,62 +596,50 @@
         "view": "Görüntüle",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Cihaz üzerinde çalışan konuşma tanıma modelleri",
           "details": "Cohere Transcribe 2 ve Cohere Transcribe 2 Nano, Cohere Labs tarafından geliştirildi. Apache License 2.0 ile lisanslıdır."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli",
           "details": "Fluid Speech Pro, FluidVoice tarafından NVIDIA Parakeet TDT 0.6B v3 ve Moondream Parakeet Ultra temel alınarak geliştirildi. CC BY 4.0 ile lisanslıdır."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli (macOS)",
           "details": "Qwen3-ASR 1.7B, Alibaba Cloud’daki Qwen ekibi tarafından geliştirildi. Apache License 2.0 ile lisanslıdır."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Cihaz üzerinde çalışan konuşma tanıma modeli",
           "details": "Rumble 2 Flash, Reson8 tarafından geliştirilen bir Qwen3-ASR 0.6B ince ayarıdır. Apache License 2.0 ile lisanslıdır."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
           "details": "MiniDictate 01, MiniDictate katkıcıları tarafından geliştirildi. “Superwhisper”ın Qwen3-0.6B tabanlı “S1-mini” modelinin ince ayarıdır. S1-mini’nin adlandırma koşuluyla birlikte Apache License 2.0 ile lisanslıdır."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
           "details": "S1-mini, Superwhisper tarafından Qwen3-0.6B temel alınarak geliştirildi. Apache License 2.0 ile lisanslıdır."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Cihaz üzerinde çalışan metin düzeltme modeli",
           "details": "Emberon-2, Promethic Labs tarafından geliştirildi. Liquid AI’ın LFM2.5-350M modelinin dikte düzeltme için ince ayarıdır. LFM Open License v1.0 ile lisanslıdır."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Cihaz üzerinde çalışan konuşma tanıma motoru (macOS)",
           "details": "Telif hakkı FluidInference katkıcılarına aittir. Apache License 2.0 ile lisanslıdır."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Yerel yapay zekâ çıkarım motoru",
           "details": "Telif hakkı llama.cpp katkıcılarına aittir. MIT License ile lisanslıdır."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Ses etkinliği algılama modeli",
           "details": "Telif hakkı Silero Team’e aittir. MIT License ile lisanslıdır."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Yerel konuşma tanıma motoru",
           "details": "Telif hakkı transcribe.cpp yazarlarına aittir. MIT License ile lisanslıdır."
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate’in kullandığı açık kaynak yazılım",
           "details": "Telif hakkı CJ Pais ve katkıcılara aittir. MIT License ile lisanslıdır.",
           "button": "GitHub’da görüntüle"
         },
@@ -715,7 +702,6 @@
         "verbatim": "Aynen",
         "smart": "Akıllı",
         "delay": "Canlı metin gecikmesi",
-        "delayTip": "Yüksek değer doğruluğu artırabilir.",
         "minimal": "En düşük",
         "low": "Düşük",
         "medium": "Orta",
@@ -754,7 +740,6 @@
       },
       "retires": "{{day}} tarihinde kullanımdan kalkacak. Sonra daha yeni bir modele geçeceksiniz.",
       "moreModels": "Diğer modeller",
-      "moreModelsDetails": "Kullanılabilir tüm modellere göz atın.",
       "pairedCleanup": "Eşleştirilen bilgisayarın API’siyle metin düzenlenemiyor. TalkMate yüklüyse yerel bir model kullanır.",
       "onThisComputer": "Bu bilgisayarda",
       "fromYourSubscription": "Aboneliğinizden",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "Lisanslı",
-    "title": "Topluluk Lisansı",
-    "summary": "Her büyüklükteki kuruluşta kişisel ve profesyonel kullanım ücretsizdir."
+    "title": "Topluluk Lisansı"
   },
   "windowControls": {
     "minimize": "Simge durumuna küçült",

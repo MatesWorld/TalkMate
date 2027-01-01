@@ -18,7 +18,7 @@ import {
   SettingsCard,
   Txt,
 } from '../../ui';
-import { Column, ReadyRow, useChange } from './parts';
+import { Column, useChange } from './parts';
 import { useDevice } from './shared';
 import { KeyboardSetupSteps } from './Setup';
 import { keyboardGroupTitles, removeModelTitle, wholeLineShowsModel, wholeLineStatus } from './words';
@@ -35,7 +35,6 @@ export function Keyboard() {
       <Column gap={24}>
         {data.setUp ? (
           <SettingsCard>
-            <ReadyRow text="The TalkMate keyboard is ready" />
             {/* TalkMate's own page in Settings, where its keyboard and Full Access are turned on. */}
             <LinkRow
               title="Open Settings"
@@ -96,21 +95,13 @@ export function Keyboard() {
 // The two below give rows to the card, which rules a line between each: so they are lists of
 // rows, not components.
 
-/** Adaptive touch's switch, and below it while on, what the keyboard has learned and its reset. */
+/** Adaptive touch's switch, and below it while on, the reset for what the keyboard has learned. */
 function adaptiveTouchRows(
   touch: KeyboardState['adaptiveTouch'],
   on: { set: (on: boolean) => void; reset: () => void },
 ) {
   return [
     <AccentSwitch key="touch" label="Adaptive touch" value={touch.on} onChange={on.set} />,
-    touch.on ? (
-      <View key="status" style={styles.labeled} accessible>
-        <Txt style={styles.fill}>Status</Txt>
-        <Txt color={palette.secondary} style={styles.shrinks}>
-          {touch.status}
-        </Txt>
-      </View>
-    ) : null,
     touch.on ? <ActionRow key="reset" title="Reset touch learning" onPress={on.reset} /> : null,
   ];
 }
@@ -155,10 +146,7 @@ function wholeLineRows(line: WholeLine, device: string, act: (action: WholeLineA
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  shrinks: { flexShrink: 1 },
   block: { gap: 8, paddingVertical: 4 },
-  labeled: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   unsupported: { gap: 4 },
   action: { alignItems: 'flex-start' },
 });

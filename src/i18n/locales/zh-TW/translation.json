@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "為避免衝突，請在「系統設定 → 鍵盤」中將「按下 🌐 鍵時」設為「無動作」。"
       },
-      "aiTextCleanupEnglishOnly": "非英文的聽寫內容會被略過。",
       "showDockIcon": "在 Dock 中顯示",
       "keepRunningOnClose": "關閉視窗後繼續執行",
       "automaticUpdates": "自動更新",
@@ -597,62 +596,50 @@
         "view": "檢視",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "裝置端語音辨識模型",
           "details": "Cohere Transcribe 2 和 Cohere Transcribe 2 Nano 由 Cohere Labs 開發。以 Apache License 2.0 授權。"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "裝置端語音辨識模型",
           "details": "Fluid Speech Pro 由 FluidVoice 開發，以 NVIDIA Parakeet TDT 0.6B v3 和 Moondream Parakeet Ultra 為基礎。以 CC BY 4.0 授權。"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "裝置端語音辨識模型（macOS）",
           "details": "Qwen3-ASR 1.7B 由 Alibaba Cloud 的 Qwen 團隊開發。以 Apache License 2.0 授權。"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "裝置端語音辨識模型",
           "details": "Rumble 2 Flash 由 Reson8 開發，是 Qwen3-ASR 0.6B 的微調版本。以 Apache License 2.0 授權。"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "裝置端文字整理模型",
           "details": "MiniDictate 01 由 MiniDictate 貢獻者開發，是「Superwhisper」的「S1-mini」的微調版本，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權，並遵守 S1-mini 的命名條款。"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "裝置端文字整理模型",
           "details": "S1-mini 由 Superwhisper 開發，以 Qwen3-0.6B 為基礎。以 Apache License 2.0 授權。"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "裝置端文字整理模型",
           "details": "Emberon-2 由 Promethic Labs 開發，是 Liquid AI 的 LFM2.5-350M 針對聽寫整理的微調版本。以 LFM Open License v1.0 授權。"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "裝置端語音辨識引擎（macOS）",
           "details": "著作權屬於 FluidInference 貢獻者。以 Apache License 2.0 授權。"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "本機 AI 推論執行環境",
           "details": "著作權屬於 llama.cpp 貢獻者。以 MIT License 授權。"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "語音活動偵測模型",
           "details": "著作權屬於 Silero Team。以 MIT License 授權。"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "本機語音辨識執行環境",
           "details": "著作權屬於 transcribe.cpp 作者。以 MIT License 授權。"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate 使用的開放原始碼軟體",
           "details": "著作權屬於 CJ Pais 及貢獻者。以 MIT License 授權。",
           "button": "在 GitHub 上檢視"
         },
@@ -715,7 +702,6 @@
         "verbatim": "逐字",
         "smart": "智慧",
         "delay": "即時文字延遲",
-        "delayTip": "越高，準確度可能越好。",
         "minimal": "最低",
         "low": "低",
         "medium": "中",
@@ -754,7 +740,6 @@
       },
       "retires": "將於 {{day}} 停用，之後會改用較新的模型。",
       "moreModels": "更多模型",
-      "moreModelsDetails": "瀏覽所有可用的模型。",
       "pairedCleanup": "無法透過已配對電腦的 API 整理文字。若已安裝本機模型，TalkMate 會使用該模型。",
       "onThisComputer": "這台電腦上",
       "fromYourSubscription": "來自你的訂閱",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "已授權",
-    "title": "社群授權條款",
-    "summary": "個人及任何規模的組織都可免費用於個人與工作用途。"
+    "title": "社群授權條款"
   },
   "windowControls": {
     "minimize": "最小化",

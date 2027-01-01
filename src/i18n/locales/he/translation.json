@@ -471,7 +471,6 @@
       "hotkey": {
         "fnHint": "כדי למנוע התנגשויות, בחרו בהגדרות המערכת ← מקלדת ← ”לחיצה על מקש Fn/גלובוס“ ← ”לא לעשות דבר“."
       },
-      "aiTextCleanupEnglishOnly": "מדלג על הכתבות שאינן באנגלית.",
       "showDockIcon": "הצגה ב-Dock",
       "keepRunningOnClose": "להמשיך לפעול אחרי סגירה",
       "automaticUpdates": "עדכונים אוטומטיים",
@@ -606,62 +605,50 @@
         "view": "הצגה",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "מודלים לזיהוי דיבור שפועלים במכשיר",
           "details": "Cohere Transcribe 2 ו-Cohere Transcribe 2 Nano מבית Cohere Labs. ברישיון Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "מודל זיהוי דיבור שפועל במכשיר",
           "details": "Fluid Speech Pro מבית FluidVoice, מבוסס על NVIDIA Parakeet TDT 0.6B v3 ועל Moondream Parakeet Ultra. ברישיון CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "מודל זיהוי דיבור שפועל במכשיר (macOS)",
           "details": "Qwen3-ASR 1.7B מבית צוות Qwen ב-Alibaba Cloud. ברישיון Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "מודל זיהוי דיבור שפועל במכשיר",
           "details": "Rumble 2 Flash מבית Reson8, כוונון עדין של Qwen3-ASR 0.6B. ברישיון Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "מודל לשיפור טקסט שפועל במכשיר",
           "details": "MiniDictate 01 מבית התורמים של MiniDictate, כוונון עדין של ”S1-mini“ מבית ”Superwhisper“, מבוסס על Qwen3-0.6B. ברישיון Apache License 2.0 עם תנאי השם של S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "מודל לשיפור טקסט שפועל במכשיר",
           "details": "S1-mini מבית Superwhisper, מבוסס על Qwen3-0.6B. ברישיון Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "מודל לשיפור טקסט שפועל במכשיר",
           "details": "Emberon-2 מבית Promethic Labs, כוונון עדין לשיפור הכתבות של LFM2.5-350M מבית Liquid AI. ברישיון LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "מנוע זיהוי דיבור שפועל במכשיר (macOS)",
           "details": "זכויות יוצרים: התורמים של FluidInference. ברישיון Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "סביבת ריצה מקומית להסקת AI",
           "details": "זכויות יוצרים: התורמים של llama.cpp. ברישיון MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "מודל לזיהוי פעילות קולית",
           "details": "זכויות יוצרים: Silero Team. ברישיון MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "סביבת ריצה מקומית לזיהוי דיבור",
           "details": "זכויות יוצרים: המחברים של transcribe.cpp. ברישיון MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "תוכנת קוד פתוח שמשמשת את TalkMate",
           "details": "זכויות יוצרים: CJ Pais והתורמים. ברישיון MIT License.",
           "button": "הצגה ב-GitHub"
         },
@@ -724,7 +711,6 @@
         "verbatim": "מילה במילה",
         "smart": "חכם",
         "delay": "השהיית הטקסט החי",
-        "delayTip": "ערך גבוה עשוי לשפר את הדיוק.",
         "minimal": "מזערי",
         "low": "נמוך",
         "medium": "בינוני",
@@ -763,7 +749,6 @@
       },
       "retires": "יופסק ב-{{day}}. אחר כך תעברו למודל חדש יותר.",
       "moreModels": "מודלים נוספים",
-      "moreModelsDetails": "כל המודלים הזמינים.",
       "pairedCleanup": "לא ניתן לערוך טקסט דרך ה־API של המחשב המקושר. אם מותקן מודל מקומי, TalkMate ישתמש בו.",
       "onThisComputer": "במחשב הזה",
       "fromYourSubscription": "מהמינוי שלכם",
@@ -1051,8 +1036,7 @@
   },
   "licence": {
     "licensed": "מורשה",
-    "title": "רישיון קהילתי",
-    "summary": "השימוש האישי והמקצועי בחינם בארגונים בכל גודל."
+    "title": "רישיון קהילתי"
   },
   "windowControls": {
     "minimize": "מזעור",

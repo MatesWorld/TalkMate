@@ -287,7 +287,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
     labelKey: "licence.title",
     category: "about",
-    innerKeys: ["licence.summary", "sidebar.supportEmail"],
+    innerKeys: ["sidebar.supportEmail"],
     keywords: "license terms contact",
   },
   {

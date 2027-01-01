@@ -893,9 +893,6 @@ const AcknowledgementsRow: React.FC = () => {
                 )}
               </div>
               <p className="text-caption text-text-secondary">
-                {t(`settings.about.acknowledgments.${key}.description`)}
-              </p>
-              <p className="text-caption text-text-secondary">
                 {t(`settings.about.acknowledgments.${key}.details`)}
               </p>
             </div>

@@ -292,7 +292,7 @@ export function SpeechRows({
       ) : (
         !cloud.openai_batch &&
         !cloud.openai_realtime && (
-          <Row sub title={t("delay")} help={t("delayTip")}>
+          <Row sub title={t("delay")}>
             <Picker
               label={t("delay")}
               options={delayValues.map((value) => ({ value, label: t(value) }))}

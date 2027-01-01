@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "Voorkom conflicten: zet in Systeeminstellingen → Toetsenbord de actie voor de Fn-/wereldboltoets op “Doe niets”."
       },
-      "aiTextCleanupEnglishOnly": "Slaat dictaten over die niet in het Engels zijn.",
       "showDockIcon": "Toon in Dock",
       "keepRunningOnClose": "Actief blijven na sluiten",
       "automaticUpdates": "Automatische updates",
@@ -597,62 +596,50 @@
         "view": "Bekijken",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Lokale spraakherkenningsmodellen",
           "details": "Cohere Transcribe 2 en Cohere Transcribe 2 Nano van Cohere Labs. Gelicentieerd onder de Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Lokaal spraakherkenningsmodel",
           "details": "Fluid Speech Pro van FluidVoice, gebouwd op NVIDIA Parakeet TDT 0.6B v3 en Moondream Parakeet Ultra. Gelicentieerd onder CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Lokaal spraakherkenningsmodel (macOS)",
           "details": "Qwen3-ASR 1.7B van het Qwen-team bij Alibaba Cloud. Gelicentieerd onder de Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Lokaal spraakherkenningsmodel",
           "details": "Rumble 2 Flash van Reson8, een fine-tune van Qwen3-ASR 0.6B. Gelicentieerd onder de Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Lokaal cleanup-model",
           "details": "MiniDictate 01 van de MiniDictate-bijdragers, een fine-tune van “S1-mini” van “Superwhisper”, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0 met de naamgevingsvoorwaarde van S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Lokaal cleanup-model",
           "details": "S1-mini van Superwhisper, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Lokaal cleanup-model",
           "details": "Emberon-2 van Promethic Labs, een fine-tune van LFM2.5-350M van Liquid AI voor het opschonen van dictaten. Gelicentieerd onder de LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Lokale spraakherkenningsengine (macOS)",
           "details": "Copyright FluidInference-bijdragers. Gelicentieerd onder de Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Lokale runtime voor AI-inferentie",
           "details": "Copyright llama.cpp-bijdragers. Gelicentieerd onder de MIT-licentie."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Model voor spraakdetectie",
           "details": "Copyright Silero Team. Gelicentieerd onder de MIT-licentie."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Lokale runtime voor spraakherkenning",
           "details": "Copyright de auteurs van transcribe.cpp. Gelicentieerd onder de MIT-licentie."
         },
         "handy": {
           "title": "Handy",
-          "description": "Opensourcesoftware die TalkMate gebruikt",
           "details": "Copyright CJ Pais en bijdragers. Gelicentieerd onder de MIT-licentie.",
           "button": "Bekijk op GitHub"
         },
@@ -715,7 +702,6 @@
         "verbatim": "Letterlijk",
         "smart": "Slim",
         "delay": "Vertraging live tekst",
-        "delayTip": "Hoger kan nauwkeuriger zijn.",
         "minimal": "Minimaal",
         "low": "Laag",
         "medium": "Gemiddeld",
@@ -754,7 +740,6 @@
       },
       "retires": "Stopt op {{day}}. Daarna stap je over op een nieuwer model.",
       "moreModels": "Meer modellen",
-      "moreModelsDetails": "Bekijk alle beschikbare modellen.",
       "pairedCleanup": "Opschonen via de API van de gekoppelde computer is niet beschikbaar. TalkMate gebruikt een lokaal model als dat is geïnstalleerd.",
       "onThisComputer": "Op deze computer",
       "fromYourSubscription": "Uit je abonnement",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "Gelicentieerd",
-    "title": "Communitylicentie",
-    "summary": "Gratis voor persoonlijk en professioneel gebruik in organisaties van elke omvang."
+    "title": "Communitylicentie"
   },
   "windowControls": {
     "minimize": "Minimaliseren",

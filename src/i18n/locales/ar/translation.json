@@ -498,7 +498,6 @@
       "hotkey": {
         "fnHint": "لتجنّب التعارض، اختر في إعدادات النظام ← لوحة المفاتيح ← «اضغط على مفتاح fn/الكرة الأرضية لـ» ← «عدم إجراء أي شيء»."
       },
-      "aiTextCleanupEnglishOnly": "يتم تخطي الإملاءات غير المكتوبة بالإنجليزية.",
       "showDockIcon": "إظهار في Dock",
       "keepRunningOnClose": "متابعة العمل بعد الإغلاق",
       "automaticUpdates": "التحديثات التلقائية",
@@ -633,62 +632,50 @@
         "view": "عرض",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "نماذج للتعرّف على الكلام تعمل على الجهاز",
           "details": "Cohere Transcribe 2 و Cohere Transcribe 2 Nano من Cohere Labs. مرخّص بموجب Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
           "details": "Fluid Speech Pro من FluidVoice، مبني على NVIDIA Parakeet TDT 0.6B v3 و Moondream Parakeet Ultra. مرخّص بموجب CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز (macOS)",
           "details": "Qwen3-ASR 1.7B من فريق Qwen في Alibaba Cloud. مرخّص بموجب Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
           "details": "Rumble 2 Flash من Reson8، نسخة مضبوطة من Qwen3-ASR 0.6B. مرخّص بموجب Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "MiniDictate 01 من مساهمي MiniDictate، نسخة مضبوطة من «S1-mini» من «Superwhisper»، مبنية على Qwen3-0.6B. مرخّص بموجب Apache License 2.0 مع شرط التسمية الخاص بـ S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "S1-mini من Superwhisper، مبني على Qwen3-0.6B. مرخّص بموجب Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "Emberon-2 من Promethic Labs، نسخة مضبوطة لتنقيح الإملاء من LFM2.5-350M من Liquid AI. مرخّص بموجب LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "محرّك للتعرّف على الكلام يعمل على الجهاز (macOS)",
           "details": "حقوق النشر لمساهمي FluidInference. مرخّص بموجب Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "بيئة تشغيل محلية لاستدلال الذكاء الاصطناعي",
           "details": "حقوق النشر لمساهمي llama.cpp. مرخّص بموجب MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "نموذج لرصد النشاط الصوتي",
           "details": "حقوق النشر لـ Silero Team. مرخّص بموجب MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "بيئة تشغيل محلية للتعرّف على الكلام",
           "details": "حقوق النشر لمؤلفي transcribe.cpp. مرخّص بموجب MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "برنامج مفتوح المصدر يستخدمه TalkMate",
           "details": "حقوق النشر لـ CJ Pais والمساهمين. مرخّص بموجب MIT License.",
           "button": "عرض على GitHub"
         },
@@ -751,7 +738,6 @@
         "verbatim": "حرفي",
         "smart": "ذكي",
         "delay": "تأخير النص المباشر",
-        "delayTip": "القيمة الأعلى قد تحسّن الدقة.",
         "minimal": "أدنى",
         "low": "منخفض",
         "medium": "متوسط",
@@ -790,7 +776,6 @@
       },
       "retires": "يتوقف في {{day}}. بعدها تنتقل إلى نموذج أحدث.",
       "moreModels": "نماذج أخرى",
-      "moreModelsDetails": "استكشف كل النماذج المتاحة.",
       "pairedCleanup": "تنقيح النص عبر واجهة API للكمبيوتر المقترن غير متاح. يستخدم TalkMate نموذجًا محليًا إذا كان مثبتًا.",
       "onThisComputer": "على هذا الحاسوب",
       "fromYourSubscription": "من اشتراكك",
@@ -1087,8 +1072,7 @@
   },
   "licence": {
     "licensed": "مرخّص",
-    "title": "ترخيص المجتمع",
-    "summary": "مجاني للاستخدام الشخصي والمهني في المؤسسات من أي حجم."
+    "title": "ترخيص المجتمع"
   },
   "windowControls": {
     "minimize": "تصغير",

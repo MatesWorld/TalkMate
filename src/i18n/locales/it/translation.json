@@ -471,7 +471,6 @@
       "hotkey": {
         "fnHint": "Per evitare conflitti, imposta Impostazioni di Sistema → Tastiera → Premi il tasto Fn/Globo per → Non eseguire alcuna azione."
       },
-      "aiTextCleanupEnglishOnly": "Salta le dettature che non sono in inglese.",
       "showDockIcon": "Mostra nel Dock",
       "keepRunningOnClose": "Resta attivo dopo la chiusura",
       "automaticUpdates": "Aggiornamenti automatici",
@@ -606,62 +605,50 @@
         "view": "Mostra",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modelli di riconoscimento vocale sul dispositivo",
           "details": "Cohere Transcribe 2 e Cohere Transcribe 2 Nano di Cohere Labs. Distribuiti con licenza Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Modello di riconoscimento vocale sul dispositivo",
           "details": "Fluid Speech Pro di FluidVoice, basato su NVIDIA Parakeet TDT 0.6B v3 e Moondream Parakeet Ultra. Distribuito con licenza CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Modello di riconoscimento vocale sul dispositivo (macOS)",
           "details": "Qwen3-ASR 1.7B del team Qwen di Alibaba Cloud. Distribuito con licenza Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Modello di riconoscimento vocale sul dispositivo",
           "details": "Rumble 2 Flash di Reson8, un fine-tuning di Qwen3-ASR 0.6B. Distribuito con licenza Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "MiniDictate 01 dei contributori di MiniDictate, un fine-tuning di “S1-mini” di “Superwhisper”, basato su Qwen3-0.6B. Distribuito con licenza Apache 2.0 e con la clausola sul nome di S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "S1-mini di Superwhisper, basato su Qwen3-0.6B. Distribuito con licenza Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "Emberon-2 di Promethic Labs, un fine-tuning di LFM2.5-350M di Liquid AI per la correzione delle dettature. Distribuito con licenza LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Motore di riconoscimento vocale sul dispositivo (macOS)",
           "details": "Copyright dei contributori di FluidInference. Distribuito con licenza Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Runtime di inferenza IA locale",
           "details": "Copyright dei contributori di llama.cpp. Distribuito con licenza MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modello di rilevamento dell’attività vocale",
           "details": "Copyright di Silero Team. Distribuito con licenza MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Runtime di riconoscimento vocale locale",
           "details": "Copyright degli autori di transcribe.cpp. Distribuito con licenza MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Software open source usato da TalkMate",
           "details": "Copyright di CJ Pais e contributori. Distribuito con licenza MIT.",
           "button": "Vedi su GitHub"
         },
@@ -724,7 +711,6 @@
         "verbatim": "Letterale",
         "smart": "Intelligente",
         "delay": "Ritardo del testo dal vivo",
-        "delayTip": "Più alto può migliorare la precisione.",
         "minimal": "Minimo",
         "low": "Basso",
         "medium": "Medio",
@@ -763,7 +749,6 @@
       },
       "retires": "Viene ritirato il {{day}}. Poi passerai a un modello più recente.",
       "moreModels": "Altri modelli",
-      "moreModelsDetails": "Esplora tutti i modelli disponibili.",
       "pairedCleanup": "La pulizia tramite l’API del computer abbinato non è disponibile. TalkMate usa un modello locale se installato.",
       "onThisComputer": "Su questo computer",
       "fromYourSubscription": "Dal tuo abbonamento",
@@ -1051,8 +1036,7 @@
   },
   "licence": {
     "licensed": "Con licenza",
-    "title": "Licenza comunitaria",
-    "summary": "Gratis per uso personale e professionale in organizzazioni di qualsiasi dimensione."
+    "title": "Licenza comunitaria"
   },
   "windowControls": {
     "minimize": "Riduci a icona",

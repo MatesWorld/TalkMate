@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "为避免冲突，请在“系统设置 → 键盘”中将“按下 🌐 键时”设为“无操作”。"
       },
-      "aiTextCleanupEnglishOnly": "非英语的听写内容会被跳过。",
       "showDockIcon": "在程序坞中显示",
       "keepRunningOnClose": "关闭窗口后继续运行",
       "automaticUpdates": "自动更新",
@@ -597,62 +596,50 @@
         "view": "查看",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "设备端语音识别模型",
           "details": "Cohere Transcribe 2 和 Cohere Transcribe 2 Nano 由 Cohere Labs 开发。采用 Apache License 2.0 许可。"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "设备端语音识别模型",
           "details": "Fluid Speech Pro 由 FluidVoice 开发，基于 NVIDIA Parakeet TDT 0.6B v3 和 Moondream Parakeet Ultra。采用 CC BY 4.0 许可。"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "设备端语音识别模型（macOS）",
           "details": "Qwen3-ASR 1.7B 由阿里云 Qwen 团队开发。采用 Apache License 2.0 许可。"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "设备端语音识别模型",
           "details": "Rumble 2 Flash 由 Reson8 开发，是 Qwen3-ASR 0.6B 的微调版本。采用 Apache License 2.0 许可。"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "设备端文本整理模型",
           "details": "MiniDictate 01 由 MiniDictate 贡献者开发，是“Superwhisper”的“S1-mini”的微调版本，基于 Qwen3-0.6B。采用 Apache License 2.0 许可，并遵守 S1-mini 的命名条款。"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "设备端文本整理模型",
           "details": "S1-mini 由 Superwhisper 开发，基于 Qwen3-0.6B。采用 Apache License 2.0 许可。"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "设备端文本整理模型",
           "details": "Emberon-2 由 Promethic Labs 开发，是 Liquid AI 的 LFM2.5-350M 针对听写整理的微调版本。采用 LFM Open License v1.0 许可。"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "设备端语音识别引擎（macOS）",
           "details": "版权所有 FluidInference 贡献者。采用 Apache License 2.0 许可。"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "本地 AI 推理运行时",
           "details": "版权所有 llama.cpp 贡献者。采用 MIT License 许可。"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "语音活动检测模型",
           "details": "版权所有 Silero Team。采用 MIT License 许可。"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "本地语音识别运行时",
           "details": "版权所有 transcribe.cpp 作者。采用 MIT License 许可。"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate 使用的开源软件",
           "details": "版权所有 CJ Pais 及贡献者。采用 MIT License 许可。",
           "button": "在 GitHub 上查看"
         },
@@ -715,7 +702,6 @@
         "verbatim": "逐字",
         "smart": "智能",
         "delay": "实时文字延迟",
-        "delayTip": "越高，准确度可能越好。",
         "minimal": "最低",
         "low": "低",
         "medium": "中",
@@ -754,7 +740,6 @@
       },
       "retires": "将于 {{day}} 停用，之后会改用较新的模型。",
       "moreModels": "更多模型",
-      "moreModelsDetails": "浏览所有可用的模型。",
       "pairedCleanup": "无法通过已配对电脑的 API 整理文本。若已安装本地模型，TalkMate 会使用它。",
       "onThisComputer": "这台电脑上",
       "fromYourSubscription": "来自你的订阅",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "已激活",
-    "title": "社区许可协议",
-    "summary": "个人和任何规模的组织均可免费用于个人和工作用途。"
+    "title": "社区许可协议"
   },
   "windowControls": {
     "minimize": "最小化",

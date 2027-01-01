@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "द्वन्द्व हुन नदिन System Settings → Keyboard → Press Fn/Globe key to → Do Nothing छान्नुहोस्।"
       },
-      "aiTextCleanupEnglishOnly": "अङ्ग्रेजीमा नभएका डिक्टेसनहरू छोडिन्छन्।",
       "showDockIcon": "Dock मा देखाउनुहोस्",
       "keepRunningOnClose": "बन्द गर्दा पनि चलिरहोस्",
       "automaticUpdates": "स्वचालित अपडेट",
@@ -597,62 +596,50 @@
         "view": "हेर्नुहोस्",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेलहरू",
           "details": "Cohere Labs का Cohere Transcribe 2 र Cohere Transcribe 2 Nano। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
           "details": "FluidVoice को Fluid Speech Pro, NVIDIA Parakeet TDT 0.6B v3 र Moondream Parakeet Ultra मा आधारित। CC BY 4.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल (macOS)",
           "details": "Alibaba Cloud को Qwen टोलीको Qwen3-ASR 1.7B। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
           "details": "Reson8 को Rumble 2 Flash, Qwen3-ASR 0.6B को फाइन-ट्युन। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "MiniDictate योगदानकर्ताहरूको MiniDictate 01, “Superwhisper” को “S1-mini” को फाइन-ट्युन, Qwen3-0.6B मा आधारित। S1-mini को नामसम्बन्धी सर्तसहित Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "Superwhisper को S1-mini, Qwen3-0.6B मा आधारित। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "Promethic Labs को Emberon-2, Liquid AI को LFM2.5-350M को डिक्टेसन सुधार फाइन-ट्युन। LFM Open License v1.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान इन्जिन (macOS)",
           "details": "प्रतिलिपि अधिकार FluidInference योगदानकर्ताहरू। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "स्थानीय AI इन्फरेन्स रनटाइम",
           "details": "प्रतिलिपि अधिकार llama.cpp योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "आवाज गतिविधि पत्ता लगाउने मोडेल",
           "details": "प्रतिलिपि अधिकार Silero Team। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "स्थानीय स्पिच पहिचान रनटाइम",
           "details": "प्रतिलिपि अधिकार transcribe.cpp का लेखकहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate ले प्रयोग गर्ने ओपन-सोर्स सफ्टवेयर",
           "details": "प्रतिलिपि अधिकार CJ Pais र योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।",
           "button": "GitHub मा हेर्नुहोस्"
         },
@@ -715,7 +702,6 @@
         "verbatim": "शब्दशः",
         "smart": "स्मार्ट",
         "delay": "लाइभ पाठको ढिलाइ",
-        "delayTip": "बढी राख्दा शुद्धता बढ्न सक्छ।",
         "minimal": "न्यूनतम",
         "low": "कम",
         "medium": "मध्यम",
@@ -754,7 +740,6 @@
       },
       "retires": "{{day}} मा बन्द हुन्छ। त्यसपछि तपाईं नयाँ मोडेलमा सर्नुहुन्छ।",
       "moreModels": "थप मोडेलहरू",
-      "moreModelsDetails": "उपलब्ध सबै मोडेल हेर्नुहोस्।",
       "pairedCleanup": "जोडिएको कम्प्युटरको API बाट पाठ सुधार गर्न सकिँदैन। स्थानीय मोडेल स्थापना गरिएको छ भने TalkMate ले त्यसलाई प्रयोग गर्छ।",
       "onThisComputer": "यो कम्प्युटरमा",
       "fromYourSubscription": "तपाईंको सदस्यताबाट",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "लाइसेन्स प्राप्त",
-    "title": "सामुदायिक इजाजतपत्र",
-    "summary": "जुनसुकै आकारका संस्थामा व्यक्तिगत र व्यावसायिक प्रयोग निःशुल्क छ।"
+    "title": "सामुदायिक इजाजतपत्र"
   },
   "windowControls": {
     "minimize": "सानो बनाउनुहोस्",

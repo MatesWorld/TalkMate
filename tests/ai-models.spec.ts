@@ -132,9 +132,6 @@ test("Codex in Speech installs, signs in without enabling early, locks Cleanup w
   await expect(
     page.getByRole("combobox", { name: "Writing style" }),
   ).toHaveCount(0);
-  await expect(
-    page.getByText("Skips dictations that aren't in English."),
-  ).toBeVisible();
 
   // Clicking unready ChatGPT under Your AI accounts keeps Speech
   // open and shows only Speed, Accuracy, Languages (no Cleanup row or disclosure)
@@ -197,17 +194,13 @@ test("Codex in Speech installs, signs in without enabling early, locks Cleanup w
   await expect(speech).toHaveText("Fluid Speech Pro");
 
   // Choosing ChatGPT turns on Codex speech, updates both triggers,
-  // shows Writing style even though previous cleanup was Off, and hides
-  // English-only.
+  // and shows Writing style even though previous cleanup was Off.
   await list.getByRole("option", { name: "ChatGPT", exact: true }).click();
   await expect(speech).toHaveText("ChatGPT");
   await expect(lockedCleanup(page)).toHaveText("Set by GPT-6.3 Astra");
   await expect(
     page.getByRole("combobox", { name: "Writing style" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Skips dictations that aren't in English."),
-  ).toHaveCount(0);
   expect(await calls(page)).toEqual([
     "install_ai_plan:codex",
     "install_ai_plan:codex",
@@ -1461,7 +1454,7 @@ test(
     await list.getByRole("option", { name: "More models" }).hover();
     const details = list.locator("[data-details-pane]");
     await expect(
-      details.getByText("Explore all available models."),
+      details.getByRole("heading", { name: "More models" }),
     ).toBeVisible();
     await expect(details.getByText(/ServeMate/i)).toHaveCount(0);
     await list.getByRole("option", { name: "More models" }).click();
@@ -1845,38 +1838,6 @@ test(
   },
 );
 
-test(
-  "cleanup says it skips other languages when the models' languages allow them",
-  { tag: "@webkit" },
-  async ({ page }) => {
-    const caption = "Skips dictations that aren't in English.";
-    await mountAiModels(page, {
-      ...aiModelsStatus({
-        installed: ["qwen3_asr", "s1_mini"],
-        speech: "qwen3_asr",
-        languages: { qwen3_asr: ["en", "de", "ja"] },
-      }),
-      dictation_languages: ["en", "hi"],
-    });
-    // Hindi is not the model's: English alone is left.
-    await expect(page.getByText(caption)).toHaveCount(0);
-    await page.evaluate(() => {
-      const models = (window as any).aiModels;
-      models.status.dictation_languages = ["en", "de"];
-      models.push();
-    });
-    await expect(page.getByText(caption)).toBeVisible();
-    // Auto-detect is any language.
-    await page.evaluate(() => {
-      const models = (window as any).aiModels;
-      models.status.dictation_languages = ["en"];
-      models.status.auto_detect_language = true;
-      models.push();
-    });
-    await expect(page.getByText(caption)).toBeVisible();
-  },
-);
-
 test("Dictation languages keeps picks for other models and supports auto-detection", async ({
   page,
 }) => {
@@ -2213,11 +2174,6 @@ test("GPT live, recorded speech and Gemini modes keep the standalone cleanup cho
   const cleanup = picker("Cleanup");
   await expect(cleanup).toHaveText("S1-mini");
   await expect(picker("Speech model")).toHaveText("GPT-Live-Transcribe");
-  const delayHelp = "Higher can be more accurate.";
-  await expect(page.getByText(delayHelp)).toBeVisible();
-  await expect(picker("Live text delay")).toHaveAccessibleDescription(
-    delayHelp,
-  );
   await picker("Live text delay").click();
   await page.getByRole("option", { name: "Extra high" }).click();
   await expect(picker("Live text delay")).toHaveText("Extra high");

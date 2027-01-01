@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "競合を避けるには、「システム設定 → キーボード」で「🌐キーを押して」を「何もしない」に設定してください。"
       },
-      "aiTextCleanupEnglishOnly": "英語以外の音声入力はスキップされます。",
       "showDockIcon": "Dock に表示",
       "keepRunningOnClose": "閉じても実行を続ける",
       "automaticUpdates": "自動アップデート",
@@ -597,62 +596,50 @@
         "view": "表示",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "オンデバイス音声認識モデル",
           "details": "Cohere Transcribe 2 と Cohere Transcribe 2 Nano は Cohere Labs が開発しました。Apache License 2.0 のもとでライセンスされています。"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "オンデバイス音声認識モデル",
           "details": "Fluid Speech Pro は FluidVoice が開発し、NVIDIA Parakeet TDT 0.6B v3 と Moondream Parakeet Ultra をベースにしています。CC BY 4.0 のもとでライセンスされています。"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "オンデバイス音声認識モデル（macOS）",
           "details": "Qwen3-ASR 1.7B は Alibaba Cloud の Qwen チームが開発しました。Apache License 2.0 のもとでライセンスされています。"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "オンデバイス音声認識モデル",
           "details": "Rumble 2 Flash は Reson8 が開発した、Qwen3-ASR 0.6B のファインチューニング版です。Apache License 2.0 のもとでライセンスされています。"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "オンデバイス文章整形モデル",
           "details": "MiniDictate 01 は MiniDictate のコントリビューターが開発した、「Superwhisper」の「S1-mini」のファインチューニング版で、Qwen3-0.6B をベースにしています。Apache License 2.0 と S1-mini の命名条項のもとでライセンスされています。"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "オンデバイス文章整形モデル",
           "details": "S1-mini は Superwhisper が開発し、Qwen3-0.6B をベースにしています。Apache License 2.0 のもとでライセンスされています。"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "オンデバイス文章整形モデル",
           "details": "Emberon-2 は Promethic Labs が開発した、Liquid AI の LFM2.5-350M を音声入力の整形向けにファインチューニングしたモデルです。LFM Open License v1.0 のもとでライセンスされています。"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "オンデバイス音声認識エンジン（macOS）",
           "details": "Copyright FluidInference contributors. Apache License 2.0 のもとでライセンスされています。"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "ローカル AI 推論ランタイム",
           "details": "Copyright llama.cpp contributors. MIT License のもとでライセンスされています。"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "音声区間検出モデル",
           "details": "Copyright Silero Team. MIT License のもとでライセンスされています。"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "ローカル音声認識ランタイム",
           "details": "Copyright the transcribe.cpp authors. MIT License のもとでライセンスされています。"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate が使用するオープンソースソフトウェア",
           "details": "Copyright CJ Pais and contributors. MIT License のもとでライセンスされています。",
           "button": "GitHub で見る"
         },
@@ -715,7 +702,6 @@
         "verbatim": "そのまま",
         "smart": "スマート",
         "delay": "ライブ表示の遅延",
-        "delayTip": "高いほど精度が上がることがあります。",
         "minimal": "最小",
         "low": "低",
         "medium": "中",
@@ -754,7 +740,6 @@
       },
       "retires": "{{day}} に提供終了。以降は新しいモデルに切り替わります。",
       "moreModels": "その他のモデル",
-      "moreModelsDetails": "利用できるすべてのモデルを見る。",
       "pairedCleanup": "ペアリングしたパソコンの API では文章を整えられません。ローカルモデルがインストールされていれば、TalkMate はそれを使用します。",
       "onThisComputer": "このコンピュータ上",
       "fromYourSubscription": "サブスクリプションから",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "ライセンス済み",
-    "title": "コミュニティライセンス",
-    "summary": "個人でも、あらゆる規模の組織での業務でも無料で利用できます。"
+    "title": "コミュニティライセンス"
   },
   "windowControls": {
     "minimize": "最小化",

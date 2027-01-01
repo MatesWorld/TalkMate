@@ -37,7 +37,7 @@ struct SettingsView: View {
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
                         link(.apiKeys) { NavRow(icon: .lockClosed, title: "Your AI", value: savedKeys) }
                         link(.usage) { NavRow(icon: .histogram, title: "Usage") }
-                        link(.about) { NavRow(icon: .info, title: "About", value: "Version \(Self.version)") }
+                        link(.about) { NavRow(icon: .info, title: "About") }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -601,8 +601,6 @@ struct AboutView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 16)
                 .accessibilityElement(children: .combine)
-                Text("Free for personal use and for work in organisations of any size.")
-                    .font(.sans(.footnote)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 SettingsCard {
                     if let terms = Self.licenceText {
                         NavigationLink {
@@ -1147,7 +1145,6 @@ struct KeyboardSettingsView: View {
             VStack(spacing: 24) {
                 if ready {
                     SettingsCard {
-                        ReadyRow(text: "The TalkMate keyboard is ready")
                         Button { openSettings() } label: { LinkRow(title: "Open Settings", icon: .open) }
                             .buttonStyle(.plain)
                     }
@@ -1253,27 +1250,18 @@ private struct SettingToggle: View {
     var body: some View { Toggle(setting.title, isOn: $isOn) }
 }
 
-/// Adaptive touch's switch, and below it while on, what the keyboard has learned and its reset.
+/// Adaptive touch's switch, and below it while on, the reset for what the keyboard has learned.
 private struct AdaptiveTouchRows: View {
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AdaptiveTouchSettings.enabledKey, store: KeyboardPreferences.store) private var isOn = AdaptiveTouchSettings.enabledByDefault
-    @State private var status = AdaptiveTouchSettings.status
 
     var body: some View {
         Group {
             Toggle("Adaptive touch", isOn: $isOn)
             if isOn {
-                LabeledContent("Status") { Text(status).foregroundStyle(Palette.secondary) }
-                Button {
-                    AdaptiveTouchSettings.requestReset()
-                    status = AdaptiveTouchSettings.status
-                } label: { ActionRow(title: "Reset touch learning") }
+                Button { AdaptiveTouchSettings.requestReset() } label: { ActionRow(title: "Reset touch learning") }
                     .buttonStyle(.plain)
             }
         }
-        // The keyboard reports what it learned while TalkMate is in the background.
-        .onAppear { status = AdaptiveTouchSettings.status }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { status = AdaptiveTouchSettings.status } }
     }
 }
 

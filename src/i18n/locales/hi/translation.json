@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "टकराव से बचने के लिए सिस्टम सेटिंग्स → कीबोर्ड में Fn/ग्लोब कुंजी दबाने पर “कुछ न करें” चुनें।"
       },
-      "aiTextCleanupEnglishOnly": "अंग्रेज़ी के अलावा अन्य भाषाओं के डिक्टेशन छोड़ दिए जाते हैं।",
       "showDockIcon": "Dock में दिखाएँ",
       "keepRunningOnClose": "बंद करने पर भी चालू रखें",
       "automaticUpdates": "स्वचालित अपडेट",
@@ -597,62 +596,50 @@
         "view": "देखें",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "डिवाइस पर चलने वाले स्पीच रिकग्निशन मॉडल",
           "details": "Cohere Labs के Cohere Transcribe 2 और Cohere Transcribe 2 Nano। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल",
           "details": "FluidVoice का Fluid Speech Pro, जो NVIDIA Parakeet TDT 0.6B v3 और Moondream Parakeet Ultra पर बना है। CC BY 4.0 के तहत लाइसेंस प्राप्त।"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल (macOS)",
           "details": "Alibaba Cloud की Qwen टीम का Qwen3-ASR 1.7B। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन मॉडल",
           "details": "Reson8 का Rumble 2 Flash, जो Qwen3-ASR 0.6B का फ़ाइन-ट्यून है। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "MiniDictate के योगदानकर्ताओं का MiniDictate 01, जो “Superwhisper” के “S1-mini” का फ़ाइन-ट्यून है और Qwen3-0.6B पर आधारित है। S1-mini की नामकरण शर्त के साथ Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "Superwhisper का S1-mini, जो Qwen3-0.6B पर आधारित है। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "डिवाइस पर चलने वाला टेक्स्ट सुधार मॉडल",
           "details": "Promethic Labs का Emberon-2, जो Liquid AI के LFM2.5-350M का डिक्टेशन सुधार के लिए फ़ाइन-ट्यून है। LFM Open License v1.0 के तहत लाइसेंस प्राप्त।"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "डिवाइस पर चलने वाला स्पीच रिकग्निशन इंजन (macOS)",
           "details": "कॉपीराइट FluidInference के योगदानकर्ता। Apache License 2.0 के तहत लाइसेंस प्राप्त।"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "लोकल AI इन्फ़रेंस रनटाइम",
           "details": "कॉपीराइट llama.cpp के योगदानकर्ता। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "आवाज़ की गतिविधि पहचानने वाला मॉडल",
           "details": "कॉपीराइट Silero Team। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "लोकल स्पीच रिकग्निशन रनटाइम",
           "details": "कॉपीराइट transcribe.cpp के लेखक। MIT License के तहत लाइसेंस प्राप्त।"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate में इस्तेमाल हुआ ओपन-सोर्स सॉफ़्टवेयर",
           "details": "कॉपीराइट CJ Pais और योगदानकर्ता। MIT License के तहत लाइसेंस प्राप्त।",
           "button": "GitHub पर देखें"
         },
@@ -715,7 +702,6 @@
         "verbatim": "शब्दशः",
         "smart": "स्मार्ट",
         "delay": "लाइव टेक्स्ट में देरी",
-        "delayTip": "ज़्यादा रखने पर सटीकता बढ़ सकती है।",
         "minimal": "न्यूनतम",
         "low": "कम",
         "medium": "मध्यम",
@@ -754,7 +740,6 @@
       },
       "retires": "{{day}} को बंद हो जाएगा। उसके बाद आप नए मॉडल पर आ जाएँगे।",
       "moreModels": "और मॉडल",
-      "moreModelsDetails": "सभी उपलब्ध मॉडल देखें।",
       "pairedCleanup": "पेयर किए गए कंप्यूटर के API से टेक्स्ट साफ़ नहीं किया जा सकता। अगर कोई लोकल मॉडल इंस्टॉल है, तो TalkMate उसका इस्तेमाल करता है।",
       "onThisComputer": "इस कंप्यूटर पर",
       "fromYourSubscription": "आपकी सदस्यता से",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "लाइसेंस प्राप्त",
-    "title": "सामुदायिक लाइसेंस",
-    "summary": "किसी भी आकार के संगठन में निजी और पेशेवर उपयोग मुफ़्त है।"
+    "title": "सामुदायिक लाइसेंस"
   },
   "windowControls": {
     "minimize": "छोटा करें",

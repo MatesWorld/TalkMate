@@ -480,7 +480,6 @@
       "hotkey": {
         "fnHint": "Щоб уникнути конфліктів, виберіть «Системні параметри → Клавіатура → Натискання клавіші Fn/глобуса → Нічого не робити»."
       },
-      "aiTextCleanupEnglishOnly": "Пропускає диктування не англійською мовою.",
       "showDockIcon": "Показувати в Dock",
       "keepRunningOnClose": "Працювати після закриття вікна",
       "automaticUpdates": "Автоматичні оновлення",
@@ -615,62 +614,50 @@
         "view": "Показати",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Моделі розпізнавання мовлення на пристрої",
           "details": "Cohere Transcribe 2 і Cohere Transcribe 2 Nano від Cohere Labs. Ліцензія Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Модель розпізнавання мовлення на пристрої",
           "details": "Fluid Speech Pro від FluidVoice, на основі NVIDIA Parakeet TDT 0.6B v3 і Moondream Parakeet Ultra. Ліцензія CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Модель розпізнавання мовлення на пристрої (macOS)",
           "details": "Qwen3-ASR 1.7B від команди Qwen в Alibaba Cloud. Ліцензія Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Модель розпізнавання мовлення на пристрої",
           "details": "Rumble 2 Flash від Reson8, донавчена версія Qwen3-ASR 0.6B. Ліцензія Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Модель очищення тексту на пристрої",
           "details": "MiniDictate 01 від учасників MiniDictate, донавчена версія «S1-mini» від «Superwhisper» на основі Qwen3-0.6B. Ліцензія Apache 2.0 з умовою S1-mini щодо назви."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Модель очищення тексту на пристрої",
           "details": "S1-mini від Superwhisper, на основі Qwen3-0.6B. Ліцензія Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Модель очищення тексту на пристрої",
           "details": "Emberon-2 від Promethic Labs, версія LFM2.5-350M від Liquid AI, донавчена для очищення диктування. Ліцензія LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Рушій розпізнавання мовлення на пристрої (macOS)",
           "details": "© Учасники FluidInference. Ліцензія Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Середовище локального запуску ШІ-моделей",
           "details": "© Учасники llama.cpp. Ліцензія MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Модель виявлення голосу",
           "details": "© Silero Team. Ліцензія MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Середовище локального розпізнавання мовлення",
           "details": "© Автори transcribe.cpp. Ліцензія MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Відкрите ПЗ, яке використовує TalkMate",
           "details": "© CJ Pais та учасники. Ліцензія MIT.",
           "button": "Відкрити на GitHub"
         },
@@ -733,7 +720,6 @@
         "verbatim": "Дослівна",
         "smart": "Розумна",
         "delay": "Затримка тексту наживо",
-        "delayTip": "Більше: точність може бути вищою.",
         "minimal": "Мінімальний",
         "low": "Низький",
         "medium": "Середній",
@@ -772,7 +758,6 @@
       },
       "retires": "Буде вимкнена {{day}}. Після цього ви перейдете на новішу модель.",
       "moreModels": "Інші моделі",
-      "moreModelsDetails": "Перегляньте всі доступні моделі.",
       "pairedCleanup": "Очищення через API сполученого комп’ютера недоступне. TalkMate використовує локальну модель, якщо її встановлено.",
       "onThisComputer": "На цьому комп’ютері",
       "fromYourSubscription": "З вашої підписки",
@@ -1063,8 +1048,7 @@
   },
   "licence": {
     "licensed": "Ліцензовано",
-    "title": "Ліцензія спільноти",
-    "summary": "Безкоштовно для особистого й професійного використання в організаціях будь-якого розміру."
+    "title": "Ліцензія спільноти"
   },
   "windowControls": {
     "minimize": "Згорнути",

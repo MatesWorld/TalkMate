@@ -277,13 +277,7 @@ function useMoreModels(status: AiModelsStatus, shown: number, all: number) {
             },
           ]
         : [],
-    details: (
-      <ModelDetails name={t("settings.aiModels.moreModels")}>
-        <p className="m-0 text-eyebrow font-normal text-text-muted">
-          {t("settings.aiModels.moreModelsDetails")}
-        </p>
-      </ModelDetails>
-    ),
+    details: <ModelDetails name={t("settings.aiModels.moreModels")} />,
     open: () => void run(commands.openAiModelsPage()),
   };
 }

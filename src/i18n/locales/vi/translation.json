@@ -462,7 +462,6 @@
       "hotkey": {
         "fnHint": "Để tránh xung đột, hãy vào Cài đặt hệ thống → Bàn phím → Nhấn phím Fn/Quả địa cầu để → Không làm gì."
       },
-      "aiTextCleanupEnglishOnly": "Các bản đọc chính tả không phải tiếng Anh sẽ được bỏ qua.",
       "showDockIcon": "Hiện trong Dock",
       "keepRunningOnClose": "Tiếp tục chạy khi đóng cửa sổ",
       "automaticUpdates": "Cập nhật tự động",
@@ -597,62 +596,50 @@
         "view": "Xem",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Các mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Cohere Transcribe 2 và Cohere Transcribe 2 Nano của Cohere Labs. Được cấp phép theo Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Fluid Speech Pro của FluidVoice, xây dựng trên NVIDIA Parakeet TDT 0.6B v3 và Moondream Parakeet Ultra. Được cấp phép theo CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị (macOS)",
           "details": "Qwen3-ASR 1.7B của nhóm Qwen tại Alibaba Cloud. Được cấp phép theo Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Rumble 2 Flash của Reson8, bản tinh chỉnh từ Qwen3-ASR 0.6B. Được cấp phép theo Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "MiniDictate 01 của những người đóng góp cho MiniDictate, bản tinh chỉnh từ “S1-mini” của “Superwhisper”, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0 kèm điều khoản đặt tên của S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "S1-mini của Superwhisper, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "Emberon-2 của Promethic Labs, bản tinh chỉnh từ LFM2.5-350M của Liquid AI để chỉnh sửa văn bản đọc chính tả. Được cấp phép theo LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Công cụ nhận dạng giọng nói trên thiết bị (macOS)",
           "details": "Bản quyền thuộc về những người đóng góp cho FluidInference. Được cấp phép theo Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Môi trường chạy suy luận AI cục bộ",
           "details": "Bản quyền thuộc về những người đóng góp cho llama.cpp. Được cấp phép theo MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Mô hình phát hiện giọng nói",
           "details": "Bản quyền thuộc về Silero Team. Được cấp phép theo MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Môi trường chạy nhận dạng giọng nói cục bộ",
           "details": "Bản quyền thuộc về các tác giả transcribe.cpp. Được cấp phép theo MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "Phần mềm mã nguồn mở được TalkMate sử dụng",
           "details": "Bản quyền thuộc về CJ Pais và những người đóng góp. Được cấp phép theo MIT License.",
           "button": "Xem trên GitHub"
         },
@@ -715,7 +702,6 @@
         "verbatim": "Nguyên văn",
         "smart": "Thông minh",
         "delay": "Độ trễ văn bản trực tiếp",
-        "delayTip": "Cao hơn có thể chính xác hơn.",
         "minimal": "Tối thiểu",
         "low": "Thấp",
         "medium": "Trung bình",
@@ -754,7 +740,6 @@
       },
       "retires": "Ngừng hoạt động vào {{day}}. Sau đó bạn sẽ chuyển sang mô hình mới hơn.",
       "moreModels": "Thêm mô hình",
-      "moreModelsDetails": "Khám phá tất cả mô hình hiện có.",
       "pairedCleanup": "Không thể chỉnh sửa văn bản qua API của máy tính đã ghép đôi. TalkMate dùng mô hình cục bộ nếu đã cài đặt.",
       "onThisComputer": "Trên máy tính này",
       "fromYourSubscription": "Từ gói đăng ký của bạn",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "Đã kích hoạt",
-    "title": "Giấy phép cộng đồng",
-    "summary": "Miễn phí cho mục đích cá nhân và công việc tại các tổ chức ở mọi quy mô."
+    "title": "Giấy phép cộng đồng"
   },
   "windowControls": {
     "minimize": "Thu nhỏ",

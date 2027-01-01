@@ -2,7 +2,6 @@
 # it that -openScreen opens, such as settings/dictation. Add a page here when it is built.
 home
 home/keyboardSetup
-home/usage
 notes
 vocabulary
 vocabulary/editor
@@ -15,6 +14,7 @@ settings/dictation/speechModel
 settings/cleanup
 settings/cleanup/cleanupModel
 settings/keyboard
+settings/keyboard/paste
 settings/keyboardSetup
 settings/about
 settings/about/notices

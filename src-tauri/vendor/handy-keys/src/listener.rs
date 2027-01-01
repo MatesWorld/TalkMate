@@ -34,8 +34,8 @@ pub struct KeyboardListener {
     running: Arc<AtomicBool>,
     blocking_hotkeys: Option<BlockingHotkeys>,
     /// Backend-specific wakeup invoked on Drop after `running` is cleared.
-    /// macOS parks its listener thread in a CFRunLoop with no periodic
-    /// wakeups (see run_event_tap), so Drop must stop that loop explicitly.
+    /// macOS and Windows park their listener threads with no periodic
+    /// wakeups, so Drop must wake them explicitly.
     stop_wakeup: Option<Box<dyn Fn() + Send>>,
 }
 
@@ -95,12 +95,13 @@ impl KeyboardListener {
         #[cfg(target_os = "windows")]
         {
             let state = crate::platform::windows::listener::spawn(blocking_hotkeys, conditional)?;
+            let stop = state.stop;
             Ok(KeyboardListener {
                 event_receiver: state.event_receiver,
                 _thread_handle: state.thread_handle,
                 running: state.running,
                 blocking_hotkeys: state.blocking_hotkeys,
-                stop_wakeup: None,
+                stop_wakeup: Some(Box::new(move || stop.set())),
             })
         }
 
@@ -117,6 +118,12 @@ impl KeyboardListener {
                 stop_wakeup: None,
             })
         }
+    }
+
+    /// Read events on another thread while this listener stays with its owner.
+    /// The channel disconnects once dropping the listener has stopped it.
+    pub(crate) fn take_events(&mut self) -> Receiver<KeyEvent> {
+        std::mem::replace(&mut self.event_receiver, std::sync::mpsc::channel().1)
     }
 
     /// Get a reference to the blocking hotkeys set (if blocking is enabled)
@@ -161,10 +168,9 @@ impl Drop for KeyboardListener {
     fn drop(&mut self) {
         self.running.store(false, Ordering::SeqCst);
 
-        // Wake the listener thread if the backend parks it (macOS stops the
-        // tap thread's CFRunLoop). Windows/Linux event loops re-check
-        // `running` at least every ~100ms on their own, so the join below is
-        // short and shutdown is clean on all platforms.
+        // Wake the listener thread if the backend parks it. The Linux event
+        // loop re-checks `running` at least every ~100ms on its own, so the
+        // join below is short and shutdown is clean on all platforms.
         if let Some(wake) = &self.stop_wakeup {
             wake();
         }

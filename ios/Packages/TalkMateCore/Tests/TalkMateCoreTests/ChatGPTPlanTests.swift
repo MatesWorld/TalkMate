@@ -626,6 +626,21 @@ func anIDTokenThatIsNotOpenAIsForThisSignInIsRefused(_ idToken: String) {
     #expect(down.sent.count == 1 && down.saved == session())
 }
 
+@Test func writingRetriesOnlyRefusedOptionsOnTheSameAccount() throws {
+    let plan = Plan(session())
+    plan.answers = [.success((refusal("subscription_sharing_unsupported_capability", param: "service_tier"), 400)),
+                    .success((refusal("model_not_found"), 404)), .success((completed("Done."), 200))]
+    let models = [APIModel("small", "Small", fast: true), APIModel("other", "Other")]
+    let result = try plan.client.respond(models: models, instructions: "edit", input: "hello")
+    #expect(result.model == "other")
+    #expect(plan.body(0)["service_tier"] as? String == "fast")
+    #expect(plan.body(1)["service_tier"] == nil)
+    #expect(plan.body(2)["model"] as? String == "other")
+    plan.answers = [.success((refusal("subscription_sharing_usage_limit_exceeded"), 429))]
+    #expect(throws: ChatGPTFailure.usageLimit) { try plan.client.respond(models: models, instructions: "i", input: "t") }
+    #expect(plan.sent.count == 4)
+}
+
 @Test func aFieldThePlanDoesNotTakeIsLeftOutOnce() throws {
     let plan = Plan(session())
     plan.answers = [.success((refusal("subscription_sharing_unsupported_capability", param: "reasoning.effort"), 400)),

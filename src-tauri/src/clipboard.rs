@@ -15,23 +15,23 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 #[cfg(target_os = "linux")]
 use crate::utils::{is_kde_wayland, is_wayland};
 
-/// The Linux webview must be free to serve its own clipboard contents.
-/// Keep insertions in order without ever making the UI wait on the reader.
+/// AppKit needs the main thread. Elsewhere serialize pastes off the UI
+/// thread so a clipboard lock or a key hold doesn't freeze the interface.
 pub(crate) fn dispatch_insertion(
     app: &AppHandle,
     work: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let _ = app;
         queue_insertion(work)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     app.run_on_main_thread(work)
         .map_err(|error| error.to_string())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(windows, target_os = "linux"))]
 fn queue_insertion(work: impl FnOnce() + Send + 'static) -> Result<(), String> {
     use std::sync::{mpsc, LazyLock};
     type Task = Box<dyn FnOnce() + Send>;
@@ -200,7 +200,7 @@ impl LinuxRestore {
     }
 
     fn restore(self, app: &AppHandle, owner: std::sync::Weak<str>) -> Result<(), String> {
-        on_main_thread(app, move |_| {
+        on_clipboard_thread(app, move |_| {
             let board = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
             let png = gtk::TargetEntry::new("image/png", gtk::TargetFlags::empty(), 0);
             // Check on the GTK thread after any queued ownership changes.
@@ -270,7 +270,7 @@ fn offer_linux_text(
     text: &str,
 ) -> Result<std::sync::Weak<str>, String> {
     let text = std::sync::Arc::<str>::from(text);
-    on_main_thread(app, move |_| {
+    on_clipboard_thread(app, move |_| {
         let board = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
         let types = [
             "UTF8_STRING",
@@ -297,7 +297,7 @@ fn final_copy(app: &AppHandle) -> impl FnOnce(&str) -> Result<(), String> + '_ {
     #[cfg(any(windows, target_os = "macos"))]
     let before = crate::clipboard_watch::change_count();
     #[cfg(target_os = "linux")]
-    let generation = on_main_thread(app, |_| linux_change_count());
+    let generation = on_clipboard_thread(app, |_| linux_change_count());
     #[cfg(target_os = "linux")]
     let before = SavedClipboard::read(app);
     move |text| {
@@ -366,13 +366,14 @@ fn paste_via_clipboard(
     app_handle: &AppHandle,
     settings: &crate::settings::AppSettings,
     target: &crate::insertion::FocusedInsertionSnapshot,
+    generation: u64,
 ) -> Result<(), String> {
     let paste_method = &settings.paste_method;
     // The previous reliable paste may still be serving a temporary image.
     // Settle it before the fixed-delay path backs up the original copy.
     #[cfg(target_os = "macos")]
     with_enigo(app_handle, |enigo| {
-        crate::paste_tx::flush(app_handle, enigo);
+        crate::paste_tx::flush(app_handle, enigo, None);
         Ok(())
     })?;
     #[cfg(any(windows, target_os = "macos"))]
@@ -386,11 +387,15 @@ fn paste_via_clipboard(
             text,
             || app_handle.clipboard().read_text(),
             &still_ours,
-            || check_paste_target(app_handle, target),
+            || check_paste_target(app_handle, target, generation),
         )
     };
     #[cfg(not(target_os = "linux"))]
-    let check = || check_before_paste(&still_ours, || check_paste_target(app_handle, target));
+    let check = || {
+        check_before_paste(&still_ours, || {
+            check_paste_target(app_handle, target, generation)
+        })
+    };
 
     // Capture key injection errors so the original clipboard is restored before
     // propagating them to the caller.
@@ -432,7 +437,7 @@ fn prepare_legacy<'a>(
     app_handle: &'a AppHandle,
     text: &str,
 ) -> Result<(impl Fn() -> bool, impl FnOnce(bool) + 'a), String> {
-    let before = on_main_thread(app_handle, |_| linux_change_count())?;
+    let before = on_clipboard_thread(app_handle, |_| linux_change_count())?;
     let saved = SavedClipboard::read(app_handle)?;
     let prepared = LinuxRestore::prepare(&saved, || saved.unchanged(app_handle))?;
     let owner = offer_linux_text(app_handle, before, text)?;
@@ -881,13 +886,14 @@ fn paste_direct(
     text: &str,
     app_handle: &AppHandle,
     target: &crate::insertion::FocusedInsertionSnapshot,
+    generation: u64,
     #[cfg(target_os = "linux")] typing_tool: TypingTool,
 ) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if let Some(tool) = select_tool(typing_tool, false)? {
         use TypingTool::*;
         info!("Using {tool:?} for direct text input");
-        check_paste_target(app_handle, target)?;
+        check_paste_target(app_handle, target, generation)?;
         return match tool {
             Wtype => run_typing_tool("wtype", &[], text),
             Kwtype => run_typing_tool("kwtype", &[], text),
@@ -898,7 +904,7 @@ fn paste_direct(
         };
     }
     with_enigo(app_handle, |enigo| {
-        check_paste_target(app_handle, target)?;
+        check_paste_target(app_handle, target, generation)?;
         input::paste_text_direct(enigo, text)
     })
 }
@@ -922,6 +928,7 @@ pub(crate) fn after_draft(
     app: &AppHandle,
     text: &str,
     send: bool,
+    generation: u64,
     original: &crate::insertion::FocusedTextTargetIdentifier,
     confirmed: impl FnOnce() -> bool,
 ) -> Result<(), String> {
@@ -930,7 +937,14 @@ pub(crate) fn after_draft(
         .then(|| final_copy(app));
     if should_send_auto_submit(send, settings.paste_method) {
         if let Err(error) = with_enigo(app, |enigo| {
-            submit_at_target(app, enigo, settings.auto_submit_key, original, confirmed)
+            submit_at_target(
+                app,
+                enigo,
+                settings.auto_submit_key,
+                original,
+                generation,
+                confirmed,
+            )
         }) {
             log::warn!("Draft inserted, but auto-submit was skipped: {error}");
         }
@@ -942,7 +956,7 @@ pub(crate) fn after_draft(
 }
 
 /// Pastes `text` at the cursor. `send` presses the send key after it, which
-/// only a dictation asks for. Windows reliable pastes return a receipt
+/// only a dictation asks for. Reliable text pastes return a receipt
 /// for the caller to await without blocking the main thread.
 pub fn paste(
     text: String,
@@ -951,7 +965,10 @@ pub fn paste(
     target: &crate::insertion::FocusedInsertionSnapshot,
 ) -> Result<Option<crate::paste_tx::ReadReceipt>, String> {
     let settings = get_settings(&app_handle);
-    paste_with_settings(text, app_handle, send, target, settings)
+    let generation = app_handle
+        .state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>()
+        .cancel_generation();
+    paste_with_settings(text, app_handle, send, generation, target, settings)
 }
 
 fn needs_final_copy(method: PasteMethod, handling: ClipboardHandling) -> bool {
@@ -978,6 +995,7 @@ pub(crate) fn paste_with_settings(
     text: String,
     app_handle: AppHandle,
     send: bool,
+    generation: u64,
     target: &crate::insertion::FocusedInsertionSnapshot,
     settings: crate::settings::AppSettings,
 ) -> Result<Option<crate::paste_tx::ReadReceipt>, String> {
@@ -991,7 +1009,7 @@ pub(crate) fn paste_with_settings(
     );
 
     // Only the receipt-sequenced paste can tell whether the target read it.
-    let receipts = cfg!(target_os = "windows")
+    let receipts = cfg!(any(windows, target_os = "macos"))
         && settings.reliable_paste
         && matches!(
             paste_method,
@@ -1014,6 +1032,7 @@ pub(crate) fn paste_with_settings(
                 &text,
                 &app_handle,
                 target,
+                generation,
                 #[cfg(target_os = "linux")]
                 settings.typing_tool,
             )?;
@@ -1033,6 +1052,7 @@ pub(crate) fn paste_with_settings(
                         &paste_method,
                         enigo,
                         send,
+                        generation,
                         settings.auto_submit_key,
                         settings.clipboard_handling,
                         target,
@@ -1049,7 +1069,7 @@ pub(crate) fn paste_with_settings(
                     }
                 }
             }
-            paste_via_clipboard(&text, &app_handle, &settings, target)?
+            paste_via_clipboard(&text, &app_handle, &settings, target, generation)?
         }
         PasteMethod::ExternalScript => {
             let script_path = settings
@@ -1057,7 +1077,7 @@ pub(crate) fn paste_with_settings(
                 .as_ref()
                 .filter(|p| !p.is_empty())
                 .ok_or("External script path is not configured")?;
-            check_paste_target(&app_handle, target)?;
+            check_paste_target(&app_handle, target, generation)?;
             paste_via_external_script(&text, script_path)?;
         }
     }
@@ -1070,6 +1090,7 @@ pub(crate) fn paste_with_settings(
                 enigo,
                 settings.auto_submit_key,
                 &target.target_identifier,
+                generation,
                 || true,
             )
         }) {
@@ -1123,11 +1144,12 @@ fn verified_target(
 
 /// Check the field type again after the paste delay. Native editors can
 /// become digits-only without changing their accessibility identifier.
-fn same_paste_target(
+pub(crate) fn same_paste_target(
     focused: &crate::insertion::FocusedInsertionSnapshot,
     expected: &crate::insertion::FocusedInsertionSnapshot,
 ) -> bool {
-    !focused.secure
+    !expected.secure
+        && !focused.secure
         && focused.target_identifier == expected.target_identifier
         && focused.numeric == expected.numeric
         // Only the receipt-backed path accepts an initially unverified editor.
@@ -1137,11 +1159,19 @@ fn same_paste_target(
 pub(crate) fn check_paste_target(
     app: &AppHandle,
     expected: &crate::insertion::FocusedInsertionSnapshot,
+    generation: u64,
 ) -> Result<(), String> {
     let focused = app
         .state::<std::sync::Arc<crate::insertion::FocusedInsertionService>>()
-        .capture(false)
+        .target()
         .map_err(|error| error.to_string())?;
+    // Both the clipboard lock and the field lookup can outlast Escape.
+    if app
+        .state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>()
+        .was_cancelled_since(generation)
+    {
+        return Err("The paste was cancelled".into());
+    }
     if !focused
         .as_ref()
         .is_some_and(|now| same_paste_target(now, expected))
@@ -1156,14 +1186,17 @@ pub(crate) fn submit_at_target(
     enigo: &mut Enigo,
     key: AutoSubmitKey,
     expected: &crate::insertion::FocusedTextTargetIdentifier,
+    generation: u64,
     confirmed: impl FnOnce() -> bool,
 ) -> Result<(), String> {
+    let recording = app.state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>();
     submit_if_current(
         expected,
         confirmed,
+        || !recording.was_cancelled_since(generation),
         || {
             app.state::<std::sync::Arc<crate::insertion::FocusedInsertionService>>()
-                .capture(false)
+                .target()
                 .map_err(|error| error.to_string())
         },
         || {
@@ -1178,15 +1211,20 @@ pub(crate) fn submit_at_target(
 fn submit_if_current(
     expected: &crate::insertion::FocusedTextTargetIdentifier,
     confirmed: impl FnOnce() -> bool,
+    current: impl Fn() -> bool,
     capture: impl FnOnce() -> Result<Option<crate::insertion::FocusedInsertionSnapshot>, String>,
     send: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     // The final draft read can return matching text after focus has moved.
     // Capture the keyboard destination only once that read is complete.
-    if !confirmed() {
+    if !current() || !confirmed() {
         return Ok(());
     }
     verified_target(capture()?, expected)?;
+    // Looking up the focused field can block past a cancellation or new start.
+    if !current() {
+        return Ok(());
+    }
     send()
 }
 
@@ -1252,9 +1290,15 @@ fn wait_for_paste_modifiers() -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `f` on the main thread and waits for it. GTK publishes there,
-/// while Linux clipboard reads remain on the insertion worker.
-fn on_main_thread<T: Send + 'static>(
+/// AppKit and GTK publish on the main thread. Windows uses the caller's
+/// worker so a competing clipboard reader cannot block the UI.
+#[cfg(windows)]
+fn on_clipboard_thread<T>(app: &AppHandle, f: impl FnOnce(&AppHandle) -> T) -> Result<T, String> {
+    Ok(f(app))
+}
+
+#[cfg(not(windows))]
+fn on_clipboard_thread<T: Send + 'static>(
     app_handle: &AppHandle,
     f: impl FnOnce(&AppHandle) -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -1270,7 +1314,7 @@ fn on_main_thread<T: Send + 'static>(
         .map_err(|_| "The paste did not run on the main thread".to_string())
 }
 
-/// Waits for a Windows paste to report whether the target read it.
+/// Waits for a text paste to report whether the target read it.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn wait_for_read(mut receipt: crate::paste_tx::ReadReceipt) -> Result<(), String> {
     use tokio::sync::oneshot::error::TryRecvError;
@@ -1360,7 +1404,7 @@ impl DrawTarget {
     pub fn capture(app: &AppHandle) -> Self {
         Self::from_capture(
             app.state::<std::sync::Arc<crate::insertion::FocusedInsertionService>>()
-                .capture(false),
+                .target(),
         )
     }
 
@@ -1378,33 +1422,27 @@ impl DrawTarget {
 }
 
 /// The user explicitly pressed Paste. If the app is not a text editor,
-/// or ignored the first picture, let it choose from the original formats.
+/// or disabled Paste for a picture, let it choose from the original formats.
 /// Never replay after a partial paste or a change of destination.
 #[cfg(any(target_os = "macos", windows))]
 fn paste_original_copy(
     app: &AppHandle,
     current: Current,
     target: DrawTarget,
-    unread: Option<std::sync::Arc<std::sync::Mutex<crate::paste_tx::TxState>>>,
 ) -> Result<(), String> {
     if !target.allows_native_paste() {
         return Err("The paste destination could not be verified".into());
     }
     wait_for_paste_modifiers()?;
-    on_main_thread(app, move |app| {
+    on_clipboard_thread(app, move |app| {
         if !current.valid(app) {
             return Err("The paste was cancelled".into());
         }
-        with_enigo(app, |enigo| {
-            if let Some(state) = unread {
-                crate::paste_tx::confirm_unread_after_flush(&state, || {
-                    crate::paste_tx::flush(app, enigo);
-                })?;
-            }
+        with_enigo(app, |_| {
             if DrawTarget::capture(app) != target || !current.valid(app) {
                 return Err("The paste destination changed".into());
             }
-            crate::paste_tx::send_chord(enigo, &PasteMethod::CtrlV)
+            input::send_paste(&PasteMethod::CtrlV)
         })
     })?
 }
@@ -1432,7 +1470,7 @@ pub(crate) fn paste_with_screenshots(
     let stopped = |reason: String| PartialPaste { pasted: 0, reason };
     let DrawTarget::Field(target) = target else {
         return if current.copy.is_some() {
-            paste_original_copy(app, current, target, None).map_err(stopped)
+            paste_original_copy(app, current, target).map_err(stopped)
         } else {
             Err(stopped("No text field is focused".into()))
         };
@@ -1456,7 +1494,7 @@ pub(crate) fn paste_with_screenshots(
     } else {
         image_paste_method(paste_method).map_err(|reason| stopped(reason.into()))?
     };
-    let mut first_unread = None;
+    let mut replay_original = false;
     let paste_image = |index: usize| -> Result<(), String> {
         let number = index + 1;
         let image = std::fs::read(&images[index])
@@ -1465,15 +1503,31 @@ pub(crate) fn paste_with_screenshots(
         wait_for_paste_modifiers()?;
         let expected = target.clone();
         let check = current.clone();
-        let (state, sent) = on_main_thread(app, move |app| {
+        let (state, sent) = on_clipboard_thread(app, move |app| {
             paste_screenshot(app, image, image_method, &expected, &check)
         })
         .and_then(|pasted| pasted)?;
         // A plain text field ignores images.
-        if !sent || !crate::paste_tx::wait_for_step(&state, crate::paste_tx::IMAGE_READ_WAIT)? {
-            if index == 0 {
-                first_unread = Some(state);
-            }
+        let read = if sent {
+            crate::paste_tx::wait_for_step(&state)
+        } else {
+            Ok(false)
+        };
+        // A quiet clipboard does not mean restoration has completed. Finish
+        // this image before loading another, waiting on keys or offering Copy.
+        let replay = index == 0 && current.copy.is_some() && !sent;
+        on_clipboard_thread(app, move |app| {
+            with_enigo(app, |enigo| {
+                let mut restore = || crate::paste_tx::flush(app, enigo, Some(&state));
+                if replay {
+                    return crate::paste_tx::confirm_unread_after_flush(&state, restore);
+                }
+                restore();
+                Ok(())
+            })
+        })??;
+        if !read? {
+            replay_original = replay;
             return Err(format!("Screenshot {number} was not read"));
         }
         info!("Pasted screenshot {number} of {}", images.len());
@@ -1481,27 +1535,22 @@ pub(crate) fn paste_with_screenshots(
     };
     let paste_text = |send: bool| -> Result<(), String> {
         wait_for_paste_modifiers()?;
-        let after_screenshot = !images.is_empty();
         let check = current.clone();
         let expected = target.clone();
-        let receipt = on_main_thread(app, move |app| {
-            if after_screenshot {
-                if !check.valid(app) {
-                    return Err("The paste was cancelled".into());
-                }
-                // An image-only clipboard can disable Paste in a Mac terminal.
-                // Restore before checking whether the field accepts text.
-                with_enigo(app, |enigo| {
-                    crate::paste_tx::flush(app, enigo);
-                    Ok(())
-                })?;
-            }
+        let receipt = on_clipboard_thread(app, move |app| {
             let target = capture_draw_target(app, &expected, &check)?;
             if text.is_empty() {
                 // Only the screenshots: send once they are all in.
                 if send && paste_method != PasteMethod::None {
                     with_enigo(app, |enigo| {
-                        submit_at_target(app, enigo, settings.auto_submit_key, &expected, || true)
+                        submit_at_target(
+                            app,
+                            enigo,
+                            settings.auto_submit_key,
+                            &expected,
+                            check.generation,
+                            || true,
+                        )
                     })?;
                 }
                 return Ok(None);
@@ -1513,7 +1562,7 @@ pub(crate) fn paste_with_screenshots(
                     .prepare_dictation(&text, &text)
                     .ok_or("Could not read a number")?
             };
-            paste_with_settings(text, app.clone(), send, &target, settings)
+            paste_with_settings(text, app.clone(), send, check.generation, &target, settings)
         })
         .and_then(|pasted| pasted)?;
         match receipt {
@@ -1522,9 +1571,8 @@ pub(crate) fn paste_with_screenshots(
         }
     };
     let result = paste_in_order(images.len(), send, paste_image, paste_text);
-    if first_unread.is_some() && current.copy.is_some() {
-        return paste_original_copy(app, current, DrawTarget::Field(target), first_unread)
-            .map_err(stopped);
+    if replay_original {
+        return paste_original_copy(app, current, DrawTarget::Field(target)).map_err(stopped);
     }
     result
 }
@@ -1714,6 +1762,26 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
     }
 
     #[test]
+    fn a_new_dictation_before_or_during_focus_verification_prevents_enter() {
+        let original = focused(7).target_identifier;
+        for active in [false, true] {
+            let current = Cell::new(active);
+            submit_if_current(
+                &original,
+                || true,
+                || current.get(),
+                || {
+                    assert!(active);
+                    current.set(false);
+                    Ok(Some(focused(7)))
+                },
+                || panic!("sent Enter for an expired dictation"),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
     fn matching_draft_text_cannot_send_enter_if_focus_moves_during_the_read() {
         let original = focused(7).target_identifier;
         for moved in [false, true] {
@@ -1727,6 +1795,7 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
                     }
                     true
                 },
+                || true,
                 || {
                     let mut now = focused(7);
                     now.target_identifier.element_identifier = vec![field.get()];
@@ -1743,6 +1812,7 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
         submit_if_current(
             &original,
             || false,
+            || true,
             || panic!("draft changed"),
             || panic!("sent Enter"),
         )
@@ -2037,8 +2107,8 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
-    fn linux_insertion_leaves_the_caller_free_to_serve_the_clipboard() {
+    #[cfg(any(windows, target_os = "linux"))]
+    fn queued_insertion_leaves_the_caller_free_to_serve_the_clipboard() {
         use std::sync::mpsc;
         let caller = std::thread::current().id();
         let (serve, request) = mpsc::channel();

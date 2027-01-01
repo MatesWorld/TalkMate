@@ -216,6 +216,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         }),
         Some(paired_computer::Pairing::file(&app_data_dir)),
     ));
+    server_link.set_writing_provider(settings::writing_provider(app_handle));
     server_link.on_usage(usage::recorder(history_manager.clone(), app_handle.clone()));
     let talkmate_asr = Arc::new(TalkMateAsr::new(Arc::clone(&server_link)));
 
@@ -275,6 +276,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         move || {
             model_readiness::server_changed(&app);
             commands::ai_models::show_status(&app);
+            write::sync_availability(&app);
         }
     });
 
@@ -543,7 +545,6 @@ pub fn run(cli_args: CliArgs) {
             commands::reveal_overlay,
             commands::set_bar_layout,
             commands::set_bar_toast_shown,
-            commands::toggle_transcription,
             commands::open_new_voice_shortcut,
             commands::dismiss_overlay_presentation,
             commands::arm_failure_toast_shortcut,
@@ -1059,7 +1060,7 @@ fn desktop_window_permissions() {
     for (window, needed) in [
         ("main", "copy_screenshot"),
         ("setup", "set_onboarding_practice"),
-        ("recording_overlay", "toggle_transcription"),
+        ("recording_overlay", "set_bar_layout"),
         ("write_editor", "write_submit"),
         ("bar_toast", "set_bar_toast_shown"),
         ("draw-screen-0", "draw_stroke"),

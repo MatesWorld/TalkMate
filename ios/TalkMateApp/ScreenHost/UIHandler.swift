@@ -22,6 +22,7 @@ final class UIHandler {
             } else {
                 UIPasteboard.general.string = copy.text
             }
+            KeyboardPreferences.clipboard.markOwnedCopy()
         }
         handlers.run(.hapticsPlay) { (request: Wire.HapticRequest) in
             switch request.kind {

@@ -21,6 +21,7 @@ const DEFAULT_HISTORY_PAGE: usize = 50;
 const MAX_HISTORY_PAGE: usize = 100;
 const RECORDING_CLEANUP_INTERVAL: std::time::Duration =
     std::time::Duration::from_secs(24 * 60 * 60);
+const RECORDING_CLEANUP_BATCH: usize = 100;
 
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
@@ -501,15 +502,13 @@ impl HistoryManager {
     }
 
     /// One cleanup pass against the current retention setting. Also run when
-    /// that setting changes.
+    /// that setting changes. It is not a pending save, so quitting and pasting
+    /// the last dictation don't wait for it: a pass cut short is finished by
+    /// the one at the next start.
     pub async fn run_recording_cleanup(self: &Arc<Self>) {
         let worker = Arc::clone(self);
-        let pending = self.begin_save();
-        match tauri::async_runtime::spawn_blocking(move || {
-            let _pending = pending;
-            worker.cleanup_expired_recordings()
-        })
-        .await
+        match tauri::async_runtime::spawn_blocking(move || worker.cleanup_expired_recordings())
+            .await
         {
             Ok(Ok(())) => {}
             Ok(Err(error)) => error!("Recording cleanup failed: {error:#}"),
@@ -522,24 +521,22 @@ impl HistoryManager {
         let Some(max_age) = retention.max_age_seconds() else {
             return Ok(());
         };
-        // Serialize with transcript writes and their events so a retry cannot
-        // restore an expired filename in an open history view.
-        let _history_write = self.stats.lock().unwrap_or_else(|error| error.into_inner());
-        let mut conn = self.get_connection()?;
-        let ids = expire_recordings(
-            &mut conn,
+        expire_recordings(
+            &mut self.get_connection()?,
             &self.recordings_dir()?,
             Utc::now().timestamp() - max_age,
-        )?;
-        if !ids.is_empty() {
-            info!("Removed {} recordings older than {retention:?}", ids.len());
-            if let Err(error) =
-                (HistoryUpdatePayload::RecordingsExpired { ids }).emit(&self.app_handle)
-            {
-                error!("Failed to emit recording expiration: {error}");
-            }
-        }
-        Ok(())
+            &self.stats,
+            // Changing the setting starts a pass of its own.
+            || crate::settings::get_settings(&self.app_handle).recording_retention == retention,
+            |ids| {
+                info!("Removed {} recordings older than {retention:?}", ids.len());
+                if let Err(error) =
+                    (HistoryUpdatePayload::RecordingsExpired { ids }).emit(&self.app_handle)
+                {
+                    error!("Failed to emit recording expiration: {error}");
+                }
+            },
+        )
     }
 
     /// Store the recording independently of recognition so failures remain playable.
@@ -1169,34 +1166,63 @@ fn apply_synced(
 
 /// Delete audio recorded at or before `cutoff`, keeping transcript rows intact.
 /// Failed file deletions retain their reference for the next cleanup pass;
-/// already-missing files can be cleared immediately.
-fn expire_recordings(conn: &mut Connection, directory: &Path, cutoff: i64) -> Result<Vec<i64>> {
-    let transaction = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let recordings = {
-        let mut statement = transaction.prepare(
+/// already-missing files can be cleared immediately, which also finishes a pass
+/// that stopped between deleting files and updating their rows.
+///
+/// A finishing dictation needs `history_write` and the database before it can
+/// paste, so files are deleted while holding neither. `still_due` is asked
+/// before each batch, and `expired` gets the ids of each batch.
+fn expire_recordings<T>(
+    conn: &mut Connection,
+    directory: &Path,
+    cutoff: i64,
+    history_write: &Mutex<T>,
+    still_due: impl Fn() -> bool,
+    mut expired: impl FnMut(Vec<i64>),
+) -> Result<()> {
+    let recordings = conn
+        .prepare(
             "SELECT id, file_name FROM transcription_history WHERE timestamp <= ?1 AND file_name != ''",
-        )?;
-        let rows = statement
-            .query_map(params![cutoff], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        rows
-    };
-    let mut expired = Vec::new();
-    for (id, filename) in recordings {
-        if let Err(error) = remove_recording(directory, &filename) {
-            error!("Recording cleanup failed: history_id={id}, reason={error}");
-            continue;
+        )?
+        .query_map(params![cutoff], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for batch in recordings.chunks(RECORDING_CLEANUP_BATCH) {
+        if !still_due() {
+            break;
         }
-        transaction.execute(
-            "UPDATE transcription_history SET file_name = '' WHERE id = ?1",
-            params![id],
-        )?;
-        expired.push(id);
+        let mut removed = Vec::new();
+        for (id, filename) in batch {
+            match remove_recording(directory, filename) {
+                Ok(()) => removed.push((id, filename)),
+                Err(error) => error!("Recording cleanup failed: history_id={id}, reason={error}"),
+            }
+        }
+        // Serialize with transcript writes and their events so a retry cannot
+        // restore an expired filename in an open history view.
+        let _history_write = history_write
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let transaction =
+            conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut ids = Vec::new();
+        for (id, filename) in removed {
+            // The row may have been deleted since it was listed.
+            if transaction.execute(
+                "UPDATE transcription_history SET file_name = '' WHERE id = ?1 AND file_name = ?2",
+                params![id, filename],
+            )? == 1
+            {
+                ids.push(*id);
+            }
+        }
+        transaction.commit()?;
+        if !ids.is_empty() {
+            expired(ids);
+        }
     }
-    transaction.commit()?;
-    Ok(expired)
+    Ok(())
 }
 
 /// Files of the newest `limit` entries with both audio and a transcript,
@@ -1787,6 +1813,107 @@ mod tests {
         );
     }
 
+    fn expire_all(conn: &mut Connection, directory: &Path, cutoff: i64) -> Result<Vec<i64>> {
+        let mut all = Vec::new();
+        expire_recordings(
+            conn,
+            directory,
+            cutoff,
+            &Mutex::new(()),
+            || true,
+            |ids| all.extend(ids),
+        )?;
+        Ok(all)
+    }
+
+    #[test]
+    fn a_dictation_can_be_saved_while_old_recordings_are_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let open = || Connection::open(folder.path().join("history.db")).unwrap();
+        let mut conn = open();
+        migrate_to_latest(&mut conn).unwrap();
+        let recording = |timestamp: i64| folder.path().join(format!("talkmate-{timestamp}.wav"));
+        for timestamp in [100, 200, 300] {
+            insert_entry(&conn, timestamp, "old", None);
+            std::fs::write(recording(timestamp), b"audio").unwrap();
+        }
+
+        let history_write = Mutex::new(());
+        let saving = history_write.lock().unwrap();
+        std::thread::scope(|scope| {
+            let cleanup = scope.spawn(|| {
+                let mut ids = Vec::new();
+                expire_recordings(
+                    &mut open(),
+                    folder.path(),
+                    1_000,
+                    &history_write,
+                    || true,
+                    |batch| ids.extend(batch),
+                )
+                .unwrap();
+                ids
+            });
+            // The files go although a dictation holds the lock, and the
+            // database takes its write.
+            let started = std::time::Instant::now();
+            while [100, 200, 300].iter().any(|&t| recording(t).exists()) {
+                assert!(started.elapsed().as_secs() < 10, "cleanup needs the lock");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+            insert_entry(&conn, 2_000, "new", None);
+            // A dictation deleted in between is not reported.
+            conn.execute("DELETE FROM transcription_history WHERE id = 2", [])
+                .unwrap();
+            drop(saving);
+            assert_eq!(cleanup.join().unwrap(), vec![1, 3]);
+        });
+        let names: Vec<String> = conn
+            .prepare("SELECT file_name FROM transcription_history ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(names, ["", "", "talkmate-2000.wav"]);
+    }
+
+    #[test]
+    fn recording_expiry_stops_when_the_setting_changes() {
+        let mut conn = setup_conn();
+        let folder = tempfile::tempdir().unwrap();
+        let count = RECORDING_CLEANUP_BATCH as i64 + 1;
+        for timestamp in 1..=count {
+            insert_entry(&conn, timestamp, "old", None);
+            std::fs::write(
+                folder.path().join(format!("talkmate-{timestamp}.wav")),
+                b"audio",
+            )
+            .unwrap();
+        }
+        let batches = std::cell::Cell::new(0);
+        expire_recordings(
+            &mut conn,
+            folder.path(),
+            count,
+            &Mutex::new(()),
+            || batches.get() == 0,
+            |ids| {
+                assert_eq!(ids.len(), RECORDING_CLEANUP_BATCH);
+                batches.set(batches.get() + 1);
+            },
+        )
+        .unwrap();
+        assert!(folder.path().join(format!("talkmate-{count}.wav")).exists());
+        // Files deleted without their rows being updated, as after a crash.
+        std::fs::remove_file(folder.path().join(format!("talkmate-{count}.wav"))).unwrap();
+        assert_eq!(
+            expire_all(&mut conn, folder.path(), count).unwrap(),
+            [count]
+        );
+    }
+
     #[test]
     fn recording_expiry_removes_only_audio_at_or_before_the_cutoff() {
         let mut conn = setup_conn();
@@ -1820,7 +1947,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            expire_recordings(&mut conn, directory.path(), cutoff).unwrap(),
+            expire_all(&mut conn, directory.path(), cutoff).unwrap(),
             vec![1, 2]
         );
         let first = conn
@@ -1855,7 +1982,7 @@ mod tests {
             .unwrap(),
             3
         );
-        assert!(expire_recordings(&mut conn, directory.path(), cutoff)
+        assert!(expire_all(&mut conn, directory.path(), cutoff)
             .unwrap()
             .is_empty());
     }
@@ -1894,7 +2021,7 @@ mod tests {
         .unwrap();
         // The missing second file is cleaned up even though the first fails.
         assert_eq!(
-            expire_recordings(&mut conn, &directory, 1_000_000).unwrap(),
+            expire_all(&mut conn, &directory, 1_000_000).unwrap(),
             vec![2]
         );
         assert_eq!(
@@ -1910,7 +2037,7 @@ mod tests {
         std::fs::remove_dir(directory.join("talkmate-100.wav")).unwrap();
         std::fs::write(directory.join("talkmate-100.wav"), b"audio").unwrap();
         assert_eq!(
-            expire_recordings(&mut conn, &directory, 1_000_000).unwrap(),
+            expire_all(&mut conn, &directory, 1_000_000).unwrap(),
             vec![1]
         );
         assert!(!directory.join("talkmate-100.wav").exists());

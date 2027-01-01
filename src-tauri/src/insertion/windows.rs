@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use log::debug;
-use windows::core::{Error as WindowsError, HRESULT};
+use windows::core::{Error as WindowsError, IUnknown, HRESULT};
 use windows::Win32::Foundation::{
     RPC_E_CALL_REJECTED, RPC_E_DISCONNECTED, RPC_E_SERVERCALL_RETRYLATER, RPC_S_CALLPENDING,
 };
@@ -16,6 +16,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetDim, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
 };
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomationElement, IUIAutomationTextEditPattern,
     IUIAutomationTextPattern, IUIAutomationTextRange, IUIAutomationValuePattern,
@@ -29,9 +30,11 @@ use windows::Win32::UI::Accessibility::{
     UIA_SpinnerControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabControlTypeId,
     UIA_TabItemControlTypeId, UIA_TextControlTypeId, UIA_TextEditPatternId, UIA_TextPatternId,
     UIA_TitleBarControlTypeId, UIA_ToolBarControlTypeId, UIA_TreeControlTypeId,
-    UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_E_ELEMENTNOTAVAILABLE,
+    UIA_TreeItemControlTypeId, UIA_ValuePatternId, UiaGetReservedMixedAttributeValue,
+    UIA_E_ELEMENTNOTAVAILABLE,
 };
 
+use super::service::Capture;
 use super::{
     CorrectionObservationValue, FocusedInsertionSnapshot, FocusedTextContext, FocusedTextSelection,
     FocusedTextTargetIdentifier, ReadOnlySelection, READ_ONLY_SELECTION_LIMIT,
@@ -87,12 +90,9 @@ impl WindowsAutomationWorker {
         }
     }
 
-    pub fn capture(&self, with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-        self.request(|reply| WorkerRequest::Capture {
-            with_destination,
-            reply,
-        })?
-        .into_snapshot()
+    pub(super) fn capture(&self, capture: Capture) -> Result<Option<FocusedInsertionSnapshot>> {
+        self.request(|reply| WorkerRequest::Capture { capture, reply })?
+            .into_snapshot()
     }
 
     pub(super) fn draft_editor(
@@ -169,7 +169,7 @@ enum WorkerRequest {
         reply: SyncSender<Result<Option<isize>>>,
     },
     Capture {
-        with_destination: bool,
+        capture: Capture,
         reply: SyncSender<Result<CaptureOutcome>>,
     },
     ObservationValue {
@@ -181,16 +181,37 @@ enum WorkerRequest {
     },
 }
 
-fn run_worker(receiver: Receiver<WorkerRequest>) {
-    struct ComGuard(bool);
-    impl Drop for ComGuard {
-        fn drop(&mut self) {
-            if self.0 {
-                unsafe { CoUninitialize() };
-            }
+struct ComGuard(bool);
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
         }
     }
+}
 
+/// Sample only the focused element on the shortcut coordinator. The regular
+/// UIA worker may still be busy, so never queue or retry this identity read.
+pub(super) fn stop_field() -> Option<FocusedTextTargetIdentifier> {
+    use windows::core::Interface;
+    use windows::Win32::UI::Accessibility::IUIAutomation2;
+    unsafe {
+        let _guard = ComGuard(CoInitializeEx(None, COINIT_MULTITHREADED).is_ok());
+        let automation: IUIAutomation =
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok()?;
+        let client = automation.cast::<IUIAutomation2>().ok()?;
+        client.SetConnectionTimeout(50).ok()?;
+        client.SetTransactionTimeout(50).ok()?;
+        let field = automation.GetFocusedElement().ok()?;
+        if field.CurrentIsPassword().ok()?.as_bool() || !field.CurrentIsEnabled().ok()?.as_bool() {
+            return None;
+        }
+        target_identifier(&field).ok()
+    }
+}
+
+fn run_worker(receiver: Receiver<WorkerRequest>) {
     let com_result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
         .ok()
         .context("initialize Windows UI Automation MTA");
@@ -217,12 +238,9 @@ fn run_worker(receiver: Receiver<WorkerRequest>) {
                 });
                 let _ = reply.send(result);
             }
-            WorkerRequest::Capture {
-                with_destination,
-                reply,
-            } => {
+            WorkerRequest::Capture { capture, reply } => {
                 let result = worker_automation(&automation)
-                    .and_then(|uia| with_capture_retry(|| capture_with(uia, with_destination)));
+                    .and_then(|uia| with_capture_retry(|| capture_with(uia, capture)));
                 let _ = reply.send(result);
             }
             WorkerRequest::ObservationValue { expected, reply } => {
@@ -333,7 +351,7 @@ impl CaptureOutcome {
     }
 }
 
-fn capture_with(automation: &IUIAutomation, with_destination: bool) -> Result<CaptureOutcome> {
+fn capture_with(automation: &IUIAutomation, capture: Capture) -> Result<CaptureOutcome> {
     unsafe {
         let focused = automation
             .GetFocusedElement()
@@ -361,7 +379,7 @@ fn capture_with(automation: &IUIAutomation, with_destination: bool) -> Result<Ca
         }
         let target = resolve_paste_target(automation, focused.clone())?;
         super::while_focused(
-            || capture_focused(automation, &focused, &target, snapshot, with_destination),
+            || capture_focused(automation, &focused, &target, snapshot, capture),
             || {
                 let now = automation.GetFocusedElement()?;
                 Ok(still_public(&target, &now, |element| {
@@ -394,7 +412,7 @@ fn capture_focused(
     focused: &IUIAutomationElement,
     target: &PasteTarget<IUIAutomationElement>,
     mut snapshot: FocusedInsertionSnapshot,
-    with_destination: bool,
+    capture: Capture,
 ) -> Result<CaptureOutcome> {
     unsafe {
         // Keep the actual focused element's identity for correction tracking.
@@ -420,7 +438,7 @@ fn capture_focused(
         // A focused child may belong to a protected editor. Check this outside
         // optional text capture so a provider error cannot permit a paste.
         snapshot.secure |= editor.CurrentIsPassword()?.as_bool();
-        if with_destination && !snapshot.secure {
+        if capture == Capture::TextAndDestination && !snapshot.secure {
             let process = snapshot.target_identifier.process_identifier;
             snapshot.destination = destination::read(automation, focused, process);
         }
@@ -428,6 +446,9 @@ fn capture_focused(
         // surrounding document for cleanup, formatting or correction.
         if !snapshot.secure && !snapshot.unverified {
             snapshot.numeric = numeric_input(editor);
+            if capture == Capture::Target {
+                return Ok(CaptureOutcome::Captured(snapshot));
+            }
             let text = (|| {
                 let pattern =
                     editor.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
@@ -747,23 +768,35 @@ unsafe fn text_input_eligibility(element: &IUIAutomationElement) -> Result<TextI
     let supports_text_edit = element
         .GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)
         .is_ok();
-    let text_is_read_only = element
+    let read_only_attribute = element
         .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
         .ok()
         .and_then(|pattern| pattern.DocumentRange().ok())
-        .and_then(|range| range.GetAttributeValue(UIA_IsReadOnlyAttributeId).ok())
-        .and_then(|value| bool::try_from(&value).ok());
+        .and_then(|range| range.GetAttributeValue(UIA_IsReadOnlyAttributeId).ok());
+    let text_is_read_only = read_only_attribute
+        .as_ref()
+        .and_then(|value| bool::try_from(value).ok());
     let value_is_read_only = element
         .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
         .ok()
         .and_then(|pattern| pattern.CurrentIsReadOnly().ok())
         .map(|value| value.as_bool());
-    let eligibility = classify_text_input(
-        control_type,
-        supports_text_edit,
-        text_is_read_only,
-        value_is_read_only,
-    );
+    // Chromium can expose a whole page as the focus, with a read-only URL
+    // and a mix of writable and read-only text. The page can route Ctrl+V
+    // itself. Mixed is distinct from a missing or unsupported attribute.
+    let eligibility = if control_type == Some(UIA_DocumentControlTypeId.0)
+        && value_is_read_only == Some(true)
+        && read_only_attribute.as_ref().is_some_and(is_mixed_attribute)
+    {
+        TextInputEligibility::Document
+    } else {
+        classify_text_input(
+            control_type,
+            supports_text_edit,
+            text_is_read_only,
+            value_is_read_only,
+        )
+    };
     // Metadata only: never log the field's name, value, selection or page text.
     debug!(
         "Focused target candidate: control_type={control_type:?} enabled=true \
@@ -771,6 +804,12 @@ unsafe fn text_input_eligibility(element: &IUIAutomationElement) -> Result<TextI
          value_read_only={value_is_read_only:?} eligibility={eligibility:?}"
     );
     Ok(eligibility)
+}
+
+fn is_mixed_attribute(value: &VARIANT) -> bool {
+    IUnknown::try_from(value).is_ok_and(|object| unsafe {
+        UiaGetReservedMixedAttributeValue().is_ok_and(|mixed| mixed == object)
+    })
 }
 
 /// Whether an enabled element takes text, refuses it, or says neither.
@@ -1220,6 +1259,23 @@ mod tests {
             None,
             None,
         ));
+    }
+
+    #[test]
+    fn windows_distinguishes_mixed_document_text_from_an_unknown_attribute() {
+        use windows::Win32::UI::Accessibility::UiaGetReservedNotSupportedValue;
+
+        let mixed = unsafe { UiaGetReservedMixedAttributeValue().unwrap() };
+        let missing = unsafe { UiaGetReservedNotSupportedValue().unwrap() };
+        assert!(is_mixed_attribute(&VARIANT::from(mixed)));
+        for other in [
+            VARIANT::from(missing),
+            true.into(),
+            false.into(),
+            VARIANT::default(),
+        ] {
+            assert!(!is_mixed_attribute(&other));
+        }
     }
 
     #[test]

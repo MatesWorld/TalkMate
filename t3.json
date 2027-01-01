@@ -41,6 +41,13 @@
       "command": "bun run dev:device",
       "icon": "build",
       "runOnWorktreeCreate": false
+    },
+    {
+      "name": "Create private install link",
+      "command": "bun run dev:device:link",
+      "icon": "build",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
     }
   ]
 }

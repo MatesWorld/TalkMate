@@ -12,14 +12,15 @@
 //! │   Main Thread   │ ───────────────▶ │   Manager Thread     │
 //! │                 │   (via channel)   │                      │
 //! │ - register()    │                   │ - owns HotkeyManager │
-//! │ - unregister()  │                   │ - polls for events   │
+//! │ - unregister()  │                   │ - waits for events   │
 //! └─────────────────┘                   │ - dispatches actions │
 //!                                       └──────────────────────┘
 //! ```
 //!
 //! This design ensures thread-safety since `HotkeyManager` is only accessed
 //! from a single thread. Commands (register/unregister) are sent via an mpsc
-//! channel and responses are synchronously awaited.
+//! channel and responses are synchronously awaited. Shortcut events arrive on
+//! the same channel, so the thread sleeps until there is something to do.
 //!
 //! ## Recording Mode
 //!
@@ -27,7 +28,7 @@
 //! polled from a dedicated recording thread. Events are emitted to the frontend
 //! via Tauri's event system.
 
-use handy_keys::{Hotkey, HotkeyId, HotkeyManager, HotkeyState, KeyboardListener};
+use handy_keys::{Hotkey, HotkeyEvent, HotkeyId, HotkeyManager, HotkeyState, KeyboardListener};
 use log::{debug, error, info};
 use serde::Serialize;
 use specta::Type;
@@ -73,8 +74,9 @@ fn pass_through_modifier(id: &str, key: &Hotkey) -> bool {
         && (key.modifiers - command - Modifiers::SHIFT).is_empty()
 }
 
-/// Commands that can be sent to the hotkey manager thread
+/// Everything the hotkey manager thread waits for
 enum ManagerCommand {
+    Event(HotkeyEvent),
     Register {
         binding_id: String,
         hotkey_string: String,
@@ -117,8 +119,11 @@ impl HandyKeysState {
     pub fn new(app: AppHandle) -> Result<Self, String> {
         let (cmd_tx, cmd_rx) = mpsc::channel::<ManagerCommand>();
 
-        let manager = HotkeyManager::new_with_blocking()
-            .map_err(|e| format!("Failed to create HotkeyManager: {e}"))?;
+        let events = cmd_tx.clone();
+        let manager = HotkeyManager::new_with_blocking_handler(move |event| {
+            let _ = events.send(ManagerCommand::Event(event));
+        })
+        .map_err(|e| format!("Failed to create HotkeyManager: {e}"))?;
         let unmatched = manager
             .listen_for_unmatched_keys()
             .map_err(|e| e.to_string())?;
@@ -148,10 +153,9 @@ impl HandyKeysState {
         let mut binding_to_hotkey: HashMap<String, HotkeyId> = HashMap::new();
         let mut hotkey_to_binding: HashMap<HotkeyId, (String, String)> = HashMap::new(); // (binding_id, hotkey_string)
 
-        loop {
-            // Check for hotkey events (non-blocking)
-            while let Some(event) = manager.try_recv() {
-                if event.id == unmatched {
+        for command in cmd_rx {
+            match command {
+                ManagerCommand::Event(event) if event.id == unmatched => {
                     if !crate::pause::is_paused() {
                         if let Some(coordinator) =
                             app.try_state::<crate::TranscriptionCoordinator>()
@@ -159,57 +163,45 @@ impl HandyKeysState {
                             coordinator.notify_other_key_down();
                         }
                     }
-                    continue;
                 }
-                if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
-                    debug!(
-                        "handy-keys event: binding={}, hotkey={}, state={:?}",
-                        binding_id, hotkey_string, event.state
+                ManagerCommand::Event(event) => {
+                    if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
+                        debug!(
+                            "handy-keys event: binding={}, hotkey={}, state={:?}",
+                            binding_id, hotkey_string, event.state
+                        );
+                        let is_pressed = event.state == HotkeyState::Pressed;
+                        handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
+                    }
+                }
+                ManagerCommand::Register {
+                    binding_id,
+                    hotkey_string,
+                    response,
+                } => {
+                    let result = Self::do_register(
+                        &manager,
+                        &mut binding_to_hotkey,
+                        &mut hotkey_to_binding,
+                        &binding_id,
+                        &hotkey_string,
                     );
-                    let is_pressed = event.state == HotkeyState::Pressed;
-                    handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
+                    let _ = response.send(result);
                 }
-            }
-
-            // Check for commands (non-blocking with timeout)
-            match cmd_rx.recv_timeout(std::time::Duration::from_millis(10)) {
-                Ok(cmd) => match cmd {
-                    ManagerCommand::Register {
-                        binding_id,
-                        hotkey_string,
-                        response,
-                    } => {
-                        let result = Self::do_register(
-                            &manager,
-                            &mut binding_to_hotkey,
-                            &mut hotkey_to_binding,
-                            &binding_id,
-                            &hotkey_string,
-                        );
-                        let _ = response.send(result);
-                    }
-                    ManagerCommand::Unregister {
-                        binding_id,
-                        response,
-                    } => {
-                        let result = Self::do_unregister(
-                            &manager,
-                            &mut binding_to_hotkey,
-                            &mut hotkey_to_binding,
-                            &binding_id,
-                        );
-                        let _ = response.send(result);
-                    }
-                    ManagerCommand::Shutdown => {
-                        info!("handy-keys manager thread shutting down");
-                        break;
-                    }
-                },
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    // No command, continue
+                ManagerCommand::Unregister {
+                    binding_id,
+                    response,
+                } => {
+                    let result = Self::do_unregister(
+                        &manager,
+                        &mut binding_to_hotkey,
+                        &mut hotkey_to_binding,
+                        &binding_id,
+                    );
+                    let _ = response.send(result);
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    info!("Command channel disconnected, shutting down");
+                ManagerCommand::Shutdown => {
+                    info!("handy-keys manager thread shutting down");
                     break;
                 }
             }
@@ -298,6 +290,10 @@ impl HandyKeysState {
 
         rx.recv()
             .map_err(|_| "Failed to receive unregister response")?
+    }
+
+    pub(super) fn recording_shortcut(&self) -> bool {
+        self.is_recording.load(Ordering::SeqCst)
     }
 
     fn start_recording(&self, app: &AppHandle) -> Result<(), String> {
@@ -448,6 +444,9 @@ pub(super) fn init_shortcuts(
     let state = HandyKeysState::new(app.clone())?;
 
     for (id, binding) in super::idle_bindings(settings) {
+        if super::inactive_writing_shortcut(app, &id) {
+            continue;
+        }
         if let Err(e) = state.register(&binding) {
             error!(
                 "Failed to register handy-keys shortcut {} during init: {}",
@@ -514,6 +513,9 @@ pub fn unregister_cancel_shortcut(app: &AppHandle) {
 
 /// Register a shortcut
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    if super::inactive_writing_shortcut(app, &binding.id) {
+        return Ok(());
+    }
     let state = app
         .try_state::<HandyKeysState>()
         .ok_or("HandyKeysState not initialized")?;

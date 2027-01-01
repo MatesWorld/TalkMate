@@ -47,6 +47,29 @@ export function wifiHost(interfaces = networkInterfaces()) {
   );
 }
 
+// A link can replace the app without telling this Mac. Reuse the compiled
+// build and the screen server, but always put that build back on the device.
+export async function installDevice(
+  destination: string,
+  { bundle, withApp }: Pick<ReturnType<typeof planBuild>, "bundle" | "withApp">,
+  address: string | null,
+  execute = run,
+) {
+  await withApp((app) =>
+    execute([
+      "xcrun",
+      "devicectl",
+      "device",
+      "install",
+      "app",
+      "--device",
+      destination,
+      app,
+    ]),
+  );
+  if (address) await execute(liveLaunchCommand(destination, bundle, address));
+}
+
 if (import.meta.main) {
   const [destination, option, ...extra] = process.argv.slice(2);
   if (
@@ -60,7 +83,7 @@ if (import.meta.main) {
     );
   const live = option === "--live";
   const host = live ? wifiHost() : null;
-  const { key, bundle, withApp } = planBuild({
+  const build = planBuild({
     destination,
     config: signingConfig(),
     live,
@@ -74,53 +97,17 @@ if (import.meta.main) {
     `device-${digest(destination)}`,
     id,
     live ? "lan" : "standalone",
-    async (previous, port, fresh) => {
-      const install = () =>
-        withApp((app) =>
-          run([
-            "xcrun",
-            "devicectl",
-            "device",
-            "install",
-            "app",
-            "--device",
-            destination,
-            app,
-          ]),
-        );
-      const label = branchName();
-      if (!host) {
-        await install();
-        console.log(
-          `Open TalkMate Dev to test ${label}. No development server is needed.`,
-        );
-        return { key };
-      }
-      if (!port || !(await ownsMetro(port)))
+    async (_, port) => {
+      if (host && (!port || !(await ownsMetro(port))))
         throw new Error("This worktree's screen server is unavailable.");
-      const launch = () =>
-        run(liveLaunchCommand(destination, bundle, `${host}:${port}`));
-      if (previous?.key === key) {
-        if (!fresh && previous.checkout === id && previous.port === port) {
-          console.log(`TalkMate Dev is already showing ${label}.`);
-          return { key };
-        }
-        // A different worktree with the same native code only needs a new URL.
-        try {
-          await launch();
-        } catch {
-          // The user might have removed the test app since the last install.
-          await install();
-          await launch();
-        }
-      } else {
-        await install();
-        await launch();
-      }
+      await installDevice(destination, build, host ? `${host}:${port}` : null);
+      const label = branchName();
       console.log(
-        `TalkMate Dev · ${label}. Press Ctrl+C to end the Wi-Fi preview.`,
+        host
+          ? `TalkMate Dev · ${label}. Press Ctrl+C to end the Wi-Fi preview.`
+          : `Open TalkMate Dev to test ${label}. No development server is needed.`,
       );
-      return { key };
+      return { key: build.key };
     },
   );
 }

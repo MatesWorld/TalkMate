@@ -275,6 +275,7 @@ struct NoteEditorView: View {
     /// Rich apps take the formatting; plain-text fields take the text.
     private func copy() {
         UIPasteboard.general.setItems([[UTType.html.identifier: text, UTType.utf8PlainText.identifier: NoteText.plainText(text)]])
+        KeyboardPreferences.clipboard.markOwnedCopy()
         copied = true
         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }

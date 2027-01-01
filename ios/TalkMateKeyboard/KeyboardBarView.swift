@@ -80,21 +80,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
     }
     private var flashText: String?
     private var isSetupHint = false
-    /// Actionable two-line notice with a trailing pill button (such as Allow Paste › Settings).
+    /// A paste reminder uses the entire message as a button between Options and Talk.
     var actionNotice: KeyboardClipboardNotice? {
-        didSet {
-            guard actionNotice != oldValue else { return }
-            actionNoticeTitle.text = actionNotice?.title
-            actionNoticeDetail.text = actionNotice?.detail
-            if let title = actionNotice?.buttonTitle {
-                var config = actionNoticeButton.configuration ?? .plain()
-                config.title = title
-                actionNoticeButton.configuration = config
-            }
-            updateVisibility()
-            updateColors()
-        }
+        didSet { if actionNotice != oldValue { updateVisibility() } }
     }
+
     /// Progress and both kinds of undo share the existing centered button.
     enum UndoState: Equatable {
         case dictation, writing, processing(String)
@@ -157,9 +147,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
     private let clipboardRow = UIStackView()
     private let pasteButton = UIButton(type: .custom)
     private let codeButton = UIButton(type: .custom)
-    private let actionNoticeRow = UIStackView()
-    private let actionNoticeTitle = UILabel()
-    private let actionNoticeDetail = UILabel()
     private let actionNoticeButton = UIButton(type: .custom)
     private let talkFace = BarButton()
     private let talkButton: TalkButton
@@ -278,41 +265,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
         clipboardRow.addArrangedSubview(pasteButton)
         clipboardRow.addArrangedSubview(codeButton)
 
-        actionNoticeTitle.font = .systemFont(ofSize: 13, weight: .semibold)
-        actionNoticeTitle.lineBreakMode = .byTruncatingTail
-        actionNoticeTitle.adjustsFontSizeToFitWidth = true
-        actionNoticeTitle.minimumScaleFactor = 0.75
-        actionNoticeDetail.font = .systemFont(ofSize: 11.5, weight: .regular)
-        actionNoticeDetail.lineBreakMode = .byTruncatingTail
-        actionNoticeDetail.adjustsFontSizeToFitWidth = true
-        actionNoticeDetail.minimumScaleFactor = 0.75
-        let noticeLines = UIStackView(arrangedSubviews: [actionNoticeTitle, actionNoticeDetail])
-        noticeLines.axis = .vertical
-        noticeLines.alignment = .leading
-        noticeLines.spacing = 1
-        noticeLines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        actionNoticeButton.configuration = Self.capsule("Settings", font: .systemFont(ofSize: 13, weight: .semibold))
-        actionNoticeButton.setContentHuggingPriority(.required, for: .horizontal)
-        actionNoticeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        actionNoticeButton.accessibilityHint = "Opens TalkMate in Settings"
         actionNoticeButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         actionNoticeButton.addAction(UIAction { [weak self] _ in self?.onNoticeAction?() }, for: .touchUpInside)
 
-        actionNoticeRow.axis = .horizontal
-        actionNoticeRow.alignment = .center
-        actionNoticeRow.spacing = 8
-        actionNoticeRow.addArrangedSubview(noticeLines)
-        actionNoticeRow.addArrangedSubview(actionNoticeButton)
-
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
+        for view in [optionsButton, slots, message, autoFillHint, actionNoticeButton, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
         // Taller suggestions and notices can extend above the buttons. Move just those
         // controls down far enough to clear the edge of the keyboard extension.
-        let centered = [slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
+        let centered = [slots, message, autoFillHint, actionNoticeButton, undoButton, deselectButton, clipboardRow].flatMap { control in
             [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
@@ -354,10 +319,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
             message.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
             autoFillHint.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             autoFillHint.widthAnchor.constraint(lessThanOrEqualTo: middleBand.widthAnchor, constant: -8),
-            actionNoticeRow.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 6),
-            actionNoticeRow.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -6),
-            actionNoticeRow.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
-            actionNoticeButton.heightAnchor.constraint(equalToConstant: 32),
+            actionNoticeButton.leadingAnchor.constraint(equalTo: message.leadingAnchor),
+            actionNoticeButton.trailingAnchor.constraint(equalTo: message.trailingAnchor),
+            actionNoticeButton.heightAnchor.constraint(equalToConstant: 44),
             undoButton.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             undoButton.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             undoButton.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
@@ -746,10 +710,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
         message.text = switch active {
         case .flash: flashText
         case .notice: notice
+        case .actionNotice: actionNotice?.message
         default: nil
         }
-        message.isHidden = active != .flash && active != .notice
-        actionNoticeRow.isHidden = active != .actionNotice
+        message.isHidden = message.text == nil
+        message.isAccessibilityElement = active != .actionNotice
+        actionNoticeButton.isHidden = active != .actionNotice
+        actionNoticeButton.accessibilityLabel = actionNotice?.message.replacingOccurrences(of: "\n", with: " ")
         deselectButton.isHidden = active != .deselect
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
@@ -779,12 +746,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
             config.background.backgroundColor = pillFill
             button.configuration = config
         }
-        actionNoticeTitle.textColor = .label
-        actionNoticeDetail.textColor = .secondaryLabel
-        var noticeBtnConfig = actionNoticeButton.configuration ?? .plain()
-        noticeBtnConfig.baseForegroundColor = Self.onAccentColor(dark: dark)
-        noticeBtnConfig.background.backgroundColor = Self.accentColor(dark: dark)
-        actionNoticeButton.configuration = noticeBtnConfig
         optionsButton.setQuietColors(dark: dark)
         talkFace.setQuietColors(dark: dark)
         message.textColor = .label

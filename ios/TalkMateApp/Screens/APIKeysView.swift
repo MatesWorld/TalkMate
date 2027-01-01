@@ -187,7 +187,7 @@ struct APIKeyForm<Extra: View>: View {
     private var empty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func paste() {
-        if let text = UIPasteboard.general.string { draft = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let text = KeyboardPreferences.clipboard.readString() { draft = text.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
     /// Saves the key once its provider accepts it. A second tap while it checks does nothing.

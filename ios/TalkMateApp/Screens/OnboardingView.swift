@@ -1,12 +1,8 @@
 import SwiftUI
 import TalkMateCore
 
-/// First-run setup, over Home: a welcome, the keyboard, pasting, the microphone, then a first real
-/// dictation. Every screen asks for one thing, and moves on by itself once that thing is done. Nothing
-/// works without the keyboard, so adding it has no way out. Pasting has none either, but moves on once
-/// Settings has opened, since iOS never tells an app what was chosen there. Later steps offer one only
-/// when something has gone wrong, such as a refused microphone, since without Full Access setup would
-/// otherwise never end. Home's banner and hero card pick up whatever is still unfinished.
+/// First-run setup over Home. Adding the keyboard is required. Paste access is optional,
+/// so Skip continues to the next step without leaving TalkMate.
 ///
 /// All of it is dark and on TalkMate's backdrop, in light mode too, so it reads as one continuous
 /// place from the welcome to the last screen.
@@ -17,9 +13,6 @@ struct OnboardingView: View {
     @Environment(\.openURL) private var openURL
     /// Kept across launches, because iOS ends TalkMate when Full Access is turned on in Settings.
     @AppStorage("onboardingStep") private var step = OnboardingStep.welcome
-    @AppStorage("onboardingRequestedPasteAccess") private var requestedPasteAccess = false
-    /// Settings was opened for Paste from Other Apps.
-    @State private var openedPasteSettings = false
     @State private var microphoneDenied = false
     /// The person did the Airplane Mode try, so the last screen can say how to undo it.
     @State private var triedOffline = false
@@ -34,7 +27,7 @@ struct OnboardingView: View {
             switch step {
             case .welcome: Welcome(start: start)
             case .keyboard: keyboard
-            case .paste: paste
+            case .paste: PasteSetupPage { advance(from: .paste) }
             case .microphone: microphone
             case .ai:
                 ChooseAI(next: {
@@ -59,8 +52,6 @@ struct OnboardingView: View {
         .sensoryFeedback(.success, trigger: step) { _, new in new == .done }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { resume() }
-            // Now rather than on the way back, because iOS can end TalkMate while Settings is open.
-            if phase == .background, openedPasteSettings { advance(from: .paste) }
         }
         .onAppear {
             #if DEBUG
@@ -109,7 +100,8 @@ struct OnboardingView: View {
     /// microphone alert's answer and TalkMate coming back from behind that alert.
     private func advance(from current: OnboardingStep) {
         guard step == current else { return }
-        step = current.next(keyboardAdded: KeyboardPreferences.keyboardAdded, pasteSettingAvailable: pasteSettingAvailable,
+        let offerPaste = (current == .welcome || current == .keyboard) && pasteSettingAvailable
+        step = current.next(keyboardAdded: KeyboardPreferences.keyboardAdded, pasteSettingAvailable: offerPaste,
                             microphoneAllowed: coordinator.microphoneAllowed)
     }
 
@@ -122,27 +114,9 @@ struct OnboardingView: View {
         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 
-    /// iOS shows Paste from Other Apps in TalkMate's settings only once TalkMate has read something
-    /// copied in another app. With nothing to read, the step would point at a row that isn't there.
     private var pasteSettingAvailable: Bool {
-        // iOS can hide the clipboard until TalkMate is active, and `resume` checks again then.
-        if requestedPasteAccess || scenePhase != .active { return true }
-        let snapshot = KeyboardClipboardTracker.snapshot(bypassCache: true)
-        return snapshot.hasStrings && snapshot.holdsPasteableText
-    }
-
-    /// The first read brings the setting up. It waits for iOS's own paste alert, and the text is
-    /// discarded. Settings opens whatever the answer was.
-    private func openPasteSettings() {
-        // On iPad, Settings can open beside TalkMate, which then never leaves the screen: a second tap
-        // moves on.
-        guard !openedPasteSettings, pasteSettingAvailable else { return advance(from: .paste) }
-        if !requestedPasteAccess {
-            requestedPasteAccess = true
-            _ = UIPasteboard.general.string
-        }
-        openedPasteSettings = true
-        openSettings()
+        // iOS can hide the clipboard until TalkMate is active. resume() checks again then.
+        scenePhase != .active || PasteSetupPage.action != .copyFirst
     }
 
     // MARK: Screens
@@ -152,14 +126,6 @@ struct OnboardingView: View {
             KeyboardSteps()
         } actions: {
             Button("Open Settings", action: openSettings).buttonStyle(SetupButtonStyle())
-        }
-    }
-
-    private var paste: some View {
-        SetupPage(step: step, title: SetupHeading("Let TalkMate", "type for you"), detail: nil) {
-            PasteSteps()
-        } actions: {
-            Button("Open Settings", action: openPasteSettings).buttonStyle(SetupButtonStyle())
         }
     }
 
@@ -759,6 +725,85 @@ private struct KeyboardSteps: View {
 }
 
 // MARK: Pasting
+
+/// Opened from Settings without changing the saved onboarding step.
+struct PasteSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PasteSetupPage(fromSettings: true) { dismiss() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(SetupBackdrop(dimmed: true))
+            .tint(TalkMateBrand.accentDark)
+            .preferredColorScheme(.dark)
+    }
+}
+
+private struct PasteSetupPage: View {
+    var fromSettings = false
+    let finish: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @State private var copyFirst = false
+    @State private var openingSettings = false
+
+    private static let requestedKey = "onboardingRequestedPasteAccess"
+
+    static var action: PasteSetupAction {
+        KeyboardPreferences.clipboard.pasteSetupAction(
+            requested: UserDefaults.standard.bool(forKey: requestedKey),
+            snapshot: KeyboardClipboardTracker.snapshot(bypassCache: true)
+        )
+    }
+
+    var body: some View {
+        SetupPage(step: .paste, title: SetupHeading("Let TalkMate", "type for you"), detail: nil,
+                  skip: finish, skipTitle: "Skip") {
+            PasteSteps()
+        } actions: {
+            if copyFirst {
+                VStack(spacing: 18) {
+                    Text("Copy some text in another app, then come back here.")
+                        .font(.sans(.body)).foregroundStyle(SetupInk.secondary)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Button("Got it", action: finish).buttonStyle(SetupButtonStyle())
+                }
+            } else {
+                Button("Open Settings", action: openSettings).buttonStyle(SetupButtonStyle())
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Save the next step before iOS has a chance to end TalkMate in the background.
+            if phase == .background, openingSettings { openingSettings = false; finish() }
+            if phase == .active, fromSettings { copyFirst = Self.action == .copyFirst }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            if fromSettings, scenePhase == .active { copyFirst = Self.action == .copyFirst }
+        }
+    }
+
+    private func openSettings() {
+        // Recheck on tap. A copy can expire while the instructions are on screen.
+        switch Self.action {
+        case .copyFirst:
+            if fromSettings { copyFirst = true } else { finish() }
+            return
+        case .request:
+            // Only an explicit tap can trigger iOS's paste alert. Discard the text.
+            _ = UIPasteboard.general.string
+            UserDefaults.standard.set(true, forKey: Self.requestedKey)
+        case .openSettings:
+            break
+        }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openingSettings = true
+        openURL(url) { accepted in
+            // On iPad, Settings can open alongside TalkMate without backgrounding it.
+            if accepted, openingSettings { finish() }
+            openingSettings = false
+        }
+    }
+}
 
 private struct PasteSteps: View {
     var body: some View {
@@ -1514,6 +1559,7 @@ private struct SetupPage<Art: View, Actions: View>: View {
     let title: SetupHeading
     let detail: Text?
     var skip: (() -> Void)?
+    var skipTitle: LocalizedStringKey = "Set up later"
     @ViewBuilder let art: Art
     @ViewBuilder let actions: Actions
 
@@ -1530,7 +1576,7 @@ private struct SetupPage<Art: View, Actions: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .top, spacing: 0) { SetupHeader(showsDownload: step.showsDownload, skip: skip) }
+        .safeAreaInset(edge: .top, spacing: 0) { SetupHeader(showsDownload: step.showsDownload, skip: skip, skipTitle: skipTitle) }
         .safeAreaInset(edge: .bottom, spacing: 0) { actions.padding(.top, 16) }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
@@ -1563,11 +1609,14 @@ private struct SetupHeader: View {
             }
             Spacer(minLength: 0)
             if let skip {
-                Button(skipTitle, action: skip)
-                    .font(.sans(.subheadline, .medium))
-                    .foregroundStyle(SetupInk.secondary)
-                    .frame(minHeight: 44)
-                    .layoutPriority(1)
+                Button(action: skip) {
+                    Text(skipTitle)
+                        .font(.sans(.subheadline, .medium))
+                        .foregroundStyle(SetupInk.secondary)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .layoutPriority(1)
             }
         }
         .frame(minHeight: 44)

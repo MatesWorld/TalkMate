@@ -51,6 +51,7 @@ enum KeyboardPreferences {
     /// Opened once per process: the keyboard reads it many times each time it appears.
     /// UserDefaults is thread-safe, which Swift cannot see.
     nonisolated(unsafe) static let store: UserDefaults? = SharedContainer.identifier.flatMap(UserDefaults.init(suiteName:))
+    static var clipboard: KeyboardClipboardTracker { KeyboardClipboardTracker(defaults: store) }
     private static let readyKey = "keyboard.ready"
     /// Whether the keyboard has run with Full Access, which it needs to reach this shared store.
     static var keyboardReady: Bool { store?.bool(forKey: readyKey) ?? false }

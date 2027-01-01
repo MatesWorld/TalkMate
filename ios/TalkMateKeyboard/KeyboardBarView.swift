@@ -925,7 +925,8 @@ final class KeyboardDropdown: UIControl {
             scroll.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor),
-            scroll.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 12).withPriority(.init(999)),
+            // Scroll long menus before moving the keyboard bar offscreen.
+            scroll.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 12).withPriority(.defaultHigh),
             rows.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             rows.topAnchor.constraint(equalTo: content.topAnchor, constant: 6),
             rows.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -6),

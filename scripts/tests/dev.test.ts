@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -16,7 +16,12 @@ import {
   identity,
   previewBuildFolder,
 } from "../../ios/Scripts/dev-build";
-import { liveLaunchCommand, wifiHost } from "../../ios/Scripts/install-dev";
+import {
+  installDevice,
+  liveLaunchCommand,
+  wifiHost,
+} from "../../ios/Scripts/install-dev";
+import { connectedOrigin, installSite } from "../../ios/Scripts/install-link";
 import { ownsMetro, switchScreens } from "../../ios/Scripts/dev";
 import {
   checkoutId,
@@ -54,6 +59,7 @@ test("T3 actions are manual and resolve to local development commands", () => {
     "bun run dev:ipad",
     "bun run dev:device:live",
     "bun run dev:device",
+    "bun run dev:device:link",
   ]);
   expect(actions.map((a: { name: string }) => a.name)).toEqual([
     "Preview desktop",
@@ -62,6 +68,7 @@ test("T3 actions are manual and resolve to local development commands", () => {
     "Preview iPad",
     "Preview physical device",
     "Install standalone build",
+    "Create private install link",
   ]);
   for (const action of actions) {
     expect(action.runOnWorktreeCreate).toBe(false);
@@ -204,12 +211,104 @@ test("physical previews pass the live screen address to the app after Xcode's op
   ]);
 });
 
+test("live preview restores its build after a link replaced the app on the device", async () => {
+  const build = {
+    bundle: identity(config).bundle,
+    withApp: (use: (app: string) => Promise<void>) => use("live.app"),
+  };
+  let installed = "";
+  const launched: string[] = [];
+  const preview = () =>
+    installDevice("phone", build, "192.168.1.4:8081", async (cmd) => {
+      if (cmd.includes("install")) installed = cmd.at(-1)!;
+      if (cmd.includes("launch")) launched.push(installed);
+    });
+  await preview();
+  installed = "standalone.app";
+  await preview();
+  expect(launched).toEqual(["live.app", "live.app"]);
+});
+
 test("iPhone and iPad builds keep separate signed output and reuse it on the same device", () => {
   const phone = previewBuildFolder("phone");
+  expect(previewBuildFolder(null)).not.toBe(phone);
+  expect(previewBuildFolder(null)).not.toBe(previewBuildFolder());
   expect(previewBuildFolder("phone")).toBe(phone);
   expect(previewBuildFolder("tablet")).not.toBe(phone);
   expect(previewBuildFolder()).toBe("preview-sim");
   expect(phone).not.toContain("phone");
+});
+
+test("the install link waits for the tunnel to connect, without an early DNS lookup", () => {
+  const origin = "https://some-new-link.trycloudflare.com";
+  const message = "INF Registered tunnel connection connIndex=0";
+  expect(connectedOrigin(origin)).toBeUndefined();
+  expect(connectedOrigin(message)).toBeUndefined();
+  expect(connectedOrigin(`| ${origin} |\n${message}`)).toBe(origin);
+});
+
+test("one private link serves the same complete package to both devices and expires", async () => {
+  const build = {
+    ipa: join(root, "package.json"),
+    bundle: identity(config).bundle,
+    build: "36",
+  };
+  const origin = "https://test.trycloudflare.com";
+  const { url, handle, expires } = installSite(build, origin, "fix/<keyboard>");
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handle });
+  const request = (address: string, options?: RequestInit) =>
+    fetch(new URL(new URL(address).pathname, server.url), options);
+  try {
+    expect(url).not.toBe(installSite(build, origin, "fix").url);
+    const page = await request(url);
+    expect(page.headers.get("cache-control")).toContain("no-store");
+    const html = await page.text();
+    expect(html).toContain("fix/&lt;keyboard&gt;");
+    const href = html.match(/href="(itms-services:[^"]+)"/)![1];
+    const action = new URL(href.replace("&amp;", "&")).searchParams;
+    expect(action.get("action")).toBe("download-manifest");
+    const manifest = action.get("url")!;
+    expect(manifest).toBe(url + "/manifest.plist");
+    const response = await request(manifest);
+    expect(response.headers.get("content-type")).toContain("text/xml");
+    const xml = await response.text();
+    expect(xml).toContain("<string>com.example.talkmate.dev</string>");
+    expect(xml).toContain("<string>36</string>");
+    const ipa = url + "/TalkMate.ipa";
+    expect(xml).toContain(`<string>${ipa}</string>`);
+    const bytes = readFileSync(build.ipa);
+    expect(
+      (await request(ipa, { method: "HEAD" })).headers.get("content-length"),
+    ).toBe(String(bytes.length));
+    for (const device of ["iPhone", "iPad"]) {
+      const download = await request(ipa, {
+        headers: { "User-Agent": device },
+      });
+      expect(download.headers.get("content-type")).toBe(
+        "application/octet-stream",
+      );
+      expect(Buffer.from(await download.arrayBuffer())).toEqual(bytes);
+    }
+    const partial = await request(ipa, { headers: { Range: "bytes=1-3" } });
+    expect(partial.status).toBe(206);
+    expect(Buffer.from(await partial.arrayBuffer())).toEqual(
+      bytes.subarray(1, 4),
+    );
+    for (const unknown of [
+      origin,
+      origin + "/TalkMate.ipa",
+      url + "/ExportOptions.plist",
+      url + "/../package.json",
+    ])
+      expect((await request(unknown)).status).toBe(404);
+    expect((await request(ipa, { method: "POST" })).status).toBe(404);
+    setSystemTime(expires);
+    for (const route of [url, manifest, ipa])
+      expect((await request(route)).status).toBe(404);
+  } finally {
+    setSystemTime();
+    await server.stop(true);
+  }
 });
 
 test("replacing waits for a successful build, comparisons keep both, and the latest click wins", async () => {

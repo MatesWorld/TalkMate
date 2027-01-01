@@ -6,6 +6,7 @@ import {
   ClipboardIcon,
   HistoryIcon,
   DocOnDocIcon,
+  FilterIcon,
   MagnifyingGlassIcon,
   MicNavIcon,
   MoreVerticalIcon,
@@ -26,6 +27,8 @@ import {
   MenuDivider,
   MenuItem,
   MenuPanel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuTrigger,
 } from "../ui/Menu";
 import { copyDictation } from "@/lib/screenshots";
@@ -37,6 +40,8 @@ import {
 } from "./ScreenshotViewer";
 
 export type RecentEntry = HistoryEntry | ClipboardEntry;
+const recentFilters = ["all", "clipboard", "dictation"] as const;
+export type RecentFilter = (typeof recentFilters)[number];
 
 export const recentTime = (entry: RecentEntry) =>
   "copiedAt" in entry ? entry.copiedAt : entry.timestamp * 1000;
@@ -44,6 +49,8 @@ export const recentTime = (entry: RecentEntry) =>
 interface TranscriptListProps {
   paused: boolean;
   entries: RecentEntry[];
+  filter: RecentFilter;
+  onFilter?: (filter: RecentFilter) => void;
   searchQuery: string;
   /** Query that produced the displayed results, which may lag behind typing. */
   highlightQuery?: string;
@@ -65,6 +72,40 @@ const hasRawTranscript = (entry: HistoryEntry) =>
   entry.post_process_requested &&
   entry.post_processed_text !== null &&
   entry.transcription_text.trim().length > 0;
+
+const FilterMenu: React.FC<{
+  filter: RecentFilter;
+  onChange: (value: RecentFilter) => void;
+}> = ({ filter, onChange }) => {
+  const { t } = useTranslation();
+  const titles = {
+    all: t("home.all"),
+    clipboard: t("talkmateBar.clipboard"),
+    dictation: t("home.dictationFilter"),
+  };
+  const label = t("home.filter");
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={label}
+        aria-description={titles[filter]}
+        data-tip={filter === "all" ? label : titles[filter]}
+        className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-[color,background-color,scale] duration-100 active:scale-[0.94] ${filter === "all" ? "text-text-muted hover:bg-overlay-hover hover:text-text-primary data-open:bg-surface-hover-tile" : "bg-action text-action-text hover:bg-action-pressed"}`}
+      >
+        <FilterIcon />
+      </MenuTrigger>
+      <MenuPanel label={label}>
+        <MenuRadioGroup value={filter} onValueChange={onChange}>
+          {recentFilters.map((kind) => (
+            <MenuRadioItem key={kind} value={kind}>
+              {titles[kind]}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPanel>
+    </Menu>
+  );
+};
 
 const SearchInput: React.FC<{
   value: string;
@@ -387,11 +428,14 @@ export const TranscriptList: React.FC<TranscriptListProps> = ({
   searchQuery,
   highlightQuery = searchQuery.trim(),
   onSearchChange,
+  onFilter,
   ...resultsProps
 }) => (
   <div className="flex flex-col pt-8">
     {/* Shown once there's history. A search keeps it, whatever it finds. */}
-    {(resultsProps.entries.length > 0 || searchQuery !== "") && (
+    {(resultsProps.entries.length > 0 ||
+      searchQuery !== "" ||
+      resultsProps.filter !== "all") && (
       <div className="flex items-center justify-between min-h-[26px] mb-3">
         <TranscriptHeading
           timestamp={
@@ -401,7 +445,12 @@ export const TranscriptList: React.FC<TranscriptListProps> = ({
           }
           isSearching={resultsProps.isSearching}
         />
-        <SearchInput value={searchQuery} onChange={onSearchChange} />
+        <div className="flex items-center gap-2 ms-auto">
+          {onFilter && (
+            <FilterMenu filter={resultsProps.filter} onChange={onFilter} />
+          )}
+          <SearchInput value={searchQuery} onChange={onSearchChange} />
+        </div>
       </div>
     )}
     <TranscriptResults {...resultsProps} highlightQuery={highlightQuery} />
@@ -414,11 +463,12 @@ const TranscriptResults = memo(function TranscriptResults({
   entries,
   highlightQuery,
   isSearching,
+  filter,
   onDelete,
   sentinelRef,
 }: Omit<
   TranscriptListProps,
-  "searchQuery" | "onSearchChange" | "highlightQuery"
+  "searchQuery" | "onSearchChange" | "highlightQuery" | "onFilter"
 > & { highlightQuery: string }) {
   const { t, i18n } = useTranslation();
   const [rawShownOverrides, setRawShownOverrides] = useState(
@@ -567,8 +617,24 @@ const TranscriptResults = memo(function TranscriptResults({
     <div className="flex flex-col">
       {groups.length === 0 && (
         <EmptyState
-          title={isSearching ? t("home.noResults") : t("talkmateBar.noRecent")}
-          icon={isSearching ? undefined : HistoryIcon}
+          title={
+            isSearching
+              ? t("home.noResults")
+              : filter === "dictation"
+                ? t("settings.history.empty")
+                : filter === "clipboard"
+                  ? t("home.noClipboard")
+                  : t("talkmateBar.noRecent")
+          }
+          icon={
+            isSearching
+              ? undefined
+              : filter === "clipboard"
+                ? ClipboardIcon
+                : filter === "dictation"
+                  ? MicNavIcon
+                  : HistoryIcon
+          }
         />
       )}
       {groups.map((group, i) => (
@@ -614,7 +680,9 @@ const TranscriptResults = memo(function TranscriptResults({
           </div>
         </div>
       ))}
-      {!isSearching && <div ref={sentinelRef} className="h-1" />}
+      {!isSearching && filter !== "clipboard" && (
+        <div ref={sentinelRef} className="h-1" />
+      )}
     </div>
   );
 });

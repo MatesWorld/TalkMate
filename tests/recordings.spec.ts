@@ -420,7 +420,27 @@ test(
     await search.fill("ipad");
     await expect(page.locator("mark")).toHaveText(["iPad"]);
     await expect(rows).toHaveText(["From iPad"]);
+    const filter = page.getByRole("button", { name: "Filter recents" });
+    const choose = async (name: string, selected: string) => {
+      await filter.click();
+      await expect(
+        page.getByRole("menuitemradio", { name: selected }),
+      ).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("menuitemradio", { name }).click();
+    };
+    await choose("Dictations", "All");
+    await expect(search).toHaveValue("ipad");
+    await expect(page.getByText("No matches")).toBeVisible();
     await search.fill("");
+    await expect(rows).toHaveText(["Spoken text"]);
+    await choose("Clipboard", "Dictations");
+    await expect(rows).toHaveText(["From iPad", "Older copy"]);
+    await search.fill("ipad");
+    await expect(rows).toHaveText(["From iPad"]);
+    await choose("All", "Clipboard");
+    await expect(search).toHaveValue("ipad");
+    await search.fill("");
+    await expect(rows).toHaveText(["From iPad", "Spoken text", "Older copy"]);
     await page
       .getByRole("button", { name: "Copy", exact: true })
       .last()

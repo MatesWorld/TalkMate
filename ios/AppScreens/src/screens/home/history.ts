@@ -21,11 +21,25 @@ export function searchTexts(entries: readonly HistoryEntry[]): string[] {
   return entries.map((entry) => `${entry.finalText}\n${entry.rawText}`.toLocaleLowerCase());
 }
 
+export const recentFilters = [
+  { id: 'all', title: 'All' },
+  { id: 'clipboard', title: 'Clipboard' },
+  { id: 'dictation', title: 'Dictations' },
+] as const;
+
+export type RecentFilter = (typeof recentFilters)[number]['id'];
+
 /** Search copied text and both versions of each dictation. */
-export function matching(entries: readonly HistoryEntry[], texts: readonly string[], query: string): HistoryEntry[] {
+export function matching(
+  entries: readonly HistoryEntry[],
+  texts: readonly string[],
+  query: string,
+  filter: RecentFilter = 'all',
+): HistoryEntry[] {
   const search = needle(query).toLocaleLowerCase();
-  if (search === '') return [...entries];
-  return entries.filter((_, index) => texts[index]!.includes(search));
+  return entries.filter(
+    (entry, index) => (filter === 'all' || filter === entry.kind) && texts[index]!.includes(search),
+  );
 }
 
 const fullDay = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' });

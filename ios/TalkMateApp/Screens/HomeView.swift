@@ -416,7 +416,7 @@ final class HistoryPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 }
 
-/// Dictations grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
+/// Recents grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
 /// The first heading shares its row with the search field.
 private struct HistoryList: View {
     let entries: [RecentEntry]
@@ -429,6 +429,7 @@ private struct HistoryList: View {
     let saveToNotes: (String) -> Void
     let retranscribe: (HistoryEntry) -> Void
     let delete: (RecentEntry) -> Void
+    @State private var filter = OptionsScreenModel.Filter.all
     @StateObject private var playback = HistoryPlayback()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -444,11 +445,30 @@ private struct HistoryList: View {
                 header {
                     Eyebrow(text: title(for: groups.first?.day ?? Date()))
                     if !stacked { Spacer(minLength: 16) }
-                    SearchField(prompt: "Search recents", text: $query).frame(width: stacked ? nil : 196)
+                    HStack(spacing: 4) {
+                        Menu {
+                            Picker("Filter recents", selection: $filter) {
+                                ForEach(OptionsScreenModel.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                        } label: {
+                            Icon(.filter, size: 22, fixed: true)
+                                .foregroundStyle(filter == .all ? Palette.secondary : Palette.actionText)
+                                .frame(width: 36, height: 36)
+                                .background(filter == .all ? Palette.tile : Palette.action, in: Circle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Filter recents")
+                        .accessibilityValue(filter.rawValue)
+                        SearchField(prompt: searchPrompt, text: $query)
+                    }
+                    .frame(maxWidth: stacked ? .infinity : 244)
                 }
             }
             if groups.isEmpty {
                 if searching { EmptyState(title: "No matches") }
+                else if filter == .clipboard { EmptyState(title: "Nothing copied yet", icon: .clipboard) }
+                else if filter == .dictations { EmptyState(title: "No dictations yet", icon: .mic) }
                 else { EmptyState(title: "Nothing recent yet", icon: .clock) }
             } else {
                 LazyVStack(alignment: .leading, spacing: 26) {
@@ -479,16 +499,28 @@ private struct HistoryList: View {
             }
         }
         .onChange(of: scenePhase) { if scenePhase != .active { playback.stop() } }
-        .onChange(of: entries.isEmpty) { if entries.isEmpty { query = "" } }
+        .onChange(of: entries.isEmpty) { if entries.isEmpty { filter = .all; query = "" } }
         .alert("This recording isn't available or is already in use", isPresented: $playback.failed) { Button("OK", role: .cancel) {} }
     }
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    private var searchPrompt: String {
+        switch filter {
+        case .all: "Search recents"
+        case .clipboard: "Search clipboard"
+        case .dictations: "Search dictations"
+        }
+    }
+
     private var filtered: [RecentEntry] {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return entries }
-        return entries.filter { $0.text.localizedCaseInsensitiveContains(needle) || $0.dictation?.rawText.localizedCaseInsensitiveContains(needle) == true }
+        return entries.filter { entry in
+            if filter == .clipboard && entry.dictation != nil { return false }
+            if filter == .dictations && entry.dictation == nil { return false }
+            return needle.isEmpty || entry.text.localizedCaseInsensitiveContains(needle)
+                || entry.dictation?.rawText.localizedCaseInsensitiveContains(needle) == true
+        }
     }
 
     /// Search results form one group; otherwise one group per day.

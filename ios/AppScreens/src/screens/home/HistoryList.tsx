@@ -9,8 +9,8 @@ import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt, useToast
 import type { MenuAction } from '../../ui';
 import { CardRow, windowing } from '../lists';
 import { needle, tell } from '../words';
-import { entryMark, groupHistory, matching, searchTexts, timeOfDay } from './history';
-import type { HistoryItem } from './history';
+import { entryMark, groupHistory, matching, recentFilters, searchTexts, timeOfDay } from './history';
+import type { HistoryItem, RecentFilter } from './history';
 
 const playbackFailed = "This recording isn't available or is already in use";
 
@@ -65,19 +65,23 @@ export function HistoryList({
   /** The rows that show the text before AI edits, each with the dictation as it was then. */
   const [originals, setOriginals] = useState<ReadonlyMap<string, string>>(new Map());
 
+  const [filter, setFilter] = useState<RecentFilter>('all');
   const { entries } = history;
   const recorded = useMemo(() => new Set(history.recorded), [history.recorded]);
   const texts = useMemo(() => searchTexts(entries), [entries]);
   const searching = needle(query) !== '';
   const groups = useMemo(
-    () => groupHistory(matching(entries, texts, query), searching, new Date()),
-    [entries, texts, query, searching],
+    () => groupHistory(matching(entries, texts, query, filter), searching, new Date()),
+    [entries, texts, query, searching, filter],
   );
 
   // The search field goes with the last item, so its words can't stay behind.
   const empty = entries.length === 0;
   useEffect(() => {
-    if (empty) onQuery('');
+    if (empty) {
+      setFilter('all');
+      onQuery('');
+    }
   }, [empty, onQuery]);
 
   const flip = useCallback((entry: HistoryEntry) => {
@@ -156,14 +160,36 @@ export function HistoryList({
           <View style={styles.shrinks}>
             <Eyebrow text={groups.title} />
           </View>
-          <View style={stacked ? styles.search : styles.searchBeside}>
-            <SearchField prompt="Search recents" text={query} onText={onQuery} />
+          <View style={[styles.search, !stacked && styles.searchBeside]}>
+            <Menu options={recentFilters} value={filter} onChange={setFilter} accessibilityLabel="Filter recents">
+              <View style={styles.filterTarget}>
+                <View style={[styles.filter, filter !== 'all' && styles.selected]}>
+                  <Icon
+                    name="filter"
+                    size={22}
+                    fixed
+                    color={filter === 'all' ? palette.secondary : palette.actionText}
+                  />
+                </View>
+              </View>
+            </Menu>
+            <SearchField
+              prompt={
+                filter === 'all' ? 'Search recents' : filter === 'clipboard' ? 'Search clipboard' : 'Search dictations'
+              }
+              text={query}
+              onText={onQuery}
+            />
           </View>
         </View>
       )}
       {groups.items.length === 0 ? (
         searching ? (
           <EmptyState title="No matches" />
+        ) : filter === 'clipboard' ? (
+          <EmptyState title="Nothing copied yet" icon="clipboard" />
+        ) : filter === 'dictation' ? (
+          <EmptyState title="No dictations yet" icon="mic" />
         ) : (
           <EmptyState title="Nothing recent yet" icon="clock" />
         )
@@ -321,8 +347,18 @@ const styles = StyleSheet.create({
   list: { gap: 12, paddingTop: 8 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   headerStacked: { gap: 8 },
-  search: { flexDirection: 'row' },
-  searchBeside: { flexDirection: 'row', width: 196 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  searchBeside: { width: 244, maxWidth: '72%' },
+  filterTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  filter: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    backgroundColor: palette.tile,
+  },
+  selected: { backgroundColor: palette.action },
   // 26pt under the card before it, 12pt over its own.
   dayTitle: { paddingTop: 26, paddingBottom: 12 },
   row: { gap: 8, paddingLeft: 16, paddingRight: 3, paddingVertical: 14 },

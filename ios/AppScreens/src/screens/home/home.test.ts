@@ -34,7 +34,14 @@ test('Recents searches copied text and keeps copies separate from dictations wit
     outcome: null,
   };
   const all = [copy, ...entries];
-  expect(matching(all, searchTexts(all), 'gate')).toEqual([copy]);
+  const texts = searchTexts(all);
+  expect(matching(all, texts, 'gate')).toEqual([copy]);
+  expect(matching(all, texts, '', 'clipboard')).toEqual([copy]);
+  expect(matching(all, texts, '', 'dictation')).toEqual(entries);
+  expect(matching(all, texts, 'gate', 'dictation')).toEqual([]);
+  expect(matching(all, texts, 'gate', 'clipboard')).toEqual([copy]);
+  expect(matching(all, texts, 'um move', 'dictation')).toEqual([entries[0]!]);
+  expect(matching(all, texts, '', 'all')).toEqual(all);
   expect(
     groupHistory(all, false, now)
       .items.slice(0, 2)

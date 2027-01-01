@@ -173,13 +173,22 @@ async function mountUpdater(
   await expect.poll(() => checks(page)).toBe(1);
 }
 
-test("Settings update button checks on the button, reopens a ready update and works with automatic updates off", async ({
+test("Settings update button checks by hand only with automatic updates off, and always offers a ready update", async ({
   page,
 }) => {
   await mountUpdater(page, { settings: true });
   await expect(
     page.getByText("TalkMate v1.0.11", { exact: true }),
   ).toBeVisible();
+  // With automatic updates on there is nothing to check by hand.
+  const check = page.getByRole("button", {
+    name: /^(Check for updates|Checking|Up to date|Preparing)/,
+  });
+  const inSettings = page
+    .getByRole("dialog")
+    .filter({ hasText: "TalkMate v1.0.11" });
+  await expect(inSettings.locator(check)).toHaveCount(0);
+  await page.evaluate(() => (window as any).setUpdateChecksEnabled(false));
   // The check at launch found nothing newer. Checking again shows no dialog.
   const upToDate = page.getByRole("button", {
     name: "Up to date",
@@ -201,8 +210,8 @@ test("Settings update button checks on the button, reopens a ready update and wo
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // With automatic updates off the button still works.
-  await page.evaluate(() => (window as any).setUpdateChecksEnabled(false));
+  // With automatic updates on a ready update is still offered.
+  await page.evaluate(() => (window as any).setUpdateChecksEnabled(true));
   await ready.click();
   await expect(dialog).toBeVisible();
 });

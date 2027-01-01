@@ -310,8 +310,6 @@
     "streak_other": "Série de {{count}} jours",
     "streakTitle": "Série",
     "best": "Record : {{count}}",
-    "less": "Moins",
-    "more": "Plus",
     "moreActions": "Plus d’options",
     "undoAiEdit": "Annuler les modifications de l’IA",
     "redoAiEdit": "Rétablir les modifications de l’IA",
@@ -468,9 +466,6 @@
           "set": "Échec de la définition du raccourci : {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Pour éviter les conflits, choisissez Réglages Système → Clavier → Appuyer sur la touche Fn/Globe pour → Ne rien faire."
-      },
       "showDockIcon": "Afficher dans le Dock",
       "keepRunningOnClose": "Garder actif après fermeture",
       "automaticUpdates": "Mises à jour automatiques",
@@ -495,8 +490,7 @@
         "description": "Lit aussi les noms dans une capture d’écran, pour les apps qui ne partagent pas leur texte."
       },
       "realtimeScreenImage": {
-        "title": "Envoyer l’image de la fenêtre active",
-        "description": "Uniquement avec GPT-Realtime-2.1."
+        "title": "Envoyer l’image de la fenêtre active"
       },
       "showTalkmateBar": "Toujours afficher la TalkMate Bar",
       "barPosition": {
@@ -568,8 +562,7 @@
         "keep_playing": "Continuer la lecture",
         "lower": "Baisser le volume",
         "muffle": "Assourdir",
-        "mute": "Couper le son",
-        "permission": "Autorisez l’enregistrement du son du système pour atténuer les voix et garder les basses. Sans accès, TalkMate baisse le volume."
+        "mute": "Couper le son"
       },
       "audioFeedback": {
         "label": "Signal sonore"
@@ -706,7 +699,6 @@
         "speechModel": "Modèle vocal",
         "cleanupModel": "Modèle de correction",
         "effort": "Effort",
-        "geminiTiming": "Live est limité à 10 minutes.",
         "transcription": "Transcription",
         "verbatim": "Mot à mot",
         "smart": "Intelligent",
@@ -1046,7 +1038,7 @@
   },
   "write": {
     "name": "Écrire pour moi",
-    "duringDictation": "Commencez à parler, puis appuyez sur W pendant la dictée.",
+    "duringDictation": "Appuyez pendant la dictée.",
     "switchUnavailable": "La touche W est indisponible. La dictée continue.",
     "quoted": "« {{text}} »",
     "placeholder": {
@@ -1076,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Texte à l’écran dans Écrire pour moi",
-        "description": "Autoriser Écrire pour moi à lire le texte de la fenêtre, pour que les réponses collent à la conversation."
+        "title": "Autoriser Écrire pour moi à lire l’écran"
       }
     }
   }

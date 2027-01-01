@@ -301,8 +301,6 @@
     "streak_other": "लगातार {{count}} दिन",
     "streakTitle": "लगातार दिन",
     "best": "उत्कृष्ट {{count}}",
-    "less": "कम",
-    "more": "बढी",
     "moreActions": "थप विकल्पहरू",
     "undoAiEdit": "AI का सम्पादन अन्डू गर्नुहोस्",
     "redoAiEdit": "AI का सम्पादन फेरि लागू गर्नुहोस्",
@@ -459,9 +457,6 @@
           "set": "सर्टकट सेट गर्न सकिएन: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "द्वन्द्व हुन नदिन System Settings → Keyboard → Press Fn/Globe key to → Do Nothing छान्नुहोस्।"
-      },
       "showDockIcon": "Dock मा देखाउनुहोस्",
       "keepRunningOnClose": "बन्द गर्दा पनि चलिरहोस्",
       "automaticUpdates": "स्वचालित अपडेट",
@@ -486,8 +481,7 @@
         "description": "आफ्नो पाठ साझा नगर्ने एपहरूका लागि स्क्रिनसटबाट पनि नामहरू पढ्नुहोस्।"
       },
       "realtimeScreenImage": {
-        "title": "सक्रिय विन्डोको तस्वीर पठाउनुहोस्",
-        "description": "GPT-Realtime-2.1 सँग मात्र।"
+        "title": "सक्रिय विन्डोको तस्वीर पठाउनुहोस्"
       },
       "showTalkmateBar": "TalkMate Bar सधैं देखाउनुहोस्",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "बजिरहन दिने",
         "lower": "आवाज घटाउने",
         "muffle": "आवाज दबाउने",
-        "mute": "म्युट गर्ने",
-        "permission": "स्वर कम गरेर बास कायम राख्न सिस्टम अडियो रेकर्ड गर्ने अनुमति दिनुहोस्। अनुमति नभए TalkMate ले आवाज घटाउँछ।"
+        "mute": "म्युट गर्ने"
       },
       "audioFeedback": {
         "label": "अडियो फिडब्याक"
@@ -697,7 +690,6 @@
         "speechModel": "स्पिच मोडेल",
         "cleanupModel": "पाठ सुधार मोडेल",
         "effort": "प्रयास",
-        "geminiTiming": "लाइभको सीमा १० मिनेट हो।",
         "transcription": "ट्रान्सक्रिप्सन",
         "verbatim": "शब्दशः",
         "smart": "स्मार्ट",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "मेरो लागि लेख्नुहोस्",
-    "duringDictation": "बोल्न सुरु गर्नुहोस्, त्यसपछि बोल्दै गर्दा W थिच्नुहोस्।",
+    "duringDictation": "बोल्दै गर्दा थिच्नुहोस्।",
     "switchUnavailable": "W उपलब्ध छैन। डिक्टेसन जारी रहनेछ।",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "मेरो लागि लेख्नुहोस् मा स्क्रिनको पाठ",
-        "description": "मेरो लागि लेख्नुहोस् लाई विन्डोको पाठ पढ्न दिनुहोस्, ताकि जवाफ कुराकानीसँग मिलोस्।"
+        "title": "मेरो लागि लेख्नुहोस् लाई स्क्रिन पढ्न दिनुहोस्"
       }
     }
   }

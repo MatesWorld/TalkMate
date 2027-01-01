@@ -301,8 +301,6 @@
     "streak_other": "{{count}} dagen op rij",
     "streakTitle": "Dagen op rij",
     "best": "Record: {{count}}",
-    "less": "Minder",
-    "more": "Meer",
     "moreActions": "Meer opties",
     "undoAiEdit": "AI-wijzigingen ongedaan maken",
     "redoAiEdit": "AI-wijzigingen opnieuw toepassen",
@@ -459,9 +457,6 @@
           "set": "Instellen van sneltoets mislukt: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Voorkom conflicten: zet in Systeeminstellingen → Toetsenbord de actie voor de Fn-/wereldboltoets op “Doe niets”."
-      },
       "showDockIcon": "Toon in Dock",
       "keepRunningOnClose": "Actief blijven na sluiten",
       "automaticUpdates": "Automatische updates",
@@ -486,8 +481,7 @@
         "description": "Lees namen ook uit een schermafbeelding, voor apps die hun tekst niet delen."
       },
       "realtimeScreenImage": {
-        "title": "Afbeelding van actief venster verzenden",
-        "description": "Alleen met GPT-Realtime-2.1."
+        "title": "Afbeelding van actief venster verzenden"
       },
       "showTalkmateBar": "TalkMate Bar altijd tonen",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "Blijven afspelen",
         "lower": "Zachter",
         "muffle": "Dempen",
-        "mute": "Stil",
-        "permission": "Sta opname van systeemaudio toe om zang te dempen en de bas te behouden. Zonder toegang verlaagt TalkMate het volume."
+        "mute": "Stil"
       },
       "audioFeedback": {
         "label": "Geluidsfeedback"
@@ -697,7 +690,6 @@
         "speechModel": "Spraakmodel",
         "cleanupModel": "Cleanup-model",
         "effort": "Inspanning",
-        "geminiTiming": "Live is beperkt tot 10 minuten.",
         "transcription": "Transcriptie",
         "verbatim": "Letterlijk",
         "smart": "Slim",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "Schrijf voor mij",
-    "duringDictation": "Begin met spreken en druk tijdens het dicteren op W.",
+    "duringDictation": "Druk tijdens het dicteren.",
     "switchUnavailable": "W is niet beschikbaar. Het dicteren gaat door.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Schermtekst in Schrijf voor mij",
-        "description": "Laat Schrijf voor mij de tekst in het venster lezen, zodat antwoorden bij het gesprek passen."
+        "title": "Laat Schrijf voor mij het scherm lezen"
       }
     }
   }

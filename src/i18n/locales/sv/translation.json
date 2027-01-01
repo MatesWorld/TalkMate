@@ -301,8 +301,6 @@
     "streak_other": "{{count}} dagar i rad",
     "streakTitle": "Dagar i rad",
     "best": "Bäst: {{count}}",
-    "less": "Mindre",
-    "more": "Mer",
     "moreActions": "Fler alternativ",
     "undoAiEdit": "Ångra AI-ändringar",
     "redoAiEdit": "Gör om AI-ändringar",
@@ -459,9 +457,6 @@
           "set": "Misslyckades med att ställa in kortkommando: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Undvik konflikter genom att välja Systeminställningar → Tangentbord → Tryck på Fn-/globtangenten för att → Gör ingenting."
-      },
       "showDockIcon": "Visa i Dock",
       "keepRunningOnClose": "Fortsätt köra efter stängning",
       "automaticUpdates": "Automatiska uppdateringar",
@@ -486,8 +481,7 @@
         "description": "Läs även namn från en skärmbild, för appar som inte delar sin text."
       },
       "realtimeScreenImage": {
-        "title": "Skicka bild av aktivt fönster",
-        "description": "Endast med GPT-Realtime-2.1."
+        "title": "Skicka bild av aktivt fönster"
       },
       "showTalkmateBar": "Visa alltid TalkMate Bar",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "Fortsätt spela",
         "lower": "Sänk volymen",
         "muffle": "Dämpa diskanten",
-        "mute": "Stäng av ljudet",
-        "permission": "Tillåt inspelning av systemljud för att dämpa sången och behålla basen. Utan åtkomst sänker TalkMate volymen."
+        "mute": "Stäng av ljudet"
       },
       "audioFeedback": {
         "label": "Ljudåterkoppling"
@@ -697,7 +690,6 @@
         "speechModel": "Talmodell",
         "cleanupModel": "Rättningsmodell",
         "effort": "Ansträngning",
-        "geminiTiming": "Live är begränsat till 10 minuter.",
         "transcription": "Transkribering",
         "verbatim": "Ordagrant",
         "smart": "Smart",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "Skriv åt mig",
-    "duringDictation": "Börja prata och tryck sedan på W medan du dikterar.",
+    "duringDictation": "Tryck medan du dikterar.",
     "switchUnavailable": "W är inte tillgängligt. Dikteringen fortsätter.",
     "quoted": "”{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Skärmtext i Skriv åt mig",
-        "description": "Låt Skriv åt mig läsa texten i fönstret, så att svaren passar samtalet."
+        "title": "Låt Skriv åt mig läsa skärmen"
       }
     }
   }

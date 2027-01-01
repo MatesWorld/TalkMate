@@ -375,6 +375,8 @@ export const WholeLine = z.object({
 export const Keyboard = z.object({
   ready: z.boolean(),
   setUp: z.boolean(),
+  /** The keyboard's last paste from another app went through without iOS asking. */
+  pastesWithoutAsking: z.boolean(),
   /** The switches this device has, in order. A group with none is left out. */
   groups: z.array(
     z.object({

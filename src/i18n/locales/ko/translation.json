@@ -301,8 +301,6 @@
     "streak_other": "{{count}}일 연속",
     "streakTitle": "연속 사용",
     "best": "최고 {{count}}일",
-    "less": "적게",
-    "more": "더 많이",
     "moreActions": "추가 옵션",
     "undoAiEdit": "AI 편집 실행 취소",
     "redoAiEdit": "AI 편집 다시 실행",
@@ -459,9 +457,6 @@
           "set": "단축키 설정 실패: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "충돌을 막으려면 시스템 설정 → 키보드에서 Fn/지구본 키를 누를 때의 동작을 ‘아무 작업 안 함’으로 설정하세요."
-      },
       "showDockIcon": "Dock에 표시",
       "keepRunningOnClose": "창을 닫아도 계속 실행",
       "automaticUpdates": "자동 업데이트",
@@ -486,8 +481,7 @@
         "description": "텍스트를 공유하지 않는 앱에서는 스크린샷에서도 이름을 읽습니다."
       },
       "realtimeScreenImage": {
-        "title": "활성 창 이미지 전송",
-        "description": "GPT-Realtime-2.1에서만 사용됩니다."
+        "title": "활성 창 이미지 전송"
       },
       "showTalkmateBar": "TalkMate Bar 항상 표시",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "계속 재생",
         "lower": "볼륨 낮추기",
         "muffle": "저음만 강조",
-        "mute": "음소거",
-        "permission": "시스템 오디오 녹음을 허용하면 보컬을 줄이고 저음을 유지합니다. 허용하지 않으면 TalkMate가 볼륨을 낮춥니다."
+        "mute": "음소거"
       },
       "audioFeedback": {
         "label": "오디오 피드백"
@@ -697,7 +690,6 @@
         "speechModel": "음성 모델",
         "cleanupModel": "정리 모델",
         "effort": "추론 강도",
-        "geminiTiming": "Live는 최대 10분까지 가능합니다.",
         "transcription": "전사",
         "verbatim": "그대로",
         "smart": "스마트",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "대신 써 주기",
-    "duringDictation": "말하기 시작한 다음 받아쓰기 중에 W를 누르세요.",
+    "duringDictation": "받아쓰기 중에 누르세요.",
     "switchUnavailable": "W 키를 사용할 수 없습니다. 받아쓰기를 계속합니다.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "대신 써 주기의 화면 텍스트",
-        "description": "답장이 대화에 맞도록 대신 써 주기가 창의 텍스트를 읽을 수 있게 합니다."
+        "title": "대신 써 주기가 화면을 읽도록 허용"
       }
     }
   }

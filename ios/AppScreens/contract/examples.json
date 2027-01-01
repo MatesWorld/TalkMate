@@ -1094,6 +1094,7 @@
         "result": {
           "ready": true,
           "setUp": true,
+          "pastesWithoutAsking": false,
           "groups": [
             {
               "id": "typing",
@@ -2180,6 +2181,7 @@
       {
         "ready": true,
         "setUp": true,
+        "pastesWithoutAsking": false,
         "groups": [
           {
             "id": "typing",

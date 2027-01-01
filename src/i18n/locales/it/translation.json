@@ -310,8 +310,6 @@
     "streak_other": "Serie di {{count}} giorni",
     "streakTitle": "Serie",
     "best": "Record: {{count}}",
-    "less": "Meno",
-    "more": "Più",
     "moreActions": "Altre opzioni",
     "undoAiEdit": "Annulla modifiche IA",
     "redoAiEdit": "Ripristina modifiche IA",
@@ -468,9 +466,6 @@
           "set": "Errore nella configurazione della scorciatoia: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Per evitare conflitti, imposta Impostazioni di Sistema → Tastiera → Premi il tasto Fn/Globo per → Non eseguire alcuna azione."
-      },
       "showDockIcon": "Mostra nel Dock",
       "keepRunningOnClose": "Resta attivo dopo la chiusura",
       "automaticUpdates": "Aggiornamenti automatici",
@@ -495,8 +490,7 @@
         "description": "Legge i nomi anche da uno screenshot, per le app che non condividono il loro testo."
       },
       "realtimeScreenImage": {
-        "title": "Invia immagine della finestra attiva",
-        "description": "Solo con GPT-Realtime-2.1."
+        "title": "Invia immagine della finestra attiva"
       },
       "showTalkmateBar": "Mostra sempre la TalkMate Bar",
       "barPosition": {
@@ -568,8 +562,7 @@
         "keep_playing": "Continua a riprodurre",
         "lower": "Abbassa il volume",
         "muffle": "Attutisci",
-        "mute": "Silenzia",
-        "permission": "Consenti la registrazione dell’audio di sistema per attenuare le voci e mantenere i bassi. Senza accesso, TalkMate abbassa il volume."
+        "mute": "Silenzia"
       },
       "audioFeedback": {
         "label": "Feedback Audio"
@@ -706,7 +699,6 @@
         "speechModel": "Modello vocale",
         "cleanupModel": "Modello di correzione",
         "effort": "Impegno",
-        "geminiTiming": "Live è limitato a 10 minuti.",
         "transcription": "Trascrizione",
         "verbatim": "Letterale",
         "smart": "Intelligente",
@@ -1046,7 +1038,7 @@
   },
   "write": {
     "name": "Scrivi per me",
-    "duringDictation": "Inizia a parlare, poi premi W durante la dettatura.",
+    "duringDictation": "Premi durante la dettatura.",
     "switchUnavailable": "W non è disponibile. La dettatura continuerà.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1076,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Testo a schermo in Scrivi per me",
-        "description": "Consenti a Scrivi per me di leggere il testo nella finestra, così le risposte sono adatte alla conversazione."
+        "title": "Consenti a Scrivi per me di leggere lo schermo"
       }
     }
   }

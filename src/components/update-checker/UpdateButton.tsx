@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { DownloadIcon, RefreshIcon, RestartIcon } from "../icons/sf";
 import { useTranslation } from "react-i18next";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useUpdateStatus } from "./updateStatus";
 
 /**
@@ -8,10 +9,15 @@ import { useUpdateStatus } from "./updateStatus";
  * the updater's state: arrows to check (spinning while checking), a ringed
  * download while the update downloads, and a restart arrow with a tick once
  * it is ready. Pressing it checks, or opens the ready update's dialog.
+ * With automatic updates on there is nothing to check by hand, so it shows
+ * only once an update is ready.
  */
 export const UpdateButton: React.FC = () => {
   const { t } = useTranslation();
   const { status, press } = useUpdateStatus();
+  const automatic = useSettingsStore(
+    (state) => state.settings?.update_checks_enabled ?? false,
+  );
 
   // A check can finish within a blink, so the spin always completes its turn.
   // Without motion there is no turn to wait for.
@@ -37,6 +43,8 @@ export const UpdateButton: React.FC = () => {
   const canPress =
     !showsCheck && (status.kind === "idle" || status.kind === "ready");
   const hasUpdate = !showsCheck && status.kind !== "idle";
+
+  if (automatic && status.kind !== "ready") return null;
 
   return (
     <button

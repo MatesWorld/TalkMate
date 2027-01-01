@@ -9,7 +9,6 @@ import {
   AccentSwitch,
   ActionRow,
   CompactButton,
-  LinkRow,
   LoadState,
   NavRow,
   ProgressBar,
@@ -33,19 +32,9 @@ export function Keyboard() {
   return (
     <Screen>
       <Column gap={24}>
-        {data.setUp ? (
-          <SettingsCard>
-            {/* TalkMate's own page in Settings, where its keyboard and Full Access are turned on. */}
-            <LinkRow
-              title="Open Settings"
-              icon="open"
-              onPress={() => change(bridge.call('app.openSystemSettings'))}
-            />
-          </SettingsCard>
-        ) : (
-          <KeyboardSetupSteps />
-        )}
-        {data.setUp ? (
+        {/* Each shows only until it is done. */}
+        {data.setUp ? null : <KeyboardSetupSteps />}
+        {data.setUp && !data.pastesWithoutAsking ? (
           <SettingsCard>
             <NavRow
               icon="clipboard"
@@ -121,13 +110,16 @@ function wholeLineRows(line: WholeLine, device: string, act: (action: WholeLineA
       </View>,
     ];
   }
+  const status = wholeLineStatus(line);
   return [
     <AccentSwitch key="line" label={title} value={line.on} onChange={(on) => act(on ? 'on' : 'off')} />,
     wholeLineShowsModel(line) ? (
       <View key="model" style={styles.block}>
-        <Txt font={sans('footnote')} color={palette.muted}>
-          {wholeLineStatus(line)}
-        </Txt>
+        {status ? (
+          <Txt font={sans('footnote')} color={palette.muted}>
+            {status}
+          </Txt>
+        ) : null}
         {line.state === 'downloading' ? <ProgressBar value={line.progress ?? 0} label={title} /> : null}
         <View style={styles.action}>
           {line.state === 'downloading' ? (

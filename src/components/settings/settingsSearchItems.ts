@@ -14,6 +14,7 @@ export interface SettingsSearchContext {
   modelsElsewhere: boolean;
   canPickLanguages: boolean;
   canWrite: boolean;
+  realtimeSpeech: boolean;
 }
 
 /** One settings row the search can find and jump to. */
@@ -255,14 +256,15 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     labelKey: "settings.general.realtimeScreenImage.title",
     category: "privacy",
     keywords: "screen picture image screenshot openai realtime visual context",
-    shownWhen: ({ platform, settings }) =>
+    shownWhen: ({ platform, settings, realtimeSpeech }) =>
+      realtimeSpeech &&
       (platform === "macos" || platform === "windows") &&
       (settings?.screen_vocabulary ?? true),
   },
   {
     labelKey: "write.settings.screenText.title",
     category: "privacy",
-    keywords: "write for me screen window conversation reply context",
+    keywords: "write for me screen text window conversation reply context",
     shownWhen: ({ platform, settings, canWrite }) =>
       canWrite &&
       (platform === "macos" || platform === "windows") &&

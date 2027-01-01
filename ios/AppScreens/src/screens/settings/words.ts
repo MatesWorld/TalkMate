@@ -79,16 +79,17 @@ export function modelCorner(card: CardState): 'stop' | 'download' | 'delete' | n
 export const wholeLineShowsModel = (line: Pick<WholeLine, 'on' | 'state'>) =>
   line.state !== 'unsupported' && (line.on || line.state !== 'notDownloaded');
 
-export function wholeLineStatus(line: Pick<WholeLine, 'state' | 'failure' | 'sizeText'>): string {
+/** What the model's download is doing. Nothing once the model is ready. */
+export function wholeLineStatus(line: Pick<WholeLine, 'state' | 'failure' | 'sizeText'>): string | null {
   switch (line.state) {
     case 'downloading':
       return 'Downloading…';
     case 'preparing':
       return 'Preparing model…';
     case 'failed':
-      return line.failure ?? '';
+      return line.failure;
     case 'ready':
-      return 'Ready';
+      return null;
     default:
       return `${notDownloaded} · ${line.sizeText}`;
   }

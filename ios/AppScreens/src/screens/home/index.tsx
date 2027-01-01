@@ -10,14 +10,13 @@ import { useTextSize } from '../../theme';
 import { LoadState, surface } from '../../ui';
 import { ListScreen } from '../lists';
 import { KeyboardSetup } from '../settings/Setup';
-import { Usage } from '../settings/usage';
 import { tell } from '../words';
 import { HeroCard, SetupBanner } from './Hero';
 import { HistoryList } from './HistoryList';
 import { pairedCell } from './numbers';
 import { StatsColumn } from './Stats';
 
-type HomeRoutes = { home: undefined; keyboardSetup: undefined; usage: undefined };
+type HomeRoutes = { home: undefined; keyboardSetup: undefined };
 
 /** The stats column, and the narrowest Home, inside the safe area, that keeps the main column as wide as on a 375-point iPhone. */
 const statsWidth = 300;
@@ -50,7 +49,6 @@ function Home() {
     <StatsColumn
       cell={statsPaired ? pairedCell(width) : undefined}
       stats={history.data.stats}
-      onUsage={() => nav.open('usage')}
     />
   );
   return (
@@ -89,9 +87,8 @@ function KeyboardSetupSheet() {
 
 const routes: Routes<HomeRoutes> = {
   home: page(Home, { header: false }),
-  // Settings' own pages, opened from Home as the Swift screen opens them.
+  // Settings' own page, opened from Home as the Swift screen opens it.
   keyboardSetup: sheet(KeyboardSetupSheet, { title: 'Set up keyboard' }),
-  usage: page(Usage, { title: 'Usage' }),
 };
 
 export const HomeSurface = surface('home', routes, 'home');

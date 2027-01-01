@@ -258,7 +258,7 @@ export function SpeechRows({
         : "live";
   return (
     <>
-      <Row sub title={t("model")} help={g ? t("geminiTiming") : undefined}>
+      <Row sub title={t("model")}>
         <Picker
           label={t("speechModel")}
           value={value}

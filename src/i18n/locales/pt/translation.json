@@ -310,8 +310,6 @@
     "streak_other": "Sequência de {{count}} dias",
     "streakTitle": "Sequência",
     "best": "Recorde: {{count}}",
-    "less": "Menos",
-    "more": "Mais",
     "moreActions": "Mais opções",
     "undoAiEdit": "Desfazer edições da IA",
     "redoAiEdit": "Refazer edições da IA",
@@ -468,9 +466,6 @@
           "set": "Falha ao definir atalho: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Para evitar conflitos, em Ajustes do Sistema → Teclado, defina “Pressionar a tecla Fn/Globo para” como “Não Fazer Nada”."
-      },
       "showDockIcon": "Mostrar no Dock",
       "keepRunningOnClose": "Continuar aberto ao fechar a janela",
       "automaticUpdates": "Atualizações automáticas",
@@ -495,8 +490,7 @@
         "description": "Lê nomes também de uma captura de tela, para apps que não compartilham o texto."
       },
       "realtimeScreenImage": {
-        "title": "Enviar imagem da janela ativa",
-        "description": "Só com o GPT-Realtime-2.1."
+        "title": "Enviar imagem da janela ativa"
       },
       "showTalkmateBar": "Mostrar sempre a TalkMate Bar",
       "barPosition": {
@@ -568,8 +562,7 @@
         "keep_playing": "Continuar tocando",
         "lower": "Baixar volume",
         "muffle": "Abafar",
-        "mute": "Silenciar",
-        "permission": "Permita a gravação do áudio do sistema para suavizar as vozes e manter os graves. Sem acesso, o TalkMate baixa o volume."
+        "mute": "Silenciar"
       },
       "audioFeedback": {
         "label": "Feedback de Áudio"
@@ -706,7 +699,6 @@
         "speechModel": "Modelo de fala",
         "cleanupModel": "Modelo de Cleanup",
         "effort": "Esforço",
-        "geminiTiming": "O Live tem limite de 10 minutos.",
         "transcription": "Transcrição",
         "verbatim": "Literal",
         "smart": "Inteligente",
@@ -1046,7 +1038,7 @@
   },
   "write": {
     "name": "Escreva por mim",
-    "duringDictation": "Comece a falar e pressione W durante o ditado.",
+    "duringDictation": "Pressione durante o ditado.",
     "switchUnavailable": "A tecla W não está disponível. O ditado continuará.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1076,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Texto da tela no Escreva por mim",
-        "description": "Permite que o Escreva por mim leia o texto da janela, para que as respostas combinem com a conversa."
+        "title": "Permitir que o Escreva por mim leia a tela"
       }
     }
   }

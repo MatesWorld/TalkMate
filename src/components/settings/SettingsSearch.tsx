@@ -12,6 +12,7 @@ import {
   dictationLanguageOptions,
   useCanWrite,
   useAiModelsStore,
+  usesRealtimeSpeech,
 } from "../../stores/aiModelsStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { fieldChrome } from "../shared/dialogChrome";
@@ -57,6 +58,9 @@ export const SettingsSearch: React.FC<{
     ({ status }) => !!dictationLanguageOptions(status, settings?.cloud_speech),
   );
   const canWrite = useCanWrite();
+  const realtimeSpeech = useAiModelsStore(({ status }) =>
+    usesRealtimeSpeech(status, settings?.cloud_speech),
+  );
   const searching = query.trim().length > 0;
   const results = searching
     ? searchSettings(query, {
@@ -67,6 +71,7 @@ export const SettingsSearch: React.FC<{
         modelsElsewhere,
         canPickLanguages,
         canWrite,
+        realtimeSpeech,
       })
     : [];
 

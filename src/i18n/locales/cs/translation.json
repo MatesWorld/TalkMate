@@ -319,8 +319,6 @@
     "streak_other": "{{count}} dní v řadě",
     "streakTitle": "Dny v řadě",
     "best": "Rekord: {{count}}",
-    "less": "Méně",
-    "more": "Více",
     "moreActions": "Další možnosti",
     "undoAiEdit": "Vrátit úpravy AI",
     "redoAiEdit": "Obnovit úpravy AI",
@@ -477,9 +475,6 @@
           "set": "Nepodařilo se nastavit zkratku: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Abyste předešli konfliktům, nastavte Nastavení systému → Klávesnice → Stisknutí klávesy Fn/zeměkoule → Nedělat nic."
-      },
       "showDockIcon": "Zobrazovat v Docku",
       "keepRunningOnClose": "Po zavření okna běžet dál",
       "automaticUpdates": "Automatické aktualizace",
@@ -504,8 +499,7 @@
         "description": "Čti jména i ze snímku obrazovky, u aplikací, které nesdílejí svůj text."
       },
       "realtimeScreenImage": {
-        "title": "Odesílat obrázek aktivního okna",
-        "description": "Jen s GPT-Realtime-2.1."
+        "title": "Odesílat obrázek aktivního okna"
       },
       "showTalkmateBar": "Vždy zobrazovat TalkMate Bar",
       "barPosition": {
@@ -577,8 +571,7 @@
         "keep_playing": "Přehrávat dál",
         "lower": "Ztišit",
         "muffle": "Ztlumit výšky",
-        "mute": "Vypnout zvuk",
-        "permission": "Povolte nahrávání systémového zvuku pro potlačení zpěvu a zachování basů. Bez přístupu TalkMate sníží hlasitost."
+        "mute": "Vypnout zvuk"
       },
       "audioFeedback": {
         "label": "Zvuková odezva"
@@ -715,7 +708,6 @@
         "speechModel": "Model řeči",
         "cleanupModel": "Model úpravy",
         "effort": "Úsilí",
-        "geminiTiming": "Live je omezen na 10 minut.",
         "transcription": "Přepis",
         "verbatim": "Doslovný",
         "smart": "Chytrý",
@@ -1058,7 +1050,7 @@
   },
   "write": {
     "name": "Napiš za mě",
-    "duringDictation": "Začněte mluvit a během diktování stiskněte W.",
+    "duringDictation": "Stiskněte při diktování.",
     "switchUnavailable": "Klávesa W není dostupná. Diktování bude pokračovat.",
     "quoted": "„{{text}}“",
     "placeholder": {
@@ -1088,8 +1080,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Text z obrazovky v Napiš za mě",
-        "description": "Dovol funkci Napiš za mě číst text v okně, aby odpovědi seděly ke konverzaci."
+        "title": "Dovolit funkci Napiš za mě číst obrazovku"
       }
     }
   }

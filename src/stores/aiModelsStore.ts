@@ -120,6 +120,16 @@ export function speechRoute(
   return previous ?? (route?.endsWith("_api") ? route : null);
 }
 
+/** Whether GPT-Realtime-2.1 transcribes here with this computer's own key.
+    Only it can take a picture of the active window. */
+export const usesRealtimeSpeech = (
+  status: AiModelsStatus | null,
+  previous?: CloudSpeech | null,
+) =>
+  !status?.linked &&
+  speechRoute(status, previous) === "openai_api" &&
+  !!status?.cloud?.openai_realtime;
+
 /** The API a paired computer lends for speech, while it is what transcribes
     here. Its owner chose it, so no speech model is missing. */
 export function pairedSpeechApi(

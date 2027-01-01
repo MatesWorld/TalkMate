@@ -319,8 +319,6 @@
     "streak_other": "{{count}} dnia z rzędu",
     "streakTitle": "Dni z rzędu",
     "best": "Rekord: {{count}}",
-    "less": "Mniej",
-    "more": "Więcej",
     "moreActions": "Więcej opcji",
     "undoAiEdit": "Cofnij poprawki AI",
     "redoAiEdit": "Przywróć poprawki AI",
@@ -477,9 +475,6 @@
           "set": "Nie udało się ustawić skrótu: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Aby uniknąć konfliktów, ustaw Ustawienia systemowe → Klawiatura → Naciśnięcie klawisza Fn/Globus → Nic nie rób."
-      },
       "showDockIcon": "Pokazuj w Docku",
       "keepRunningOnClose": "Działaj po zamknięciu okna",
       "automaticUpdates": "Automatyczne aktualizacje",
@@ -504,8 +499,7 @@
         "description": "Odczytuj nazwy także ze zrzutu ekranu w aplikacjach, które nie udostępniają tekstu."
       },
       "realtimeScreenImage": {
-        "title": "Wysyłaj obraz aktywnego okna",
-        "description": "Tylko z GPT-Realtime-2.1."
+        "title": "Wysyłaj obraz aktywnego okna"
       },
       "showTalkmateBar": "Zawsze pokazuj TalkMate Bar",
       "barPosition": {
@@ -577,8 +571,7 @@
         "keep_playing": "Odtwarzaj dalej",
         "lower": "Ścisz",
         "muffle": "Przytłum",
-        "mute": "Wycisz",
-        "permission": "Zezwól na nagrywanie dźwięku systemowego, aby stłumić wokal i zachować bas. Bez dostępu TalkMate obniży głośność."
+        "mute": "Wycisz"
       },
       "audioFeedback": {
         "label": "Informacja dźwiękowa"
@@ -715,7 +708,6 @@
         "speechModel": "Model mowy",
         "cleanupModel": "Model korekty",
         "effort": "Wysiłek",
-        "geminiTiming": "Live ma limit 10 minut.",
         "transcription": "Transkrypcja",
         "verbatim": "Dosłowna",
         "smart": "Inteligentna",
@@ -1058,7 +1050,7 @@
   },
   "write": {
     "name": "Napisz za mnie",
-    "duringDictation": "Zacznij mówić, a następnie naciśnij W podczas dyktowania.",
+    "duringDictation": "Naciśnij podczas dyktowania.",
     "switchUnavailable": "Klawisz W jest niedostępny. Dyktowanie będzie kontynuowane.",
     "quoted": "„{{text}}”",
     "placeholder": {
@@ -1088,8 +1080,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Tekst z ekranu w Napisz za mnie",
-        "description": "Pozwól funkcji Napisz za mnie czytać tekst w oknie, żeby odpowiedzi pasowały do rozmowy."
+        "title": "Pozwól funkcji Napisz za mnie czytać ekran"
       }
     }
   }

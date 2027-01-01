@@ -2,7 +2,7 @@ import { useCanWrite } from "@/stores/aiModelsStore";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { InfoSmallIcon, PencilIcon, PlusIcon, TrashIcon } from "../icons/sf";
+import { PencilIcon, PlusIcon, TrashIcon } from "../icons/sf";
 import { useTranslation } from "react-i18next";
 import { toast } from "@ui-sdk/react/toast";
 
@@ -15,7 +15,6 @@ import {
   PUSH_TO_TALK_SLOTS,
   actionOf,
   doubleTapsToLatch,
-  keyParts,
   keycapLabels,
   setShortcuts,
   slotsOf,
@@ -56,12 +55,18 @@ export function ShortcutsSetting() {
   const { t } = useTranslation();
   const os = useOsType();
   const canWrite = useCanWrite();
-  const { settings, refreshSettings, updateSetting, isUpdating } =
-    useSettings();
+  const { settings, refreshSettings } = useSettings();
   // The slot being recorded, which may be a still-empty slot.
   const [recording, setRecording] = useState<string | null>(null);
   const bindings = { ...settings?.bindings, ...settings?.modal_bindings };
   const isSet = (id: string) => Boolean(bindings[id]?.current_binding.trim());
+  // No default is a double-tap.
+  const changed = Object.values(bindings).some(
+    (binding) =>
+      binding &&
+      (binding.double_tap ||
+        binding.current_binding.trim() !== binding.default_binding),
+  );
   // Cancel and the Copy Fallback Modal shortcuts are registered on demand,
   // which Linux doesn't support; there they would do nothing.
   const onDemand = os !== "linux";
@@ -153,10 +158,10 @@ export function ShortcutsSetting() {
     const fields = shown.length
       ? shown.map((id) => field(id, removable))
       : [field(action, false)];
-    // With nothing set, Add records into the empty field already shown.
-    const free = shown.length
+    // Add waits for a first shortcut: an empty field already records one.
+    const free = setCount
       ? slots.find((id) => !isSet(id) && id !== recording)
-      : action;
+      : undefined;
     return (
       <ShortcutStack
         add={
@@ -177,20 +182,8 @@ export function ShortcutsSetting() {
     (binding) => doubleTapsToLatch(binding.current_binding),
   );
 
-  const usesFn =
-    os === "macos" &&
-    Object.values(bindings).some((binding) =>
-      keyParts(binding?.current_binding ?? "").includes("fn"),
-    );
-
   return (
     <>
-      {usesFn && (
-        <div className="flex items-start gap-2 text-[13px] text-text-secondary">
-          <InfoSmallIcon className="mt-0.5 text-text-muted" />
-          <span>{t("settings.general.hotkey.fnHint")}</span>
-        </div>
-      )}
       <SettingsGroup title={t("sidebar.dictation")}>
         <ShortcutRow title={t("settings.shortcuts.pushToTalk.title")}>
           {family("push_to_talk")}
@@ -237,15 +230,7 @@ export function ShortcutsSetting() {
         <StopPhraseRow />
         {settings?.overlay_style !== "none" && (
           <ShortcutRow title={t("settings.shortcuts.toggleTalkmateBar")}>
-            <div className="flex items-center gap-3">
-              <Switch
-                checked={settings?.show_talkmate_bar ?? true}
-                onChange={(on) => updateSetting("show_talkmate_bar", on)}
-                disabled={isUpdating("show_talkmate_bar")}
-                aria-label={t("settings.shortcuts.toggleTalkmateBar")}
-              />
-              {family("toggle_talkmate_bar")}
-            </div>
+            {family("toggle_talkmate_bar")}
           </ShortcutRow>
         )}
       </SettingsGroup>
@@ -276,21 +261,23 @@ export function ShortcutsSetting() {
           </ShortcutRow>
         </SettingsGroup>
       )}
-      <SecondaryButton
-        size="compact"
-        onClick={() => {
-          setRecording(null);
-          // Reset sets every slot: no removed shortcut comes back over it.
-          resets++;
-          toast
-            .toasts()
-            .filter((one) => one.id.startsWith(undoToast("")))
-            .forEach((one) => toast.dismiss(one.id));
-          void run(commands.resetShortcuts());
-        }}
-      >
-        {t("settings.shortcuts.reset")}
-      </SecondaryButton>
+      {changed && (
+        <SecondaryButton
+          size="compact"
+          onClick={() => {
+            setRecording(null);
+            // Reset sets every slot: no removed shortcut comes back over it.
+            resets++;
+            toast
+              .toasts()
+              .filter((one) => one.id.startsWith(undoToast("")))
+              .forEach((one) => toast.dismiss(one.id));
+            void run(commands.resetShortcuts());
+          }}
+        >
+          {t("settings.shortcuts.reset")}
+        </SecondaryButton>
+      )}
     </>
   );
 }

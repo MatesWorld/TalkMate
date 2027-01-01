@@ -310,8 +310,6 @@
     "streak_other": "רצף של {{count}} ימים",
     "streakTitle": "רצף",
     "best": "שיא {{count}}",
-    "less": "פחות",
-    "more": "יותר",
     "moreActions": "אפשרויות נוספות",
     "undoAiEdit": "ביטול עריכות ה-AI",
     "redoAiEdit": "החזרת עריכות ה-AI",
@@ -468,9 +466,6 @@
           "set": "הגדרת קיצור הדרך נכשלה: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "כדי למנוע התנגשויות, בחרו בהגדרות המערכת ← מקלדת ← ”לחיצה על מקש Fn/גלובוס“ ← ”לא לעשות דבר“."
-      },
       "showDockIcon": "הצגה ב-Dock",
       "keepRunningOnClose": "להמשיך לפעול אחרי סגירה",
       "automaticUpdates": "עדכונים אוטומטיים",
@@ -495,8 +490,7 @@
         "description": "קרא שמות גם מצילום מסך, באפליקציות שלא משתפות את הטקסט שלהן."
       },
       "realtimeScreenImage": {
-        "title": "שליחת תמונה של החלון הפעיל",
-        "description": "רק עם GPT-Realtime-2.1."
+        "title": "שליחת תמונה של החלון הפעיל"
       },
       "showTalkmateBar": "הצג תמיד את TalkMate Bar",
       "barPosition": {
@@ -568,8 +562,7 @@
         "keep_playing": "המשך נגינה",
         "lower": "הנמכה",
         "muffle": "עמעום",
-        "mute": "השתקה",
-        "permission": "יש לאפשר הקלטת שמע של המערכת כדי לעמעם את השירה ולשמור על הבס. ללא הרשאה, TalkMate ינמיך את עוצמת הקול."
+        "mute": "השתקה"
       },
       "audioFeedback": {
         "label": "משוב קולי"
@@ -706,7 +699,6 @@
         "speechModel": "מודל דיבור",
         "cleanupModel": "מודל שיפור טקסט",
         "effort": "מאמץ",
-        "geminiTiming": "המצב החי מוגבל ל-10 דקות.",
         "transcription": "תמלול",
         "verbatim": "מילה במילה",
         "smart": "חכם",
@@ -1046,7 +1038,7 @@
   },
   "write": {
     "name": "כתוב בשבילי",
-    "duringDictation": "מתחילים לדבר ואז לוחצים על W במהלך ההכתבה.",
+    "duringDictation": "לוחצים במהלך ההכתבה.",
     "switchUnavailable": "המקש W אינו זמין. ההכתבה תימשך.",
     "quoted": "”{{text}}“",
     "placeholder": {
@@ -1076,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "טקסט מהמסך ב”כתוב בשבילי“",
-        "description": "אפשר ל”כתוב בשבילי“ לקרוא את הטקסט בחלון, כדי שהתשובות יתאימו לשיחה."
+        "title": "אפשר ל”כתוב בשבילי“ לקרוא את המסך"
       }
     }
   }

@@ -301,8 +301,6 @@
     "streak_other": "{{count}}-day streak",
     "streakTitle": "Streak",
     "best": "Best {{count}}",
-    "less": "Less",
-    "more": "More",
     "moreActions": "More options",
     "undoAiEdit": "Undo AI edits",
     "redoAiEdit": "Redo AI edits",
@@ -459,9 +457,6 @@
           "set": "Failed to set hotkey: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "To prevent conflicts, set System Settings → Keyboard → Press Fn/Globe key to → Do Nothing."
-      },
       "showDockIcon": "Show in Dock",
       "keepRunningOnClose": "Keep running when closed",
       "automaticUpdates": "Automatic updates",
@@ -486,8 +481,7 @@
         "description": "Read names from screenshots of the active window."
       },
       "realtimeScreenImage": {
-        "title": "Send active window picture",
-        "description": "Only with GPT-Realtime-2.1."
+        "title": "Send active window picture"
       },
       "showTalkmateBar": "Show between dictations",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "Keep playing",
         "lower": "Lower",
         "muffle": "Muffle",
-        "mute": "Mute",
-        "permission": "Allow system audio recording to soften vocals and keep the bass. Without access, TalkMate lowers the volume."
+        "mute": "Mute"
       },
       "audioFeedback": {
         "label": "Start and stop sounds"
@@ -697,7 +690,6 @@
         "speechModel": "Speech model",
         "cleanupModel": "Cleanup model",
         "effort": "Effort",
-        "geminiTiming": "Live is limited to 10 minutes.",
         "transcription": "Transcription",
         "verbatim": "Verbatim",
         "smart": "Smart",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "Write for me",
-    "duringDictation": "Start speaking, then press W during dictation.",
+    "duringDictation": "Press while dictating.",
     "switchUnavailable": "W is unavailable. Dictation will continue.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Screen text in Write for me",
-        "description": "Use the current conversation when drafting replies."
+        "title": "Let Write for me read the screen"
       }
     }
   }

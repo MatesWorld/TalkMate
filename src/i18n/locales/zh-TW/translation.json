@@ -301,8 +301,6 @@
     "streak_other": "連續 {{count}} 天",
     "streakTitle": "連續天數",
     "best": "最長 {{count}} 天",
-    "less": "較少",
-    "more": "更多",
     "moreActions": "更多選項",
     "undoAiEdit": "還原 AI 修改",
     "redoAiEdit": "重做 AI 修改",
@@ -459,9 +457,6 @@
           "set": "無法設定快捷鍵: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "為避免衝突，請在「系統設定 → 鍵盤」中將「按下 🌐 鍵時」設為「無動作」。"
-      },
       "showDockIcon": "在 Dock 中顯示",
       "keepRunningOnClose": "關閉視窗後繼續執行",
       "automaticUpdates": "自動更新",
@@ -486,8 +481,7 @@
         "description": "對於不分享文字的 App，也從截圖中讀取名稱。"
       },
       "realtimeScreenImage": {
-        "title": "傳送目前視窗畫面",
-        "description": "僅限 GPT-Realtime-2.1。"
+        "title": "傳送目前視窗畫面"
       },
       "showTalkmateBar": "始終顯示 TalkMate Bar",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "繼續播放",
         "lower": "降低音量",
         "muffle": "保留低音",
-        "mute": "靜音",
-        "permission": "允許錄製系統音訊以減弱人聲並保留低音。若未授權，TalkMate 會降低音量。"
+        "mute": "靜音"
       },
       "audioFeedback": {
         "label": "聲音回饋"
@@ -697,7 +690,6 @@
         "speechModel": "語音模型",
         "cleanupModel": "Cleanup 模型",
         "effort": "推理強度",
-        "geminiTiming": "「即時」最長 10 分鐘。",
         "transcription": "轉錄",
         "verbatim": "逐字",
         "smart": "智慧",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "幫我寫",
-    "duringDictation": "開始說話後，在聽寫時按下 W 鍵。",
+    "duringDictation": "在聽寫時按下。",
     "switchUnavailable": "無法使用 W 鍵。聽寫將繼續。",
     "quoted": "「{{text}}」",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "在「幫我寫」中使用螢幕文字",
-        "description": "允許「幫我寫」讀取視窗中的文字,讓回覆更符合對話。"
+        "title": "允許「幫我寫」讀取螢幕"
       }
     }
   }

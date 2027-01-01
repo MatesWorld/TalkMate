@@ -301,8 +301,6 @@
     "streak_other": "连续 {{count}} 天",
     "streakTitle": "连续天数",
     "best": "最长 {{count}} 天",
-    "less": "较少",
-    "more": "更多",
     "moreActions": "更多选项",
     "undoAiEdit": "撤销 AI 修改",
     "redoAiEdit": "重做 AI 修改",
@@ -459,9 +457,6 @@
           "set": "无法设置快捷键: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "为避免冲突，请在“系统设置 → 键盘”中将“按下 🌐 键时”设为“无操作”。"
-      },
       "showDockIcon": "在程序坞中显示",
       "keepRunningOnClose": "关闭窗口后继续运行",
       "automaticUpdates": "自动更新",
@@ -486,8 +481,7 @@
         "description": "对于不共享文本的应用，也从截图中读取名称。"
       },
       "realtimeScreenImage": {
-        "title": "发送当前窗口画面",
-        "description": "仅限 GPT-Realtime-2.1。"
+        "title": "发送当前窗口画面"
       },
       "showTalkmateBar": "始终显示 TalkMate Bar",
       "barPosition": {
@@ -559,8 +553,7 @@
         "keep_playing": "继续播放",
         "lower": "降低音量",
         "muffle": "保留低音",
-        "mute": "静音",
-        "permission": "允许录制系统音频以减弱人声并保留低音。若未授权，TalkMate 会降低音量。"
+        "mute": "静音"
       },
       "audioFeedback": {
         "label": "音频反馈"
@@ -697,7 +690,6 @@
         "speechModel": "语音模型",
         "cleanupModel": "Cleanup 模型",
         "effort": "推理强度",
-        "geminiTiming": "“实时”最长 10 分钟。",
         "transcription": "转录",
         "verbatim": "逐字",
         "smart": "智能",
@@ -1034,7 +1026,7 @@
   },
   "write": {
     "name": "帮我写",
-    "duringDictation": "开始说话后，在听写过程中按 W 键。",
+    "duringDictation": "在听写过程中按下。",
     "switchUnavailable": "W 键不可用。听写将继续。",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "在“帮我写”中使用屏幕文本",
-        "description": "允许“帮我写”读取窗口中的文本,让回复更贴合对话。"
+        "title": "允许“帮我写”读取屏幕"
       }
     }
   }

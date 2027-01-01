@@ -8,11 +8,12 @@ import TalkMateScreenContract
 final class NotesHandler {
     init(_ app: BridgeApp, _ handlers: BridgeHandlers) {
         let (coordinator, deletes) = (app.coordinator, app.deletes)
+        let summaries = NoteSummaries()
         let feed = ChangeFeed(.notesChanged, app) {
             // The notes without those that wait to be deleted, newest first.
-            Wire.Notes(notes: coordinator.notes.filter { !deletes.hidden.contains(.init(.note, $0.id)) }.map { note in
-                let (title, preview, searchText) = NoteText.summary(note.html)
-                return Wire.NoteRow(id: note.id, title: title, preview: preview, searchText: searchText, updatedAt: note.updated)
+            let notes = coordinator.notes.filter { !deletes.hidden.contains(.init(.note, $0.id)) }
+            return Wire.Notes(notes: summaries.rows(notes).map { id, row in
+                Wire.NoteRow(id: id, title: row.title, preview: row.preview, searchText: row.searchText, updatedAt: row.updated)
             })
         }
         feed.follow(coordinator.$notes)

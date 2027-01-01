@@ -185,6 +185,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             coordinator.interruptRetranscription()
+            coordinator.network.freeMemory()
         }
         .task(id: reviewCheckTrigger) {
             guard scenePhase == .active, tab == .home else { return }

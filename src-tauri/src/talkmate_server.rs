@@ -170,6 +170,7 @@ pub enum ServerProblem {
     LeftPaired,
     /// The server replied. Its upstream model timed out, not the connection.
     ProviderTimeout,
+    UnknownModel,
     UsageLimit,
     NotSignedIn,
     NotInstalled,
@@ -180,6 +181,7 @@ pub enum ServerProblem {
 impl ServerProblem {
     fn reported(code: &str) -> Self {
         match code {
+            "unknown_model" => Self::UnknownModel,
             "wrong_key" => Self::WrongKey,
             "usage_limit" => Self::UsageLimit,
             "not_signed_in" => Self::NotSignedIn,
@@ -354,6 +356,8 @@ impl Paired {
 
 #[derive(Default)]
 struct LinkState {
+    /// Only an account previously used in TalkMate can keep writing after cleanup is turned off.
+    writing_provider: Option<String>,
     paired: Option<Paired>,
     /// The computer that ended this one's pairing, to say so once.
     ended_by: Option<String>,
@@ -630,6 +634,9 @@ impl ServerLink {
         let state = self.state();
         let (connection, status) = state.status.as_ref()?;
         let mut status = (*connection == target).then(|| status.clone())?;
+        status.can_write = status
+            .writing_provider(state.writing_provider.as_deref())
+            .is_some();
         status.unreachable = state
             .paired
             .as_ref()
@@ -1520,10 +1527,10 @@ impl ServerLink {
     /// Prepare only the chosen provider. No request, selection, window text
     /// or vocabulary is available to this call.
     pub(crate) async fn warm_write(&self, consented: &str) {
-        let Some(target) = self.cleanup_target() else {
+        let Some(target) = self.writing_target() else {
             return;
         };
-        if !target.is_chat() || target.offer.provider != consented {
+        if target.offer.provider != consented {
             return;
         }
         // Codex and Antigravity can start the program without reserving
@@ -1575,6 +1582,110 @@ impl ServerLink {
                 log::debug!("ServeMate was not told where a dictation goes: {error}");
             }
         }
+    }
+
+    pub(crate) fn set_writing_provider(&self, provider: Option<String>) {
+        self.state().writing_provider = provider;
+    }
+
+    pub(crate) fn can_write(&self) -> bool {
+        let Some(target) = self.target() else {
+            return false;
+        };
+        let state = self.state();
+        state.status.as_ref().is_some_and(|(source, status)| {
+            *source == target
+                && status
+                    .writing_provider(state.writing_provider.as_deref())
+                    .is_some()
+        })
+    }
+
+    /// Remember only this computer's own connection, never a paired account.
+    pub(crate) fn changed_writing_provider(&self) -> Option<String> {
+        let mut state = self.state();
+        let (_, status) = state.status.as_ref()?;
+        if status.linked {
+            return None;
+        }
+        let previous = state.writing_provider.as_deref();
+        let id = &status.writing_provider(previous)?.id;
+        if previous == Some(id.as_str()) {
+            return None;
+        }
+        let id = id.clone();
+        state.writing_provider = Some(id.clone());
+        Some(id)
+    }
+
+    pub(crate) fn writing_target(&self) -> Option<ServerCleanupTarget> {
+        self.writing_targets().into_iter().next()
+    }
+
+    /// Resolve against one snapshot. Legacy servers may offer a chat provider
+    /// without listing models, in which case it runs its own default.
+    fn writing_targets(&self) -> Vec<ServerCleanupTarget> {
+        let planned = self.plan();
+        let Some(connection) = self.connection_for(&planned).ok().flatten() else {
+            return vec![];
+        };
+        let state = self.state();
+        let Some((_, status)) = state
+            .status
+            .as_ref()
+            .filter(|(source, _)| *source == connection)
+        else {
+            return vec![];
+        };
+        let Some(provider) = status.writing_provider(state.writing_provider.as_deref()) else {
+            return vec![];
+        };
+        let ids: Vec<_> = provider.models.iter().map(|m| m.id.clone()).collect();
+        let models = talkmate_core::rewrite::writing_models(
+            &provider.id,
+            &ids,
+            provider.default_model.as_deref(),
+        );
+        let mut offer = status
+            .cleanup
+            .clone()
+            .filter(|c| c.provider == provider.id)
+            .unwrap_or_else(|| CleanupInUse {
+                provider: provider.id.clone(),
+                kind: ProviderKind::Chat,
+                ready: true,
+                writing_style: provider.writing_style,
+                model: provider.default_model.clone(),
+            });
+        let mut targets = Vec::new();
+        for model in models
+            .into_iter()
+            .map(Some)
+            .chain(ids.is_empty().then(|| offer.model.clone()))
+        {
+            offer.model = model;
+            targets.push(ServerCleanupTarget {
+                connection: connection.clone(),
+                planned: planned.clone(),
+                offer: offer.clone(),
+                unavailable: None,
+                result: provider.result,
+                prompts: status.prompts.clone(),
+                template: None,
+            });
+        }
+        targets
+    }
+
+    pub(crate) fn writing_alternative(
+        &self,
+        first: &ServerCleanupTarget,
+    ) -> Option<ServerCleanupTarget> {
+        let mut targets = self.writing_targets().into_iter();
+        if targets.next().as_ref() != Some(first) {
+            return None;
+        }
+        targets.next()
     }
 
     /// What cleans this dictation, when something is chosen on the server
@@ -1736,9 +1847,7 @@ impl ServerLink {
             .ok()
     }
 
-    /// One Write for me reply in the text format. Only the chat provider
-    /// that is still the chosen one writes: nothing stands in for it, so the
-    /// request goes where the user agreed it may go, or nowhere.
+    /// A writing request stays on its original connection and provider.
     pub(crate) async fn write_text(
         &self,
         target: &ServerCleanupTarget,
@@ -1788,9 +1897,9 @@ impl ServerLink {
         Ok(generated.result)
     }
 
-    /// Whether `target` is still the chat provider chosen to write.
+    /// Recheck the connection and model before sending any text, including a retry.
     fn still_writes(&self, target: &ServerCleanupTarget) -> Result<(), ServerError> {
-        if !target.is_chat() || self.cleanup_target().as_ref() != Some(target) {
+        if !self.writing_targets().contains(target) {
             return Err(ServerError::new(
                 ServerProblem::NotReady,
                 "The model that writes changed",
@@ -3405,6 +3514,92 @@ pub(crate) mod tests {
         ChatTurn {
             instructions: "Write.",
             input: "<request>\"say hi\"</request>",
+        }
+    }
+
+    #[test]
+    fn writing_with_combined_speech_ignores_a_dormant_cleanup_model() {
+        let address = "http://127.0.0.1:47800";
+        let mut status = chat_offer("claude_code", Some(false));
+        status.cloud = Some(
+            serde_json::from_value(serde_json::json!({
+                "speech":"openai_api", "openai_realtime":true
+            }))
+            .unwrap(),
+        );
+        status.text.push(serde_json::from_value(serde_json::json!({
+            "id":"openai_api","name":"OpenAI","kind":"chat","ready":true,"result":true,
+            "models":[{"id":"gpt-6.3-astra","name":"Astra"},{"id":"gpt-6.1-terra","name":"Terra"}]
+        })).unwrap());
+        let link = cleanup_link(address, status.clone());
+        assert!(link.can_write());
+        let first = link.writing_target().unwrap();
+        assert_eq!(first.offer.provider, "openai_api");
+        assert_eq!(first.offer.model.as_deref(), Some("gpt-6.1-terra"));
+        assert!(first.result);
+        let second = link.writing_alternative(&first).unwrap();
+        assert_eq!(second.offer.provider, first.offer.provider);
+        assert_eq!(second.offer.model.as_deref(), Some("gpt-6.3-astra"));
+        assert_eq!(link.cleanup_target().unwrap().offer.provider, "claude_code");
+        status.text[1].ready = false;
+        link.state().status = Some((at(address), status));
+        assert!(!link.can_write());
+        assert!(link.writing_alternative(&first).is_none());
+        assert!(link.still_writes(&first).is_err());
+    }
+
+    #[test]
+    fn writing_requires_a_connection_and_respects_paired_api_limits() {
+        let address = "http://127.0.0.1:47800";
+        let mut local = chat_offer("claude_code", Some(true));
+        local.cleanup = None;
+        // A CLI installed for another app isn't a TalkMate connection.
+        let link = cleanup_link(address, local);
+        assert!(!link.can_write());
+        link.set_writing_provider(Some("claude_code".into()));
+        assert!(link.can_write());
+        for id in ["codex", "antigravity", "chatgpt", "claude_api"] {
+            let mut connected = chat_offer(id, Some(true));
+            connected.cleanup = None;
+            let link = cleanup_link(address, connected);
+            assert!(link.can_write(), "{id}");
+            assert!(link.status().unwrap().can_write);
+        }
+        let mut signed_out = chat_offer("claude_code", Some(true));
+        signed_out.cleanup.as_mut().unwrap().ready = false;
+        signed_out.text[0].ready = false;
+        signed_out
+            .text
+            .extend(chat_offer("openai_api", Some(true)).text);
+        let link = cleanup_link(address, signed_out);
+        assert!(!link.can_write());
+        assert!(link.changed_writing_provider().is_none());
+        let mut paired = chat_offer("gemini_api", Some(true));
+        paired.linked = true;
+        assert!(paired.writing_provider(Some("gemini_api")).is_none());
+    }
+
+    #[test]
+    fn a_plan_outage_never_moves_writing_to_a_saved_key() {
+        let address = "http://127.0.0.1:47800";
+        for selected in [false, true] {
+            let mut status = chat_offer("codex", Some(true));
+            if !selected {
+                status.cleanup = None;
+            }
+            status
+                .text
+                .extend(chat_offer("openai_api", Some(true)).text);
+            let link = cleanup_link(address, status.clone());
+            link.set_writing_provider(Some("codex".into()));
+            status.text[0].ready = false;
+            link.state().status = Some((at(address), status.clone()));
+            assert!(link.writing_target().is_none());
+            assert!(!link.status().unwrap().can_write);
+            assert!(link.changed_writing_provider().is_none());
+            status.text[0].ready = true;
+            link.state().status = Some((at(address), status));
+            assert_eq!(link.writing_target().unwrap().offer.provider, "codex");
         }
     }
 

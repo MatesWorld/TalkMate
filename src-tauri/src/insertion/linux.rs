@@ -19,11 +19,11 @@ fn field(
     role: u32,
     states: &[u32],
 ) -> Option<FocusedInsertionSnapshot> {
-    // Text, paragraph, entry, document text. In particular a password
+    // Editable spin button, text, paragraph, entry, document text. In particular a password
     // (role 40) can be editable and focused too.
     if process == 0
         || process == std::process::id()
-        || !matches!(role, 61 | 73 | 79 | 94)
+        || !matches!(role, 52 | 61 | 73 | 79 | 94)
         || states.first()? & FIELD != FIELD
     {
         return None;
@@ -37,6 +37,11 @@ fn field(
         context: None,
         secure: false,
         destination: None,
+        numeric: (role == 52).then(|| {
+            // GTK initializes the process locale. Copy its decimal separator immediately.
+            let separator = unsafe { std::ffi::CStr::from_ptr(libc::nl_langinfo(libc::RADIXCHAR)) };
+            super::NumericField::Decimal(separator.to_string_lossy().into_owned())
+        }),
         unverified: false,
     })
 }
@@ -149,6 +154,9 @@ mod tests {
         let original = editor("/first", 79, FIELD).unwrap();
         assert!(!original.secure && !original.unverified);
         assert!(original.context.is_none() && original.selection.is_none());
+        assert!(original.numeric.is_none());
+        assert!(editor("/amount", 52, FIELD).unwrap().numeric.is_some());
+        assert!(editor("/amount", 52, FIELD ^ (1 << 7)).is_none());
         assert_ne!(
             original.target_identifier,
             editor("/second", 79, FIELD).unwrap().target_identifier

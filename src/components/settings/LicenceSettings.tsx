@@ -13,11 +13,7 @@ export function LicenceRow() {
   const status = useLicensing();
   return (
     <>
-      <SettingContainer
-        title={t("licence.title")}
-        description={t("licence.summary")}
-        grouped
-      >
+      <SettingContainer title={t("licence.title")} description="" grouped>
         <SecondaryButton
           size="compact"
           onClick={() => setOpen(true)}

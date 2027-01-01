@@ -14,8 +14,8 @@ use windows::Win32::{
         },
         WindowsAndMessaging::{
             GetClassNameW, GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId,
-            IsWindowUnicode, SendMessageTimeoutW, ES_MULTILINE, ES_PASSWORD, ES_READONLY,
-            GUITHREADINFO, GWL_STYLE, SMTO_ABORTIFHUNG, WM_GETTEXT, WM_GETTEXTLENGTH,
+            IsWindowUnicode, SendMessageTimeoutW, ES_MULTILINE, ES_NUMBER, ES_PASSWORD,
+            ES_READONLY, GUITHREADINFO, GWL_STYLE, SMTO_ABORTIFHUNG, WM_GETTEXT, WM_GETTEXTLENGTH,
         },
     },
 };
@@ -46,7 +46,7 @@ impl EditControl {
                 || pid != self.pid
                 || !IsWindowUnicode(hwnd).as_bool()
                 || !IsWindowEnabled(hwnd).as_bool()
-                || GetWindowLongW(hwnd, GWL_STYLE) & (ES_PASSWORD | ES_READONLY) != 0
+                || GetWindowLongW(hwnd, GWL_STYLE) & (ES_PASSWORD | ES_READONLY | ES_NUMBER) != 0
                 || GetClassNameW(hwnd, &mut class) != 4
                 || !String::from_utf16(&class[..4])
                     .ok()?
@@ -59,8 +59,21 @@ impl EditControl {
     }
 
     fn message(&self, message: u32, w: usize, l: isize) -> Option<usize> {
+        self.checked_message(message, w, l, &|| true)
+    }
+
+    fn checked_message(
+        &self,
+        message: u32,
+        w: usize,
+        l: isize,
+        permit: &dyn Fn() -> bool,
+    ) -> Option<usize> {
         let hwnd = self.focused()?;
         let mut result = 0;
+        if !permit() {
+            return None;
+        }
         // These system messages are marshalled by Windows across processes.
         let sent = unsafe {
             SendMessageTimeoutW(
@@ -118,16 +131,17 @@ impl Editor for EditControl {
         })
     }
 
-    fn select(&self, range: FocusedTextSelection) -> bool {
-        self.message(
+    fn select(&self, range: FocusedTextSelection, permit: &dyn Fn() -> bool) -> bool {
+        self.checked_message(
             EM_SETSEL,
             range.location,
             (range.location + range.length) as isize,
+            permit,
         )
         .is_some()
     }
 
-    fn replace(&self, expected: &Buffer, text: &str) -> bool {
+    fn replace(&self, expected: &Buffer, text: &str, permit: &dyn Fn() -> bool) -> bool {
         if text.contains('\0') {
             return false;
         }
@@ -135,7 +149,7 @@ impl Editor for EditControl {
         if self.read().as_ref() != Some(expected) {
             return false;
         }
-        self.message(EM_REPLACESEL, 1, value.as_ptr() as isize)
+        self.checked_message(EM_REPLACESEL, 1, value.as_ptr() as isize, permit)
             .is_some()
     }
 }

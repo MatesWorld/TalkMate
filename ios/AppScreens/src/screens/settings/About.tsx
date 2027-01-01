@@ -76,9 +76,6 @@ export function About() {
             {channelLine(channel)}
           </Txt>
         ) : null}
-        <Txt font={sans('footnote')} color={palette.muted} align="center">
-          Free for personal use and for work in organisations of any size.
-        </Txt>
         <SettingsCard>
           <LinkRow title={licenceTitle} icon="chevron-right" onPress={() => nav.open('notice', { name: licenceTitle })} />
           <LinkRow

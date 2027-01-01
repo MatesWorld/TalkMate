@@ -1,7 +1,7 @@
 {
   "name": "talkmate-app",
   "private": true,
-  "version": "1.0.60",
+  "version": "1.0.61",
   "type": "module",
   "scripts": {
     "prepare": "bun scripts/install-git-hooks.ts",
@@ -12,6 +12,7 @@
     "dev:ipad": "bun ios/Scripts/dev.ts --ipad",
     "dev:device": "bash ios/Scripts/install-on-iphone.sh",
     "dev:device:live": "bash ios/Scripts/install-on-iphone.sh --live",
+    "dev:device:link": "bun ios/Scripts/install-link.ts",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "bun scripts/tauri.ts",

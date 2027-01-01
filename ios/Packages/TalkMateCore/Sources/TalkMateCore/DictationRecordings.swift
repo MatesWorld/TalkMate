@@ -81,6 +81,54 @@ public struct DictationRecordings: Sendable {
 
     public func isWaiting(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: mark(id).path) }
 
+    /// A short trip away from the keyboard may also replace its process. Only the recording
+    /// hidden mid-dictation may reopen the mic. Other waiting audio is for History alone.
+    public struct Hidden: Codable, Equatable, Sendable {
+        public let id: UUID
+        public let document: UUID?
+        public let hiddenAt: Date
+
+        /// Match the microphone's existing allowance for an audio interruption.
+        public static let window: TimeInterval = 15
+
+        public func canResume(at now: Date) -> Bool {
+            (0..<Self.window).contains(now.timeIntervalSince(hiddenAt))
+        }
+    }
+
+    private var hiddenURL: URL { directory.appendingPathComponent("hidden-dictation") }
+
+    public func hide(_ id: UUID, document: UUID?, now: Date = Date()) -> Hidden {
+        let hidden = Hidden(id: id, document: document, hiddenAt: now)
+        try? JSONEncoder().encode(hidden).write(to: hiddenURL, options: .atomic)
+        return hidden
+    }
+
+    private var hidden: Hidden? {
+        guard let data = try? Data(contentsOf: hiddenURL) else { return nil }
+        return try? JSONDecoder().decode(Hidden.self, from: data)
+    }
+
+    /// Reading does not claim the recording. Storage may still be opening, or the old
+    /// keyboard may still hold the lock as iOS replaces it.
+    public func hiddenRecording(now: Date = Date()) -> Hidden? {
+        guard let hidden, hidden.canResume(at: now), isWaiting(hidden.id) else { return nil }
+        return hidden
+    }
+
+    public func discardHidden(_ expected: Hidden) {
+        guard hidden == expected else { return }
+        try? FileManager.default.removeItem(at: hiddenURL)
+    }
+
+    public func reopen(_ expected: Hidden, now: Date = Date()) -> (KeyboardPCMFile, Access)? {
+        guard expected.canResume(at: now), let access = acquire(expected.id),
+              hiddenRecording(now: now) == expected,
+              let file = try? KeyboardPCMFile(continuing: recording(expected.id)) else { return nil }
+        discardHidden(expected)
+        return (file, access)
+    }
+
     /// Readable only once the device has been unlocked after a restart, as the keyboard's
     /// recordings always were: a dictation can still be finishing when the device locks.
     public static let protection = FileProtectionType.completeUntilFirstUserAuthentication

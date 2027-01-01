@@ -213,16 +213,12 @@
     "writeForMe": "Write for me…"
   },
   "talkmateBar": {
-    "hold": "Hold {{key}} to dictate",
-    "press": "Press {{key}} to dictate",
-    "doubleTap": "Double-tap {{key}} to dictate",
-    "dictate": "Dictate",
     "addVoiceShortcut": "Add shortcut",
     "voiceShortcuts": "Shortcuts",
+    "recent": "Recent",
     "recentDictations": "Recent dictations",
-    "noRecentDictations": "No dictations yet",
+    "noRecent": "Nothing recent yet",
     "clipboard": "Clipboard",
-    "noClipboard": "Nothing copied yet",
     "clipboardDeleted": "Deleted from Clipboard"
   },
   "usage": {
@@ -305,8 +301,6 @@
     "streak_other": "{{count}}-day streak",
     "streakTitle": "Streak",
     "best": "Best {{count}}",
-    "less": "Less",
-    "more": "More",
     "moreActions": "More options",
     "undoAiEdit": "Undo AI edits",
     "redoAiEdit": "Redo AI edits",
@@ -463,10 +457,6 @@
           "set": "Failed to set hotkey: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "To prevent conflicts, set System Settings → Keyboard → Press Fn/Globe key to → Do Nothing."
-      },
-      "aiTextCleanupEnglishOnly": "Skips dictations that aren't in English.",
       "showDockIcon": "Show in Dock",
       "keepRunningOnClose": "Keep running when closed",
       "automaticUpdates": "Automatic updates",
@@ -491,8 +481,7 @@
         "description": "Read names from screenshots of the active window."
       },
       "realtimeScreenImage": {
-        "title": "Send active window picture",
-        "description": "Only with GPT-Realtime-2.1."
+        "title": "Send active window picture"
       },
       "showTalkmateBar": "Show between dictations",
       "barPosition": {
@@ -564,8 +553,7 @@
         "keep_playing": "Keep playing",
         "lower": "Lower",
         "muffle": "Muffle",
-        "mute": "Mute",
-        "permission": "Allow system audio recording to soften vocals and keep the bass. Without access, TalkMate lowers the volume."
+        "mute": "Mute"
       },
       "audioFeedback": {
         "label": "Start and stop sounds"
@@ -601,62 +589,50 @@
         "view": "View",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "On-device speech recognition models",
           "details": "Cohere Transcribe 2 and Cohere Transcribe 2 Nano by Cohere Labs. Licensed under the Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "On-device speech recognition model",
           "details": "Fluid Speech Pro by FluidVoice, built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra. Licensed under CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "On-device speech recognition model (macOS)",
           "details": "Qwen3-ASR 1.7B by the Qwen team at Alibaba Cloud. Licensed under the Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "On-device speech recognition model",
           "details": "Rumble 2 Flash by Reson8, a fine-tune of Qwen3-ASR 0.6B. Licensed under the Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "On-device text cleanup model",
           "details": "MiniDictate 01 by MiniDictate contributors, a fine-tune of “S1-mini” by “Superwhisper”, based on Qwen3-0.6B. Licensed under the Apache License 2.0 with S1-mini's naming term."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "On-device text cleanup model",
           "details": "S1-mini by Superwhisper, based on Qwen3-0.6B. Licensed under the Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "On-device text cleanup model",
           "details": "Emberon-2 by Promethic Labs, a dictation-cleanup fine-tune of LFM2.5-350M by Liquid AI. Licensed under the LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "On-device speech recognition engine (macOS)",
           "details": "Copyright FluidInference contributors. Licensed under the Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Local AI inference runtime",
           "details": "Copyright llama.cpp contributors. Licensed under the MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Voice activity detection model",
           "details": "Copyright Silero Team. Licensed under the MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Local speech recognition runtime",
           "details": "Copyright the transcribe.cpp authors. Licensed under the MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "Open-source software used by TalkMate",
           "details": "Copyright CJ Pais and contributors. Licensed under the MIT License.",
           "button": "View on GitHub"
         },
@@ -671,6 +647,7 @@
       "notSet": "Click to add a hotkey",
       "reset": "Reset to default",
       "doubleTap": "Double-tap",
+      "toggleTalkmateBar": "Show or hide TalkMate Bar",
       "pasteLastDictation": "Paste last dictation",
       "pasteLastClipboard": "Paste last clipboard entry",
       "copy": "Copy",
@@ -713,12 +690,10 @@
         "speechModel": "Speech model",
         "cleanupModel": "Cleanup model",
         "effort": "Effort",
-        "geminiTiming": "Live is limited to 10 minutes.",
         "transcription": "Transcription",
         "verbatim": "Verbatim",
         "smart": "Smart",
         "delay": "Live text delay",
-        "delayTip": "Higher can be more accurate.",
         "minimal": "Minimal",
         "low": "Low",
         "medium": "Medium",
@@ -757,7 +732,6 @@
       },
       "retires": "Retires on {{day}}. Then you move to a newer model.",
       "moreModels": "More models",
-      "moreModelsDetails": "Explore all available models.",
       "pairedCleanup": "Paired API cleanup is unavailable. TalkMate uses a local model if installed.",
       "onThisComputer": "On this computer",
       "fromYourSubscription": "From your subscription",
@@ -1042,8 +1016,7 @@
   },
   "licence": {
     "licensed": "Licensed",
-    "title": "Community Licence",
-    "summary": "Free for personal use and for work in organisations of any size."
+    "title": "Community Licence"
   },
   "windowControls": {
     "minimize": "Minimize",
@@ -1053,7 +1026,7 @@
   },
   "write": {
     "name": "Write for me",
-    "duringDictation": "Start speaking, then press W during dictation.",
+    "duringDictation": "Press while dictating.",
     "switchUnavailable": "W is unavailable. Dictation will continue.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1067,8 +1040,8 @@
     "send": "Write",
     "replace": "Replace",
     "notice": {
-      "needsModel": "Write for me needs an AI model that follows instructions. Choose one for Cleanup in Settings → AI Models.",
-      "notReady": "The Cleanup model isn’t ready. Check it in Settings → AI Models.",
+      "needsModel": "Connect a subscription or API key in Settings → AI Models.",
+      "notReady": "Your AI provider isn’t ready. Try again.",
       "failed": "That didn’t work. Try again.",
       "unclear": "The reply wasn’t clear, so nothing was changed. Try again.",
       "notHeard": "Didn’t catch that. Press the hotkey and try again.",
@@ -1083,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Screen text in Write for me",
-        "description": "Use the current conversation when drafting replies."
+        "title": "Let Write for me read the screen"
       }
     }
   }

@@ -946,7 +946,6 @@ final class TouchLearning {
         learner.unsaved = 0
         let data = learner.model.serialized()
         let generation = learner.model.generation
-        AdaptiveTouchSettings.summary = learner.summary
         Self.writer.async {
             guard let url = try? TypingDictionary.learningURL(Self.fileName) else { return }
             guard AdaptiveTouchSettings.resetAt <= generation else { try? FileManager.default.removeItem(at: url); return }

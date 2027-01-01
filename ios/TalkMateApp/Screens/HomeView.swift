@@ -214,16 +214,6 @@ private struct StatsColumn: View {
             StatCard {
                 StatLine(title: "Last 7 days", words: stats.weekWords, dictations: stats.weekDictations)
                 WeekBars(days: stats.week).padding(.top, 18)
-                Divider().overlay(Palette.border).padding(.top, 16)
-                NavigationLink { UsageView() } label: {
-                    HStack {
-                        Text("Cloud usage").font(.sans(.subheadline, .medium))
-                        Spacer()
-                        Icon(.chevronRight, size: 15).foregroundStyle(Palette.muted)
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).padding(.bottom, -10)
             }
             StatCard {
                 HStack(alignment: .firstTextBaseline) {
@@ -233,19 +223,7 @@ private struct StatsColumn: View {
                     Spacer()
                     Text("Best \(stats.bestStreak)").font(.sans(.caption, .medium)).monospacedDigit().foregroundStyle(Palette.whisper)
                 }
-                // Five weeks leave room for the key beside them on a phone.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .bottom, spacing: 16) {
-                        Heatmap(days: stats.activity).fixedSize()
-                        Spacer(minLength: 0)
-                        HeatmapKey()
-                    }
-                    VStack(alignment: .leading, spacing: 14) {
-                        Heatmap(days: stats.activity)
-                        HeatmapKey()
-                    }
-                }
-                .padding(.top, 18)
+                Heatmap(days: stats.activity).padding(.top, 18)
             }
         }
     }
@@ -379,22 +357,6 @@ private struct Heatmap: View {
             changes.contains(column) || (column == 0 && (changes.first ?? Self.weeks) >= 2)
                 ? starts[column].formatted(.dateTime.month(.abbreviated)) : nil
         }
-    }
-}
-
-/// The heatmap's scale.
-private struct HeatmapKey: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Less")
-            ForEach(Heatmap.levels.indices, id: \.self) { level in
-                RoundedRectangle(cornerRadius: Corner.small, style: .continuous).fill(Heatmap.levels[level]).frame(width: 11, height: 11)
-            }
-            Text("More")
-        }
-        .font(.sans(.caption))
-        .foregroundStyle(Palette.whisper)
-        .accessibilityHidden(true)
     }
 }
 
@@ -588,6 +550,7 @@ private struct HistoryRow: View {
                 if entry.hasTranscript {
                     icon(copied ? .checkmark : .copy, label: "Copy transcript") {
                         UIPasteboard.general.string = text
+                        KeyboardPreferences.clipboard.markOwnedCopy()
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                     }

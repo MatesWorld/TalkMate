@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Day, DictationStats } from '../../../contract/bridge';
 import { card, corner, palette, sans, wash } from '../../theme';
-import { Divider, Eyebrow, Icon, Press, Txt } from '../../ui';
+import { Eyebrow, Txt } from '../../ui';
 import {
   barHeight,
   count,
@@ -22,7 +22,7 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
  * The desktop's stats rail: today, the last seven days, and the streak, each on its own card.
  * `cell`, a larger calendar cell, puts the streak beside the other two, for a portrait iPad.
  */
-export function StatsColumn({ stats, onUsage, cell }: { stats: DictationStats; onUsage: () => void; cell?: number }) {
+export function StatsColumn({ stats, cell }: { stats: DictationStats; cell?: number }) {
   const wide = cell !== undefined;
   const today = (
     <View style={styles.card}>
@@ -33,15 +33,6 @@ export function StatsColumn({ stats, onUsage, cell }: { stats: DictationStats; o
     <View style={[styles.card, wide && styles.fill]}>
       <StatLine title="Last 7 days" words={stats.weekWords} dictations={stats.weekDictations} />
       <WeekBars days={stats.week} />
-      <View style={styles.rule}>
-        <Divider />
-      </View>
-      <Press feel="plain" onPress={onUsage} style={styles.usage}>
-        <Txt font={sans('subheadline', 'medium')} style={styles.fill}>
-          Cloud usage
-        </Txt>
-        <Icon name="chevron-right" size={15} color={palette.muted} />
-      </Press>
     </View>
   );
   const streak = (
@@ -54,10 +45,7 @@ export function StatsColumn({ stats, onUsage, cell }: { stats: DictationStats; o
           Best {stats.bestStreak}
         </Txt>
       </View>
-      <View style={[styles.calendar, wide && styles.fill]}>
-        <Heatmap days={stats.activity} cell={cell ?? narrowCell} />
-        <HeatmapKey />
-      </View>
+      <Heatmap days={stats.activity} cell={cell ?? narrowCell} />
     </View>
   );
   if (wide) {
@@ -182,23 +170,6 @@ function Heatmap({ days, cell }: { days: readonly Day[]; cell: number }) {
   );
 }
 
-/** The heatmap's scale. */
-function HeatmapKey() {
-  return (
-    <View style={styles.key} {...hidden}>
-      <Txt font={sans('caption1')} color={palette.whisper}>
-        Less
-      </Txt>
-      {levels.map((level, index) => (
-        <View key={index} style={[styles.keySquare, { backgroundColor: level }]} />
-      ))}
-      <Txt font={sans('caption1')} color={palette.whisper}>
-        More
-      </Txt>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   column: { gap: 16 },
@@ -211,19 +182,8 @@ const styles = StyleSheet.create({
   day: { flex: 1, gap: 9 },
   plot: { height: plotHeight, justifyContent: 'flex-end' },
   bar: { borderRadius: 4, borderCurve: 'continuous' },
-  rule: { paddingTop: 16 },
-  usage: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: -10 },
   streak: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  calendar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    columnGap: 16,
-    rowGap: 14,
-    paddingTop: 18,
-  },
-  heatmap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  heatmap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingTop: 18 },
   weekdays: { gap },
   weekday: { alignItems: 'center', justifyContent: 'center' },
   weeks: { flexDirection: 'row', alignItems: 'flex-start', gap },
@@ -242,6 +202,4 @@ const styles = StyleSheet.create({
     borderRadius: corner.small + 2.5,
     borderCurve: 'continuous',
   },
-  key: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  keySquare: { width: 11, height: 11, borderRadius: corner.small, borderCurve: 'continuous' },
 });

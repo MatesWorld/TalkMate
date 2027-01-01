@@ -823,3 +823,54 @@ test(
     await expect(editor).toContainText("Passport");
   },
 );
+
+test(
+  "a long list draws its rows as they are reached, and search covers them all",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(
+      page,
+      Array.from({ length: 299 }, (_, index) => ({
+        id: `long-${index}`,
+        html: `<p>Entry ${index}.</p><p>Body</p>`,
+      })),
+    );
+    const edits = page.getByRole("button", { name: "Edit", exact: true });
+    const last = page.getByText("Entry 298.", { exact: true });
+    await expect(page.getByText("300 notes")).toBeVisible();
+    await expect(edits).toHaveCount(60);
+
+    // Search looks at every note, drawn or not.
+    await page.getByRole("button", { name: "Search notes" }).click();
+    await page.getByRole("textbox").fill("entry 298.");
+    await expect(last).toBeVisible();
+    await expect(edits).toHaveCount(1);
+    await page.keyboard.press("Escape");
+
+    // Focus on the last drawn row draws more, so Tab never runs out of rows.
+    await expect(edits).toHaveCount(60);
+    await edits.last().focus();
+    await expect(edits).toHaveCount(120);
+    await expect(edits.nth(59)).toBeFocused();
+    await edits.last().focus();
+    await expect(edits).toHaveCount(240);
+    await edits.last().focus();
+    await expect(edits).toHaveCount(300);
+
+    // The open note's column does the same, and stays put when a note opens.
+    await last.click();
+    const rows = page.locator("aside button[aria-current]");
+    await expect(rows).toHaveCount(60);
+    for (const count of [120, 240, 300]) {
+      await rows.last().scrollIntoViewIfNeeded();
+      await expect(rows).toHaveCount(count);
+    }
+    const row = page.locator("aside").getByText("Entry 200.");
+    await row.scrollIntoViewIfNeeded();
+    const place = (await row.boundingBox())!;
+    await row.click();
+    await expect(page.locator(".ProseMirror")).toContainText("Entry 200.");
+    expect((await row.boundingBox())!.y).toBeCloseTo(place.y, 0);
+    await expect(rows).toHaveCount(300);
+  },
+);

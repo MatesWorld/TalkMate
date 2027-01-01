@@ -47,10 +47,10 @@ pub fn find(base: &str, vocabulary: &[RecognitionTerm]) -> Found {
                 exact.push(heard.bytes.clone());
                 continue;
             }
-            // Most spans are too different in length to fit, so they stop here.
+            // Most spans are too different to fit, so they stop here.
             if !term.surfaces.iter().any(|surface| {
-                lengths_fit(heard.chars.len(), surface.chars.len())
-                    || lengths_fit(heard.joined.len(), surface.chars.len())
+                letters_fit(&heard.chars, &heard.counts, surface)
+                    || letters_fit(&heard.joined, &heard.joined_counts, surface)
             }) {
                 continue;
             }
@@ -162,14 +162,17 @@ impl<'a> Term<'a> {
 struct Surface {
     lower: String,
     chars: Vec<char>,
+    counts: LetterCounts,
     words: usize,
 }
 
 impl Surface {
     fn new(text: &str) -> Self {
         let lower = text.to_lowercase();
+        let chars: Vec<char> = lower.chars().collect();
         Self {
-            chars: lower.chars().collect(),
+            counts: letter_counts(&chars),
+            chars,
             words: lower.split_whitespace().count(),
             lower,
         }
@@ -192,6 +195,8 @@ struct Heard<'a> {
     chars: Vec<char>,
     /// `chars` without the spaces between words.
     joined: Vec<char>,
+    counts: LetterCounts,
+    joined_counts: LetterCounts,
     has_stopword: bool,
 }
 
@@ -199,11 +204,15 @@ impl<'a> Heard<'a> {
     fn new(base: &'a str, bytes: Range<usize>) -> Self {
         let text = &base[bytes.clone()];
         let lower = text.to_lowercase();
+        let chars: Vec<char> = lower.chars().collect();
+        let joined: Vec<char> = lower.split_whitespace().flat_map(str::chars).collect();
         Self {
             bytes,
             text,
-            chars: lower.chars().collect(),
-            joined: lower.split_whitespace().flat_map(str::chars).collect(),
+            counts: letter_counts(&chars),
+            joined_counts: letter_counts(&joined),
+            chars,
+            joined,
             has_stopword: lower.split_whitespace().any(is_stopword),
             lower,
         }
@@ -329,6 +338,35 @@ fn lengths_fit(a: usize, b: usize) -> bool {
     longest == 0 || 1.0 - (longest - a.min(b)) as f32 / longest as f32 >= LOWEST_BAR
 }
 
+/// How often each letter occurs. Letters share a few slots, which can only
+/// hide a difference between two spellings, never add one.
+type LetterCounts = [u8; 32];
+
+fn letter_counts(chars: &[char]) -> LetterCounts {
+    let mut counts = [0_u8; 32];
+    for &c in chars {
+        let count = &mut counts[c as usize % 32];
+        *count = count.saturating_add(1);
+    }
+    counts
+}
+
+/// Whether `lengths_fit`, and the letters could too, without working out the
+/// edit distance. An insertion or deletion changes one count by one and a
+/// substitution changes two, so the distance is at least half the difference.
+fn letters_fit(heard: &[char], counts: &LetterCounts, surface: &Surface) -> bool {
+    if !lengths_fit(heard.len(), surface.chars.len()) {
+        return false;
+    }
+    let difference: usize = counts
+        .iter()
+        .zip(&surface.counts)
+        .map(|(a, b)| usize::from(a.abs_diff(*b)))
+        .sum();
+    let longest = heard.len().max(surface.chars.len());
+    longest == 0 || 1.0 - difference.div_ceil(2) as f32 / longest as f32 >= LOWEST_BAR
+}
+
 /// One minus the edit distance over the longer length.
 fn similarity_of(a: &[char], b: &[char]) -> f32 {
     let longest = a.len().max(b.len());
@@ -421,5 +459,58 @@ mod tests {
         assert_eq!(similarity("Anshi", "anshy"), 0.8);
         assert_eq!(similarity("", ""), 1.0);
         assert_eq!(similarity("café", "cafe"), 0.75);
+    }
+
+    #[test]
+    fn the_letter_check_never_rejects_a_close_spelling() {
+        // Small alphabets make close pairs common. "i̇" is what "İ"
+        // lowercases to, and "A" shares a slot with "a".
+        let alphabets = [
+            "abcA",
+            "i\u{307}ßs",
+            "σςα\u{301}",
+            "नम\u{94d}र",
+            "👍é \u{200d}",
+        ];
+        let mut seed = 88_172_645_463_325_252_u64;
+        let mut random = |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below as u64) as usize
+        };
+        let (mut close, mut rejected) = (0, 0);
+        for round in 0..20_000 {
+            let letters: Vec<char> = alphabets[round % alphabets.len()].chars().collect();
+            let heard: Vec<char> = (0..random(12))
+                .map(|_| letters[random(letters.len())])
+                .collect();
+            let mut saved = heard.clone();
+            for _ in 0..random(6) {
+                let at = random(saved.len() + 1);
+                match random(3) {
+                    0 => saved.insert(at, letters[random(letters.len())]),
+                    1 if at < saved.len() => drop(saved.remove(at)),
+                    _ if at < saved.len() => saved[at] = letters[random(letters.len())],
+                    _ => {}
+                }
+            }
+            let surface = Surface {
+                lower: String::new(),
+                counts: letter_counts(&saved),
+                chars: saved,
+                words: 1,
+            };
+            let fits = letters_fit(&heard, &letter_counts(&heard), &surface);
+            let score = similarity_of(&heard, &surface.chars);
+            assert!(
+                fits || score < LOWEST_BAR,
+                "{heard:?} {:?} {score}",
+                surface.chars
+            );
+            close += usize::from(score >= LOWEST_BAR);
+            rejected += usize::from(!fits);
+        }
+        assert!(close > 1_000 && rejected > 1_000, "{close} {rejected}");
     }
 }

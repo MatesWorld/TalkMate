@@ -12,6 +12,7 @@ const choice: API['choice'] = {
   cleanupModels: {},
   usesSmart: false,
   usesRealtime: false,
+  writing: null,
 };
 
 test('says what a saved key is used for', () => {
@@ -19,6 +20,13 @@ test('says what a saved key is used for', () => {
   expect(keyUse({ ...choice, speech: 'openai' }, 'openai')).toBe('Used for speech');
   expect(keyUse({ ...choice, cleanup: 'openai' }, 'openai')).toBe('Used for cleanup');
   expect(keyUse({ ...choice, speech: 'openai', cleanup: 'openai' }, 'openai')).toBe('Used for speech and cleanup');
+});
+
+test('writing follows its own provider even when cleanup is included or off', () => {
+  expect(keyUse({ ...choice, writing: 'claude' }, 'claude')).toBe('Writing');
+  const smart = { ...choice, speech: 'gemini', cleanup: 'openai', usesSmart: true, writing: 'gemini' } as const;
+  expect(keyUse(smart, 'gemini')).toBe('Speech, cleanup and writing');
+  expect(keyUse(smart, 'openai')).toBe('Not in use');
 });
 
 test('Gemini Smart does both jobs, whatever cleanup was set to', () => {

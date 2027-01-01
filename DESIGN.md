@@ -18,6 +18,12 @@ Where the guide is silent, preserve the app's layout, control sizes, content,
 artwork, interactions, accessibility and responsive behaviour. Check new
 and changed controls in both themes, including focus and disabled states.
 
+## Keep it simple
+
+Our aim is to reduce the end user's cognitive load. When designing UI, make
+the intention clear at a glance. Show only what people need, nothing extra.
+If a screen works without something, leave it out.
+
 ## Non-blocking UX and latency hiding
 
 Let people start as soon as it’s safe. Prepare in the background while
@@ -100,7 +106,7 @@ size, give the inner surface a smaller radius than its container.
 
 | Token          | Size  | Use                                                                                          |
 | -------------- | ----- | -------------------------------------------------------------------------------------------- |
-| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells and their legend                        |
+| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells                                         |
 | `rounded-sm`   | 5px   | Sidebar rows, menu rows, list rows                                                           |
 | `rounded-md`   | 8px   | Buttons, text fields, search boxes, dropdowns, shortcut boxes, menus, icon buttons, tooltips |
 | `rounded-lg`   | 12px  | Cards, lists, grouped settings, toast notifications                                          |
@@ -383,7 +389,7 @@ at their native size.
   in the shortcut editor. Keep group labels and error text unchanged.
 - **Editors.** The app’s word and shortcut editors use the desktop layout
   and its keyboard icon.
-- **Streak grid.** Use 4pt corners for the cells and legend squares.
+- **Streak grid.** Use 4pt corners for the cells.
   Keep the five-week layout and today's outline, which follows the cell's
   corners. Follow the Graphs table for empty cells in both modes.
 - **Layers.** Use page `#f5f5f5` with cards `#ffffff` in light mode and
@@ -441,5 +447,7 @@ at their native size.
   Tap the rest of the row to insert. Add, edit and delete shortcuts in
   the app. Shortcuts have no hold menu or swipe action on the keyboard.
   Search shares the keyboard's height with the keys and a horizontal
-  strip of live matches. Swipe down on the iPhone Keyboard Bar to hide it.
+  strip of live matches. On iPhone and iPad, swipe down between the top
+  buttons on any keyboard screen to hide the keyboard. Keep the iPad's
+  Hide keyboard key.
   The Dictation Screen shows the waveform bars, not the Voice Ring.

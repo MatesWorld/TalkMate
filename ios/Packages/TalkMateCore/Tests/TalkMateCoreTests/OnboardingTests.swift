@@ -3,17 +3,25 @@ import Testing
 
 @Suite struct OnboardingTests {
     @Test func stepsPassOverWhatIsAlreadySetUp() {
-        #expect(OnboardingStep.welcome.next(keyboardAdded: false, microphoneAllowed: false) == .keyboard)
-        #expect(OnboardingStep.welcome.next(keyboardAdded: true, microphoneAllowed: false) == .microphone)
-        #expect(OnboardingStep.welcome.next(keyboardAdded: true, microphoneAllowed: true) == .ai)
-        #expect(OnboardingStep.keyboard.next(keyboardAdded: true, microphoneAllowed: true) == .ai)
-        #expect(OnboardingStep.microphone.next(keyboardAdded: true, microphoneAllowed: false) == .ai)
-        #expect(OnboardingStep.ai.next(keyboardAdded: true, microphoneAllowed: true) == .firstDictation)
+        func next(_ step: OnboardingStep, keyboard: Bool = true, paste: Bool = true, microphone: Bool = true) -> OnboardingStep {
+            step.next(keyboardAdded: keyboard, pasteSettingAvailable: paste, microphoneAllowed: microphone)
+        }
+        #expect(next(.welcome, keyboard: false, microphone: false) == .keyboard)
+        #expect(next(.welcome) == .paste)
+        #expect(next(.keyboard) == .paste)
+        // iOS has no setting to show until TalkMate has something from another app to read.
+        #expect(next(.welcome, paste: false, microphone: false) == .microphone)
+        #expect(next(.welcome, paste: false) == .ai)
+        #expect(next(.keyboard, paste: false) == .ai)
+        #expect(next(.paste, microphone: false) == .microphone)
+        #expect(next(.paste) == .ai)
+        #expect(next(.microphone, microphone: false) == .ai)
+        #expect(next(.ai) == .firstDictation)
     }
 
     /// Someone part way through setup when TalkMate updates stays on the same screen.
     @Test func aSavedStepKeepsItsScreen() {
-        #expect((0...5).map(OnboardingStep.init(rawValue:)) == [.welcome, .keyboard, .microphone, .firstDictation, .done, .ai])
+        #expect((0...6).map(OnboardingStep.init(rawValue:)) == [.welcome, .keyboard, .microphone, .firstDictation, .done, .ai, .paste])
     }
 
     @Test func onlyPeopleWithoutAWorkingKeyboardSeeSetup() {

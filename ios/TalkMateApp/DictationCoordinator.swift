@@ -466,6 +466,11 @@ final class DictationCoordinator: ObservableObject {
         (try? await store?.history(limit: 5000, now: Date())) ?? []
     }
 
+    /// Dictation `id` as History has it, or nil.
+    func historyEntry(_ id: UUID) async -> HistoryEntry? {
+        try? await store?.historyEntry(id)
+    }
+
     /// Deletes a dictation from History, with its recording. False when storage refused, and the
     /// dictation stays.
     func deleteHistory(_ id: UUID) async -> Bool {

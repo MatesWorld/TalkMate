@@ -137,3 +137,36 @@ public enum NoteText {
         return value.flatMap(Unicode.Scalar.init)
     }
 }
+
+/// What the Notes list shows for each note. A note's HTML is read again only when the note changes,
+/// so saving one note while the user types does not read them all.
+public final class NoteSummaries {
+    public struct Row {
+        public let title: String
+        public let preview: String
+        public let searchText: String
+        public let updated: Date?
+    }
+
+    private var kept: [String: (note: Note, row: Row)] = [:]
+    var keptIDs: Set<String> { Set(kept.keys) }
+
+    public init() {}
+
+    /// A row for each of `notes`, in order. Notes no longer listed are forgotten.
+    public func rows(_ notes: [Note]) -> [(id: String, row: Row)] {
+        var current: [String: (note: Note, row: Row)] = [:]
+        current.reserveCapacity(notes.count)
+        defer { kept = current }
+        return notes.map { note in
+            let row = if let known = kept[note.id], known.note == note { known.row } else { Self.row(note) }
+            current[note.id] = (note, row)
+            return (note.id, row)
+        }
+    }
+
+    private static func row(_ note: Note) -> Row {
+        let (title, preview, searchText) = NoteText.summary(note.html)
+        return Row(title: title, preview: preview, searchText: searchText, updated: note.updated)
+    }
+}

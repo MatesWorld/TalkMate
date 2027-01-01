@@ -84,7 +84,7 @@ final class HistoryHandler {
 
     private static func entry(_ id: String, _ coordinator: DictationCoordinator) async throws -> HistoryEntry {
         guard let id = UUID(uuidString: id) else { throw BridgeError.badParams }
-        guard let entry = await coordinator.history().first(where: { $0.id == id }) else { throw BridgeError.notFound }
+        guard let entry = await coordinator.historyEntry(id) else { throw BridgeError.notFound }
         return entry
     }
 

@@ -437,6 +437,16 @@ pub fn free_graphics_memory(app: &AppHandle) {
     });
 }
 
+/// TalkMate resumed: the server keeps running, unless its restart has begun.
+/// Call it once TalkMate counts as resumed.
+pub fn keep_server(app: &AppHandle) {
+    // Under the lock `free_graphics_memory` checks the pause and asks for
+    // the restart with, so it cannot ask after this.
+    let readiness = app.state::<Arc<ModelReadiness>>();
+    let _state = readiness.state();
+    app.state::<Arc<BundledServer>>().keep_running();
+}
+
 fn has_nvidia_driver() -> bool {
     cfg!(windows)
         && std::env::var_os("SystemRoot")

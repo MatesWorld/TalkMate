@@ -401,11 +401,7 @@ impl SignInPage {
 /// says when the browser is done.
 #[tauri::command]
 #[specta::specta]
-pub async fn sign_in_chatgpt(
-    link: Link<'_>,
-    own: tauri::State<'_, Arc<BundledServer>>,
-) -> Result<(), AiModelsError> {
-    own.expect_unseen_work();
+pub async fn sign_in_chatgpt(link: Link<'_>) -> Result<(), AiModelsError> {
     let page: SignInPage = ask(&link, Method::POST, &["v1", "text", "chatgpt", "sign-in"]).await?;
     page.open().map(|_| ())
 }
@@ -430,12 +426,7 @@ pub async fn install_ai_plan(link: Link<'_>, provider: String) -> Result<(), AiM
 /// to open again.
 #[tauri::command]
 #[specta::specta]
-pub async fn sign_in_ai_plan(
-    link: Link<'_>,
-    own: tauri::State<'_, Arc<BundledServer>>,
-    provider: String,
-) -> Result<String, AiModelsError> {
-    own.expect_unseen_work();
+pub async fn sign_in_ai_plan(link: Link<'_>, provider: String) -> Result<String, AiModelsError> {
     let page: SignInPage = ask(&link, Method::POST, &["v1", "text", &provider, "sign-in"]).await?;
     page.open()
 }
@@ -493,7 +484,6 @@ pub fn open_ai_models_page(own: tauri::State<'_, Arc<BundledServer>>) -> Result<
     let connection = own
         .connection()
         .ok_or_else(|| AiModelsError::new("starting", "the AI models do not answer yet"))?;
-    own.expect_unseen_work();
     tauri_plugin_opener::open_url(&connection.address, None::<&str>)
         .map_err(|error| AiModelsError::new("failed", error))
 }

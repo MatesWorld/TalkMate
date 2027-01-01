@@ -124,6 +124,7 @@ pub fn resume(app: &AppHandle) {
     *resumed_at() = Some(Instant::now());
     PAUSED.store(false, Ordering::SeqCst);
     PARKED.store(false, Ordering::SeqCst);
+    crate::model_readiness::keep_server(app);
     log::info!("TalkMate resumed");
     // Before the Setup Assistant finishes, it registers them itself.
     if shortcuts_ready(app) {

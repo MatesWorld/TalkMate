@@ -20,7 +20,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -71,8 +70,6 @@ pub struct BundledServer {
     state: Mutex<State>,
     /// Wakes the supervisor when the app quits.
     stopped: Condvar,
-    /// See [`Self::expect_unseen_work`].
-    unseen_work: AtomicBool,
 }
 
 impl BundledServer {
@@ -93,7 +90,6 @@ impl BundledServer {
                 .unwrap_or_default(),
             state: Mutex::default(),
             stopped: Condvar::new(),
-            unseen_work: AtomicBool::new(false),
         });
         if !server.binary.is_file() {
             log::error!(
@@ -140,21 +136,18 @@ impl BundledServer {
         }
     }
 
-    /// The user began a sign-in, or opened the server's page, where they can
-    /// also import a model. The server's status shows neither, so the app
-    /// does not restart its server from then on.
-    pub fn expect_unseen_work(&self) {
-        self.unseen_work.store(true, Ordering::SeqCst);
-    }
-
     /// Ends the server the app started and starts it again at once. No crash:
     /// it is neither delayed nor counted as one. A server the app found
-    /// running is left alone, as is one that may be doing
-    /// [unseen work](Self::expect_unseen_work).
+    /// running is left alone.
     pub fn restart(&self) {
-        if !self.unseen_work.load(Ordering::SeqCst) {
-            self.state().restart = true;
-        }
+        self.state().restart = true;
+    }
+
+    /// Takes back a [`Self::restart`] that has not begun: the server keeps
+    /// running. Once one begins, [`Self::connection`] is `None` until the
+    /// fresh server answers.
+    pub fn keep_running(&self) {
+        self.state().restart = false;
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -756,7 +749,6 @@ mod tests {
                 .unwrap(),
             state: Mutex::default(),
             stopped: Condvar::new(),
-            unseen_work: AtomicBool::new(false),
         });
         let supervisor = Arc::clone(&server);
         server.state().supervisor = Some(std::thread::spawn(move || supervisor.supervise()));
@@ -832,7 +824,6 @@ mod tests {
             http: reqwest::Client::new(),
             state: Mutex::default(),
             stopped: Condvar::new(),
-            unseen_work: AtomicBool::new(false),
         });
         let supervisor = Arc::clone(&server);
         server.state().supervisor = Some(std::thread::spawn(move || supervisor.supervise()));
@@ -857,10 +848,21 @@ mod tests {
         // Nothing asked for: it keeps running.
         std::thread::sleep(WATCH_INTERVAL * 2);
         assert_eq!(runs(), 5);
-        server.expect_unseen_work();
-        server.restart();
-        std::thread::sleep(WATCH_INTERVAL * 2);
-        assert_eq!(runs(), 5);
+        // Taken back at any moment: either it had begun, and requests wait
+        // for the fresh server, or the one they are sent to keeps running.
+        let mut run = 5;
+        for wait in (0..=300).step_by(50) {
+            server.restart();
+            std::thread::sleep(Duration::from_millis(wait));
+            server.keep_running();
+            if server.connection().is_none() || runs() > run {
+                run += 1;
+                wait_for_run(run);
+            }
+            std::thread::sleep(WATCH_INTERVAL * 2);
+            assert_eq!(runs(), run, "taken back after {wait} ms");
+        }
+        assert!(run < 5 + 7, "no restart was taken back in time");
         server.release();
         assert!(server.connection().is_none());
     }

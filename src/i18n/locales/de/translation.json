@@ -113,7 +113,6 @@
       "title": "Transkription kopieren",
       "notPasted": "Einfügen hier nicht möglich",
       "copied": "Kopiert",
-      "copyFailed": "Kopieren fehlgeschlagen",
       "saveToNotes": "In Notizen sichern",
       "saveFailed": "Sichern fehlgeschlagen"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Gerät entfernen",
       "transcribe": "Für {{device}} transkribieren",
       "copy": "Code kopieren",
-      "scan": "Öffne TalkMate → Einstellungen → Geräte",
       "add": {
         "show": "Code anzeigen",
         "showHint": "Für dein iPhone oder einen anderen Computer",
-        "enter": "Code eingeben",
         "enterHint": "Wird auf einem anderen Computer angezeigt",
-        "bothOn": "Der Netzwerkzugriff muss auf beiden Geräten eingeschaltet sein."
+        "bothOn": "Der Netzwerkzugriff muss auf beiden Geräten eingeschaltet sein.",
+        "which": "Gerät zum Hinzufügen",
+        "phone": "iPhone oder iPad",
+        "computer": "Computer",
+        "scan": "Scanne unter <b>Settings → Devices</b>\nin TalkMate auf deinem iPhone oder iPad",
+        "orEnter": "oder eingeben",
+        "type": "Öffne auf dem anderen Computer <b>Einstellungen → Geräte</b>,\nwähle <b>Gerät hinzufügen</b> und gib diesen Code ein",
+        "enterInstead": "Stattdessen Code eingeben"
       },
       "show": {
         "title": "Gerät koppeln",

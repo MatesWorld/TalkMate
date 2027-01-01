@@ -80,8 +80,9 @@ async function mountAiModels(
       const { AiModelsSettings } = await import('/src/components/settings/ai-models/AiModelsSettings.tsx');
       const { DevicesSettings } = await import('/src/components/settings/devices/DevicesSettings.tsx');
       const { AppToaster } = await import('/src/components/AppToaster.tsx');
+      const { CopyToaster } = await import('/src/components/CopyToaster.tsx');
       const { WhatsNewGate } = await import('/src/components/whats-new/index.ts');
-      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('div', { style: ${containerStyle} }, [React.createElement(${options.devices ? "DevicesSettings" : "AiModelsSettings"}, { key: 'screen' }), React.createElement(AppToaster, { key: 'toaster' }), React.createElement(WhatsNewGate, { key: 'whats-new', revealed: true })]));
+      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('div', { style: ${containerStyle} }, [React.createElement(${options.devices ? "DevicesSettings" : "AiModelsSettings"}, { key: 'screen' }), React.createElement(AppToaster, { key: 'toaster' }), React.createElement(CopyToaster, { key: 'copy-toaster' }), React.createElement(WhatsNewGate, { key: 'whats-new', revealed: true })]));
     </script></body></html>`,
     }),
   );
@@ -264,6 +265,19 @@ test("Antigravity signs in from Speech, switches from Codex, and restores local 
   await list.getByRole("button", { name: "Sign in", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("sample-code");
+  // Copying the link says so and leaves the dialog open for the code.
+  await page.evaluate(() => {
+    const clipboard = { writeText: async (text: string) => (link = text) };
+    let link = "";
+    Object.defineProperty(navigator, "clipboard", { value: clipboard });
+    (window as any).copiedLink = () => link;
+  });
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.locator(".confirm-toast")).toHaveText("Copied");
+  expect(await page.evaluate(() => (window as any).copiedLink())).toBe(
+    "https://accounts.google.com/sign-in",
+  );
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Finish" }).click();
   await expect(speech).toHaveText("ChatGPT");
   await openModels(page, "Speech");

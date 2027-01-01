@@ -115,7 +115,6 @@
       "title": "העתקת התמלול",
       "notPasted": "לא ניתן להדביק כאן",
       "copied": "הועתק",
-      "copyFailed": "ההעתקה נכשלה",
       "saveToNotes": "שמירה בפתקים",
       "saveFailed": "השמירה נכשלה"
     },
@@ -879,13 +878,18 @@
       "removeDevice": "הסרת מכשיר",
       "transcribe": "תמלול עבור {{device}}",
       "copy": "העתקת קוד",
-      "scan": "פתיחת TalkMate ← הגדרות ← מכשירים",
       "add": {
         "show": "הצגת קוד",
         "showHint": "ל-iPhone שלכם או למחשב אחר",
-        "enter": "הזנת קוד",
         "enterHint": "מוצג במחשב אחר",
-        "bothOn": "גישה ברשת צריכה לפעול בשני המכשירים."
+        "bothOn": "גישה ברשת צריכה לפעול בשני המכשירים.",
+        "which": "המכשיר להוספה",
+        "phone": "iPhone או iPad",
+        "computer": "מחשב",
+        "scan": "סרקו מתוך <b>Settings ← Devices</b>\nב-TalkMate ב-iPhone או ב-iPad",
+        "orEnter": "או הזינו",
+        "type": "במחשב השני, פתחו את <b>הגדרות ← מכשירים</b>,\nבחרו <b>הוספת מכשיר</b> והזינו את הקוד הזה",
+        "enterInstead": "הזנת קוד במקום זאת"
       },
       "show": {
         "title": "צימוד מכשיר",

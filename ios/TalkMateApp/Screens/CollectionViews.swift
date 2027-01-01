@@ -323,7 +323,55 @@ private struct UndoBanner: View {
     }
 }
 
+/// What a toast says is done, such as "Copied". Each one shows for the full time.
+struct ConfirmToast: Equatable {
+    let id = UUID()
+    let text: String
+}
+
+/// Says over the bottom of a page that what was asked for is done: a tick and a word or two, for
+/// two seconds. It has no button and takes no taps. The screens draw the same one (`Toast.tsx`).
+private struct ConfirmToastLayer: ViewModifier {
+    @Binding var toast: ConfirmToast?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                ZStack {
+                    if let toast {
+                        HStack(spacing: 10) {
+                            Icon(.checkmark, size: 17).foregroundStyle(Palette.success)
+                            Text(toast.text).font(.sans(.subheadline, .medium)).foregroundStyle(Palette.text).lineLimit(1)
+                        }
+                        .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 8).frame(minHeight: 48)
+                        .card(radius: Corner.banner)
+                        .compositingGroup()
+                        .popupShadow()
+                        // VoiceOver hears the announcement instead.
+                        .accessibilityHidden(true)
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(.snappy(duration: 0.25), value: toast != nil)
+                .allowsHitTesting(false)
+            }
+            .task(id: toast?.id) {
+                guard let shown = toast else { return }
+                UIAccessibility.post(notification: .announcement, argument: shown.text)
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { toast = nil }
+            }
+    }
+}
+
 extension View {
+    /// Shows `toast` over the bottom of this page, then clears it.
+    func confirmToast(_ toast: Binding<ConfirmToast?>) -> some View {
+        modifier(ConfirmToastLayer(toast: toast))
+    }
+
     /// Shows the Undo banner over the bottom of this sheet. Every sheet needs its own: it covers the
     /// banner of the screen under it. `sheet` is false only for the tabs, which are under every sheet.
     func undoBanner(sheet: Bool = true) -> some View {

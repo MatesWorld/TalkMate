@@ -113,7 +113,6 @@
       "title": "Copy transcription",
       "notPasted": "Couldn't paste here",
       "copied": "Copied",
-      "copyFailed": "Couldn't copy",
       "saveToNotes": "Save to Notes",
       "saveFailed": "Couldn't save"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Remove device",
       "transcribe": "Transcribe for this {{device}}",
       "copy": "Copy code",
-      "scan": "Open TalkMate → Settings → Devices",
       "add": {
         "show": "Show a code",
         "showHint": "For your iPhone, iPad or another computer",
-        "enter": "Enter a code",
         "enterHint": "Shown on another computer",
-        "bothOn": "Network access must be on for both devices."
+        "bothOn": "Network access must be on for both devices.",
+        "which": "Device to add",
+        "phone": "iPhone or iPad",
+        "computer": "Computer",
+        "scan": "Scan from <b>Settings → Devices</b>\nin TalkMate on your iPhone or iPad",
+        "orEnter": "or enter",
+        "type": "On the other computer, open <b>Settings → Devices</b>,\nselect <b>Add device</b> and enter this code",
+        "enterInstead": "Enter a code instead"
       },
       "show": {
         "title": "Pair a device",

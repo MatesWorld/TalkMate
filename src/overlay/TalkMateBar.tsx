@@ -7,7 +7,6 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { emit, listen } from "@tauri-apps/api/event";
 import {
   BoltIcon,
@@ -27,11 +26,8 @@ import {
   type Screenshot,
   type VoiceShortcut,
 } from "@/bindings";
-import {
-  copyDictation,
-  screenshotSrc,
-  useScreenshotDrag,
-} from "@/lib/screenshots";
+import { screenshotSrc, useScreenshotDrag } from "@/lib/screenshots";
+import { copyWithToast } from "./copyWithToast";
 import { FadingScroll } from "./FadingScroll";
 import { MarkedText } from "./FallbackScreenshots";
 import { formatRelativeTime } from "@/components/notes/noteDates";
@@ -71,8 +67,6 @@ const RECENT_COUNT = 50;
 /** What the cursor highlights (`data-hover`, which React leaves alone) and
     the preview follows. */
 const HOVER_TARGETS = ".bar-btn, .bar-menu-icon, .bar-menu-item, .bar-preview";
-/** How long a row's Copy button shows its checkmark. */
-const COPIED_MS = 1200;
 
 const nextFrame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -387,7 +381,6 @@ const RecentMenu: React.FC<{
 }> = ({ shown, os, hovered, revision, onDone }) => {
   const { t, i18n } = useTranslation();
   const [entries, setEntries] = useState<RecentItem[] | null>(null);
-  const [copied, markCopied] = useCopiedMark();
   const waiting = useWaitingDeletes();
   const menuRef = useRef<HTMLDivElement>(null);
   const rows = entries?.filter((entry) => !waiting.has(entry.key));
@@ -447,7 +440,6 @@ const RecentMenu: React.FC<{
                 </>
               }
               shown={shown}
-              copied={copied === entry.key}
               onPaste={async () => {
                 const result =
                   entry.kind === "dictation"
@@ -456,12 +448,7 @@ const RecentMenu: React.FC<{
                 unwrapCommand(result);
                 onDone();
               }}
-              onCopy={async () => {
-                if (entry.kind === "dictation")
-                  await copyDictation(entry.text, entry.screenshots ?? []);
-                else await writeText(entry.text);
-                markCopied(entry.key);
-              }}
+              onCopy={() => void copyWithToast(entry.text, entry.screenshots)}
               onDelete={() =>
                 deleteWithToast({
                   kind: entry.kind,
@@ -539,18 +526,6 @@ void listen<{ key: string }>("bar-delete-kept", ({ payload }) => {
 const timeAgo = (time: number, language: string) =>
   formatRelativeTime(new Date(time).toISOString(), language, "short");
 
-/** Which row's Copy button shows its checkmark, and a way to set it. The
-    mark clears itself after a moment. */
-const useCopiedMark = () => {
-  const [copied, setCopied] = useState<string | null>(null);
-  useEffect(() => {
-    if (copied === null) return;
-    const timer = setTimeout(() => setCopied(null), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return [copied, setCopied] as const;
-};
-
 /** A row of the Recent and Shortcuts menus: its main
     line and one beneath it. A click pastes it where the user is typing. Copy and Delete
     wait at its end, shown while the cursor is on the row. `rowKey` ties it
@@ -563,21 +538,11 @@ const TextRow: React.FC<{
       inserts. */
   detail: React.ReactNode;
   shown: boolean;
-  copied: boolean;
   onPaste: () => Promise<void>;
-  onCopy: () => Promise<void>;
+  /** A toast takes the bar's place and says how it went. */
+  onCopy: () => void;
   onDelete: () => void;
-}> = ({
-  rowKey,
-  source,
-  text,
-  detail,
-  shown,
-  copied,
-  onPaste,
-  onCopy,
-  onDelete,
-}) => {
+}> = ({ rowKey, source, text, detail, shown, onPaste, onCopy, onDelete }) => {
   const { t } = useTranslation();
   return (
     <div
@@ -590,9 +555,7 @@ const TextRow: React.FC<{
         role="menuitem"
         tabIndex={shown ? 0 : -1}
         className="bar-menu-paste"
-        onClick={() =>
-          void onPaste().catch(() => emit("bar-action-failed", "paste"))
-        }
+        onClick={() => void onPaste().catch(() => emit("bar-paste-failed"))}
       >
         {source && (
           <span
@@ -621,11 +584,9 @@ const TextRow: React.FC<{
         tabIndex={shown ? 0 : -1}
         className="bar-menu-icon"
         aria-label={t("talkmateUi.common.copy")}
-        onClick={() =>
-          void onCopy().catch(() => emit("bar-action-failed", "copy"))
-        }
+        onClick={onCopy}
       >
-        {copied ? <CheckmarkIcon size={14} /> : <DocOnDocIcon size={14} />}
+        <DocOnDocIcon size={14} />
       </button>
       <button
         type="button"
@@ -756,7 +717,6 @@ const VoiceShortcutsMenu: React.FC<{ shown: boolean; onDone: () => void }> = ({
 }) => {
   const { t } = useTranslation();
   const [shortcuts, setShortcuts] = useState<VoiceShortcut[] | null>(null);
-  const [copied, markCopied] = useCopiedMark();
   const waiting = useWaitingDeletes();
   const rows = shortcuts?.filter(
     (shortcut) => !waiting.has(deleteKey("shortcut", shortcut.id)),
@@ -815,18 +775,13 @@ const VoiceShortcutsMenu: React.FC<{ shown: boolean; onDone: () => void }> = ({
               </span>
             }
             shown={shown}
-            copied={copied === shortcut.id}
             onPaste={() =>
               commands
                 .insertVoiceShortcut(shortcut.id)
                 .then(unwrapCommand)
                 .then(onDone)
             }
-            onCopy={() =>
-              writeText(shortcut.replacement).then(() =>
-                markCopied(shortcut.id),
-              )
-            }
+            onCopy={() => void copyWithToast(shortcut.replacement)}
             onDelete={() =>
               deleteWithToast({
                 kind: "shortcut",

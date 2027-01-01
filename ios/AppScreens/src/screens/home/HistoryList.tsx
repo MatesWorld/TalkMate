@@ -5,7 +5,7 @@ import type { ListRenderItem } from 'react-native';
 import type { History, HistoryEntry } from '../../../contract/bridge';
 import { useBridge } from '../../bridge';
 import { palette, sans, useTextSize } from '../../theme';
-import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt } from '../../ui';
+import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt, useToast } from '../../ui';
 import type { MenuAction } from '../../ui';
 import { CardRow, windowing } from '../lists';
 import { needle, tell } from '../words';
@@ -188,14 +188,12 @@ const HistoryRow = memo(function HistoryRow({
   onDelete: (id: string) => void;
 }) {
   const bridge = useBridge();
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const toast = useToast();
   const wasPlaying = useRef(playing);
   wasPlaying.current = playing;
 
   useEffect(
     () => () => {
-      clearTimeout(copiedTimer.current);
       // A row that leaves the list takes its playback with it.
       if (wasPlaying.current) void bridge.call('recordings.stop').catch(() => {});
     },
@@ -205,19 +203,20 @@ const HistoryRow = memo(function HistoryRow({
   const text = original ? entry.rawText : entry.finalText;
 
   const copy = () => {
-    setCopied(true);
-    clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
-    // The tick goes if the text did not reach the clipboard.
-    bridge.call('clipboard.copy', { text }).catch(() => setCopied(false));
+    bridge.call('clipboard.copy', { text }).then(
+      () => toast('Copied'),
+      () => tell(bridge, "Couldn't copy. Try again."),
+    );
   };
 
   /** Keeps the text shown as a new note. */
   const saveToNotes = () => {
     bridge.call('history.saveToNotes', { text }).then(
       ({ noteId }) => {
-        if (noteId) void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
-        else tell(bridge, "Couldn't save the note. Try again.");
+        if (noteId) {
+          toast('Saved to Notes');
+          void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
+        } else tell(bridge, "Couldn't save the note. Try again.");
       },
       () => tell(bridge, "Couldn't save the note. Try again."),
     );
@@ -269,13 +268,7 @@ const HistoryRow = memo(function HistoryRow({
           />
         ) : null}
         {entry.hasTranscript ? (
-          <IconButton
-            icon={copied ? 'checkmark' : 'copy'}
-            size={17}
-            label="Copy transcript"
-            onPress={copy}
-            style={styles.tool}
-          />
+          <IconButton icon="copy" size={17} label="Copy transcript" onPress={copy} style={styles.tool} />
         ) : null}
         <View style={styles.tool}>
           <Menu actions={actions} accessibilityLabel="More options">

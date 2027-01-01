@@ -48,6 +48,7 @@ import {
   Sheet,
   SmallSecondaryButton,
   surface,
+  ToastView,
   Txt,
   UndoBannerView,
   Wordmark,
@@ -229,6 +230,12 @@ function GalleryPage() {
       <Part title="Undo banner">
         <View style={styles.undo}>
           <UndoBannerView offer={{ key: { kind: 'word', id: 'w' }, text: 'Deleted “TalkMate”' }} onUndo={() => {}} />
+        </View>
+      </Part>
+
+      <Part title="Toast">
+        <View style={styles.undo}>
+          <ToastView text="Copied" />
         </View>
       </Part>
 

@@ -115,7 +115,6 @@
       "title": "Copier la transcription",
       "notPasted": "Impossible de coller ici",
       "copied": "Copié",
-      "copyFailed": "Copie impossible",
       "saveToNotes": "Enregistrer dans Notes",
       "saveFailed": "Enregistrement impossible"
     },
@@ -879,13 +878,18 @@
       "removeDevice": "Retirer l’appareil",
       "transcribe": "Transcrire pour cet {{device}}",
       "copy": "Copier le code",
-      "scan": "Ouvrez TalkMate → Réglages → Appareils",
       "add": {
         "show": "Afficher un code",
         "showHint": "Pour votre iPhone ou un autre ordinateur",
-        "enter": "Saisir un code",
         "enterHint": "Affiché sur un autre ordinateur",
-        "bothOn": "L’accès réseau doit être activé sur les deux appareils."
+        "bothOn": "L’accès réseau doit être activé sur les deux appareils.",
+        "which": "Appareil à ajouter",
+        "phone": "iPhone ou iPad",
+        "computer": "Ordinateur",
+        "scan": "Scannez depuis <b>Settings → Devices</b>\ndans TalkMate sur votre iPhone ou iPad",
+        "orEnter": "ou saisissez",
+        "type": "Sur l’autre ordinateur, ouvrez <b>Paramètres → Appareils</b>,\nsélectionnez <b>Ajouter un appareil</b> et saisissez ce code",
+        "enterInstead": "Saisir plutôt un code"
       },
       "show": {
         "title": "Jumeler un appareil",

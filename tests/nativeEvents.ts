@@ -26,6 +26,12 @@ function nativeEvents() {
           callbacks.get(listener.handler)?.({ id, event, payload });
       }
     },
+    /** What the overlay window is told to show once the page has asked for
+        `toast` with show_result_toast. */
+    resultToast: (toast: { kind: string }) => ({
+      state: toast.kind,
+      recovery: toast.kind === "copy_failed" ? toast : undefined,
+    }),
   };
 }
 

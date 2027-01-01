@@ -113,7 +113,6 @@
       "title": "Kopiera transkription",
       "notPasted": "Kunde inte klistra in här",
       "copied": "Kopierat",
-      "copyFailed": "Kunde inte kopiera",
       "saveToNotes": "Spara i Anteckningar",
       "saveFailed": "Kunde inte spara"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Ta bort enhet",
       "transcribe": "Transkribera för {{device}}",
       "copy": "Kopiera kod",
-      "scan": "Öppna TalkMate → Inställningar → Enheter",
       "add": {
         "show": "Visa en kod",
         "showHint": "För din iPhone eller en annan dator",
-        "enter": "Ange en kod",
         "enterHint": "Visas på en annan dator",
-        "bothOn": "Nätverksåtkomst måste vara på för båda enheterna."
+        "bothOn": "Nätverksåtkomst måste vara på för båda enheterna.",
+        "which": "Enhet att lägga till",
+        "phone": "iPhone eller iPad",
+        "computer": "Dator",
+        "scan": "Skanna från <b>Settings → Devices</b>\ni TalkMate på din iPhone eller iPad",
+        "orEnter": "eller ange",
+        "type": "Öppna <b>Inställningar → Enheter</b> på den andra datorn,\nvälj <b>Lägg till enhet</b> och ange den här koden",
+        "enterInstead": "Ange en kod i stället"
       },
       "show": {
         "title": "Parkoppla en enhet",

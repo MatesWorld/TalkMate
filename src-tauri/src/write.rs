@@ -1048,6 +1048,25 @@ pub(crate) fn discard(app: &AppHandle) {
     }
 }
 
+/// Forgets the result or notice on screen once its text is copied. False when
+/// a newer request or the editor has taken its place, which this leaves alone.
+pub(crate) fn discard_card(app: &AppHandle) -> bool {
+    let store = store(app);
+    {
+        let mut state = store.lock();
+        let on_screen = matches!(
+            state.card,
+            Some(WriteCard::Result { .. } | WriteCard::Notice { .. })
+        );
+        if !on_screen || state.editor.is_some() {
+            return false;
+        }
+        state.discard();
+    }
+    crate::shortcut::set_write_keys(app, false);
+    true
+}
+
 /// The request typed in the editor that a dictation is being added to,
 /// taken back.
 fn take_dictating(app: &AppHandle) -> Option<EditRequest> {

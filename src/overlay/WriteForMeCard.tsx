@@ -1,11 +1,10 @@
-import { CopyLabel, COPY_LABEL_KEYS, type CopyState } from "./CopyLabel";
 import { listen } from "@tauri-apps/api/event";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type WriteCard, type WriteNotice } from "@/bindings";
 import { BrandMark } from "@/components/icons/TalkMateLogo";
 import { FallbackXmarkIcon, PencilIcon } from "@/components/icons/sf";
+import { copyWithToast } from "./copyWithToast";
 import { FadingScroll } from "./FadingScroll";
 
 // How long a card waits before it goes by itself. While one shows, Escape,
@@ -13,11 +12,6 @@ import { FadingScroll } from "./FadingScroll";
 const RESULT_DISMISS_MS = 120_000;
 const NOTICE_DISMISS_MS = 8_000;
 const NOTICE_WITH_ACTION_DISMISS_MS = 20_000;
-/** The Copy Fallback Modal's: Copied shows, then the card closes. */
-const COPIED_DISMISS_MS = 600;
-/** A copy that fails is tried again this often before the card says so. */
-const COPY_ATTEMPTS = 3;
-const COPY_RETRY_MS = 120;
 
 const NOTICE_KEYS: Record<WriteNotice, string> = {
   needs_model: "write.notice.needsModel",
@@ -35,23 +29,6 @@ const NOTICE_KEYS: Record<WriteNotice, string> = {
 };
 
 const dismiss = () => void commands.cancelOperation();
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** Copies with Tauri's clipboard command, trying again a few times: the
-    overlay is never the key window, so the browser's clipboard refuses, and
-    another app may hold the system clipboard for a moment. */
-async function copyText(text: string) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await writeText(text);
-      return;
-    } catch (error) {
-      if (attempt >= COPY_ATTEMPTS) throw error;
-      await wait(COPY_RETRY_MS);
-    }
-  }
-}
 
 /**
  * A button that acts on pointer down: the overlay never becomes the key
@@ -112,12 +89,14 @@ export const WriteForMeCard: React.FC<{
   card: Extract<WriteCard, { kind: "result" | "notice" }>;
 }> = ({ card }) => {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState<{ card: WriteCard; state: CopyState }>({
-    card,
-    state: "idle",
-  });
-  const copyState = copied.card === card ? copied.state : "idle";
-  const copying = useRef(false);
+  const copying = useRef<WriteCard | null>(null);
+  const shown = useRef<WriteCard | null>(card);
+  useEffect(() => {
+    shown.current = card;
+    return () => {
+      shown.current = null;
+    };
+  }, [card]);
 
   const request = card.request;
   const settings =
@@ -160,17 +139,12 @@ export const WriteForMeCard: React.FC<{
     main: useRef<HTMLButtonElement>(null),
   };
 
+  // Once copied, a toast takes the card's place.
   const copy = async () => {
-    if (!copyable || copying.current || copyState === "copied") return;
-    copying.current = true;
-    try {
-      await copyText(copyable);
-      setCopied({ card, state: "copied" });
-    } catch {
-      setCopied({ card, state: "failed" });
-    } finally {
-      copying.current = false;
-    }
+    if (!copyable || copying.current === card) return;
+    copying.current = card;
+    await copyWithToast(copyable, [], undefined, () => shown.current === card);
+    if (copying.current === card) copying.current = null;
   };
 
   const press = (control: Control) => {
@@ -213,16 +187,14 @@ export const WriteForMeCard: React.FC<{
 
   useEffect(() => {
     const waitMs =
-      copyState === "copied"
-        ? COPIED_DISMISS_MS
-        : card.kind === "result"
-          ? RESULT_DISMISS_MS
-          : main
-            ? NOTICE_WITH_ACTION_DISMISS_MS
-            : NOTICE_DISMISS_MS;
+      card.kind === "result"
+        ? RESULT_DISMISS_MS
+        : main
+          ? NOTICE_WITH_ACTION_DISMISS_MS
+          : NOTICE_DISMISS_MS;
     const timeout = setTimeout(dismiss, waitMs);
     return () => clearTimeout(timeout);
-  }, [card, copyState, main]);
+  }, [card, main]);
 
   const control = (name: Control) => ({
     ref: buttons[name],
@@ -298,22 +270,15 @@ export const WriteForMeCard: React.FC<{
           <Press
             className="fb-copy wr-main"
             keys="Enter"
-            label={
-              main === "copy"
-                ? t(COPY_LABEL_KEYS[copyState])
-                : main === "replace"
-                  ? t("write.replace")
-                  : t("write.notice.openSettings")
-            }
             onPress={() => press("main")}
             {...control("main")}
           >
-            {main === "copy" ? (
-              <CopyLabel state={copyState} />
-            ) : main === "replace" ? (
-              t("write.replace")
-            ) : (
-              t("write.notice.openSettings")
+            {t(
+              main === "copy"
+                ? "talkmateUi.common.copy"
+                : main === "replace"
+                  ? "write.replace"
+                  : "write.notice.openSettings",
             )}
           </Press>
         </div>

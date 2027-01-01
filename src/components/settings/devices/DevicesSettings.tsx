@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { toast } from "@ui-sdk/react/toast";
 import { commands } from "@/bindings";
 import type { FoundComputer, Kind, SyncCode, SyncDevice } from "@/bindings";
@@ -8,6 +9,7 @@ import {
   followNetworkSync,
   useNetworkSyncStore,
 } from "../../../stores/networkSyncStore";
+import { copyWithToast } from "@/lib/copyToast";
 import { BrandMark } from "../../icons/TalkMateLogo";
 import {
   CheckmarkIcon,
@@ -37,6 +39,9 @@ import {
 } from "../ai-models/OtherDevices";
 import { useRun } from "../ai-models/parts";
 import { LaptopIcon, PhoneIcon } from "../ai-models/icons";
+
+/** What the dialog shows a code for. */
+type Adding = "phone" | "computer";
 
 /** What paired devices can sync, in the order Settings lists it. */
 const KINDS: { kind: Kind; labelKey: string }[] = [
@@ -73,7 +78,7 @@ export const DevicesSettings: React.FC = () => {
   const status = useNetworkSyncStore((state) => state.status);
   const models = useAiModelsStore((state) => state.status);
   const [selected, select] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const [removing, setRemoving] = useState(false);
   useEffect(() => followNetworkSync(), []);
   const devices = status?.devices ?? [];
@@ -90,7 +95,7 @@ export const DevicesSettings: React.FC = () => {
       models.devices.some((device) => device.id === current.model_device));
   const title = t("settings.devices.title");
   useEffect(() => {
-    setAdding(false);
+    setAdding(null);
   }, [status?.listening, canShare]);
   useEffect(() => {
     if (!current) {
@@ -125,7 +130,7 @@ export const DevicesSettings: React.FC = () => {
     }
   };
   const add = status?.enabled && (
-    <Button disabled={!status?.listening} onClick={() => setAdding(true)}>
+    <Button disabled={!status?.listening} onClick={() => setAdding("phone")}>
       <PlusIcon size={14} />
       {t("settings.aiModels.devices.add")}
     </Button>
@@ -200,7 +205,7 @@ export const DevicesSettings: React.FC = () => {
                 (!hasModels || current.state === "removed") &&
                 canShare &&
                 status?.listening && (
-                  <Button onClick={() => setAdding(true)}>
+                  <Button onClick={() => setAdding("phone")}>
                     {t("settings.devices.finish")}
                   </Button>
                 )}
@@ -291,7 +296,13 @@ export const DevicesSettings: React.FC = () => {
                   about={t("settings.devices.notSyncing")}
                 >
                   {status?.listening && (
-                    <Button onClick={() => setAdding(true)}>
+                    <Button
+                      onClick={() =>
+                        setAdding(
+                          device.kind === "phone" ? "phone" : "computer",
+                        )
+                      }
+                    >
                       {t("settings.devices.finish")}
                     </Button>
                   )}
@@ -315,23 +326,30 @@ export const DevicesSettings: React.FC = () => {
       )}
       {adding && status?.listening && (
         <AddSyncDeviceDialog
+          initial={adding}
           models={canShare}
-          onClose={() => setAdding(false)}
+          onClose={() => setAdding(null)}
         />
       )}
     </div>
   );
 };
 
+const tabClass =
+  "h-8 min-w-0 flex-1 cursor-pointer truncate rounded-sm px-2 text-caption font-medium text-text-muted hover:text-text-primary aria-selected:bg-surface-selected aria-selected:text-text-primary aria-selected:shadow-soft";
+
 function AddSyncDeviceDialog({
+  initial,
   models,
   onClose,
 }: {
+  initial: Adding;
   models: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [enter, setEnter] = useState(false);
+  const [adding, setAdding] = useState(initial);
   return (
     <Dialog
       open
@@ -350,34 +368,47 @@ function AddSyncDeviceDialog({
       {enter ? (
         <EnterCodeStep onBack={() => setEnter(false)} onDone={onClose} />
       ) : (
-        <>
-          <ShowCodeStep models={models} onAdded={onClose} />
-          <div className="mt-3 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              className={linkClass}
-              onClick={() => setEnter(true)}
-            >
-              {t("settings.devices.add.enter")}
-            </button>
-          </div>
-        </>
+        <Tabs
+          value={adding}
+          onValueChange={(next) => {
+            if (next) setAdding(next);
+          }}
+        >
+          <TabsList
+            aria-label={t("settings.devices.add.which")}
+            className="mb-5 flex gap-0.5 rounded-md bg-surface-sunk p-0.5"
+          >
+            {(["phone", "computer"] as const).map((kind) => (
+              <TabsTab key={kind} value={kind} className={tabClass}>
+                {t(`settings.devices.add.${kind}`)}
+              </TabsTab>
+            ))}
+          </TabsList>
+          <ShowCodeStep
+            models={models}
+            onAdded={onClose}
+            onEnterInstead={() => setEnter(true)}
+          />
+        </Tabs>
       )}
     </Dialog>
   );
 }
 
+/** The two tabs' contents. They show one Pairing Code: a phone scans it or
+    takes the digits, and a computer takes the digits. */
 function ShowCodeStep({
   models,
   onAdded,
+  onEnterInstead,
 }: {
   models: boolean;
   onAdded: () => void;
+  onEnterInstead: () => void;
 }) {
   const { t } = useTranslation();
   const run = useRun("devices");
   const [code, setCode] = useState<SyncCode | null>(null);
-  const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const [generation, refresh] = useState(0);
   const pairing = useNetworkSyncStore((s) => s.status?.pairing);
@@ -389,7 +420,6 @@ function ShowCodeStep({
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     setCode(null);
-    setCopied(false);
     setFailed(false);
     seen.current = false;
     void queuePairing(async () => {
@@ -433,53 +463,112 @@ function ShowCodeStep({
       else onAdded();
     }
   }, [pairing, code, failedDigits, onAdded]);
-  const copy = async () => {
-    if (!code) return;
-    try {
-      const result = await commands.copySyncCode();
-      if (result.status === "ok") setCopied(true);
-      else toast.error(t("talkmateUi.fallback.copyFailed"));
-    } catch {
-      toast.error(t("talkmateUi.fallback.copyFailed"));
-    }
-  };
   // Starting a digit exchange spends the digits. Let it finish without
   // replacing its ticket, but never offer a spent code to scan or copy.
-  if (failed || (code && pairing && !digitsLive))
-    return (
-      <Button onClick={() => refresh((n) => n + 1)}>
-        {t("settings.aiModels.devices.connect.newCode")}
-      </Button>
-    );
-  if (!code)
-    return (
-      <div className="text-center text-caption text-text-muted">
-        {t("modelReadiness.preparing")}
-      </div>
-    );
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <QrCode value={code.link} size={202}>
-        <BrandMark size={22} fill="white" />
-      </QrCode>
-      <p className="text-center text-caption text-text-secondary">
-        {t("settings.devices.scan")}
-      </p>
-      <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised px-3.5 py-3">
-        <div
-          dir="ltr"
-          className="select-text text-heading-2 tracking-[0.12em] text-text-primary tabular-nums"
-        >
-          {code.code.slice(0, 3)} {code.code.slice(3)}
-        </div>
-        <Button onClick={() => void copy()}>
-          {copied ? <CheckmarkIcon size={15} /> : <DocOnDocIcon size={15} />}
-          {t(copied ? "talkmateUi.fallback.copied" : "settings.devices.copy")}
-        </Button>
-      </div>
+  const spent = failed || (!!code && !!pairing && !digitsLive);
+  const shown = spent ? null : code;
+  const digits = (size: "small" | "large") =>
+    shown && <PairingDigits code={shown.code} size={size} />;
+  const waiting = spent ? (
+    <Button className="mx-auto flex" onClick={() => refresh((n) => n + 1)}>
+      {t("settings.aiModels.devices.connect.newCode")}
+    </Button>
+  ) : (
+    <div className="text-center text-caption text-text-muted">
+      {t("modelReadiness.preparing")}
     </div>
   );
+  return (
+    <>
+      <TabsPanel value="phone">
+        {shown ? (
+          <>
+            <div className="flex justify-center">
+              <QrCode value={shown.link} size={176}>
+                <BrandMark size={22} fill="white" />
+              </QrCode>
+            </div>
+            <Where text="settings.devices.add.scan" className="my-4" />
+            <div className="mb-2.5 flex items-center gap-3 text-supporting text-text-muted">
+              <span className="h-px flex-1 bg-border" />
+              {t("settings.devices.add.orEnter")}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            {digits("small")}
+          </>
+        ) : (
+          waiting
+        )}
+      </TabsPanel>
+      <TabsPanel value="computer">
+        {shown ? (
+          <>
+            <Where text="settings.devices.add.type" className="mt-1 mb-5" />
+            {digits("large")}
+          </>
+        ) : (
+          waiting
+        )}
+        <div className="mt-5 flex justify-center">
+          <button type="button" className={linkClass} onClick={onEnterInstead}>
+            {t("settings.devices.add.enterInstead")}
+          </button>
+        </div>
+      </TabsPanel>
+    </>
+  );
 }
+
+/** Where to go on the other device. The places it names stand out. */
+const Where: React.FC<{
+  text: "settings.devices.add.scan" | "settings.devices.add.type";
+  className: string;
+}> = ({ text, className }) => (
+  <p
+    className={`text-center text-caption whitespace-pre-line text-text-secondary ${className}`}
+  >
+    <Trans
+      i18nKey={text}
+      components={{ b: <b className="font-medium text-text-primary" /> }}
+    />
+  </p>
+);
+
+/** The six digits, centred, with Copy beside them. */
+const PairingDigits: React.FC<{ code: string; size: "small" | "large" }> = ({
+  code,
+  size,
+}) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      dir="ltr"
+      className={`flex items-center justify-center ${size === "large" ? "gap-3" : "gap-1.5"}`}
+    >
+      {/* As wide as the button, so the digits stay in the middle. */}
+      <span className="w-8" />
+      <span
+        className={`select-text text-text-primary tabular-nums ${size === "large" ? "text-code-large" : "text-code"}`}
+      >
+        {code.slice(0, 3)} {code.slice(3)}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        title={t("settings.devices.copy")}
+        aria-label={t("settings.devices.copy")}
+        onClick={() =>
+          void copyWithToast(async () => {
+            const result = await commands.copySyncCode();
+            if (result.status === "error") throw result.error;
+          })
+        }
+      >
+        <DocOnDocIcon size={16} />
+      </Button>
+    </div>
+  );
+};
 
 /**
  * On the computer that pairs with another: the computers found on this

@@ -113,7 +113,6 @@
       "title": "Transcriptie kopiëren",
       "notPasted": "Plakken is hier niet gelukt",
       "copied": "Gekopieerd",
-      "copyFailed": "Kopiëren mislukt",
       "saveToNotes": "Bewaar in Notities",
       "saveFailed": "Bewaren mislukt"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Apparaat verwijderen",
       "transcribe": "Transcriberen voor {{device}}",
       "copy": "Code kopiëren",
-      "scan": "Open TalkMate → Instellingen → Apparaten",
       "add": {
         "show": "Code tonen",
         "showHint": "Voor je iPhone of een andere computer",
-        "enter": "Code invoeren",
         "enterHint": "Te zien op een andere computer",
-        "bothOn": "Netwerktoegang moet op beide apparaten aanstaan."
+        "bothOn": "Netwerktoegang moet op beide apparaten aanstaan.",
+        "which": "Apparaat om toe te voegen",
+        "phone": "iPhone of iPad",
+        "computer": "Computer",
+        "scan": "Scan via <b>Settings → Devices</b>\nin TalkMate op je iPhone of iPad",
+        "orEnter": "of voer in",
+        "type": "Open op de andere computer <b>Instellingen → Apparaten</b>,\nkies <b>Apparaat toevoegen</b> en voer deze code in",
+        "enterInstead": "In plaats daarvan een code invoeren"
       },
       "show": {
         "title": "Apparaat koppelen",

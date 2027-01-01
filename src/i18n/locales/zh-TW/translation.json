@@ -113,7 +113,6 @@
       "title": "複製轉錄",
       "notPasted": "無法貼到這裡",
       "copied": "已複製",
-      "copyFailed": "無法複製",
       "saveToNotes": "儲存至筆記",
       "saveFailed": "無法儲存"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "移除裝置",
       "transcribe": "為這部 {{device}} 轉錄語音",
       "copy": "複製代碼",
-      "scan": "開啟 TalkMate → 設定 → 裝置",
       "add": {
         "show": "顯示代碼",
         "showHint": "用於你的 iPhone 或另一台電腦",
-        "enter": "輸入代碼",
         "enterHint": "顯示在另一台電腦上",
-        "bothOn": "兩台裝置都必須開啟網路存取。"
+        "bothOn": "兩台裝置都必須開啟網路存取。",
+        "which": "要新增的裝置",
+        "phone": "iPhone 或 iPad",
+        "computer": "電腦",
+        "scan": "在 iPhone 或 iPad 上的 TalkMate 中，\n從 <b>Settings → Devices</b> 掃描",
+        "orEnter": "或輸入",
+        "type": "在另一台電腦上開啟<b>設定 → 裝置</b>，\n選擇<b>新增裝置</b>並輸入此代碼",
+        "enterInstead": "改為輸入代碼"
       },
       "show": {
         "title": "配對裝置",

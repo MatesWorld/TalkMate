@@ -168,7 +168,7 @@ for (const theme of ["light", "dark"]) {
       await dialog
         .getByRole("button", { name: "Add word", exact: true })
         .click();
-      const notifications = page.locator("[data-slot=toast-region]");
+      const notifications = page.locator(".toasts");
       await expect(
         notifications.getByText("Added “Example”", { exact: true }),
       ).toBeVisible();

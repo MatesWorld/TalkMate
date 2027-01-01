@@ -113,7 +113,6 @@
       "title": "Transkripsiyonu kopyala",
       "notPasted": "Buraya yapıştırılamadı",
       "copied": "Kopyalandı",
-      "copyFailed": "Kopyalanamadı",
       "saveToNotes": "Notlara kaydet",
       "saveFailed": "Kaydedilemedi"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "Cihazı kaldır",
       "transcribe": "{{device}} için metne dönüştür",
       "copy": "Kodu kopyala",
-      "scan": "TalkMate → Ayarlar → Cihazlar’ı açın",
       "add": {
         "show": "Kod göster",
         "showHint": "iPhone’unuz veya başka bir bilgisayar için",
-        "enter": "Kod gir",
         "enterHint": "Başka bir bilgisayarda gösterilen kod",
-        "bothOn": "Ağ erişimi iki cihazda da açık olmalı."
+        "bothOn": "Ağ erişimi iki cihazda da açık olmalı.",
+        "which": "Eklenecek cihaz",
+        "phone": "iPhone veya iPad",
+        "computer": "Bilgisayar",
+        "scan": "iPhone veya iPad’inizdeki TalkMate’te\n<b>Settings → Devices</b> bölümünden tarayın",
+        "orEnter": "veya girin",
+        "type": "Diğer bilgisayarda <b>Ayarlar → Cihazlar</b>’ı açın,\n<b>Cihaz ekle</b>’yi seçin ve bu kodu girin",
+        "enterInstead": "Bunun yerine kod gir"
       },
       "show": {
         "title": "Cihaz eşle",

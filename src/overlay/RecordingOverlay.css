@@ -1,5 +1,6 @@
 @import "../styles/theme.css";
 @import "../styles/typography.css";
+@import "../styles/confirm-toast.css";
 
 /*
  * The capsule and presentation cards draw entirely from the app's theme tokens
@@ -49,6 +50,7 @@
   align-items: center;
 }
 .cap,
+.confirm-toast,
 .overlay-toast,
 .notice-card,
 .fallback-card {
@@ -998,6 +1000,11 @@
   transform-origin: bottom center;
   animation: fb-pop 250ms linear;
 }
+.confirm-toast {
+  margin-bottom: 30px;
+  transform-origin: bottom center;
+  animation: fb-pop 250ms linear;
+}
 /* Its words are flex items that can shrink: a long one is shortened, and
    what is said about it stays whole. */
 .overlay-toast p {
@@ -1345,32 +1352,10 @@
   font: 500 13px var(--s-font);
   cursor: pointer;
 }
-/* Hover/press change only the background, never the label — dimming the
-   whole button would fight the Copy→Copied label crossfade. */
 .fb-copy:hover,
 .fb-copy:active {
   background: var(--color-action-pressed);
 }
-.fb-copy-label {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-.fb-copy-state {
-  grid-area: 1 / 1;
-  transition: opacity 180ms ease-in-out;
-}
-/* Out of the way, so the button fits the label it shows. */
-.fb-copy-state.hidden {
-  position: absolute;
-  opacity: 0;
-}
-.fb-copied {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 /* The Copy Fallback Modal itself. */
 .fallback-card.fb-modal {
   width: min(440px, calc(100vw - 24px));
@@ -1671,6 +1656,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fallback-card,
+  .confirm-toast,
   .overlay-toast,
   .cap.write-working > :not(.cap-btn) {
     animation: none;
@@ -1684,9 +1670,6 @@
   .bar-hint,
   .bar-menu {
     transition: none !important;
-  }
-  .fb-copy-state {
-    transition: none;
   }
 }
 

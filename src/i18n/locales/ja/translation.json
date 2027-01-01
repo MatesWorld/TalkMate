@@ -113,7 +113,6 @@
       "title": "文字起こしをコピー",
       "notPasted": "ここに貼り付けできませんでした",
       "copied": "コピーしました",
-      "copyFailed": "コピーできませんでした",
       "saveToNotes": "メモに保存",
       "saveFailed": "保存できませんでした"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "デバイスを削除",
       "transcribe": "この{{device}}の音声を文字起こし",
       "copy": "コードをコピー",
-      "scan": "TalkMate → 設定 → デバイスを開きます",
       "add": {
         "show": "コードを表示",
         "showHint": "iPhone または別のコンピュータ用",
-        "enter": "コードを入力",
         "enterHint": "別のコンピュータに表示されたもの",
-        "bothOn": "両方のデバイスでネットワークアクセスをオンにする必要があります。"
+        "bothOn": "両方のデバイスでネットワークアクセスをオンにする必要があります。",
+        "which": "追加するデバイス",
+        "phone": "iPhone または iPad",
+        "computer": "コンピュータ",
+        "scan": "iPhone または iPad の TalkMate で\n<b>Settings → Devices</b> からスキャン",
+        "orEnter": "または入力",
+        "type": "もう一方のコンピュータで<b>設定 → デバイス</b>を開き、\n<b>デバイスを追加</b>を選んでこのコードを入力",
+        "enterInstead": "代わりにコードを入力"
       },
       "show": {
         "title": "デバイスをペアリング",

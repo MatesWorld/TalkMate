@@ -157,10 +157,39 @@ pub fn dismiss_overlay_presentation(app: AppHandle) {
         return;
     }
     if crate::overlay::overlay_hydration().state == "copy_fallback" {
-        crate::shortcut::unregister_cancel_shortcut(&app);
-        crate::shortcut::unregister_copy_fallback_shortcut(&app);
+        release_copy_fallback(&app);
     }
     crate::overlay::hide_recording_overlay(&app);
+}
+
+/// Gives back the Copy Fallback Modal's keys. Unlike a cancellation, this
+/// leaves a paste that runs alone.
+fn release_copy_fallback(app: &AppHandle) {
+    crate::shortcut::unregister_cancel_shortcut(app);
+    crate::shortcut::unregister_copy_fallback_shortcut(app);
+}
+
+/// Says a copy or a save from a card or the TalkMate Bar is done, or that the
+/// copy failed: the card leaves at once and a toast takes its place. A
+/// dictation that has just started keeps the screen.
+#[tauri::command]
+#[specta::specta]
+pub fn show_result_toast(app: AppHandle, toast: crate::overlay::ResultToast) {
+    if crate::overlay::capsule_visible() {
+        return;
+    }
+    let current = crate::overlay::overlay_hydration();
+    match current.state.as_str() {
+        "copy_fallback" => release_copy_fallback(&app),
+        "write" if current.visible => {
+            if !crate::write::discard_card(&app) {
+                return;
+            }
+            crate::shortcut::unregister_cancel_shortcut(&app);
+        }
+        _ => {}
+    }
+    crate::overlay::show_result_toast(&app, toast);
 }
 
 /// The OS appearance, read straight from the system.

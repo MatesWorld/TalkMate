@@ -34,8 +34,8 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use talkmate_core::cleanup::practice::{self, PracticeRound};
 use talkmate_core::cleanup::{
-    clean, reply_token_limit, ChatCleanupSettings, ChatTurn, CleanupPrompt, CleanupSettings,
-    Completion, ModelTurn,
+    clean, clean_after_ahead, reply_token_limit, ChatCleanupSettings, ChatTurn, CleanupPrompt,
+    CleanupSettings, Completion, FinishedTurns, ModelTurn,
 };
 use talkmate_core::styling::{Category, CategoryStyles, Destination, Styling};
 use talkmate_core::write::Form;
@@ -43,6 +43,7 @@ use talkmate_core::CleanupModel;
 
 use crate::asr::{DictationLanguage, SpeechModel};
 use crate::cleanup::{CleanupCancellation, CleanupProvider, CleanupResult, CursorCleanupContext};
+use crate::dictation_pipeline::CleanupInput;
 use crate::paired_computer::Pairing;
 use crate::server_pin::{Fingerprint, KeyPin};
 use crate::server_status::{AiModelsStatus, CleanupInUse, ModelKind, ProviderKind};
@@ -63,6 +64,9 @@ const SERVER_WAIT_STEP: Duration = Duration::from_millis(50);
 /// dictation's cleanup, all its passes together. It answers in about two
 /// seconds.
 pub const CHAT_CLEANUP_BUDGET: Duration = Duration::from_secs(6);
+/// How long one piece may take while the user still speaks. A computer that
+/// needs longer cleans the dictation at release.
+const CLEAN_AHEAD_BUDGET: Duration = Duration::from_secs(30);
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// How long the server may take over one stretch of audio. A loaded model
 /// answers in well under a second; a slow processor takes a few.
@@ -369,6 +373,8 @@ pub struct ServerLink {
     /// is none: until then no status is followed, so nothing gets this
     /// computer's own models ready while the paired computer may do the work.
     restored: AtomicBool,
+    /// A piece of a dictation is being cleaned while the user speaks.
+    cleaning_ahead: AtomicBool,
 }
 
 impl ServerLink {
@@ -396,6 +402,7 @@ impl ServerLink {
             usage: OnceLock::new(),
             changed: OnceLock::new(),
             restored: AtomicBool::new(false),
+            cleaning_ahead: AtomicBool::new(false),
         }
     }
 
@@ -1502,6 +1509,95 @@ impl ServerLink {
         }
     }
 
+    /// Has this computer's own text model clean what is settled of a long
+    /// dictation while the user still speaks, into `turns`, so that release
+    /// has only its end left to clean. `input` gives what is settled for the
+    /// cleanup model in use. A turn begins only while `may_begin`, and ends
+    /// early once `is_cancelled`. The words never leave this computer.
+    /// Blocks until it is done. Best effort: whatever is missing is cleaned
+    /// at release.
+    pub fn clean_ahead(
+        &self,
+        turns: &FinishedTurns,
+        input: impl FnOnce(CleanupModel) -> Option<CleanupInput>,
+        may_begin: impl Fn() -> bool,
+        is_cancelled: impl Fn() -> bool,
+    ) {
+        let Some(target) = self.cleanup_target() else {
+            return;
+        };
+        let Some(model) = target.read_ahead_model() else {
+            return;
+        };
+        let Some(input) = input(model) else {
+            return;
+        };
+        let cleaned = talkmate_core::cleanup::clean_ahead(
+            &input.text,
+            &input.settings(model),
+            input.context.as_ref(),
+            &mut |turn| {
+                turns.write_ahead(model, turn, |turn| {
+                    anyhow::ensure!(may_begin(), "the recording ended");
+                    self.cleaning_ahead.store(true, Ordering::Release);
+                    let reply = self.complete_turn(&target, turn, CLEAN_AHEAD_BUDGET, || {
+                        anyhow::ensure!(!is_cancelled() && !turns.is_closed(), "not needed");
+                        Ok(())
+                    });
+                    self.cleaning_ahead.store(false, Ordering::Release);
+                    reply
+                })
+            },
+        );
+        if let Err(error) = cleaned {
+            log::debug!("Cleaning ahead stopped: {error}");
+        }
+    }
+
+    /// Whether [`Self::clean_ahead`] has the model at work now, which slows
+    /// a decode beside it.
+    pub fn is_cleaning_ahead(&self) -> bool {
+        self.cleaning_ahead.load(Ordering::Acquire)
+    }
+
+    /// One turn of one of the server's own text models. The server writes the
+    /// whole reply; where this app would have stopped the model is found in
+    /// the reply afterwards.
+    fn complete_turn(
+        &self,
+        target: &ServerCleanupTarget,
+        mut turn: ModelTurn<'_>,
+        budget: Duration,
+        check: impl Fn() -> Result<()>,
+    ) -> Result<Completion> {
+        let reply = self.wait(
+            self.complete_text(
+                &target.planned,
+                target
+                    .offer
+                    .model
+                    .as_deref()
+                    .ok_or_else(|| anyhow::anyhow!("No cleanup model selected"))?,
+                turn.prompt,
+                turn.draft_source,
+                reply_token_limit(estimated_tokens(turn.reply_source)),
+                budget,
+            ),
+            check,
+        )?;
+        let resumed_at = reply
+            .text
+            .char_indices()
+            .map(|(start, character)| start + character.len_utf8())
+            .find(|end| turn.stop.resumed(&reply.text[..*end]));
+        Ok(match (resumed_at, reply.finish.as_str()) {
+            (Some(end), _) => Completion::Finished(reply.text[..end].to_string()),
+            (None, "stop") => Completion::Finished(reply.text),
+            (None, "length") => Completion::RanOn,
+            (None, _) => Completion::ContextLimit,
+        })
+    }
+
     /// Prepare only the chosen provider. No request, selection, window text
     /// or vocabulary is available to this call.
     pub(crate) async fn warm_write(&self, consented: &str) {
@@ -2241,6 +2337,8 @@ pub struct ServerCleanup {
     pub cancellation: CleanupCancellation,
     /// When the dictation's time for cleanup is up, all passes together.
     pub until: Instant,
+    /// The turns already done while the user spoke.
+    pub cleaned_ahead: Arc<FinishedTurns>,
 }
 
 impl ServerCleanup {
@@ -2253,36 +2351,19 @@ impl ServerCleanup {
         Ok(left)
     }
 
-    /// One turn of one of the server's own text models. The server writes the
-    /// whole reply; where this app would have stopped the model is found in
-    /// the reply afterwards.
-    fn complete(&self, mut turn: ModelTurn<'_>) -> Result<Completion> {
-        let reply = self.link.wait(
-            self.link.complete_text(
-                &self.target.planned,
-                self.target
-                    .offer
-                    .model
-                    .as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("No cleanup model selected"))?,
-                turn.prompt,
-                turn.draft_source,
-                reply_token_limit(estimated_tokens(turn.reply_source)),
-                self.budget()?,
-            ),
-            || self.cancellation.check(),
-        )?;
-        let resumed_at = reply
-            .text
-            .char_indices()
-            .map(|(start, character)| start + character.len_utf8())
-            .find(|end| turn.stop.resumed(&reply.text[..*end]));
-        Ok(match (resumed_at, reply.finish.as_str()) {
-            (Some(end), _) => Completion::Finished(reply.text[..end].to_string()),
-            (None, "stop") => Completion::Finished(reply.text),
-            (None, "length") => Completion::RanOn,
-            (None, _) => Completion::ContextLimit,
-        })
+    /// One turn, as already done while the user spoke, or done now.
+    fn complete(&self, model: CleanupModel, turn: ModelTurn<'_>) -> Result<Completion> {
+        let ahead = self.cleaned_ahead.take(model, turn.prompt, || {
+            self.budget()?;
+            self.cancellation.check()
+        })?;
+        if let Some(reply) = ahead {
+            return Ok(reply);
+        }
+        self.link
+            .complete_turn(&self.target, turn, self.budget()?, || {
+                self.cancellation.check()
+            })
     }
 }
 
@@ -2331,6 +2412,12 @@ impl CleanupProvider for ServerCleanup {
         let model = self.target.own_model().ok_or_else(|| {
             anyhow::anyhow!("the server's cleanup model is not one of TalkMate's")
         })?;
+        // Only a dictation cleaned ahead is cut where that pass cut it.
+        let clean = if self.cleaned_ahead.has_begun() {
+            clean_after_ahead
+        } else {
+            clean
+        };
         clean(
             text,
             &CleanupSettings {
@@ -2345,7 +2432,7 @@ impl CleanupProvider for ServerCleanup {
                 vocabulary,
             },
             context,
-            &mut |turn| self.complete(turn),
+            &mut |turn| self.complete(model, turn),
         )
     }
 }
@@ -3064,6 +3151,7 @@ pub(crate) mod tests {
             screen_hints: Vec::new(),
             cancellation: CleanupCancellation::default(),
             until: Instant::now() + Duration::from_secs(5),
+            cleaned_ahead: Default::default(),
         };
         cleanup.clean("hello", style, &[], None).unwrap();
         let sent = requests.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -3108,6 +3196,7 @@ pub(crate) mod tests {
             screen_hints: session.screen_hints().cloned().collect(),
             cancellation: CleanupCancellation::default(),
             until: Instant::now() + Duration::from_secs(5),
+            cleaned_ahead: Default::default(),
         };
         let result = crate::dictation_pipeline::process_dictation(
             "I will ask anshi about talk mate",
@@ -3162,6 +3251,7 @@ pub(crate) mod tests {
                 screen_hints: Vec::new(),
                 cancellation: CleanupCancellation::default(),
                 until: Instant::now() + Duration::from_secs(5),
+                cleaned_ahead: Default::default(),
             };
             let reply = cleanup.clean("understood", style, &terms, None).unwrap();
             assert_eq!(reply.text, "Understood.");
@@ -3556,6 +3646,84 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_long_dictation_is_cleaned_ahead_until_it_ends_or_the_model_fails() {
+        let pieces = [0..14, 14..28, 28..40].map(|sentences| {
+            sentences
+                .map(|index| format!("Sentence number {index} just ended."))
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        let text = pieces.join(" ");
+        let input = |_| {
+            Some(CleanupInput {
+                text: text.clone(),
+                styling: Styling::default(),
+                vocabulary: Vec::new(),
+                context: None,
+            })
+        };
+        let own_model = |port: u16| {
+            cleanup_link(
+                &format!("http://127.0.0.1:{port}"),
+                status(serde_json::json!({
+                    "cleanup": {"provider":"local","kind":"completion","model":"emberon_2",
+                                "ready":true,"writing_style":false}
+                })),
+            )
+        };
+        // Each piece after the first opens with the stop of the one before.
+        let replies = pieces.clone().map(|piece| {
+            let opening = if piece.contains("number 0 ") {
+                " "
+            } else {
+                ". "
+            };
+            serde_json::json!({"text": format!("{opening}{piece}"), "finish": "stop"}).to_string()
+        });
+        let (port, requests) = recording_replies("200 OK", replies.into_iter());
+        let link = own_model(port);
+        let turns = Arc::new(FinishedTurns::default());
+        link.clean_ahead(&turns, input, || true, || false);
+        assert_eq!(requests.try_iter().count(), 2);
+        let cleanup = ServerCleanup {
+            target: link.cleanup_target().unwrap(),
+            link,
+            practice: None,
+            conversation: String::new(),
+            screen_hints: Vec::new(),
+            cancellation: CleanupCancellation::default(),
+            until: Instant::now() + Duration::from_secs(5),
+            cleaned_ahead: Arc::clone(&turns),
+        };
+        let cleaned = cleanup.clean(&text, Styling::default(), &[], None).unwrap();
+        assert_eq!(cleaned.text, text);
+        assert_eq!(requests.try_iter().count(), 1);
+
+        // The recording ended before the first piece: nothing is asked.
+        let (port, requests) = recording_server("500 Internal Server Error", "");
+        let link = own_model(port);
+        link.clean_ahead(&FinishedTurns::default(), input, || false, || false);
+        assert_eq!(requests.try_iter().count(), 0);
+        // A model that fails is not asked for the next piece.
+        let turns = FinishedTurns::default();
+        link.clean_ahead(&turns, input, || true, || false);
+        assert!(requests.try_iter().count() >= 1);
+        assert!(turns.is_closed());
+        // One that hangs is let go of when the dictation is cancelled.
+        let link = own_model(stub_server(None));
+        let started = Instant::now();
+        let turns = FinishedTurns::default();
+        link.clean_ahead(
+            &turns,
+            input,
+            || true,
+            || started.elapsed() > Duration::from_millis(100),
+        );
+        assert!(started.elapsed() < Duration::from_secs(4));
+        assert!(turns.is_closed());
+    }
+
+    #[test]
     fn an_import_retains_its_id_and_template_from_warmup_through_cleanup() {
         let (port, requests) =
             recording_server("200 OK", r#"{"text":"Hello Sam.","finish":"stop"}"#);
@@ -3581,6 +3749,7 @@ pub(crate) mod tests {
             screen_hints: Vec::new(),
             cancellation: CleanupCancellation::default(),
             until: Instant::now() + Duration::from_secs(5),
+            cleaned_ahead: Default::default(),
         };
         cleanup.clean("hello sam", style, &[], None).unwrap();
         let sent = requests.recv_timeout(Duration::from_secs(5)).unwrap();

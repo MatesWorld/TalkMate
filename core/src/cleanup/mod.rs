@@ -14,7 +14,9 @@
 pub mod chat;
 pub mod chat_instructions;
 pub mod context;
+mod finished_turns;
 pub mod masker;
+mod passages;
 mod pieces;
 pub mod policy;
 pub mod practice;
@@ -23,12 +25,15 @@ pub mod read_ahead;
 
 pub use chat::{clean_with_chat, ChatCleanupSettings, ChatTurn, CompleteChat};
 pub use context::{ContextualCleanup, CursorCleanupContext, ResumeWatch};
+pub use finished_turns::FinishedTurns;
 pub use policy::CleanupOutputPolicy;
 pub use prompt::CleanupPrompt;
 
 use crate::{CleanupDecision, CleanupModel, CleanupResult, CleanupStyle, WritingFormat};
 use masker::VocabularyMasker;
-use pieces::{join_continued, join_separate, open_end, own_text, split_into_pieces};
+use pieces::{
+    join_continued, join_separate, open_end, own_text, split_into_pieces, split_steadily,
+};
 
 /// What one cleanup is run with.
 #[derive(Debug, Clone, Copy)]
@@ -120,6 +125,58 @@ pub fn clean<E>(
     context: Option<&CursorCleanupContext>,
     complete: &mut Complete<E>,
 ) -> Result<CleanupResult, E> {
+    clean_whole(text, settings, context, split_into_pieces, complete)
+}
+
+/// [`clean`] for a dictation of which [`clean_ahead`] cleaned a part: it is
+/// cut in the same places, so the turns done ahead are asked for again.
+/// Both also turn down a reply that lost or repeated a passage.
+pub fn clean_after_ahead<E>(
+    text: &str,
+    settings: &CleanupSettings,
+    context: Option<&CursorCleanupContext>,
+    complete: &mut Complete<E>,
+) -> Result<CleanupResult, E> {
+    clean_whole(
+        text,
+        settings,
+        context,
+        split_steadily,
+        &mut whole_passages(context, complete),
+    )
+}
+
+/// `complete`, but a reply that lost or repeated a passage counts as one that
+/// ran on: the piece is cleaned again on its own, or else keeps its
+/// transcript.
+fn whole_passages<'a, E>(
+    context: Option<&'a CursorCleanupContext>,
+    complete: &'a mut Complete<E>,
+) -> impl FnMut(ModelTurn<'_>) -> Result<Completion, E> + 'a {
+    move |turn| {
+        // The model is stopped before it writes the text after the cursor.
+        let source = context
+            .and_then(|context| turn.reply_source.strip_suffix(&*context.following_text))
+            .unwrap_or(turn.reply_source)
+            .to_owned();
+        let reply = complete(turn)?;
+        Ok(match reply {
+            Completion::Finished(text) if passages::differ(&source, &text) => {
+                log::warn!("AI Text Cleanup lost or repeated a passage of a piece");
+                Completion::RanOn
+            }
+            reply => reply,
+        })
+    }
+}
+
+fn clean_whole<E>(
+    text: &str,
+    settings: &CleanupSettings,
+    context: Option<&CursorCleanupContext>,
+    split: fn(&str, usize) -> Vec<&str>,
+    complete: &mut Complete<E>,
+) -> Result<CleanupResult, E> {
     // The ASR transcript reaches the model with capitalization and punctuation
     // intact. The model's cleaned wording and internal punctuation are trusted
     // as-is; sentence-continuation casing is corrected downstream before
@@ -127,10 +184,37 @@ pub fn clean<E>(
     let max_words = settings.model.words_per_pass();
     if text.split_whitespace().count() > max_words {
         // Each pass holds the piece before and the piece it cleans.
-        let pieces = split_into_pieces(text, max_words / 2);
+        let pieces = split(text, max_words / 2);
         return clean_in_pieces(text, &pieces, settings, context, complete);
     }
     clean_pass(text, settings, settings.format, context, complete)
+}
+
+/// Cleans what is settled of a dictation still being spoken: the pieces of
+/// `heard`, the start of its transcript, that more words cannot change. The
+/// turns are the ones [`clean_after_ahead`] asks for once it is whole, so an
+/// app that keeps their replies ([`FinishedTurns`]) has only the end left to
+/// clean. It asks for none while the dictation may still fit one pass.
+pub fn clean_ahead<E>(
+    heard: &str,
+    settings: &CleanupSettings,
+    context: Option<&CursorCleanupContext>,
+    complete: &mut Complete<E>,
+) -> Result<(), E> {
+    let max_words = settings.model.words_per_pass();
+    if heard.split_whitespace().count() <= max_words {
+        return Ok(());
+    }
+    // The last piece is still being spoken, and only it reads the text after
+    // the cursor.
+    let context = context.map(|context| CursorCleanupContext {
+        following_text: String::new(),
+        ..context.clone()
+    });
+    let mut pieces = split_steadily(heard, max_words / 2);
+    pieces.pop();
+    let complete = &mut whole_passages(context.as_ref(), complete);
+    clean_in_pieces(heard, &pieces, settings, context.as_ref(), complete).map(drop)
 }
 
 /// Cleans `text` in one pass: inside `context` when there is one, and without
@@ -726,6 +810,123 @@ mod tests {
             result,
             CleanupResult::new(raw.as_str(), CleanupDecision::FallbackTruncated)
         );
+    }
+
+    /// Cleans `heard` ahead and then `whole` with a model that writes "um"
+    /// away, and returns the result and the prompts asked for at release.
+    fn ahead_then_release(
+        heard: &[&str],
+        whole: &str,
+        context: Option<&CursorCleanupContext>,
+        vocabulary: &[String],
+    ) -> (CleanupResult, usize, usize) {
+        fn reply(turn: ModelTurn) -> Result<Completion, ()> {
+            Ok(finished(&format!(
+                " {}",
+                turn.reply_source.replace("um sentence", "Sentence").trim()
+            )))
+        }
+        let settings = CleanupSettings {
+            template: None,
+            model: POLISHED,
+            style: CleanupStyle::SemiFormal,
+            format: GENERAL,
+            vocabulary,
+        };
+        let turns = FinishedTurns::default();
+        let mut ahead = 0;
+        for heard in heard {
+            clean_ahead(heard, &settings, context, &mut |turn| {
+                turns.write_ahead(POLISHED, turn, |turn| {
+                    ahead += 1;
+                    reply(turn)
+                })
+            })
+            .unwrap();
+        }
+        let mut at_release = 0;
+        let result = clean_after_ahead(whole, &settings, context, &mut |turn| {
+            if let Some(reply) = turns.take(POLISHED, turn.prompt, || Ok(()))? {
+                return Ok(reply);
+            }
+            at_release += 1;
+            reply(turn)
+        })
+        .unwrap();
+        let alone = clean_after_ahead(whole, &settings, context, &mut reply).unwrap();
+        assert_eq!(result, alone, "cleaning ahead must not change the text");
+        (result, ahead, at_release)
+    }
+
+    #[test]
+    fn pieces_cleaned_ahead_leave_only_the_end_for_release() {
+        let vocabulary = ["number 3 ends".to_string()];
+        let context = CursorCleanupContext {
+            preceding_text: "My notes. ".into(),
+            following_text: " That is all for today.".into(),
+        };
+        let sentences = |count: usize| {
+            (0..count)
+                .map(|index| format!("um sentence number {index} ends."))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        // 600 words in pieces of 70, heard 35 words at a time.
+        let whole = sentences(120);
+        let heard: Vec<String> = (1..=17).map(|step| sentences(step * 7)).collect();
+        let heard: Vec<&str> = heard.iter().map(String::as_str).collect();
+        for context in [None, Some(&context)] {
+            let (_, ahead, at_release) = ahead_then_release(&heard, &whole, context, &vocabulary);
+            assert_eq!((ahead, at_release), (8, 1));
+        }
+        // What may still fit one pass is left to release.
+        let (_, ahead, at_release) =
+            ahead_then_release(&[&sentences(30)], &sentences(30), None, &vocabulary);
+        assert_eq!((ahead, at_release), (0, 1));
+    }
+
+    #[test]
+    fn a_piece_that_lost_a_passage_is_cleaned_on_its_own_or_kept() {
+        let pieces = speech_pieces();
+        let raw = pieces.join(" ");
+        let settings = CleanupSettings {
+            template: None,
+            model: POLISHED,
+            style: CleanupStyle::SemiFormal,
+            format: GENERAL,
+            vocabulary: &[],
+        };
+        // The second piece loses its first six sentences as a continuation,
+        // and `alone` when it is cleaned on its own.
+        for alone in [6, 0] {
+            let mut calls = 0;
+            let result = clean_after_ahead::<()>(&raw, &settings, None, &mut |turn| {
+                calls += 1;
+                let skipped = match calls {
+                    2 => 6,
+                    3 => alone,
+                    _ => 0,
+                };
+                let sentences: Vec<&str> = turn.reply_source.split_inclusive(". ").collect();
+                Ok(finished(&format!(" {}", sentences[skipped..].concat())))
+            })
+            .unwrap();
+            assert_eq!(calls, 4);
+            // All of it, whatever the stops where pieces join.
+            assert_eq!(result.text.replace('.', ""), raw.replace('.', ""));
+        }
+    }
+
+    #[test]
+    fn a_word_corrected_after_its_piece_was_cleaned_is_cleaned_again() {
+        let pieces = speech_pieces();
+        let heard = pieces.join(" ");
+        let whole = heard.replace("number 2 ends", "number two ended");
+        let (result, ahead, at_release) = ahead_then_release(&[&heard], &whole, None, &[]);
+        assert!(result.text.contains("number two ended"));
+        assert!(!result.text.contains("number 2 ends"));
+        // The first piece, and the second, which continues it.
+        assert_eq!((ahead, at_release), (2, 3));
     }
 
     #[test]

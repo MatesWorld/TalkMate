@@ -358,6 +358,11 @@ impl TalkMateAsr {
         }
     }
 
+    /// Whether this computer's cleanup model slows a decode now.
+    pub(crate) fn is_cleaning_ahead(&self) -> bool {
+        self.server.is_cleaning_ahead()
+    }
+
     /// The model new dictations use: the server's choice. A dictation keeps
     /// the model it started with.
     pub fn speech_model(&self) -> SpeechModel {
@@ -1722,6 +1727,7 @@ mod server_tests {
                 practice: None,
                 cancellation: CleanupCancellation::until(until),
                 until,
+                cleaned_ahead: Default::default(),
             };
             let started = Instant::now();
             let cleaned = cleanup.clean(sentence, style, &[], None).unwrap();

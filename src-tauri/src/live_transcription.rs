@@ -347,6 +347,7 @@ impl TranscriptFeed {
                 return;
             };
             let started = Instant::now();
+            let beside_cleanup = asr.is_cleaning_ahead();
             let plan = cache.plan();
             match asr.transcribe_unfinished(plan, start..heard, audio, vocabulary, ended) {
                 Ok(text) => {
@@ -359,7 +360,10 @@ impl TranscriptFeed {
                 }
             }
             self.last_decode = Instant::now();
-            if !self.at_pauses && started.elapsed() > SLOW_DECODE {
+            // Beside a piece being cleaned, one slow decode says nothing of
+            // the ones after it.
+            let beside_cleanup = beside_cleanup || asr.is_cleaning_ahead();
+            if !self.at_pauses && !beside_cleanup && started.elapsed() > SLOW_DECODE {
                 log::info!(
                     "Live transcript waits for pauses: an update took {:?}",
                     started.elapsed()

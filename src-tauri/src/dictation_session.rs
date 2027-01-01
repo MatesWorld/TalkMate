@@ -57,6 +57,9 @@ pub struct DictationSession {
     pub insertion_snapshot: Option<FocusedInsertionSnapshot>,
     /// Windows of this dictation already transcribed while it was recorded.
     pub(crate) live_transcription: Option<Arc<crate::live_transcription::LiveTranscription>>,
+    /// Model turns of this dictation's cleanup already done while it was
+    /// recorded. Shared across clones.
+    pub(crate) cleaned_ahead: Arc<talkmate_core::cleanup::FinishedTurns>,
     /// Where the VAD heard speech in this dictation's recording; unknown
     /// until the recording stops.
     pub speech: SpeechRanges,
@@ -122,6 +125,7 @@ impl DictationSession {
             stop_phrase: crate::stop_phrase::StopPhraseWatch::new(settings),
             insertion_snapshot: None,
             live_transcription: None,
+            cleaned_ahead: Arc::default(),
             speech: SpeechRanges::UNKNOWN,
             choices_pending: false,
             draw: false,
@@ -154,6 +158,8 @@ impl DictationSession {
         self.screen_image = None;
         self.recognition_vocabulary.retain(|term| !term.shown);
         self.reused_hints.clear();
+        // Its prompts may hold the text around the cursor.
+        self.cleaned_ahead = Arc::default();
     }
 
     /// Takes the server's `selection` as it is now, for a dictation started
@@ -828,6 +834,7 @@ mod tests {
             stop_phrase: None,
             insertion_snapshot: None,
             live_transcription: None,
+            cleaned_ahead: Arc::default(),
             speech: SpeechRanges::UNKNOWN,
             choices_pending: false,
             draw: false,

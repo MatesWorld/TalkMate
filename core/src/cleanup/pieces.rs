@@ -9,14 +9,29 @@
 /// is not a stub; a stretch with no sentence end inside the limit is cut
 /// between words.
 pub fn split_into_pieces(text: &str, max_words: usize) -> Vec<&str> {
-    let text = text.trim();
     let max_words = max_words.max(1);
     let total = text.split_whitespace().count();
-    if total <= max_words {
+    // An even share of the words, for the fewest pieces that fit.
+    let share = total.div_ceil(total.div_ceil(max_words).max(1));
+    cut(text, max_words, share)
+}
+
+/// Pieces like those of [`split_into_pieces`], but cut past nine tenths of
+/// the limit however long the text is. Words added at the end then never move
+/// an earlier cut, so every piece but the last can be cleaned while the user
+/// still speaks (see `super::clean_ahead`).
+pub fn split_steadily(text: &str, max_words: usize) -> Vec<&str> {
+    let max_words = max_words.max(1);
+    cut(text, max_words, (max_words * 9).div_ceil(10))
+}
+
+/// Cuts `text` at the first sentence end past `share` words, or at the last
+/// one before `max_words`.
+fn cut(text: &str, max_words: usize, share: usize) -> Vec<&str> {
+    let text = text.trim();
+    if text.split_whitespace().count() <= max_words {
         return vec![text];
     }
-    // An even share of the words, for the fewest pieces that fit.
-    let share = total.div_ceil(total.div_ceil(max_words));
 
     let mut pieces = Vec::new();
     let mut piece_start = 0;
@@ -176,6 +191,25 @@ mod tests {
                 .collect();
             assert_eq!(sizes, expected);
             assert_eq!(pieces.join(" "), text);
+        }
+    }
+
+    #[test]
+    fn words_added_at_the_end_never_move_a_steady_cut() {
+        let text = (0..400)
+            .map(|index| match index * index % 23 {
+                0 | 7 => format!("w{index}."),
+                _ => format!("w{index}"),
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let whole = split_steadily(&text, 30);
+        assert!(whole.len() > 10);
+        assert_eq!(whole.join(" "), text);
+        for (end, _) in text.match_indices(' ') {
+            let heard = split_steadily(&text[..end], 30);
+            let settled = &heard[..heard.len() - 1];
+            assert_eq!(settled, &whole[..settled.len()]);
         }
     }
 

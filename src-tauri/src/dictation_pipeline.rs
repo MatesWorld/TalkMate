@@ -101,6 +101,55 @@ pub fn process_dictation<P: CleanupProvider>(
     })
 }
 
+/// What cleanup is given to clean.
+pub struct CleanupInput {
+    pub text: String,
+    pub styling: Styling,
+    pub vocabulary: Vec<String>,
+    pub context: Option<CursorCleanupContext>,
+}
+
+impl CleanupInput {
+    pub fn settings(&self, model: CleanupModel) -> CleanupSettings<'_> {
+        CleanupSettings {
+            model,
+            template: None,
+            style: self.styling.style,
+            format: self.styling.format,
+            vocabulary: &self.vocabulary,
+        }
+    }
+}
+
+/// What cleanup would be given if `transcript` were the whole dictation;
+/// `None` wherever cleanup would not run.
+pub fn cleanup_input(transcript: &str, session: &DictationSession) -> Option<CleanupInput> {
+    /// Takes the input, and cleans nothing.
+    #[derive(Default)]
+    struct Take(std::sync::Mutex<Option<CleanupInput>>);
+    impl CleanupProvider for Take {
+        fn clean(
+            &self,
+            text: &str,
+            styling: Styling,
+            vocabulary: &[String],
+            context: Option<&CursorCleanupContext>,
+        ) -> Result<CleanupResult> {
+            *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(CleanupInput {
+                text: text.to_owned(),
+                styling,
+                vocabulary: vocabulary.to_vec(),
+                context: context.cloned(),
+            });
+            anyhow::bail!("only the input is wanted")
+        }
+    }
+    let provider = std::sync::Arc::new(Take::default());
+    let _ = process_dictation(transcript, session, provider.clone());
+    let input = provider.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+    input
+}
+
 /// How the prompt `model` gets to clean this dictation will start, given
 /// the words `heard` so far, for the model to read ahead (see
 /// [`talkmate_core::cleanup::read_ahead`]). The words go through the same
@@ -110,51 +159,20 @@ pub fn cleanup_prompt_start(
     session: &DictationSession,
     model: CleanupModel,
 ) -> Option<String> {
-    // Once the first pass is full, avoid preparing the entire growing
-    // transcript again for every new window of a long recording.
-    if heard
-        .split_whitespace()
-        .nth(model.words_per_pass())
-        .is_some()
-    {
+    // Once the first pass is full, the dictation is cleaned in pieces.
+    if !fits_one_pass(heard, model) {
         return None;
     }
-    /// Takes the start of the first prompt, and cleans nothing.
-    struct ReadAhead {
-        model: CleanupModel,
-        prompt: std::sync::Mutex<Option<String>>,
-    }
-    impl CleanupProvider for ReadAhead {
-        fn clean(
-            &self,
-            text: &str,
-            styling: Styling,
-            vocabulary: &[String],
-            context: Option<&CursorCleanupContext>,
-        ) -> Result<CleanupResult> {
-            let settings = CleanupSettings {
-                model: self.model,
-                template: None,
-                style: styling.style,
-                format: styling.format,
-                vocabulary,
-            };
-            *self.prompt.lock().unwrap_or_else(|e| e.into_inner()) =
-                read_ahead::prompt_start(text, &settings, context);
-            anyhow::bail!("only read ahead")
-        }
-    }
-    let provider = std::sync::Arc::new(ReadAhead {
-        model,
-        prompt: std::sync::Mutex::default(),
-    });
-    let _ = process_dictation(&read_ahead::marked(heard), session, provider.clone());
-    let prompt = provider
-        .prompt
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take();
-    prompt
+    let input = cleanup_input(&read_ahead::marked(heard), session)?;
+    read_ahead::prompt_start(&input.text, &input.settings(model), input.context.as_ref())
+}
+
+/// Whether `model` cleans `transcript` in one pass, rather than in pieces.
+pub fn fits_one_pass(transcript: &str, model: CleanupModel) -> bool {
+    transcript
+        .split_whitespace()
+        .nth(model.words_per_pass())
+        .is_none()
 }
 
 #[cfg(test)]
@@ -212,6 +230,7 @@ mod tests {
             api_stream: None,
             stop_phrase: None,
             live_transcription: None,
+            cleaned_ahead: Default::default(),
             speech: crate::audio_toolkit::audio::SpeechRanges::UNKNOWN,
             choices_pending: false,
             draw: false,
@@ -531,6 +550,85 @@ mod tests {
         store.forget_context();
         let off = capture(slack, "");
         assert_eq!(off.spellings(), off.protected_terms());
+    }
+
+    #[test]
+    fn a_long_dictation_cleaned_ahead_has_only_its_end_left_at_release() {
+        use talkmate_core::cleanup::{
+            clean_after_ahead, clean_ahead, Completion, FinishedTurns, ModelTurn,
+        };
+        const MODEL: CleanupModel = CleanupModel::Emberon2;
+        fn reply(turn: ModelTurn) -> Result<Completion> {
+            Ok(Completion::Finished(format!(
+                " {}",
+                turn.reply_source.replace("um, ", "").trim()
+            )))
+        }
+        /// Cleans with the turns kept, counting those still to be done.
+        struct Release<'a>(&'a FinishedTurns, std::sync::atomic::AtomicUsize);
+        impl CleanupProvider for std::sync::Arc<Release<'_>> {
+            fn clean(
+                &self,
+                text: &str,
+                styling: Styling,
+                vocabulary: &[String],
+                context: Option<&CursorCleanupContext>,
+            ) -> Result<CleanupResult> {
+                let settings = CleanupSettings {
+                    model: MODEL,
+                    template: None,
+                    style: styling.style,
+                    format: styling.format,
+                    vocabulary,
+                };
+                clean_after_ahead(text, &settings, context, &mut |turn| {
+                    if let Some(reply) = self.0.take(MODEL, turn.prompt, || anyhow::Ok(()))? {
+                        return Ok(reply);
+                    }
+                    self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    reply(turn)
+                })
+            }
+        }
+        let spoken = |count: usize| {
+            (0..count)
+                .map(|index| format!("Um, talkmate took note {index} new line"))
+                .collect::<Vec<_>>()
+                .join(". ")
+        };
+        let mut session = session(TextMode::Clean);
+        session.spoken_formatting = true;
+        let release = |turns: &FinishedTurns| {
+            let provider = std::sync::Arc::new(Release(turns, Default::default()));
+            let done = process_dictation(&spoken(60), &session, provider.clone()).unwrap();
+            assert!(done.text.contains("TalkMate took note 59"));
+            (
+                done.text,
+                provider.1.load(std::sync::atomic::Ordering::Relaxed),
+            )
+        };
+        let turns = FinishedTurns::default();
+        for heard in [20, 40, 58].map(spoken) {
+            let input = cleanup_input(&heard, &session).unwrap();
+            clean_ahead(
+                &input.text,
+                &input.settings(MODEL),
+                input.context.as_ref(),
+                &mut |turn| turns.write_ahead(MODEL, turn, reply),
+            )
+            .unwrap();
+        }
+        let (ahead, left) = release(&turns);
+        let (alone, all) = release(&FinishedTurns::default());
+        assert_eq!(ahead, alone);
+        assert_eq!(left, 1);
+        assert!(all > 3, "{all}");
+        // Nothing is cleaned ahead where cleanup does not run.
+        session.mode = TextMode::Raw;
+        assert!(cleanup_input(&spoken(60), &session).is_none());
+        session.mode = TextMode::Clean;
+        session.languages = vec![crate::asr::DictationLanguage::Fr];
+        assert!(cleanup_input(&spoken(60), &session).is_none());
     }
 
     #[test]

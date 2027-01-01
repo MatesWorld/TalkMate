@@ -4,7 +4,9 @@ use crate::audio_toolkit::{
     constants::ASR_SAMPLE_RATE, is_microphone_access_denied, is_no_input_device_error, VadPolicy,
 };
 use crate::cleanup::{CleanupDecision, NoCleanup, TextMode};
-use crate::dictation_pipeline::{cleanup_prompt_start, process_dictation, ProcessedDictation};
+use crate::dictation_pipeline::{
+    cleanup_input, cleanup_prompt_start, fits_one_pass, process_dictation, ProcessedDictation,
+};
 use crate::dictation_session::{
     DictationSession, DictationSessionStore, RecoverableDictation, RecoverableDictationStore,
 };
@@ -1138,7 +1140,8 @@ pub(crate) fn promote_to_write(app: &AppHandle, binding_id: &str) -> bool {
 
 /// Has the cleanup model on this computer read ahead how the dictation
 /// recording under `binding_id` will be cleaned, from the words `heard` so
-/// far, so that only what follows them is left to read when it stops.
+/// far, so that only what follows them is left to read when it stops. Once
+/// it is too long for one pass, its settled pieces are cleaned already.
 /// Cleanup itself still reads the whole transcript.
 fn read_ahead_cleanup(
     app: &AppHandle,
@@ -1160,12 +1163,23 @@ fn read_ahead_cleanup(
     {
         return;
     }
-    app.state::<Arc<ServerLink>>().read_ahead_cleanup(|model| {
-        let start = cleanup_prompt_start(heard, &session, model)?;
-        // Stopped or cancelled meanwhile: cleanup reads the whole transcript
-        // itself, or nothing is left to clean.
-        (sessions.recording(binding_id).is_some() && !is_cancelled()).then_some(start)
+    // Stopped or cancelled meanwhile: cleanup reads the whole transcript
+    // itself, or nothing is left to clean.
+    let is_recording = || sessions.recording(binding_id).is_some() && !is_cancelled();
+    let server = app.state::<Arc<ServerLink>>();
+    server.read_ahead_cleanup(|model| {
+        cleanup_prompt_start(heard, &session, model).filter(|_| is_recording())
     });
+    server.clean_ahead(
+        &session.cleaned_ahead,
+        |model| {
+            (!fits_one_pass(heard, model) && !session.cleaned_ahead.is_closed())
+                .then(|| cleanup_input(heard, &session))
+                .flatten()
+        },
+        is_recording,
+        is_cancelled,
+    );
 }
 
 async fn clean_on_server(
@@ -1193,6 +1207,7 @@ async fn clean_on_server(
         target,
         cancellation,
         until,
+        cleaned_ahead: Arc::clone(&session.cleaned_ahead),
     };
     let session = session.clone();
     let text = transcription.to_owned();

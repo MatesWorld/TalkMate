@@ -1076,8 +1076,8 @@
     "send": "Escribir",
     "replace": "Reemplazar",
     "notice": {
-      "needsModel": "Escribe por mí necesita un modelo de IA que siga instrucciones. Elige uno para Cleanup en Configuración → Modelos de IA.",
-      "notReady": "El modelo de Cleanup no está listo. Revísalo en Configuración → Modelos de IA.",
+      "needsModel": "Conecta una suscripción o añade una clave de API en Ajustes.",
+      "notReady": "Tu proveedor de IA no está listo. Vuelve a intentarlo.",
       "failed": "No ha funcionado. Inténtalo de nuevo.",
       "unclear": "La respuesta no era clara, así que no se cambió nada. Inténtalo de nuevo.",
       "notHeard": "No se ha oído nada. Pulsa el atajo de teclado y vuelve a intentarlo.",

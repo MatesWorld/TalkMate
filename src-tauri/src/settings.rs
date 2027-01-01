@@ -698,6 +698,17 @@ fn settings_store(app: &AppHandle) -> Arc<Store<tauri::Wry>> {
         .clone()
 }
 
+pub(crate) fn writing_provider(app: &AppHandle) -> Option<String> {
+    settings_store(app)
+        .get("writing_provider")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+pub(crate) fn remember_writing_provider(app: &AppHandle, provider: &str) {
+    settings_store(app).set("writing_provider", provider);
+}
+
 pub fn get_default_settings() -> AppSettings {
     // Hold to talk, as Hex does: Option on macOS (either side), and only the
     // left Alt on Windows, so AltGr still types its characters. These are only

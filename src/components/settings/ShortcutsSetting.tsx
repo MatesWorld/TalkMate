@@ -1,3 +1,4 @@
+import { useCanWrite } from "@/stores/aiModelsStore";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -54,6 +55,7 @@ let resets = 0;
 export function ShortcutsSetting() {
   const { t } = useTranslation();
   const os = useOsType();
+  const canWrite = useCanWrite();
   const { settings, refreshSettings, updateSetting, isUpdating } =
     useSettings();
   // The slot being recorded, which may be a still-empty slot.
@@ -212,19 +214,21 @@ export function ShortcutsSetting() {
             {family("draw")}
           </ShortcutRow>
         )}
-        <ShortcutRow
-          title={t("write.name")}
-          description={
-            slotsOf("write_for_me").some(
-              (id) =>
-                bindings[id]?.current_binding.trim().toLowerCase() === "w",
-            )
-              ? t("write.duringDictation")
-              : undefined
-          }
-        >
-          {family("write_for_me")}
-        </ShortcutRow>
+        {canWrite && (
+          <ShortcutRow
+            title={t("write.name")}
+            description={
+              slotsOf("write_for_me").some(
+                (id) =>
+                  bindings[id]?.current_binding.trim().toLowerCase() === "w",
+              )
+                ? t("write.duringDictation")
+                : undefined
+            }
+          >
+            {family("write_for_me")}
+          </ShortcutRow>
+        )}
         {onDemand && (
           <ShortcutRow title={t("settings.shortcuts.cancel.title")}>
             {family("cancel")}

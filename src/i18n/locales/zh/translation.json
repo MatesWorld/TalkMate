@@ -1064,8 +1064,8 @@
     "send": "写",
     "replace": "替换",
     "notice": {
-      "needsModel": "“帮我写”需要能按指令工作的 AI 模型。请在 设置 → AI 模型 中为 Cleanup 选择一个。",
-      "notReady": "Cleanup 模型尚未就绪。请在 设置 → AI 模型 中查看。",
+      "needsModel": "请在设置中关联订阅或添加 API 密钥。",
+      "notReady": "AI 服务尚未就绪，请重试。",
       "failed": "没有成功。请再试一次。",
       "unclear": "回复不够明确,所以没有做任何更改。请再试一次。",
       "notHeard": "没有听到声音。请按下快捷键再试一次。",

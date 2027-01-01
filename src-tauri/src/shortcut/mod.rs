@@ -357,6 +357,43 @@ pub fn set_write_keys(app: &AppHandle, armed: bool) {
     }
 }
 
+pub(crate) fn inactive_writing_shortcut(app: &AppHandle, id: &str) -> bool {
+    settings::action_of(id) == settings::WRITE_ID && !crate::write::available(app)
+}
+
+/// Release custom keys when the last writing connection goes away. Leave the
+/// saved bindings intact so connecting again restores them.
+pub(crate) fn sync_writing_shortcuts(app: &AppHandle, enabled: bool) {
+    if app
+        .try_state::<crate::commands::ShortcutsInitialized>()
+        .is_none()
+        || crate::pause::is_paused()
+        || app
+            .try_state::<handy_keys::HandyKeysState>()
+            .is_some_and(|state| state.recording_shortcut())
+    {
+        return;
+    }
+    let settings = get_settings(app);
+    for id in settings::slots_of(settings::WRITE_ID) {
+        let Some(binding) = settings
+            .shortcut(&id)
+            .filter(|b| b.is_set() && !b.is_write_switch())
+        else {
+            continue;
+        };
+        let result = if enabled {
+            register_shortcut(app, binding.clone())
+        } else {
+            unregister_shortcut(app, binding.clone())
+        };
+        if let Err(error) = result {
+            debug!("Writing shortcut {id} did not change: {error}");
+        }
+    }
+    crate::secure_input::reconcile_fallback(app);
+}
+
 /// Register a shortcut using the appropriate implementation
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     let settings = get_settings(app);
@@ -430,6 +467,9 @@ pub(crate) struct WriteSwitch {
 
 impl WriteSwitch {
     pub fn arm(app: &AppHandle, held: Option<&str>, generation: u64) -> Option<Self> {
+        if !crate::write::available(app) {
+            return None;
+        }
         let settings = get_settings(app);
         let Some(binding) = write_switch_binding(&settings, held, generation) else {
             if settings

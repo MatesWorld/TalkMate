@@ -300,6 +300,10 @@ impl HandyKeysState {
             .map_err(|_| "Failed to receive unregister response")?
     }
 
+    pub(super) fn recording_shortcut(&self) -> bool {
+        self.is_recording.load(Ordering::SeqCst)
+    }
+
     fn start_recording(&self, app: &AppHandle) -> Result<(), String> {
         if self.is_recording.load(Ordering::SeqCst) {
             return Err("Already recording".into());
@@ -448,6 +452,9 @@ pub(super) fn init_shortcuts(
     let state = HandyKeysState::new(app.clone())?;
 
     for (id, binding) in super::idle_bindings(settings) {
+        if super::inactive_writing_shortcut(app, &id) {
+            continue;
+        }
         if let Err(e) = state.register(&binding) {
             error!(
                 "Failed to register handy-keys shortcut {} during init: {}",
@@ -514,6 +521,9 @@ pub fn unregister_cancel_shortcut(app: &AppHandle) {
 
 /// Register a shortcut
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    if super::inactive_writing_shortcut(app, &binding.id) {
+        return Ok(());
+    }
     let state = app
         .try_state::<HandyKeysState>()
         .ok_or("HandyKeysState not initialized")?;

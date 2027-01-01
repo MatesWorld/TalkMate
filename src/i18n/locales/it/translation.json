@@ -1076,8 +1076,8 @@
     "send": "Scrivi",
     "replace": "Sostituisci",
     "notice": {
-      "needsModel": "Scrivi per me richiede un modello IA che segua le istruzioni. Scegline uno per Correzione in Impostazioni → Modelli IA.",
-      "notReady": "Il modello di correzione non è pronto. Controllalo in Impostazioni → Modelli IA.",
+      "needsModel": "Collega un abbonamento o aggiungi una chiave API nelle impostazioni.",
+      "notReady": "Il servizio di IA non è pronto. Riprova.",
       "failed": "Non ha funzionato. Riprova.",
       "unclear": "La risposta non era chiara, quindi non è stato modificato nulla. Riprova.",
       "notHeard": "Non ho sentito nulla. Premi la scorciatoia da tastiera e riprova.",

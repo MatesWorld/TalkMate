@@ -1088,8 +1088,8 @@
     "send": "Napisz",
     "replace": "Zastąp",
     "notice": {
-      "needsModel": "Napisz za mnie wymaga modelu AI, który wykonuje polecenia. Wybierz go dla Korekty w Ustawienia → Modele AI.",
-      "notReady": "Model Korekty nie jest gotowy. Sprawdź go w Ustawienia → Modele AI.",
+      "needsModel": "Połącz subskrypcję lub dodaj klucz API w ustawieniach.",
+      "notReady": "Dostawca AI nie jest jeszcze gotowy. Spróbuj ponownie.",
       "failed": "Nie udało się. Spróbuj ponownie.",
       "unclear": "Odpowiedź była niejasna, więc nic nie zmieniono. Spróbuj ponownie.",
       "notHeard": "Nic nie usłyszano. Naciśnij skrót klawiszowy i spróbuj ponownie.",

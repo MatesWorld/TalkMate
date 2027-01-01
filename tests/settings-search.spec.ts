@@ -14,6 +14,13 @@ function setHotkeys(page: Page, actions: Record<string, string[]>) {
     );
   }, actions);
 }
+function setWriting(page: Page, canWrite: boolean) {
+  return page.evaluate(
+    (status) => (window as any).settingsSearchTest.setModels(status),
+    { ...aiModelsStatus(), can_write: canWrite },
+  );
+}
+
 /** Mounts Settings on General and records closes. */
 async function openSettings(page: Page, platform = "macos", version = "14.2") {
   await page.addInitScript(
@@ -330,6 +337,7 @@ test(
       paste_last_dictation: ["ctrl+alt+v"],
     });
     await openSettings(page, "windows", "11");
+    await setWriting(page, true);
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
     const row = (name: string) => page.getByRole("group", { name });
     const push = row("Push to talk");
@@ -398,6 +406,7 @@ test(
       write_for_me: ["ctrl+alt+shift+super+f13"],
     });
     await openSettings(page, "windows", "11");
+    await setWriting(page, true);
     await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
     const row = (name: string) => page.getByRole("group", { name });
     const size = async (field: import("@playwright/test").Locator) => {
@@ -464,6 +473,7 @@ test("recording takes mouse buttons and modifiers, cancels cleanly and survives 
     cancel: ["escape"],
   });
   await openSettings(page, "windows", "11");
+  await setWriting(page, true);
   await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
   const row = (name: string) => page.getByRole("group", { name });
   const push = row("Push to talk");
@@ -679,10 +689,32 @@ for (const [platform, hold, label] of [
   );
 }
 
+test("writing controls follow the connection while Settings is open", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Hotkeys", exact: true }).click();
+  const write = page.getByRole("group", { name: "Write for me" });
+  await expect(write).toHaveCount(0);
+  await setWriting(page, true);
+  await expect(write).toBeVisible();
+  await setWriting(page, false);
+  await expect(write).toHaveCount(0);
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await search.fill("write for me");
+  const results = page.getByRole("option", { name: /Write for me/ });
+  await expect(results).toHaveCount(0);
+  await setWriting(page, true);
+  await expect(results).toHaveCount(2);
+  await setWriting(page, false);
+  await expect(results).toHaveCount(0);
+});
+
 test("Write for me is found by name and sits below the dictation shortcuts", async ({
   page,
 }) => {
   await openSettings(page, "windows", "11");
+  await setWriting(page, true);
   await page
     .getByRole("combobox", { name: "Search settings" })
     .fill("write for me");

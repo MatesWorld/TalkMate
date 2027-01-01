@@ -1064,8 +1064,8 @@
     "send": "Viết",
     "replace": "Thay thế",
     "notice": {
-      "needsModel": "Viết giúp tôi cần một mô hình AI làm theo hướng dẫn. Hãy chọn một mô hình cho Chỉnh sửa văn bản trong Cài đặt → Mô hình AI.",
-      "notReady": "Mô hình chỉnh sửa văn bản chưa sẵn sàng. Hãy kiểm tra trong Cài đặt → Mô hình AI.",
+      "needsModel": "Kết nối gói đăng ký hoặc thêm khóa API trong Cài đặt.",
+      "notReady": "Nhà cung cấp AI chưa sẵn sàng. Hãy thử lại.",
       "failed": "Không thực hiện được. Hãy thử lại.",
       "unclear": "Câu trả lời không rõ ràng nên không có gì thay đổi. Hãy thử lại.",
       "notHeard": "Không nghe được gì. Hãy nhấn phím tắt và thử lại.",

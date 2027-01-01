@@ -35,7 +35,7 @@ struct SettingsView: View {
                     }
                     SettingsCard {
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
-                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "API keys", value: savedKeys) }
+                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "Your AI", value: savedKeys) }
                         link(.usage) { NavRow(icon: .histogram, title: "Usage") }
                         link(.about) { NavRow(icon: .info, title: "About", value: "Version \(Self.version)") }
                     }
@@ -94,7 +94,7 @@ struct SettingsView: View {
         }
     }
 
-    /// What the API keys row says: whose keys are saved, after ChatGPT when it is connected. The
+    /// What the Your AI row says: whose keys are saved, after ChatGPT when it is connected. The
     /// rows above say what is in use.
     private var savedKeys: String {
         let names = (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(keys.contains).map(\.name)
@@ -392,13 +392,9 @@ private struct CleanupSettingsView: View {
                         }))
                     }
                     if api.usesCombined {
-                        // The chosen speech model decides: a lock, and what set it.
-                        LabeledContent("Cleanup model") {
-                            HStack(spacing: 6) {
-                                Icon(.lockClosed, size: 15)
-                                Text("Set by \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")").font(.sans(.subheadline))
-                            }
-                            .foregroundStyle(Palette.muted)
+                        LabeledContent("Cleanup") {
+                            Text("Included in \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")")
+                                .font(.sans(.subheadline)).foregroundStyle(Palette.muted)
                         }
                         .frame(minHeight: 44)
                         .accessibilityElement(children: .combine)

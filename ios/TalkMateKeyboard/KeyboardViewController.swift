@@ -318,6 +318,10 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         bar.onSuggestion = { [weak self] index in self?.acceptSuggestion(index) }
         bar.onPage = { [weak self] page in self?.openOptionsScreen(page) }
         bar.onCancelWriting = { [weak self] in self?.cancelWriting() }
+        bar.canWrite = { [weak self] in
+            guard self?.fullAccess == true else { return false }
+            return await PersonalAPI.writingRoute() != nil
+        }
         bar.onWrite = { [weak self] action in self?.write(action) }
         bar.onHide = { [weak self] in self?.dismissKeyboard() }
         bar.onDeselect = { [weak self] in
@@ -1231,11 +1235,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 finishWriting()
-                if error is PersonalAPI.WritingError {
-                    bar.flash("Connect a chat model in TalkMate", seconds: 5)
-                } else {
-                    bar.flash("Couldn’t edit the text. Try again.")
-                }
+                bar.flash("Couldn’t edit the text. Try again.")
             }
         }
     }

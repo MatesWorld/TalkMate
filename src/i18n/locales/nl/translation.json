@@ -1064,8 +1064,8 @@
     "send": "Schrijven",
     "replace": "Vervangen",
     "notice": {
-      "needsModel": "Schrijf voor mij heeft een AI-model nodig dat instructies volgt. Kies er een voor Cleanup in Instellingen → AI-modellen.",
-      "notReady": "Het Cleanup-model is niet klaar. Controleer het in Instellingen → AI-modellen.",
+      "needsModel": "Koppel een abonnement of voeg een API-sleutel toe in Instellingen.",
+      "notReady": "Je AI-provider is nog niet klaar. Probeer het opnieuw.",
       "failed": "Dat is niet gelukt. Probeer het opnieuw.",
       "unclear": "Het antwoord was niet duidelijk, dus er is niets veranderd. Probeer het opnieuw.",
       "notHeard": "Er was niets te horen. Druk op de sneltoets en probeer het opnieuw.",

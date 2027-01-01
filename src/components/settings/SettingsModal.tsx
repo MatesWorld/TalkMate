@@ -1,3 +1,4 @@
+import { useCanWrite } from "@/stores/aiModelsStore";
 import { SecondaryButton, fieldChrome } from "../shared/dialogChrome";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -411,6 +412,7 @@ const DictationSoundRow: React.FC = () => {
 const ContextAwarenessRows: React.FC = () => {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
+  const canWrite = useCanWrite();
   const contextAwareness = getSetting("screen_vocabulary") ?? true;
   return (
     <>
@@ -475,7 +477,7 @@ const ContextAwarenessRows: React.FC = () => {
           grouped
         />
       )}
-      {contextAwareness && (
+      {contextAwareness && canWrite && (
         <ToggleSwitch
           checked={getSetting("write_screen_text") ?? false}
           onChange={(enabled) => updateSetting("write_screen_text", enabled)}

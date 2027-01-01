@@ -798,14 +798,19 @@ const RecordingOverlay: React.FC = () => {
   // A failed copy waits for Try again or Escape. Escape reaches no toast on
   // Linux, so there it also goes by itself.
   useEffect(() => {
-    if (os !== "linux" || !isVisible || state !== "copy_failed" || retrying)
+    if (
+      osType() !== "linux" ||
+      !isVisible ||
+      state !== "copy_failed" ||
+      retrying
+    )
       return;
     const timeout = setTimeout(
       () => void commands.dismissOverlayPresentation(),
       FALLBACK_DISMISS_MS,
     );
     return () => clearTimeout(timeout);
-  }, [os, state, isVisible, shows, retrying]);
+  }, [state, isVisible, shows, retrying]);
 
   // Copy Fallback Modal countdown: arm Escape-to-dismiss and the copy and
   // save chords on appear, then fill the close-button ring over the auto-dismiss window,

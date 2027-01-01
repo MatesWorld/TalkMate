@@ -9,6 +9,7 @@ pub mod notes;
 pub mod readiness;
 pub mod stores;
 
+use crate::managers::audio::AudioRecordingManager;
 use crate::settings::{get_settings, write_settings, AppSettings, LogLevel};
 use crate::utils::cancel_current_operation;
 use std::sync::Arc;

@@ -91,10 +91,7 @@ pub(crate) fn write_editor_size(settings: &AppSettings) -> (f64, f64) {
     capsule_size(settings, true)
 }
 
-/// What the TalkMate Bar shows: the small resting pill, the open bar with
-/// its buttons, the open bar with a menu above it, or with the Recent
-/// Dictations or Clipboard menu, which has room beside it for a row's whole
-/// text.
+/// The resting pill, the three buttons, a menu, or Recent with a preview.
 #[derive(Serialize, Deserialize, Type, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum BarLayout {
@@ -105,20 +102,10 @@ pub enum BarLayout {
 }
 
 impl BarLayout {
-    /// The window size (logical) for each layout (`.bar-*` in
-    /// RecordingOverlay.css): the idle pill; the five buttons (a 182px row)
-    /// with the hint above them; a menu (230px) above the buttons; or the
-    /// Recent Dictations or Clipboard menu with room for its preview to the
-    /// right (the window stays centered, so
-    /// it is wide both ways: hovering never resizes it). Each has
-    /// its 8px edge gap and room for the opening overshoot. The window fits
-    /// the bar, so the bar blocks no clicks around it.
-    ///
-    /// On a side of the screen the bar is upright: the buttons stack, and the
-    /// hint, the menus and the preview open toward the middle of the screen.
-    /// The window stays centered on the dictation button, so it is tall
-    /// enough for a menu growing up from the lowest button or down from the
-    /// highest.
+    /// Match RecordingOverlay.css. The 96px row opens around Recent, with
+    /// space for the hint. The 230px menu stays centered as its preview
+    /// opens beside it. On the sides the buttons stack and the menu opens
+    /// level with its button, toward the middle of the screen.
     fn size(self, position: OverlayPosition) -> (f64, f64) {
         let upright = matches!(position, OverlayPosition::Left | OverlayPosition::Right);
         match (self, upright) {
@@ -127,7 +114,7 @@ impl BarLayout {
             (BarLayout::Menu, false) => (260.0, 300.0),
             (BarLayout::Recent, false) => (786.0, 300.0),
             (BarLayout::Idle, true) => (28.0, 72.0),
-            (BarLayout::Open, true) => (300.0, 200.0),
+            (BarLayout::Open, true) => (300.0, 120.0),
             (BarLayout::Menu, true) => (300.0, 360.0),
             (BarLayout::Recent, true) => (560.0, 360.0),
         }

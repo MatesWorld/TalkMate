@@ -213,16 +213,12 @@
     "writeForMe": "Für mich schreiben …"
   },
   "talkmateBar": {
-    "hold": "{{key}} halten zum Diktieren",
-    "press": "{{key}} drücken zum Diktieren",
-    "doubleTap": "{{key}} doppelt tippen zum Diktieren",
-    "dictate": "Diktieren",
     "addVoiceShortcut": "Kürzel hinzufügen",
     "voiceShortcuts": "Kürzel",
+    "recent": "Zuletzt",
     "recentDictations": "Letzte Diktate",
-    "noRecentDictations": "Noch keine Diktate",
+    "noRecent": "Noch keine Einträge",
     "clipboard": "Zwischenablage",
-    "noClipboard": "Noch nichts kopiert",
     "clipboardDeleted": "Aus der Zwischenablage gelöscht"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Klicken, um ein Tastenkürzel hinzuzufügen",
       "reset": "Auf Standard zurücksetzen",
       "doubleTap": "Doppelt tippen",
+      "toggleTalkmateBar": "TalkMate Bar ein- oder ausblenden",
       "pasteLastDictation": "Letztes Diktat einfügen",
       "pasteLastClipboard": "Letzten Zwischenablage-Eintrag einfügen",
       "copy": "Kopieren",

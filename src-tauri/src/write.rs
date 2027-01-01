@@ -1284,6 +1284,15 @@ pub(crate) fn watch_for_switch(app: &AppHandle, recording: Arc<LiveRecording>, g
     });
 }
 
+/// Whether the user has already spoken in this hold, even if they paused
+/// before pressing a second key. The start chime alone doesn't count.
+pub(crate) fn has_spoken(recording: &LiveRecording) -> bool {
+    recording.has_transcript()
+        || recording
+            .spoken_since(speech_from(recording, 0), usize::MAX)
+            .is_some_and(|spoken| spoken >= samples(SPEECH_ONSET))
+}
+
 /// A dictation that records as `session` becomes a request where it
 /// stands, as when W is pressed during Push to talk. Its recording goes on
 /// as the request's, and what was already said in it counts: the card says
@@ -1291,16 +1300,13 @@ pub(crate) fn watch_for_switch(app: &AppHandle, recording: Arc<LiveRecording>, g
 /// started in. A field Write for me may not read still records, and then
 /// shows its notice with the request to copy (`submit`).
 pub(crate) fn take_over(app: &AppHandle, edit: EditRequest, recording: Arc<LiveRecording>) {
-    let from = speech_from(&recording, 0);
-    let spoken = recording.has_transcript()
-        || recording
-            .spoken_since(from, usize::MAX)
-            .is_some_and(|spoken| spoken >= samples(SPEECH_ONSET));
+    let spoken = has_spoken(&recording);
     let run = listen(app, spoken);
     keep_listening(app, edit);
     if !spoken {
         // The chime happened when dictation started. Don't restart its
         // guard or lose a syllable that straddles the W press.
+        let from = speech_from(&recording, 0);
         let app = app.clone();
         std::thread::spawn(move || {
             watch(
@@ -3326,14 +3332,18 @@ mod tests {
         let live = LiveRecording::default();
         live.push_for_test(&[0.0; 16000], false);
         assert!(!switch_ready(&live, 0));
+        assert!(!has_spoken(&live));
         live.push_for_test(&[0.1; 1600], true);
         assert!(!switch_ready(&live, 0));
         live.push_for_test(&[0.1; 1600], true);
         assert!(switch_ready(&live, 0));
+        live.push_for_test(&[0.0; 32000], false);
+        assert!(has_spoken(&live));
         let quiet = LiveRecording::default();
         assert!(!switch_ready(&quiet, 0));
         quiet.mark_transcribed();
         assert!(switch_ready(&quiet, 0));
+        assert!(has_spoken(&quiet));
     }
 
     #[test]

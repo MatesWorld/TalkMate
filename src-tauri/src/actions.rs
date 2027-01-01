@@ -2745,6 +2745,16 @@ impl ShortcutAction for PasteLast {
     }
 }
 
+struct ToggleBarAction;
+
+impl ShortcutAction for ToggleBarAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
+            coordinator.toggle_bar();
+        }
+    }
+}
+
 /// The Paste and send shortcut: ends the dictation in progress,
 /// and its paste is followed by the send key.
 struct PasteAndSendAction;
@@ -2827,6 +2837,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     let mut map: HashMap<String, Arc<dyn ShortcutAction>> = HashMap::new();
     map.insert(PASTE_DICTATION_ID.into(), Arc::new(PasteLast::Dictation));
     map.insert(PASTE_CLIPBOARD_ID.into(), Arc::new(PasteLast::Clipboard));
+    map.insert(
+        crate::settings::TOGGLE_BAR_ID.into(),
+        Arc::new(ToggleBarAction),
+    );
     map.insert(
         crate::settings::PASTE_AND_SEND_ID.into(),
         Arc::new(PasteAndSendAction),

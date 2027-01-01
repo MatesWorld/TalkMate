@@ -229,16 +229,12 @@
     "writeForMe": "اكتب عني…"
   },
   "talkmateBar": {
-    "hold": "اضغط مطولًا على {{key}} للإملاء",
-    "press": "اضغط {{key}} للإملاء",
-    "doubleTap": "اضغط مرتين على {{key}} للإملاء",
-    "dictate": "إملاء",
     "addVoiceShortcut": "إضافة اختصار",
     "voiceShortcuts": "الاختصارات",
+    "recent": "الأخيرة",
     "recentDictations": "الإملاءات الأخيرة",
-    "noRecentDictations": "لا توجد إملاءات بعد",
+    "noRecent": "لا توجد عناصر حديثة بعد",
     "clipboard": "الحافظة",
-    "noClipboard": "لم يُنسخ شيء بعد",
     "clipboardDeleted": "حُذف من الحافظة"
   },
   "usage": {
@@ -707,6 +703,7 @@
       "notSet": "انقر لإضافة مفتاح اختصار",
       "reset": "إعادة إلى الافتراضي",
       "doubleTap": "ضغط مرتين",
+      "toggleTalkmateBar": "إظهار شريط TalkMate أو إخفاؤه",
       "pasteLastDictation": "لصق آخر إملاء",
       "pasteLastClipboard": "لصق آخر عنصر في الحافظة",
       "copy": "نسخ",

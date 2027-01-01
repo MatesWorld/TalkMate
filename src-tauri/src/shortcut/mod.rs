@@ -1111,6 +1111,7 @@ mod validate_shortcut_tests {
         assert!(check_removable(&settings, "push_to_talk").is_ok());
 
         assert!(check_removable(&settings, settings::PASTE_DICTATION_ID).is_ok());
+        assert!(check_removable(&settings, settings::TOGGLE_BAR_ID).is_ok());
         assert!(check_removable(&settings, settings::WRITE_ID).is_ok());
         assert!(check_removable(&settings, "write_for_me_2").is_ok());
         for action in [
@@ -1666,11 +1667,28 @@ pub fn change_live_transcription_setting(app: AppHandle, enabled: bool) -> Resul
 #[tauri::command]
 #[specta::specta]
 pub fn change_show_talkmate_bar_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let mut settings = settings::get_settings(&app);
-    settings.show_talkmate_bar = enabled;
-    settings::write_settings(&app, settings);
-    crate::overlay::refresh_capsule_layout(&app);
+    set_bar_visibility(&app, settings::get_settings(&app), enabled);
     Ok(())
+}
+
+pub(crate) fn toggle_talkmate_bar(app: &AppHandle) {
+    let settings = get_settings(app);
+    let enabled = !settings.show_talkmate_bar;
+    set_bar_visibility(app, settings, enabled);
+}
+
+fn set_bar_visibility(app: &AppHandle, mut settings: settings::AppSettings, enabled: bool) {
+    if settings.show_talkmate_bar == enabled {
+        return;
+    }
+    settings.show_talkmate_bar = enabled;
+    settings::write_settings(app, settings);
+    // Both presses can land between clipboard polls. Mark the boundary
+    // now so a copy made while hidden stays out of Recent.
+    #[cfg(any(target_os = "macos", windows))]
+    crate::clipboard_watch::refresh(app);
+    crate::overlay::refresh_capsule_layout(app);
+    emit_setting(app, "show_talkmate_bar", enabled);
 }
 
 #[tauri::command]

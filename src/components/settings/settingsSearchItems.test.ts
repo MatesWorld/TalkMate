@@ -77,9 +77,22 @@ assert.deepEqual(search("privacy audio"), [
 // The category name lists its rows.
 assert.equal(search("privacy").length, 7);
 
-// The TalkMate Bar controls stay together.
-const bar = search("talkmate bar");
-assert.deepEqual(bar, ["Show between dictations", "Screen edge"]);
+// The hotkey still shows up when the bar is hidden.
+assert.deepEqual(search("talkmate bar"), [
+  "Show or hide TalkMate Bar",
+  "Show between dictations",
+  "Screen edge",
+]);
+assert.deepEqual(
+  search("bar hotkey", {
+    settings: {
+      overlay_style: "live",
+      show_talkmate_bar: false,
+      screen_vocabulary: true,
+    },
+  }),
+  ["Show or hide TalkMate Bar"],
+);
 
 // Rows hidden right now are not offered.
 assert.deepEqual(search("taskbar", { platform: "macos" }), []);

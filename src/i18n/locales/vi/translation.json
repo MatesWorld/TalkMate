@@ -213,16 +213,12 @@
     "writeForMe": "Viết giúp tôi…"
   },
   "talkmateBar": {
-    "hold": "Giữ {{key}} để đọc chính tả",
-    "press": "Nhấn {{key}} để đọc chính tả",
-    "doubleTap": "Nhấn đúp {{key}} để đọc chính tả",
-    "dictate": "Đọc chính tả",
     "addVoiceShortcut": "Thêm lối tắt",
     "voiceShortcuts": "Lối tắt",
+    "recent": "Gần đây",
     "recentDictations": "Đọc chính tả gần đây",
-    "noRecentDictations": "Chưa có lần đọc chính tả nào",
+    "noRecent": "Chưa có mục nào gần đây",
     "clipboard": "Bộ nhớ tạm",
-    "noClipboard": "Chưa sao chép gì",
     "clipboardDeleted": "Đã xóa khỏi bộ nhớ tạm"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Nhấp để thêm phím tắt",
       "reset": "Đặt lại về mặc định",
       "doubleTap": "Nhấn đúp",
+      "toggleTalkmateBar": "Hiện hoặc ẩn TalkMate Bar",
       "pasteLastDictation": "Dán bản đọc chính tả gần nhất",
       "pasteLastClipboard": "Dán mục gần nhất trong bộ nhớ tạm",
       "copy": "Sao chép",

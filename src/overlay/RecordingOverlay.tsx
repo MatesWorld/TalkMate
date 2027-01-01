@@ -798,13 +798,8 @@ const RecordingOverlay: React.FC = () => {
   // A failed copy waits for Try again or Escape. Escape reaches no toast on
   // Linux, so there it also goes by itself.
   useEffect(() => {
-    if (
-      osType() !== "linux" ||
-      !isVisible ||
-      state !== "copy_failed" ||
-      retrying
-    )
-      return;
+    if (!isVisible || state !== "copy_failed" || retrying) return;
+    if (osType() !== "linux") return;
     const timeout = setTimeout(
       () => void commands.dismissOverlayPresentation(),
       FALLBACK_DISMISS_MS,

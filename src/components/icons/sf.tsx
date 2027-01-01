@@ -32,6 +32,7 @@ export const UndoIcon = createIcon(glyphs.undo, 16);
 export const WarningIcon = createIcon(glyphs.warning, 20);
 export const WarningSmallIcon = createIcon(glyphs.warning, 14);
 export const ErrorCircleIcon = createIcon(glyphs.errorCircle, 16);
+export const FilterIcon = createIcon(glyphs.filter, 18);
 export const SortIcon = createIcon(glyphs.sort, 16);
 export const LightbulbIcon = createIcon(glyphs.lightbulb, 16);
 export const XmarkIcon = createIcon(glyphs.dismiss, 16);

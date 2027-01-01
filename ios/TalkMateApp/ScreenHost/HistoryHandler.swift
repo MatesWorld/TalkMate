@@ -4,7 +4,7 @@ import TalkMateCore
 import TalkMateScreenContract
 import UIKit
 
-/// `history.*` and `recordings.*`: Home's dictations with their stats, Re-transcribe, Save to
+/// `history.*` and `recordings.*`: Home's Recents with dictation stats, Re-transcribe, Save to
 /// Notes, and playing a dictation's recording.
 @MainActor
 final class HistoryHandler {
@@ -25,7 +25,7 @@ final class HistoryHandler {
         }
         coordinator.$historyRevision.dropFirst().sink { [weak self] _ in Task { @MainActor [weak self] in self?.changed() } }.store(in: &following)
         // A dictation that waits to be deleted leaves the list and the stats.
-        app.deletes.$hidden.map { $0.filter { $0.kind == .dictation } }.removeDuplicates().dropFirst()
+        app.deletes.$hidden.map { $0.filter { $0.kind == .dictation || $0.kind == .clipboard } }.removeDuplicates().dropFirst()
             .sink { [weak self] _ in Task { @MainActor [weak self] in self?.changed() } }.store(in: &following)
         coordinator.$retranscribing.removeDuplicates().dropFirst().sink { [weak self] id in
             Task { @MainActor [weak self] in
@@ -44,8 +44,8 @@ final class HistoryHandler {
         handlers.answer(.historyList) { [weak self] in
             self?.asked = true
             let hidden = app.deletes.hidden
-            let entries = await coordinator.history().filter { !hidden.contains(.init(.dictation, $0.id.uuidString)) }
-            let stats = DictationStats(entries: entries.map { (date: $0.createdAt, text: $0.finalText) }, now: Date(), activityDays: Self.activityDays)
+            let entries = await coordinator.recents().filter { !hidden.contains($0.id) }
+            let stats = DictationStats(entries: entries.compactMap(\.dictation).map { (date: $0.createdAt, text: $0.finalText) }, now: Date(), activityDays: Self.activityDays)
             return Wire.History(entries: entries.map(Self.wire), recorded: coordinator.recordingIDs().map(\.uuidString).sorted(),
                                 stats: Self.wire(stats), retranscribing: coordinator.retranscribing?.uuidString)
         }
@@ -88,9 +88,11 @@ final class HistoryHandler {
         return entry
     }
 
-    private static func wire(_ entry: HistoryEntry) -> Wire.HistoryEntry {
-        Wire.HistoryEntry(id: entry.id.uuidString, createdAt: entry.createdAt, rawText: entry.rawText, finalText: entry.finalText,
-                          outcome: entry.outcome.rawValue, hasTranscript: entry.hasTranscript, hasAIEdit: entry.hasAIEdit)
+    private static func wire(_ entry: RecentEntry) -> Wire.HistoryEntry {
+        let spoken = entry.dictation
+        return Wire.HistoryEntry(kind: spoken == nil ? .clipboard : .dictation, id: entry.id.id, createdAt: entry.createdAt,
+                                 rawText: spoken?.rawText ?? "", finalText: entry.text, outcome: spoken?.outcome.rawValue,
+                                 hasTranscript: spoken?.hasTranscript ?? false, hasAIEdit: spoken?.hasAIEdit ?? false)
     }
 
     private static func wire(_ stats: DictationStats) -> Wire.DictationStats {

@@ -1,4 +1,5 @@
 import Foundation
+internal import TalkMateBridge
 
 /// Text the keyboard saw on the clipboard, for its Clipboard list.
 public struct ClipboardEntry: Codable, Equatable, Sendable, Identifiable {
@@ -26,9 +27,42 @@ public struct ClipboardEntry: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// The keyboard's Clipboard list: newest first, each text once, at most `limit` items. A keyboard
-/// cannot watch the clipboard while it is closed, so it adds what is there each time the list opens,
-/// and whatever its own Copy buttons copy.
+/// Home uses the same order as the keyboard. A copy and dictation can share a UUID.
+public enum RecentEntry: Equatable, Identifiable, Sendable {
+    case dictation(HistoryEntry)
+    case clipboard(ClipboardEntry)
+
+    public var id: UndoDelete.Key {
+        switch self {
+        case .dictation(let entry): .init(.dictation, entry.id.uuidString)
+        case .clipboard(let copy): .init(.clipboard, copy.id.uuidString)
+        }
+    }
+
+    public var createdAt: Date {
+        switch self {
+        case .dictation(let entry): entry.createdAt
+        case .clipboard(let copy): Date(timeIntervalSince1970: Double(copy.copiedAt ?? 0) / 1000)
+        }
+    }
+
+    public var dictation: HistoryEntry? {
+        if case .dictation(let entry) = self { entry } else { nil }
+    }
+
+    public var text: String {
+        switch self {
+        case .dictation(let entry): entry.finalText
+        case .clipboard(let copy): copy.text
+        }
+    }
+
+    public static func newestFirst(dictations: [HistoryEntry], clipboard: [ClipboardEntry]) -> [Self] {
+        (dictations.map(Self.dictation) + clipboard.map(Self.clipboard)).sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
+/// The keyboard's Clipboard list: newest first, each text once, at most `limit` items.
 public enum ClipboardHistory {
     public static let limit = 50
     /// Longer texts are left out, so a huge copy cannot use up the keyboard's small memory.
@@ -38,10 +72,14 @@ public enum ClipboardHistory {
         text.utf16.count <= maxLength && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    public static func canSaveCopy(_ text: String) -> Bool {
+        keeps(text) && !clipboardHoldsSecret(text: text)
+    }
+
     /// `items` with `text` as the newest. A text already in the list moves to the top and keeps its
     /// id; blank or too long text changes nothing.
     public static func adding(_ text: String, to items: [ClipboardEntry]) -> [ClipboardEntry] {
-        guard keeps(text) else { return items }
+        guard canSaveCopy(text) else { return items }
         if items.first?.text == text { return items }
         // A local copy comes after every saved copy, even if another device's clock is ahead.
         let after = items.compactMap(\.copiedAt).max().map { min($0, Int64.max - 1) + 1 } ?? 0

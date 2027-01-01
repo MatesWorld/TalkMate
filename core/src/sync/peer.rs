@@ -140,8 +140,8 @@ struct Cursor {
     at: u64,
     /// The kinds covered by the latest exchange.
     kinds: Vec<Kind>,
-    /// Keep the app's place in History and Notes while the keyboard reads
-    /// only the typing lists. Older ledgers have just the latest exchange.
+    /// Keep the app's place in History and Notes while the keyboard syncs
+    /// other lists. Older ledgers have just the latest exchange.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     paused: BTreeMap<Kind, u64>,
     /// The ledger the numbers count in.
@@ -321,8 +321,8 @@ impl Ledger {
         self.refresh_kinds(local, now, &Kind::PEER).await
     }
 
-    // A keyboard exchange only needs the typing lists. Unread lists must
-    // remain untouched, including their local expiry and deletion records.
+    // A keyboard exchange skips History and Notes. Leave their local
+    // expiry and deletion records untouched.
     async fn refresh_kinds<L: LocalData>(
         &mut self,
         local: &L,
@@ -1240,20 +1240,27 @@ mod tests {
         phone.sync_with(&desk);
         let full_read = phone.ledger.lock().unwrap().peers["desk"].read.at;
         assert!(full_read > 0);
-        phone.share(&[Kind::Shortcut, Kind::Vocabulary]);
+        phone.share(&[Kind::Shortcut, Kind::Vocabulary, Kind::Clipboard]);
         desk.set(Kind::Note, "n", "second");
         desk.set(Kind::Vocabulary, "word", "TalkMate");
         desk.set(Kind::Shortcut, "key", "expand");
         phone.set(Kind::Dictation, "d", "recorded");
+        phone.set(Kind::Clipboard, "copy", "first copy");
         assert!(phone.sync_with(&desk).done);
+        assert_eq!(desk.all(Kind::Clipboard), ["copy=first copy"]);
         assert_eq!(phone.all(Kind::Vocabulary), ["word=TalkMate"]);
         assert_eq!(phone.all(Kind::Shortcut), ["key=expand"]);
         assert_eq!(phone.all(Kind::Note), ["n=first"]);
         assert!(desk.all(Kind::Dictation).is_empty());
         assert!(!phone.sync_with(&desk).applied);
+        phone.set(Kind::Clipboard, "next", "copied after opening");
         desk.delete(Kind::Shortcut, "key");
         phone.sync_with(&desk);
         assert!(phone.all(Kind::Shortcut).is_empty());
+        assert_eq!(
+            desk.all(Kind::Clipboard),
+            ["copy=first copy", "next=copied after opening"]
+        );
 
         phone.share(&Kind::PEER);
         let cursor = phone.ledger.lock().unwrap().peers["desk"].read.clone();

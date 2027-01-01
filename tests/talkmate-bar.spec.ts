@@ -56,7 +56,7 @@ async function mockBackend(
       const listeners = new Map<number, { event: string; handler: number }>();
       const calls: [string, any][] = [];
       Object.assign(window, {
-        barTest: { calls, microphone: null, fail: [], presentation: 1 },
+        barTest: { calls, copied, microphone: null, fail: [], presentation: 1 },
         emitNative: (event: string, payload: unknown) => {
           for (const [id, listener] of listeners) {
             if (listener.event === event)
@@ -158,7 +158,7 @@ async function mockBackend(
                   ]
                 : [];
             if (command === "get_clipboard_entries")
-              return copied.map((text, index) => ({
+              return bar.copied.map((text: string, index: number) => ({
                 // Clipboard ids can match dictation ids.
                 id: String(index + 1),
                 text,
@@ -349,6 +349,29 @@ test(
         list.querySelector<HTMLElement>(".bar-menu-row")!.offsetHeight;
     });
     await expect(preview).toHaveText(COPIED[0]);
+  },
+);
+
+test(
+  "Recent updates incoming copies and deletions while the menu stays open",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountBar(page, { os: "windows", clipboard: [] });
+    await pointAt(page, page.locator(".bar-idle"));
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    const menu = page.getByRole("menu");
+    const dictation = menu.getByText("Can we move the review to Thursday?");
+    await expect(dictation).toBeVisible();
+    const change = (copies: string[]) =>
+      page.evaluate((copies) => {
+        (window as any).barTest.copied = copies;
+        (window as any).emitNative("clipboard-changed", null);
+      }, copies);
+    await change(["From iPad"]);
+    await expect(menu.getByText("From iPad")).toBeVisible();
+    await change([]);
+    await expect(menu.getByText("From iPad")).toHaveCount(0);
+    await expect(dictation).toBeVisible();
   },
 );
 

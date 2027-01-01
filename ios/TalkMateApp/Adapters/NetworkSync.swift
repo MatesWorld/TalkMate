@@ -4,7 +4,7 @@ import SwiftUI
 import TalkMateCore
 import TalkMateStorage
 
-/// Settings › Devices: Shortcuts, Vocabulary, notes and dictations synced straight
+/// Settings › Devices: Shortcuts, Vocabulary, notes, dictations and clipboard history synced straight
 /// with the user's computers, with no account and no cloud, over Wi-Fi, a cable or a VPN such as
 /// Tailscale. The desktop's side is `src-tauri/src/network_sync/`; the steps are in `core/`.
 ///
@@ -12,7 +12,7 @@ import TalkMateStorage
 /// for a Device Key, kept in the Keychain. It only asks: the computer answers. A background loop
 /// syncs with each paired computer when TalkMate opens, a moment after a change here, and on a
 /// timer while TalkMate is open. A computer that does not answer is tried again later. Audio, API
-/// keys and settings stay on this iPhone. The keyboard checks only Shortcuts and Vocabulary.
+/// keys and settings stay on this iPhone. The keyboard skips notes and dictations.
 @MainActor
 final class NetworkSync: ObservableObject {
     /// How a paired computer stands since TalkMate opened.
@@ -91,7 +91,9 @@ final class NetworkSync: ObservableObject {
         for index in computers.indices where computers[index].choices == nil {
             computers[index].choices = .initial(legacy ?? [.shortcut, .vocabulary, .note, .dictation])
         }
-        states = Dictionary(uniqueKeysWithValues: computers.map { ($0.id, State.waiting) })
+        states = Dictionary(uniqueKeysWithValues: computers.map {
+            ($0.id, $0.wasRemoved(in: KeyboardPreferences.store) ? State.removed : .waiting)
+        })
     }
 
     /// This iPhone's id, as its computers know it: random, made once.
@@ -171,8 +173,16 @@ final class NetworkSync: ObservableObject {
         KeyboardPreferences.store?.set(try? JSONEncoder().encode(access), forKey: KeyboardAccess.key)
     }
 
-    /// One pass per appearance, independent of the app's repeating timer.
-    static func keyboardAppeared(store: TransportStore, onApplied: @escaping @MainActor () async -> Void) async {
+    static var keyboardSharesClipboard: Bool {
+        guard let access = KeyboardAccess.current else { return false }
+        let sync = NetworkSync(keyboard: access)
+        return access.computers.contains {
+            !$0.wasRemoved(in: KeyboardPreferences.store) && sync.choices($0)["clipboard"]?.on == true
+        }
+    }
+
+    /// One pass on appearance or after a clipboard edit, independent of the app's timer.
+    static func syncKeyboard(store: TransportStore, onApplied: @escaping @MainActor () async -> Void) async {
         guard let access = KeyboardAccess.current, !access.computers.isEmpty,
               !Task.isCancelled else { return }
         let sync = NetworkSync(keyboard: access)
@@ -386,7 +396,8 @@ final class NetworkSync: ObservableObject {
     private func pairNow(_ link: SyncPairingLink, model: ConnectedComputer? = nil) async -> Result<SyncedComputer, PairFailure> {
         let session = ComputerLink.session(pinning: link.fingerprint)
         let previous = computers.first { $0.id == link.computer }
-        let fresh = previous?.fingerprint != link.fingerprint || states[link.computer] == .removed
+        let removed = states[link.computer] == .removed || previous?.wasRemoved(in: KeyboardPreferences.store) == true
+        let fresh = previous?.fingerprint != link.fingerprint || removed
         let body = PeerRequest.pair(secret: link.code, phone: hello, modelDevice: model?.device, fresh: fresh)
         for host in link.hosts {
             guard let url = URL(string: "https://\(host):\(link.port)/peer/v1/pair/link") else { continue }
@@ -413,7 +424,7 @@ final class NetworkSync: ObservableObject {
             // pairing. Preserve its active choice when joining the two, never
             // when restoring a removed pair. A valid model key can be reused
             // in either case without creating another device on the desktop.
-            if previous?.modelDevice == nil, states[link.computer] != .removed,
+            if previous?.modelDevice == nil, !removed,
                previous == nil || !fresh && paired.fresh != true,
                let model, model.device == ComputerStore.active?.device {
                 computer.choices?.change("transcription", on: true)
@@ -509,9 +520,14 @@ final class NetworkSync: ObservableObject {
               let host = computer.hosts.first, let key = deviceKey(for: id) else { return }
         let session = ComputerLink.session(pinning: computer.fingerprint)
         let before = choices(computer)
-        guard let after = try? await exchangeChoices(computer, host: host, session: session, key: key),
-              after != before else { return }
-        syncNow()
+        do {
+            let after = try await exchangeChoices(computer, host: host, session: session, key: key)
+            if after != before { syncNow() }
+        } catch PeerProblem.removed {
+            computer.recordRemoval(in: KeyboardPreferences.store)
+            states[id] = .removed
+            if usesModels(of: computer) { ComputerStore.forget(computer.modelDevice) }
+        } catch { /* The ordinary sync retries. */ }
     }
 
     private func exchangeChoices(_ computer: SyncedComputer, host: String, session: URLSession, key: String) async throws -> PeerChoices {
@@ -532,6 +548,7 @@ final class NetworkSync: ObservableObject {
     }
 
     private func syncWith(_ computer: SyncedComputer, store: TransportStore) async -> State {
+        if computer.wasRemoved(in: KeyboardPreferences.store) { return .removed }
         if keyboard == nil { keep(choices(computer), for: computer) }
         guard let key = deviceKey(for: computer.id) else { return .failed }
         guard let (host, session, reached) = await reach(computer) else { return .offline }
@@ -540,7 +557,7 @@ final class NetworkSync: ObservableObject {
         guard let request = self.request(reached, host: host, path: "/peer/v1/sync", key: key) else { return .offline }
         do {
             let preferences = try await exchangeChoices(reached, host: host, session: session, key: key)
-            let kinds = preferences.sharedKinds.filter { keyboard == nil || $0 == .shortcut || $0 == .vocabulary }
+            let kinds = keyboard == nil ? preferences.sharedKinds : preferences.keyboardKinds
             if keyboard != nil, kinds.isEmpty { return .waiting }
             // Check remote preferences even if both lists were off locally.
             // Only claim the ledger once this peer has answered and there is work.
@@ -574,6 +591,8 @@ final class NetworkSync: ObservableObject {
             }
             return result.done ? .upToDate : .waiting
         } catch PeerProblem.removed {
+            guard deviceKey(for: computer.id) == key else { return .waiting }
+            computer.recordRemoval(in: KeyboardPreferences.store)
             return .removed
         } catch is CancellationError {
             return .waiting
@@ -587,8 +606,10 @@ final class NetworkSync: ObservableObject {
     }
 
     private func allows(_ id: String, kinds: [SyncKind]) -> Bool {
-        guard !Task.isCancelled, let computer = computers.first(where: { $0.id == id }) else { return false }
-        let allowed = choices(computer).sharedKinds.filter { keyboard == nil || $0 == .shortcut || $0 == .vocabulary }
+        guard !Task.isCancelled, let computer = computers.first(where: { $0.id == id }),
+              !computer.wasRemoved(in: KeyboardPreferences.store) else { return false }
+        let preferences = choices(computer)
+        let allowed = keyboard == nil ? preferences.sharedKinds : preferences.keyboardKinds
         guard allowed == kinds else { return false }
         if let keyboard { return KeyboardAccess.current == keyboard }
         return true

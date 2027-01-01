@@ -431,6 +431,16 @@ pub fn context_is_private(before: String, selected: String, after: String) -> bo
         || talkmate_core::vocabulary::screen::omit_cursor(&format!("{before}{selected}"), &after)
 }
 
+/// Ordinary links are useful clipboard entries. Keep credentials and codes out of automatic capture.
+#[uniffi::export]
+pub fn clipboard_holds_secret(text: String) -> bool {
+    talkmate_core::vocabulary::screen::holds_secret(&text)
+        || (4..=8).contains(&text.chars().filter(char::is_ascii_digit).count())
+            && text
+                .chars()
+                .all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '-')
+}
+
 /// One-pass audio dictation instructions (for models like GPT-Realtime-2.1).
 #[uniffi::export]
 pub fn audio_cleanup_instructions(

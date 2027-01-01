@@ -265,6 +265,12 @@ enum SetupLink: String {
         guard url.host == "setup" else { return nil }
         self.init(rawValue: url.lastPathComponent)
     }
+
+    /// Both the keyboard reminder and the paste guide open the same Settings page.
+    func settingsOpened(_ accepted: Bool, changeCount: Int, clipboard: KeyboardClipboardTracker = KeyboardPreferences.clipboard) {
+        guard self == .pasteSettings, accepted else { return }
+        clipboard.beganPasteSetup(changeCount: changeCount)
+    }
 }
 
 /// Why Talk cannot dictate. Only the setup ones open TalkMate, at their step; for the others a tap
@@ -506,6 +512,12 @@ enum SignedListStore {
 }
 
 extension UserDefaults {
+    /// The keyboard can change Recents while Home stays visible on iPad.
+    @objc dynamic var keyboardClipboardRevision: String? {
+        get { string(forKey: "keyboardClipboardRevision") }
+        set { set(newValue, forKey: "keyboardClipboardRevision") }
+    }
+
     /// The keyboard's report of the models it can run, for TalkMate to watch as it changes.
     @objc dynamic var keyboardModels: [String]? { stringArray(forKey: SharedModels.keyboardModelsKey) }
 }

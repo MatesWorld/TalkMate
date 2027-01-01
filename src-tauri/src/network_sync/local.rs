@@ -210,7 +210,9 @@ impl Data for AppData {
                 let entries = read(incoming, |entry: &mut crate::stores::ClipboardEntry| {
                     &mut entry.id
                 });
-                self.stores().apply_synced_clipboard(entries, removed)
+                let applied = self.stores().apply_synced_clipboard(entries, removed)?;
+                crate::clipboard_watch::changed(&self.0);
+                Ok(applied)
             }
         }
     }

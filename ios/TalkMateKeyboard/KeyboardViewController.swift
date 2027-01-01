@@ -8,7 +8,7 @@ import notify
 final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
     private var store: TransportStore?
     private var storeOpening: Task<Void, Never>?
-    private var typingSync: Task<Void, Never>?
+    private var keyboardSync: Task<Void, Never>?
     /// TalkMate's shared storage did not open, so Talk cannot dictate; a tap opens it again.
     private var storeFailed = false
     /// Why the last dictation could not go on, kept in the bar until the next Talk attempt, so a
@@ -251,7 +251,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         if isViewLoaded { Self.alive.withLock { $0 -= 1 } }
         #endif
         poll?.cancel()
-        typingSync?.cancel()
+        keyboardSync?.cancel()
         frameCheck?.cancel()
         optionsScreenModel.cancelRetranscription()
         screen?.removeFromSuperview()
@@ -408,6 +408,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         hasDictationKey = true
         if needsInputModeSwitchKey { systemTopSpace = 0 }
         isVisible = true
+        checkedClipboardChange = nil
         appearances += 1
         #if DEBUG
         KeyboardDictationLog.write("keyboard appeared: \(Self.alive.withLock { $0 }) alive")
@@ -617,7 +618,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         touchLearningTask?.cancel()
         touchLearningTask = nil
         storeOpening?.cancel()
-        typingSync?.cancel()
+        keyboardSync?.cancel()
         // A finished dictation cannot insert after dismissal. An ongoing hands-free one
         // gets a new insertion point only when the keyboard returns.
         let originalDocument = localInsertion ? dictationDocument : nil
@@ -1424,6 +1425,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         observeDictation()
         deliverLocal()
         if fieldIsEmpty || bar.showsAutoFillHint { refreshFieldOffers() }
+        if !dictationActive { captureSharedClipboard() }
         prepareIfIdle()
         updateDictation()
     }
@@ -3709,6 +3711,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     /// The keyboard's list before it moved into shared storage.
     private static let clipboardKey = "clipboard.items"
     private var clipboardWrite: Task<Void, Never>?
+    private var checkedClipboardChange: Int?
     /// The clipboard's change count when it was last read, so it is read, and iOS asks to allow
     /// pasting, only when something new was copied.
     private static let clipboardCountKey = "clipboard.changeCount"
@@ -3817,23 +3820,35 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     }
 
     private func rememberCopy(_ text: String) {
-        guard ClipboardHistory.keeps(text) else { return }
+        guard ClipboardHistory.canSaveCopy(text) else { return }
         let previous = clipboardWrite
         let opening = storeOpening
         clipboardWrite = Task { [weak self] in
             await previous?.value
             await opening?.value
             guard let self, self.fullAccess, let store = self.store else { return }
-            _ = try? await store.editClipboard { ClipboardHistory.adding(text, to: $0) }
+            guard let items = try? await store.editClipboard({ ClipboardHistory.adding(text, to: $0) }) else { return }
+            if self.optionsScreenModel.page == .recents { self.optionsScreenModel.clipboard = items }
+            self.clipboardChanged(store)
         }
     }
 
-    /// Adds what is on the clipboard to the list, if it changed since the last look. A keyboard
-    /// cannot see copies while it is closed, so this runs when the Clipboard list opens.
+    /// Check once per copy while visible, after paste setup or a silent paste.
+    private func captureSharedClipboard() {
+        guard fullAccess, store != nil, !secureField else { return }
+        let change = UIPasteboard.general.changeCount
+        guard checkedClipboardChange != change else { return }
+        checkedClipboardChange = change
+        guard NetworkSync.keyboardSharesClipboard,
+              UserDefaults.standard.object(forKey: Self.clipboardCountKey) as? Int != change,
+              clipboardTracker.mayReadSharedCopy(KeyboardClipboardTracker.snapshot(bypassCache: true)) else { return }
+        captureClipboard()
+    }
+
     private func captureClipboard() {
         let board = UIPasteboard.general
         if let text = Self.newClipboardText(changeCount: board.changeCount, defaults: .standard,
-                                            read: clipboardTracker.read(board)) {
+                                            read: clipboardTracker.read(board, forHistory: true)) {
             rememberCopy(text)
         }
     }
@@ -3843,7 +3858,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         guard defaults.object(forKey: clipboardCountKey) as? Int != changeCount,
               let text = read() else { return nil }
         defaults.set(changeCount, forKey: clipboardCountKey)
-        return ClipboardHistory.keeps(text) ? text : nil
+        return ClipboardHistory.canSaveCopy(text) ? text : nil
     }
 
     /// The Copy buttons copy here, and the copy joins the Clipboard list without reading it back.
@@ -3862,7 +3877,9 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         clipboardWrite = Task { [weak self] in
             await previous?.value
             let items = try? await store.editClipboard { $0.filter { $0.id != item.id } }
-            guard let self, let items, self.optionsScreenGeneration == generation else { return }
+            guard let self, let items else { return }
+            self.clipboardChanged(store)
+            guard self.optionsScreenGeneration == generation else { return }
             self.optionsScreenModel.clipboard = items
             self.rebuildKeys()
             self.optionsScreenModel.notify("Deleted from Clipboard", undo: { [weak self] in
@@ -3873,7 +3890,9 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                         entries.insert(item, at: min(index, entries.count))
                         return entries
                     }
-                    guard let self, let restored, self.optionsScreenGeneration == generation else { return }
+                    guard let self, let restored else { return }
+                    self.clipboardChanged(store)
+                    guard self.optionsScreenGeneration == generation else { return }
                     self.optionsScreenModel.clipboard = restored
                     self.rebuildKeys()
                 }
@@ -3881,11 +3900,43 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         }
     }
 
+    private func clipboardChanged(_ store: TransportStore) {
+        KeyboardPreferences.store?.keyboardClipboardRevision = UUID().uuidString
+        if NetworkSync.keyboardSharesClipboard { syncKeyboard(store) }
+    }
+
+    /// A copy can arrive after the appearance sync has already read the list.
+    /// Finish the cancelled pass before the next one uses the same store and ledger.
+    private func syncKeyboard(_ store: TransportStore) {
+        guard isVisible, fullAccess, self.store === store else { return }
+        let previous = keyboardSync
+        previous?.cancel()
+        keyboardSync = Task(priority: .utility) { [weak self] in
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await NetworkSync.syncKeyboard(store: store) { [weak self] in
+                KeyboardPreferences.store?.keyboardClipboardRevision = UUID().uuidString
+                let settings = try? await store.settings(now: Date())
+                guard let self, self.isVisible, self.fullAccess, self.store === store, !Task.isCancelled else { return }
+                if let settings {
+                    self.dictionary.setVocabulary(settings)
+                    self.typedShortcuts = TypedShortcuts(settings.shortcuts)
+                    if self.optionsScreenOpen { self.optionsScreenModel.shortcuts = settings.shortcuts }
+                    self.refreshSuggestions()
+                }
+                if self.optionsScreenModel.page == .recents, let items = try? await store.clipboard(),
+                   self.optionsScreenModel.page == .recents, !Task.isCancelled {
+                    self.optionsScreenModel.clipboard = items
+                }
+            }
+        }
+    }
+
     /// Opens TalkMate's shared storage off the main thread, so the keys never wait for it. The store
     /// from the last appearance, if any, serves until the new one is open.
     private func openStore() {
         storeOpening?.cancel()
-        typingSync?.cancel()
+        keyboardSync?.cancel()
         guard fullAccess else {
             store = nil
             storeFailed = false
@@ -3910,18 +3961,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
             // A page opened before the store was ready showed as unavailable.
             if let page = self.optionsScreenModel.page, !self.optionsScreenModel.available { self.openOptionsScreen(page) }
             // Dictation waits for storeOpening. Never put network work on that path.
-            if let opened {
-                self.typingSync = Task(priority: .utility) { [weak self] in
-                    await NetworkSync.keyboardAppeared(store: opened) { [weak self] in
-                        guard !Task.isCancelled, let saved = try? await opened.settings(now: Date()),
-                              let self, self.isVisible, self.fullAccess, self.store === opened, !Task.isCancelled else { return }
-                        self.dictionary.setVocabulary(saved)
-                        self.typedShortcuts = TypedShortcuts(saved.shortcuts)
-                        if self.optionsScreenOpen { self.optionsScreenModel.shortcuts = saved.shortcuts }
-                        self.refreshSuggestions()
-                    }
-                }
-            }
+            if let opened { self.syncKeyboard(opened) }
             if let store = self.store, self.settings.contains(.shortcuts) || self.settings.contains(.autocorrect) {
                 do {
                     let settings = try await store.settings(now: Date())

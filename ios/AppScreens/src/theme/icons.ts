@@ -32,6 +32,7 @@ export const iconNames = [
   'add',
   'compose',
   'search',
+  'filter',
   'open',
   'link',
   'dismiss',

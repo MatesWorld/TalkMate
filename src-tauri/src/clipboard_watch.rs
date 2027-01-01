@@ -141,9 +141,17 @@ pub fn refresh(app: &tauri::AppHandle) {
             let stores = app.state::<Arc<crate::stores::TalkMateStores>>();
             if let Err(error) = stores.add_clipboard_text(&text) {
                 log::warn!("Could not save the Clipboard list: {error:#}");
+            } else {
+                changed(app);
             }
         }
     }
+}
+
+/// Refresh open lists without broadcasting the copied text.
+pub fn changed(app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    let _ = app.emit("clipboard-changed", ());
 }
 
 /// Starts watching the clipboard for the Clipboard list (macOS, Windows).

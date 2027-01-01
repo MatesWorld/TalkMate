@@ -24,6 +24,7 @@ use objc2_core_foundation::{
 use objc2_foundation::{NSNotification, NSOperationQueue};
 use talkmate_core::styling::{Destination, Place};
 
+use super::service::Capture;
 use super::{
     CorrectionObservationValue, FocusedInsertionSnapshot, FocusedTextContext, FocusedTextSelection,
     FocusedTextTargetIdentifier, ReadOnlySelection, READ_ONLY_SELECTION_LIMIT,
@@ -115,23 +116,18 @@ fn announce_assistive_access(pid: i32, announced: &Arc<Mutex<HashSet<i32>>>) {
     });
 }
 
-/// The focused target now. `with_destination` also reads the app and, in a
-/// browser, the website's host name, for Automatic styling.
-pub fn capture(with_destination: bool) -> Result<Option<FocusedInsertionSnapshot>> {
-    with_frontmost_application(move |pid| capture_in_application(pid, with_destination))
+pub(super) fn capture(capture: Capture) -> Result<Option<FocusedInsertionSnapshot>> {
+    with_frontmost_application(move |pid| capture_in_application(pid, capture))
         .ok_or_else(|| anyhow::anyhow!("No frontmost application"))?
 }
 
-fn capture_in_application(
-    pid: i32,
-    with_destination: bool,
-) -> Result<Option<FocusedInsertionSnapshot>> {
+fn capture_in_application(pid: i32, capture: Capture) -> Result<Option<FocusedInsertionSnapshot>> {
     let Some(element) = checked_text_input(pid)? else {
         return Ok(None);
     };
     let secure = field_security(&element)?;
     super::while_focused(
-        || capture_field(&element, pid, with_destination, secure),
+        || capture_field(&element, pid, capture, secure),
         || Ok(secure || still_focused(&element, pid)?),
     )
 }
@@ -206,18 +202,32 @@ fn same_public_input<T: PartialEq>(
 fn capture_field(
     element: &CFRetained<AXUIElement>,
     pid: i32,
-    with_destination: bool,
+    capture: Capture,
     secure: bool,
 ) -> Result<Option<FocusedInsertionSnapshot>> {
-    if !secure && !accepts_paste(element, pid) {
-        confirm_non_text_role(string_attribute(element, "AXRole").as_deref())?;
-        return Ok(None);
+    let unverified = !secure && !accepts_paste(element, pid);
+    if unverified {
+        let role = string_attribute(element, "AXRole");
+        confirm_non_text_role(role.as_deref())?;
+        // A focused web page may route Cmd+V to its own editor. Only
+        // try a watched paste there, without treating the page as text.
+        if !page_handles_paste(
+            role.as_deref(),
+            bool_attribute(element, "AXEditable"),
+            || paste_command_enabled(pid),
+        ) {
+            return Ok(None);
+        }
     }
+    let readable = !secure && !unverified;
     let target_identifier = target_identifier(element)?;
     // Selection and nearby text are best effort: a focused text input that
     // does not expose them is still a paste target.
-    let mut selection = (!secure).then(|| selected_range(element)).flatten();
-    let value = (!secure && selection.is_some())
+    let mut selection = (readable && capture != Capture::Target)
+        .then(|| selected_range(element))
+        .flatten();
+    let value = selection
+        .is_some()
         .then(|| string_attribute(element, "AXValue"))
         .flatten();
     if let (Some(current), Some(value)) = (selection, value.as_deref()) {
@@ -226,7 +236,7 @@ fn capture_field(
     let context = selection
         .zip(value.as_deref())
         .and_then(|(selection, value)| context(value, selection));
-    let destination = (with_destination && !secure)
+    let destination = (capture == Capture::TextAndDestination && readable)
         .then(|| read_destination(element, pid))
         .flatten();
     Ok(Some(FocusedInsertionSnapshot {
@@ -235,14 +245,14 @@ fn capture_field(
         context,
         secure,
         destination,
-        numeric: (!secure && numeric_input(element)).then(|| {
+        numeric: (readable && numeric_input(element)).then(|| {
             super::NumericField::Decimal(
                 objc2_foundation::NSLocale::currentLocale()
                     .decimalSeparator()
                     .to_string(),
             )
         }),
-        unverified: false,
+        unverified,
     }))
 }
 
@@ -298,7 +308,7 @@ fn page_host(mut current: CFRetained<AXUIElement>) -> Option<String> {
 pub fn observation_value(
     expected: &FocusedInsertionSnapshot,
 ) -> Result<Option<CorrectionObservationValue>> {
-    if expected.secure {
+    if expected.secure || expected.unverified {
         return Ok(None);
     }
     with_frontmost_application(|pid| observation_value_in_application(expected, pid))
@@ -343,7 +353,7 @@ pub fn wait_for_observation_change(
     expected: &FocusedInsertionSnapshot,
     timeout: Duration,
 ) -> Result<bool> {
-    if expected.secure || timeout.is_zero() {
+    if expected.secure || expected.unverified || timeout.is_zero() {
         return Ok(false);
     }
     let Some(pid) = frontmost_process_identifier() else {
@@ -476,6 +486,30 @@ pub(super) fn frontmost_process_identifier() -> Option<i32> {
     )
 }
 
+pub(super) fn foreground_window() -> Option<super::ForegroundWindow> {
+    with_frontmost_application(|pid| {
+        let app = unsafe { AXUIElement::new_application(pid) };
+        // This lookup runs at Stop. Use the same short timeout as window
+        // context capture and never inspect the window's text.
+        unsafe { app.set_messaging_timeout(0.05) };
+        let window = element_attribute(&app, "AXFocusedWindow")?;
+        (frontmost_process_identifier() == Some(pid)).then(|| super::ForegroundWindow {
+            process: pid as u32,
+            window: CFHash(Some(&window)),
+        })
+    })?
+}
+
+pub(super) fn stop_field() -> Option<FocusedTextTargetIdentifier> {
+    with_frontmost_application(|pid| {
+        let field = focused_text_input(pid)?;
+        if is_secure(&field) {
+            return None;
+        }
+        target_identifier(&field).ok()
+    })?
+}
+
 /// Dispatch local AX queries to the UI thread; leave foreign queries on the caller:
 /// AppKit calls TalkMate's WKWebView directly rather than sending remote IPC.
 /// Pin the query to one process so a focus change cannot enter local WebKit
@@ -545,7 +579,7 @@ fn checked_text_input(pid: i32) -> Result<Option<CFRetained<AXUIElement>>> {
             return Ok(Some(found));
         }
         // Some web and office editors expose only their focused container.
-        // capture_in_application requires writable text and enabled Paste.
+        // capture_field checks whether it accepts or routes a paste.
         // A focused window alone is not evidence of a keyboard destination.
         if focused && is_paste_container(&root) {
             return Ok(Some(root));
@@ -741,11 +775,21 @@ fn accepts_paste(element: &AXUIElement, pid: i32) -> bool {
         editable,
         value_settable,
         selected_text_settable,
-        || {
-            element_attribute(&application_element(pid), "AXMenuBar")
-                .is_some_and(|menu| has_enabled_paste_command(&menu, 3))
-        },
+        || paste_command_enabled(pid),
     )
+}
+
+fn paste_command_enabled(pid: i32) -> bool {
+    element_attribute(&application_element(pid), "AXMenuBar")
+        .is_some_and(|menu| has_enabled_paste_command(&menu, 3))
+}
+
+fn page_handles_paste(
+    role: Option<&str>,
+    editable: Option<bool>,
+    paste_enabled: impl FnOnce() -> bool,
+) -> bool {
+    role == Some("AXWebArea") && editable.is_none() && paste_enabled()
 }
 
 fn accepts_text_changes(
@@ -1286,6 +1330,20 @@ mod tests {
             None,
             || { true }
         ));
+    }
+
+    #[test]
+    fn a_focused_web_page_can_route_paste_but_cannot_override_read_only() {
+        assert!(page_handles_paste(Some("AXWebArea"), None, || true));
+        assert!(!page_handles_paste(Some("AXWebArea"), None, || false));
+        assert!(!page_handles_paste(
+            Some("AXWebArea"),
+            Some(false),
+            || panic!()
+        ));
+        for role in [Some("AXGroup"), Some("AXTextArea"), Some("AXWindow"), None] {
+            assert!(!page_handles_paste(role, None, || panic!()));
+        }
     }
 
     #[test]

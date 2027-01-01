@@ -19,6 +19,43 @@ pub use talkmate_core::FocusedTextContext;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(windows, target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ForegroundWindow {
+    pub process: u32,
+    pub window: usize,
+}
+
+/// Pin the window at the shortcut, before queuing the field lookup.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn foreground() -> Option<ForegroundWindow> {
+    #[cfg(windows)]
+    {
+        use ::windows::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowThreadProcessId,
+        };
+        let mut process = 0;
+        let window = unsafe { GetForegroundWindow() };
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        (!window.is_invalid() && process != 0).then_some(ForegroundWindow {
+            process,
+            window: window.0 as usize,
+        })
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::foreground_window()
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn stop_field() -> Option<FocusedTextTargetIdentifier> {
+    #[cfg(windows)]
+    return windows::stop_field();
+    #[cfg(target_os = "macos")]
+    return macos::stop_field();
+}
+
 /// Accessibility can block while reading a selection or document. Only
 /// return the result if the same field still has focus after those reads.
 #[cfg(any(windows, target_os = "macos", test))]
@@ -67,8 +104,8 @@ pub struct FocusedInsertionSnapshot {
     #[serde(default)]
     pub numeric: Option<NumericField>,
     pub destination: Option<talkmate_core::styling::Destination>,
-    /// Windows could not confirm that the focused element takes text, but
-    /// nothing says it refuses it. A paste there counts only once the target
+    /// The app can route a paste even when the focused element is not a
+    /// confirmed text field. A paste there counts only once the target
     /// reads the clipboard; otherwise the Copy Fallback Modal shows.
     #[serde(default)]
     pub unverified: bool,

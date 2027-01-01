@@ -25,7 +25,7 @@ _Avoid_: keyboard shortcut
 The setting that turns spoken punctuation, line breaks and numbers into text, with no AI: "comma" becomes ",", "new line" a line break, "twenty five" "25". Off by default.
 
 **Copy Fallback Modal**:
-The panel that keeps a dictation when TalkMate cannot safely paste it. It says so at the top and shows up to six lines, then fades and scrolls. Its one button, Copy, takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
+The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
 
 **Partial paste**:
 A paste of a dictation with **Screenshots** that stopped part way, because the app stopped reading the clipboard or focus moved. The **Copy Fallback Modal** then offers the whole dictation again. A partial paste never sends.
@@ -148,4 +148,4 @@ _Avoid_: onboarding screen, onboarding flow
 The step of the **Setup Assistant**, and of setup on iPhone and iPad, headed "Bring your own AI", where the user can connect ChatGPT, Claude or Gemini with a subscription or an API key. TalkMate then picks the models itself: speech and cleanup in one request where the connection offers it, cleanup alone after local speech otherwise, and Fast where a model has it. Not now keeps local models. Everything it sets can be changed later in Settings.
 
 **Focused Insertion Snapshot**:
-The focused target, selection and nearby text. TalkMate captures it at dictation start for cleanup context and again just before pasting. On Windows, an app or webpage can handle a paste even when its text box lacks focus. If TalkMate cannot safely try the paste or detects no clipboard read, it shows the **Copy Fallback Modal**.
+The focused field, selection and nearby text. TalkMate uses the starting snapshot for cleanup. On Windows and macOS, you can choose the field while speaking. TalkMate checks the field when you finish and again just before pasting. Some pages handle Paste even when their editor lacks focus. If TalkMate cannot safely paste or the app never reads the text from the clipboard, it shows the **Copy Fallback Modal**.

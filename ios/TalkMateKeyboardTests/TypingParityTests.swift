@@ -1038,8 +1038,10 @@ struct KeyboardDismissalTests {
         #expect(try !acceptsSwipe(keyboard, x: width / 2))
 
         let options = try #require(input.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        let buttonFrame = options.convert(options.bounds, to: input)
         options.sendActions(for: .touchUpInside)
         #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(options.convert(options.bounds, to: input) == buttonFrame)
         #expect(try !acceptsSwipe(keyboard, x: 35))
         #expect(try !acceptsSwipe(keyboard, x: width - 35))
         #expect(try !acceptsSwipe(keyboard, x: 95, y: KeyboardBarView.height - 1))

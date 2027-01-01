@@ -1770,8 +1770,8 @@ struct KeyboardWritingTests {
     /// Holds `letter` on a keyboard of this size, `from` its centre (-1 is the key's left edge and 1
     /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted
     /// on the way, in order, and checks that the last one is typed. Then holds it again and checks
-    /// that the finger can go to each one that isn't straight above it, back through all of them,
-    /// and home to the first.
+    /// that the finger can go to each one once it has moved sideways, back through all of them, and
+    /// home to the first.
     private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, iOS26: Bool = false,
                       digits: Bool = false, from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
@@ -1826,8 +1826,8 @@ struct KeyboardWritingTests {
             keys.touchesMoved([again], with: nil)
             #expect(chosen.frame == label.frame, "\(label.text ?? "") from \(from)")
         }
-        for label in choices where label.frame.minY != chosen.frame.minY
-            || abs(keys.convert(label.center, from: popup).x - start.x) > 10 { go(to: label) }
+        let sideways = choices.drop { abs(keys.convert($0.center, from: popup).x - start.x) <= 10 }
+        for label in sideways { go(to: label) }
         for label in choices.reversed() { go(to: label) }
         go(to: choices[choices.count - 1])
         again.point = start

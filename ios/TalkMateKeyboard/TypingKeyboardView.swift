@@ -1623,7 +1623,7 @@ private final class KeyPopupView: UIView {
     private static let straightUp: CGFloat = 10
     /// Where the finger rests on the held key, which can be well off the first slot's centre.
     var restingX: CGFloat = 0
-    /// Whether the finger has chosen another alternative. From then on only its position counts.
+    /// Whether the finger has slid sideways. From then on only its position counts.
     private var hasSlid = false
 
     override init(frame: CGRect) {
@@ -1699,17 +1699,15 @@ private final class KeyPopupView: UIView {
     }
 
     /// Selects the alternative nearest `point`. The first one holds until the finger moves half a
-    /// slot sideways or reaches the second row. Sliding straight up never changes it.
+    /// slot along the keys, slides sideways on the panel, or reaches the second row. Sliding
+    /// straight up from the top row of keys never changes it.
     func select(at point: CGPoint) {
         let first = slots[0], reach = first.width / 2
         var x = point.x
-        let sideways = abs(x - restingX)
-        var holds = !hasSlid && sideways <= reach
-        if point.y < bounds.height {
-            // On the panel, the alternative under the finger wins, as on Apple's. The neighbour's
-            // centre is two reaches away, so the first one lets go before the finger gets there.
-            holds = holds && (sideways <= Self.straightUp || abs(x - first.midX) <= reach * 1.75)
-        } else {
+        // On the panel, the alternative under the finger wins, as on Apple's.
+        let onPanel = point.y < bounds.height
+        hasSlid = hasSlid || abs(x - restingX) > (onPanel ? Self.straightUp : reach)
+        if !onPanel {
             // On the keys, a press well off the first slot still moves to the next one, not past it,
             // and sliding back to where it began finds the first one again.
             let offset = restingX - first.midX
@@ -1717,7 +1715,7 @@ private final class KeyPopupView: UIView {
         }
         func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - x, slot.midY - point.y) }
         guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
-        setSelected(holds && slots[nearest].minY == first.minY ? 0 : nearest)
+        setSelected(!hasSlid && slots[nearest].minY == first.minY ? 0 : nearest)
         hasSlid = hasSlid || selected != 0
     }
 

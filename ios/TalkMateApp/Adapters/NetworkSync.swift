@@ -290,7 +290,7 @@ final class NetworkSync: ObservableObject {
 
     #if !TALKMATE_KEYBOARD
     static func pastedDigits() -> String {
-        let digits = (UIPasteboard.general.string ?? "").filter { !$0.isWhitespace && $0 != "-" }
+        let digits = (KeyboardPreferences.clipboard.readString() ?? "").filter { !$0.isWhitespace && $0 != "-" }
         guard digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return "" }
         return digits
     }

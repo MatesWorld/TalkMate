@@ -25,7 +25,7 @@ _Avoid_: keyboard shortcut
 The setting that turns spoken punctuation, line breaks and numbers into text, with no AI: "comma" becomes ",", "new line" a line break, "twenty five" "25". Off by default.
 
 **Copy Fallback Modal**:
-The panel that keeps a dictation when TalkMate cannot safely paste it. It says so at the top and shows up to six lines, then fades and scrolls. Its one button, Copy, takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
+The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
 
 **Partial paste**:
 A paste of a dictation with **Screenshots** that stopped part way, because the app stopped reading the clipboard or focus moved. The **Copy Fallback Modal** then offers the whole dictation again. A partial paste never sends.
@@ -80,31 +80,28 @@ The picture of a woman resting on a flowered hillside (`meadow-welcome.webp`), s
 ## Desktop
 
 **TalkMate Bar**:
-The bar at an edge of the screen between dictations (the bottom by default; the user picks the edge in Settings). A small pill that opens on hover into the **Bar Buttons**.
+The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General, or with its hotkey. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
 
 **Bar Buttons**:
-The five buttons on the open **TalkMate Bar**, in this order: the **Clipboard Button**, the **Recent Dictations Button**, the **Dictate Button**, the **Shortcuts Button** and the **Microphone Button**. Linux has no Clipboard Button, so four.
+The three buttons on the open **TalkMate Bar**, in order from left to right or top to bottom, are the **Microphone Button**, **Recent Button** and **Shortcuts Button**.
 
 **Microphone Button**:
 The **Bar Button** that switches microphones.
 
-**Dictate Button**:
-The **Bar Button** that starts a dictation.
+**Recent Button**:
+The middle **Bar Button** opens **Recent**.
 
-**Clipboard Button**:
-The **Bar Button** that opens the Clipboard menu: the **Clipboard list** as a **Bar Menu**. Not on Linux.
+**Recent**:
+The **Bar Menu** of dictations and copied text, newest first. A microphone or clipboard icon shows the source. Linux lists only dictations.
 
 **Clipboard list**:
 The texts the user copied while the **TalkMate Bar** was turned on, newest first: text only, each text once, at most 50.
-
-**Recent Dictations Button**:
-The **Bar Button** that opens the Recent Dictations **Bar Menu**.
 
 **Shortcuts Button**:
 The **Bar Button** that opens the Shortcuts **Bar Menu**.
 
 **Bar Menu**:
-The list a **Bar Button** opens to paste from, such as the Recent Dictations menu or the Clipboard menu.
+The list a **Bar Button** opens to choose a microphone or paste from **Recent** or Shortcuts.
 
 **Dictation Capsule**:
 The floating overlay that replaces the **TalkMate Bar** while recording, transcribing, cleaning or pasting. It has two looks, chosen in the Indicator setting: the **Classic Capsule** and the **Orb Capsule**.
@@ -134,7 +131,7 @@ _Avoid_: Auto-send
 A phrase the user says to end a hands-free dictation. It is left out of the pasted text. Off by default; the user turns it on and sets it in Settings › Hotkeys, under Cancel.
 
 **Write for me**:
-The way to ask for text instead of dictating it. By default, start dictating, then press W after you start speaking. TalkMate keeps everything you’ve said and continues listening for the request. With Push to talk, release the dictation shortcut to finish. With Hands-free, press the same shortcut again or click ✓. Before speech starts, W stays available to the app you’re using. A custom shortcut can still start Write for me directly. The tray menu and the **Write Editor**'s indicator also listen hands-free. Escape or cancel stops it. While it listens and writes, it shows in the **Dictation Capsule**, with the request in a card beneath it. The card says what to say until speech is heard, then that it is listening, and shows the words with live transcription. Clicking that card while it listens types the request in the **Write Editor** instead. TalkMate cleans a spoken request using the user's dictation settings, centres it in the card and starts writing immediately. A typed request is used as typed. The user's Cleanup model writes the text, when it is a chat model. It writes new text, changes the selected text, or answers a question about it. It can also read text selected where nothing can be typed, such as a web page, but never a password field. Nothing is typed until the user chooses Replace on the **Write Card**, and it never sends.
+The way to ask for text instead of dictating it. By default, start dictating, then press W after you start speaking. TalkMate keeps everything you’ve said and continues listening for the request. With Push to talk, release the dictation shortcut to finish. With Hands-free, press the same shortcut again or click ✓. Before speech starts, W stays available to the app you’re using. A custom shortcut can still start Write for me directly. The tray menu and the **Write Editor**'s indicator also listen hands-free. Escape or cancel stops it. While it listens and writes, it shows in the **Dictation Capsule**, with the request in a card beneath it. The card says what to say until speech is heard, then that it is listening, and shows the words with live transcription. Clicking that card while it listens types the request in the **Write Editor** instead. TalkMate cleans a spoken request using the user's dictation settings, centres it in the card and starts writing immediately. A typed request is used as typed. TalkMate automatically picks a fast writing model from a connected provider, independently of AI Text Cleanup. Without a writing provider, the menu and Hotkeys hide Write for me. It writes new text, changes the selected text, or answers a question about it. It can also read text selected where nothing can be typed, such as a web page, but never a password field. Nothing is typed until the user chooses Replace on the **Write Card**, and it never sends.
 
 **Write Card**:
 The card that shows **Write for me**'s result, an answer, or why nothing was written, in the **Copy Fallback Modal**'s chrome. It quotes the request on up to two lines, with a pencil to edit it, and has one button. A notice is centred beneath it and does not repeat the request. A result grows to show up to ten lines, then scrolls. Replace shows only for a rewritten selection the user can still edit. Everything else is copied. If the selection changed before Replace, the card shows the result again with Copy. It never takes the keyboard from the user's app.
@@ -151,4 +148,4 @@ _Avoid_: onboarding screen, onboarding flow
 The step of the **Setup Assistant**, and of setup on iPhone and iPad, headed "Bring your own AI", where the user can connect ChatGPT, Claude or Gemini with a subscription or an API key. TalkMate then picks the models itself: speech and cleanup in one request where the connection offers it, cleanup alone after local speech otherwise, and Fast where a model has it. Not now keeps local models. Everything it sets can be changed later in Settings.
 
 **Focused Insertion Snapshot**:
-The focused target, selection and nearby text. TalkMate captures it at dictation start for cleanup context and again just before pasting. On Windows, an app or webpage can handle a paste even when its text box lacks focus. If TalkMate cannot safely try the paste or detects no clipboard read, it shows the **Copy Fallback Modal**.
+The focused field, selection and nearby text. TalkMate uses the starting snapshot for cleanup. On Windows and macOS, you can choose the field while speaking. TalkMate checks the field when you finish and again just before pasting. Some pages handle Paste even when their editor lacks focus. If TalkMate cannot safely paste or the app never reads the text from the clipboard, it shows the **Copy Fallback Modal**.

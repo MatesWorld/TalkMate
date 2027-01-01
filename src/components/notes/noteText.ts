@@ -18,14 +18,18 @@ export const noteLines = (html: string): string[] => {
     .filter(Boolean);
 };
 
-/** The title is the first line; the preview is everything after it. The
-    search text is every line, lowercased. */
+/** More than one line of a list row can show. Laying out a whole long note
+    there is slow. */
+const ROW_CHARACTERS = 1000;
+
+/** The title is the first line; the preview is what comes after it, both as
+    long as a row can show. The search text is every line, lowercased. */
 export const noteSummary = (html: string) => {
   const lines = noteLines(html);
   const [title = "", ...rest] = lines;
   return {
-    title,
-    preview: rest.join(" · "),
+    title: title.slice(0, ROW_CHARACTERS),
+    preview: rest.join(" · ").slice(0, ROW_CHARACTERS),
     searchText: lines.join(" ").toLowerCase(),
   };
 };

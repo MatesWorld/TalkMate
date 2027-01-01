@@ -1,6 +1,6 @@
 [package]
 name = "talkmate"
-version = "1.0.60"
+version = "1.0.61"
 description = "TalkMate"
 authors = ["TalkMate maintainers"]
 edition = "2021"
@@ -148,6 +148,7 @@ windows = { version = "0.62.2", features = [
   "Win32_System_Threading",
   "Win32_System_Variant",
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Graphics_Gdi",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Accessibility",
@@ -205,7 +206,7 @@ objc2-application-services = { version = "0.3.2", features = [
 objc2-core-foundation = "0.3"
 # Context Awareness: a picture of the window in front, read with Vision,
 # in memory only.
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGEvent", "CGEventTypes"] }
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
   "std",
   "block2",

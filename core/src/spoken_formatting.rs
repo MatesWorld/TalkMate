@@ -6,6 +6,7 @@
 
 use crate::hex::{spoken_formatting, spoken_symbols};
 use crate::spoken_numbers;
+pub use crate::spoken_numbers::numeric_field;
 
 /// `transcript` with its spoken formatting applied: numbers, then line
 /// breaks and quotes, then symbols.

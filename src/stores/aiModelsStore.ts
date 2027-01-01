@@ -30,6 +30,9 @@ export const useAiModelsStore = create<AiModelsStore>(() => ({
   wantedChanges: 0,
 }));
 
+export const useCanWrite = () =>
+  useAiModelsStore(({ status }) => status?.can_write === true);
+
 /** Settles once the models' status is as `wanted` says, or after
     `withinMs`. */
 export function untilAiModels(
@@ -116,6 +119,16 @@ export function speechRoute(
   if (!status?.linked) return route ?? previous;
   return previous ?? (route?.endsWith("_api") ? route : null);
 }
+
+/** Whether GPT-Realtime-2.1 transcribes here with this computer's own key.
+    Only it can take a picture of the active window. */
+export const usesRealtimeSpeech = (
+  status: AiModelsStatus | null,
+  previous?: CloudSpeech | null,
+) =>
+  !status?.linked &&
+  speechRoute(status, previous) === "openai_api" &&
+  !!status?.cloud?.openai_realtime;
 
 /** The API a paired computer lends for speech, while it is what transcribes
     here. Its owner chose it, so no speech model is missing. */
@@ -206,23 +219,6 @@ export function dictationLanguageOptions(
     (model) => model.id === status.speech,
   )?.languages;
   return languages && languages.length > 1 ? languages : null;
-}
-
-/**
- * The languages the user dictates in with the speech model in use, as the
- * models keep them: the model's one language, or the picks it knows; empty
- * means any, as with Auto-detect on. Null while no speech model is in use.
- * Matches `Selection::spoken_languages`, which dictation follows.
- */
-export function spokenLanguages(status: AiModelsStatus): string[] | null {
-  const speech = status.models.find((model) => model.id === status.speech);
-  if (!speech) return null;
-  const known = speech.languages ?? [];
-  if (known.length === 1) return known;
-  if (status.auto_detect_language) return [];
-  // A status from before the list is English.
-  const picked = status.dictation_languages ?? ["en"];
-  return picked.filter((code) => known.includes(code));
 }
 
 /**

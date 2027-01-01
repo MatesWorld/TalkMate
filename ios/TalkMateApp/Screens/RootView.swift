@@ -383,6 +383,10 @@ struct RootView: View {
         Group {
             if value == .notes {
                 NotesSurface(coordinator: coordinator, presenter: ScreenHost.shared.presenter, route: route)
+            } else if value == .settings {
+                @Bindable var presenter = ScreenHost.shared.presenter
+                ScreenSurface(value.rawValue, route: route)
+                    .fullScreenCover(isPresented: $presenter.showsPasteGuide) { PasteSettingsView() }
             } else {
                 ScreenSurface(value.rawValue, route: route)
             }

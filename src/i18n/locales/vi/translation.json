@@ -213,16 +213,12 @@
     "writeForMe": "Viết giúp tôi…"
   },
   "talkmateBar": {
-    "hold": "Giữ {{key}} để đọc chính tả",
-    "press": "Nhấn {{key}} để đọc chính tả",
-    "doubleTap": "Nhấn đúp {{key}} để đọc chính tả",
-    "dictate": "Đọc chính tả",
     "addVoiceShortcut": "Thêm lối tắt",
     "voiceShortcuts": "Lối tắt",
+    "recent": "Gần đây",
     "recentDictations": "Đọc chính tả gần đây",
-    "noRecentDictations": "Chưa có lần đọc chính tả nào",
+    "noRecent": "Chưa có mục nào gần đây",
     "clipboard": "Bộ nhớ tạm",
-    "noClipboard": "Chưa sao chép gì",
     "clipboardDeleted": "Đã xóa khỏi bộ nhớ tạm"
   },
   "usage": {
@@ -305,8 +301,6 @@
     "streak_other": "Chuỗi {{count}} ngày",
     "streakTitle": "Chuỗi ngày",
     "best": "Kỷ lục {{count}}",
-    "less": "Ít",
-    "more": "Nhiều hơn",
     "moreActions": "Tùy chọn khác",
     "undoAiEdit": "Hoàn tác chỉnh sửa của AI",
     "redoAiEdit": "Làm lại chỉnh sửa của AI",
@@ -463,10 +457,6 @@
           "set": "Không thể đặt phím tắt: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Để tránh xung đột, hãy vào Cài đặt hệ thống → Bàn phím → Nhấn phím Fn/Quả địa cầu để → Không làm gì."
-      },
-      "aiTextCleanupEnglishOnly": "Các bản đọc chính tả không phải tiếng Anh sẽ được bỏ qua.",
       "showDockIcon": "Hiện trong Dock",
       "keepRunningOnClose": "Tiếp tục chạy khi đóng cửa sổ",
       "automaticUpdates": "Cập nhật tự động",
@@ -491,8 +481,7 @@
         "description": "Đọc thêm tên từ ảnh chụp màn hình, cho các ứng dụng không chia sẻ văn bản."
       },
       "realtimeScreenImage": {
-        "title": "Gửi ảnh cửa sổ đang mở",
-        "description": "Chỉ với GPT-Realtime-2.1."
+        "title": "Gửi ảnh cửa sổ đang mở"
       },
       "showTalkmateBar": "Luôn hiện TalkMate Bar",
       "barPosition": {
@@ -564,8 +553,7 @@
         "keep_playing": "Tiếp tục phát",
         "lower": "Giảm âm lượng",
         "muffle": "Làm dịu âm cao",
-        "mute": "Tắt tiếng",
-        "permission": "Cho phép ghi âm thanh hệ thống để giảm giọng hát và giữ tiếng trầm. Nếu không có quyền, TalkMate sẽ giảm âm lượng."
+        "mute": "Tắt tiếng"
       },
       "audioFeedback": {
         "label": "Phản hồi âm thanh"
@@ -601,62 +589,50 @@
         "view": "Xem",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Các mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Cohere Transcribe 2 và Cohere Transcribe 2 Nano của Cohere Labs. Được cấp phép theo Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Fluid Speech Pro của FluidVoice, xây dựng trên NVIDIA Parakeet TDT 0.6B v3 và Moondream Parakeet Ultra. Được cấp phép theo CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị (macOS)",
           "details": "Qwen3-ASR 1.7B của nhóm Qwen tại Alibaba Cloud. Được cấp phép theo Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Mô hình nhận dạng giọng nói trên thiết bị",
           "details": "Rumble 2 Flash của Reson8, bản tinh chỉnh từ Qwen3-ASR 0.6B. Được cấp phép theo Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "MiniDictate 01 của những người đóng góp cho MiniDictate, bản tinh chỉnh từ “S1-mini” của “Superwhisper”, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0 kèm điều khoản đặt tên của S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "S1-mini của Superwhisper, dựa trên Qwen3-0.6B. Được cấp phép theo Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Mô hình chỉnh sửa văn bản trên thiết bị",
           "details": "Emberon-2 của Promethic Labs, bản tinh chỉnh từ LFM2.5-350M của Liquid AI để chỉnh sửa văn bản đọc chính tả. Được cấp phép theo LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Công cụ nhận dạng giọng nói trên thiết bị (macOS)",
           "details": "Bản quyền thuộc về những người đóng góp cho FluidInference. Được cấp phép theo Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Môi trường chạy suy luận AI cục bộ",
           "details": "Bản quyền thuộc về những người đóng góp cho llama.cpp. Được cấp phép theo MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Mô hình phát hiện giọng nói",
           "details": "Bản quyền thuộc về Silero Team. Được cấp phép theo MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Môi trường chạy nhận dạng giọng nói cục bộ",
           "details": "Bản quyền thuộc về các tác giả transcribe.cpp. Được cấp phép theo MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "Phần mềm mã nguồn mở được TalkMate sử dụng",
           "details": "Bản quyền thuộc về CJ Pais và những người đóng góp. Được cấp phép theo MIT License.",
           "button": "Xem trên GitHub"
         },
@@ -671,6 +647,7 @@
       "notSet": "Nhấp để thêm phím tắt",
       "reset": "Đặt lại về mặc định",
       "doubleTap": "Nhấn đúp",
+      "toggleTalkmateBar": "Hiện hoặc ẩn TalkMate Bar",
       "pasteLastDictation": "Dán bản đọc chính tả gần nhất",
       "pasteLastClipboard": "Dán mục gần nhất trong bộ nhớ tạm",
       "copy": "Sao chép",
@@ -713,12 +690,10 @@
         "speechModel": "Mô hình giọng nói",
         "cleanupModel": "Mô hình chỉnh sửa",
         "effort": "Mức suy luận",
-        "geminiTiming": "Live giới hạn trong 10 phút.",
         "transcription": "Phiên âm",
         "verbatim": "Nguyên văn",
         "smart": "Thông minh",
         "delay": "Độ trễ văn bản trực tiếp",
-        "delayTip": "Cao hơn có thể chính xác hơn.",
         "minimal": "Tối thiểu",
         "low": "Thấp",
         "medium": "Trung bình",
@@ -757,7 +732,6 @@
       },
       "retires": "Ngừng hoạt động vào {{day}}. Sau đó bạn sẽ chuyển sang mô hình mới hơn.",
       "moreModels": "Thêm mô hình",
-      "moreModelsDetails": "Khám phá tất cả mô hình hiện có.",
       "pairedCleanup": "Không thể chỉnh sửa văn bản qua API của máy tính đã ghép đôi. TalkMate dùng mô hình cục bộ nếu đã cài đặt.",
       "onThisComputer": "Trên máy tính này",
       "fromYourSubscription": "Từ gói đăng ký của bạn",
@@ -1042,8 +1016,7 @@
   },
   "licence": {
     "licensed": "Đã kích hoạt",
-    "title": "Giấy phép cộng đồng",
-    "summary": "Miễn phí cho mục đích cá nhân và công việc tại các tổ chức ở mọi quy mô."
+    "title": "Giấy phép cộng đồng"
   },
   "windowControls": {
     "minimize": "Thu nhỏ",
@@ -1053,7 +1026,7 @@
   },
   "write": {
     "name": "Viết giúp tôi",
-    "duringDictation": "Bắt đầu nói, sau đó nhấn W trong khi đọc chính tả.",
+    "duringDictation": "Nhấn trong khi đọc chính tả.",
     "switchUnavailable": "Không thể dùng phím W. Bạn vẫn có thể tiếp tục đọc chính tả.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1067,8 +1040,8 @@
     "send": "Viết",
     "replace": "Thay thế",
     "notice": {
-      "needsModel": "Viết giúp tôi cần một mô hình AI làm theo hướng dẫn. Hãy chọn một mô hình cho Chỉnh sửa văn bản trong Cài đặt → Mô hình AI.",
-      "notReady": "Mô hình chỉnh sửa văn bản chưa sẵn sàng. Hãy kiểm tra trong Cài đặt → Mô hình AI.",
+      "needsModel": "Kết nối gói đăng ký hoặc thêm khóa API trong Cài đặt.",
+      "notReady": "Nhà cung cấp AI chưa sẵn sàng. Hãy thử lại.",
       "failed": "Không thực hiện được. Hãy thử lại.",
       "unclear": "Câu trả lời không rõ ràng nên không có gì thay đổi. Hãy thử lại.",
       "notHeard": "Không nghe được gì. Hãy nhấn phím tắt và thử lại.",
@@ -1083,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Văn bản trên màn hình trong Viết giúp tôi",
-        "description": "Cho phép Viết giúp tôi đọc văn bản trong cửa sổ, để câu trả lời khớp với cuộc trò chuyện."
+        "title": "Cho phép “Viết giúp tôi” đọc màn hình"
       }
     }
   }

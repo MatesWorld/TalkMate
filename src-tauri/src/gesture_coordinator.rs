@@ -60,6 +60,18 @@ impl WriteHold {
 }
 
 impl ActiveGesture {
+    // An editor hold records as a Write toggle. It still owns the
+    // original modifier until it is released or used for the bar.
+    fn holding_editor_prefix(&self) -> bool {
+        self.dictated_by.is_some()
+            && self.machine.is_pressed()
+            && self.machine.is_dictating()
+            && self
+                .hotkey
+                .parse::<handy_keys::Hotkey>()
+                .is_ok_and(|key| key.key.is_none())
+    }
+
     fn released_write_hold(&mut self, id: &str, at: Instant) -> bool {
         if !self.write_hold.as_ref().is_some_and(|h| h.release_id == id) {
             return false;
@@ -116,7 +128,7 @@ enum Command {
         at: Instant,
         binding_id: String,
         hotkey: String,
-        pressed: bool,
+        input: GestureInput,
         push_to_talk: bool,
         kind: TranscribeHotkeyKind,
     },
@@ -135,6 +147,7 @@ enum Command {
     FinishAndSend,
     StopPhrase(u64, Arc<StopPhraseWatch>),
     OtherKeyDown(Instant),
+    ToggleBar(Instant),
     ProcessingFinished(u64),
     RecordingFailed(u64),
     ClaimRetry(u64, tokio::sync::oneshot::Sender<RetryClaim>),
@@ -279,10 +292,11 @@ impl TranscriptionCoordinator {
                             at,
                             binding_id,
                             hotkey,
-                            pressed,
+                            input,
                             push_to_talk,
                             kind,
                         } => {
+                            let pressed = input != GestureInput::BindingReleased;
                             // Paused, or just resumed with a key still held.
                             if !crate::pause::accepts_input() {
                                 continue;
@@ -441,11 +455,6 @@ impl TranscriptionCoordinator {
                                 continue;
                             };
 
-                            let input = if pressed {
-                                GestureInput::BindingPressed
-                            } else {
-                                GestureInput::BindingReleased
-                            };
                             let was_latched = gesture.machine.is_latched();
                             let actions = gesture.machine.handle(input, at);
                             apply_actions(&app, gesture, actions);
@@ -610,7 +619,36 @@ impl TranscriptionCoordinator {
                                 finish(&app, gesture);
                             }
                         }
-                        Command::OtherKeyDown(at) => {
+                        key @ (Command::OtherKeyDown(at) | Command::ToggleBar(at)) => {
+                            if matches!(key, Command::ToggleBar(_)) {
+                                if !crate::pause::accepts_input() {
+                                    continue;
+                                }
+                                crate::shortcut::toggle_talkmate_bar(&app);
+                                // A spoken hold keeps recording. Otherwise B
+                                // interrupts its Option/Alt prefix just like
+                                // an ordinary keyboard shortcut.
+                                let editor = active
+                                    .as_ref()
+                                    .is_some_and(ActiveGesture::holding_editor_prefix);
+                                let held = active
+                                    .as_ref()
+                                    .is_some_and(|g| !is_hands_free(g) && g.machine.is_held());
+                                if (editor || held)
+                                    && app
+                                        .state::<Arc<AudioRecordingManager>>()
+                                        .current_recording()
+                                        .is_some_and(|live| crate::write::has_spoken(&live))
+                                {
+                                    continue;
+                                }
+                                if editor {
+                                    // Cancellation restores the typed request.
+                                    cancel(&app);
+                                    pending_release = None;
+                                    active = None;
+                                }
+                            }
                             practice_tap = None;
                             other_key_down(&mut active, &mut pending_release, at, |g, actions| {
                                 apply_actions(&app, g, actions)
@@ -647,11 +685,11 @@ impl TranscriptionCoordinator {
 
     /// CLI, signals and menu actions have no physical key-up.
     pub fn toggle(&self, binding_id: &str, source: &str) {
-        for pressed in [true, false] {
+        for input in [GestureInput::BindingPressed, GestureInput::BindingReleased] {
             self.send_input(
                 binding_id,
                 source,
-                pressed,
+                input,
                 false,
                 TranscribeHotkeyKind::Standard,
             );
@@ -662,7 +700,7 @@ impl TranscriptionCoordinator {
         &self,
         binding_id: &str,
         hotkey: &str,
-        is_pressed: bool,
+        input: GestureInput,
         push_to_talk: bool,
         kind: TranscribeHotkeyKind,
     ) {
@@ -672,7 +710,7 @@ impl TranscriptionCoordinator {
                 at: Instant::now(),
                 binding_id: binding_id.into(),
                 hotkey: hotkey.into(),
-                pressed: is_pressed,
+                input,
                 push_to_talk,
                 kind,
             })
@@ -752,6 +790,10 @@ impl TranscriptionCoordinator {
 
     pub fn notify_other_key_down(&self) {
         let _ = self.tx.send(Command::OtherKeyDown(Instant::now()));
+    }
+
+    pub fn toggle_bar(&self) {
+        let _ = self.tx.send(Command::ToggleBar(Instant::now()));
     }
 
     pub fn dictation_heard(&self, generation: u64) {
@@ -1143,7 +1185,7 @@ mod tests {
                     binding_id,
                     hotkey,
                     at,
-                    pressed,
+                    input,
                     push_to_talk,
                     ..
                 } = command
@@ -1155,7 +1197,7 @@ mod tests {
                     &mut active,
                     &mut pending,
                     gesture(&binding_id, &hotkey, TriggerMode::Toggle),
-                    pressed,
+                    input == GestureInput::BindingPressed,
                     at,
                 ));
             }
@@ -1221,6 +1263,29 @@ mod tests {
             out = actions
         });
         assert_eq!(out, [GestureAction::CancelDictation]);
+    }
+
+    #[test]
+    fn the_bar_chord_interrupts_push_to_talk_without_pasting_or_latching() {
+        let start = Instant::now();
+        let mut active = None;
+        let mut pending = None;
+        let hold = || gesture("push_to_talk", "alt_left", TriggerMode::Hold);
+        for delay in [0, 120] {
+            let at = start + Duration::from_millis(delay);
+            assert_eq!(
+                edge(&mut active, &mut pending, hold(), true, at),
+                [StartDictation]
+            );
+            let mut actions = Vec::new();
+            other_key_down(&mut active, &mut pending, at, |_, out| actions.extend(out));
+            assert_eq!(actions, [GestureAction::CancelDictation]);
+            assert!(edge(&mut active, &mut pending, hold(), false, at).is_empty());
+            deliver_release(&mut active, &mut pending, at + RELEASE_GRACE, |_, out| {
+                assert!(out.is_empty());
+            });
+            assert!(!active.as_ref().unwrap().machine.has_session());
+        }
     }
 
     #[test]
@@ -1524,6 +1589,46 @@ mod tests {
         request.dictated_by = Some(by.into());
         request.write_hold = ptt.then(|| WriteHold::new(None, hotkey, at));
         request
+    }
+
+    #[test]
+    fn an_editor_hold_starts_on_the_shared_modifier_and_finishes_on_release() {
+        let now = Instant::now();
+        for key in ["alt_left", "option"] {
+            let mut request = dictated("push_to_talk", key, true, now);
+            assert_eq!(
+                request
+                    .machine
+                    .handle(GestureInput::ChordPrefixPressed, now),
+                [StartDictation]
+            );
+            assert!(request.holding_editor_prefix());
+            assert!(request.released_write_hold(WRITE_ID, now + Duration::from_secs(1)));
+            request.machine.handle(
+                GestureInput::PipelineBusy(true),
+                now + Duration::from_secs(1),
+            );
+            assert!(!request.holding_editor_prefix());
+        }
+    }
+
+    #[test]
+    fn the_bar_chord_does_not_discard_a_hands_free_editor_request() {
+        use GestureInput::{BindingReleased, ChordPrefixPressed, OtherKeyDown};
+        let now = Instant::now();
+        let mut request = dictated("hands_free", "option", false, now);
+        assert_eq!(
+            request.machine.handle(ChordPrefixPressed, now),
+            [StartDictation]
+        );
+        assert!(request.holding_editor_prefix());
+        assert!(request.machine.handle(BindingReleased, now).is_empty());
+        assert!(!request.holding_editor_prefix());
+        assert!(request.machine.handle(ChordPrefixPressed, now).is_empty());
+        assert!(!request.holding_editor_prefix());
+        assert!(request.machine.handle(OtherKeyDown, now).is_empty());
+        assert!(request.machine.handle(BindingReleased, now).is_empty());
+        assert!(request.machine.is_dictating());
     }
 
     #[test]

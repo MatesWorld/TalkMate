@@ -12,6 +12,7 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
 import { AppToaster } from "./components/AppToaster";
+import { CopyToaster } from "./components/CopyToaster";
 import { TipLayer } from "./components/ui/TipLayer";
 import SecureInputWarning from "./components/SecureInputWarning";
 import PausedBanner from "./components/PausedBanner";
@@ -375,6 +376,7 @@ function App() {
   return (
     <>
       <AppToaster />
+      <CopyToaster />
       <TipLayer />
       {content}
     </>

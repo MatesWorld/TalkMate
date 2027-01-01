@@ -8,6 +8,7 @@
   --color-surface: var(--color-surface);
   --color-surface-raised: var(--color-surface-raised);
   --color-modal: var(--color-modal);
+  --color-surface-selected: var(--color-surface-selected);
   --color-surface-field: var(--color-surface-field);
   --color-surface-sunk: var(--color-surface-sunk);
   --color-surface-hover: var(--color-surface-hover);
@@ -96,6 +97,15 @@
   --text-stat--line-height: 1;
   --text-stat--letter-spacing: -0.015em;
   --text-stat--font-weight: 600;
+  /* A Pairing Code's digits, beside its QR code and on their own */
+  --text-code: 20px;
+  --text-code--line-height: 26px;
+  --text-code--letter-spacing: 0.1em;
+  --text-code--font-weight: 600;
+  --text-code-large: 38px;
+  --text-code-large--line-height: 48px;
+  --text-code-large--letter-spacing: 0.1em;
+  --text-code-large--font-weight: 600;
   --text-body-md: 15px;
   --text-body-md--line-height: 22px;
   --text-body-sm: 15px;

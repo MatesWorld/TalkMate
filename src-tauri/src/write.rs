@@ -482,6 +482,20 @@ impl State {
         self.editor.take()
     }
 
+    /// Forgets a result or a notice on screen. A newer request or the editor
+    /// stays.
+    fn discard_card(&mut self) -> bool {
+        let on_screen = matches!(
+            self.card,
+            Some(WriteCard::Result { .. } | WriteCard::Notice { .. })
+        );
+        if !on_screen || self.editor.is_some() {
+            return false;
+        }
+        self.discard();
+        true
+    }
+
     /// The editor, if `opened` is still the opening shown. Anything from an
     /// earlier opening (a late blur, a window that failed to open) must not
     /// close a newer one.
@@ -1046,6 +1060,17 @@ pub(crate) fn discard(app: &AppHandle) {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || hide_left_editor(&handle, pending));
     }
+}
+
+/// Forgets the result or notice on screen once its text is copied. False when
+/// a newer request or the editor has taken its place, which this leaves alone.
+pub(crate) fn discard_card(app: &AppHandle) -> bool {
+    let store = store(app);
+    if !store.lock().discard_card() {
+        return false;
+    }
+    crate::shortcut::set_write_keys(app, false);
+    true
 }
 
 /// The request typed in the editor that a dictation is being added to,
@@ -2759,6 +2784,37 @@ mod tests {
 
     fn said(marked: &str, words: &str) -> String {
         typed_at(marked).with_words(words).0
+    }
+
+    #[test]
+    fn a_copied_card_goes_but_a_newer_request_and_the_editor_stay() {
+        let result = || WriteCard::Result {
+            request: "reply".into(),
+            text: "Friday works.".into(),
+            action: WriteAction::Copy,
+            answer: false,
+        };
+        let mut state = State {
+            card: Some(result()),
+            ..State::default()
+        };
+        assert!(state.discard_card());
+        assert!(state.card.is_none());
+        assert!(!state.discard_card());
+        // The copy ended after a new request began to listen.
+        state.card = Some(WriteCard::Listening {
+            selection: false,
+            speaking: false,
+            adds_to: None,
+        });
+        let run = state.run;
+        assert!(!state.discard_card());
+        assert!(state.card.is_some() && state.run == run);
+        // Or after Edit request opened the editor.
+        state.card = Some(result());
+        state.editor = Some(editor(3, "reply", None));
+        assert!(!state.discard_card());
+        assert!(state.editor.is_some());
     }
 
     #[test]

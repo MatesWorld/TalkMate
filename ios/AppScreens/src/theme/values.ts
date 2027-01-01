@@ -36,6 +36,7 @@ export const colors = {
   shadowThumb: [ink(0.12), black(0.32)],
   barIdle: [ink(0.08), '#3a3535'],
   heatEmpty: [ink(0.05), '#2f2b2b'],
+  success: ['#1a8f34', '#4cc764'],
   warning: ['#dd5b00', '#ff9a4d'],
   error: ['#d4332f', '#ff7369'],
   textOnError: ['#ffffff', '#171414'],

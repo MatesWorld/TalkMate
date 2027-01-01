@@ -117,7 +117,6 @@
       "title": "Kopírovat přepis",
       "notPasted": "Sem se nepodařilo vložit",
       "copied": "Zkopírováno",
-      "copyFailed": "Nepodařilo se zkopírovat",
       "saveToNotes": "Uložit do poznámek",
       "saveFailed": "Nepodařilo se uložit"
     },
@@ -889,13 +888,18 @@
       "removeDevice": "Odebrat zařízení",
       "transcribe": "Přepisovat pro {{device}}",
       "copy": "Kopírovat kód",
-      "scan": "Otevřete TalkMate → Nastavení → Zařízení",
       "add": {
         "show": "Zobrazit kód",
         "showHint": "Pro iPhone nebo jiný počítač",
-        "enter": "Zadat kód",
         "enterHint": "Zobrazený na jiném počítači",
-        "bothOn": "Síťový přístup musí být zapnutý na obou zařízeních."
+        "bothOn": "Síťový přístup musí být zapnutý na obou zařízeních.",
+        "which": "Zařízení k přidání",
+        "phone": "iPhone nebo iPad",
+        "computer": "Počítač",
+        "scan": "Naskenujte v <b>Settings → Devices</b>\nv TalkMate na iPhonu nebo iPadu",
+        "orEnter": "nebo zadejte",
+        "type": "Na druhém počítači otevřete <b>Nastavení → Zařízení</b>,\nvyberte <b>Přidat zařízení</b> a zadejte tento kód",
+        "enterInstead": "Místo toho zadat kód"
       },
       "show": {
         "title": "Spárovat zařízení",

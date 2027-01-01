@@ -25,7 +25,7 @@ _Avoid_: keyboard shortcut
 The setting that turns spoken punctuation, line breaks and numbers into text, with no AI: "comma" becomes ",", "new line" a line break, "twenty five" "25". Off by default.
 
 **Copy Fallback Modal**:
-The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
+The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes. Once either is done, the panel closes and a toast in its place says so.
 
 **Partial paste**:
 A paste of a dictation with **Screenshots** that stopped part way, because the app stopped reading the clipboard or focus moved. The **Copy Fallback Modal** then offers the whole dictation again. A partial paste never sends.
@@ -39,7 +39,7 @@ The owner's secret for a **ServeMate**: what the owner's own programs send to us
 _Avoid_: password
 
 **Pairing Code**:
-A one-time code that works for two minutes. Turn on **Network access** in Settings › Devices on the computer and choose **Add device**. A phone or tablet can scan the QR code or enter the six digits. Computers use the digits.
+A one-time code that works for two minutes. Turn on **Network access** in Settings › Devices on the computer and choose **Add device**. **iPhone or iPad** shows a QR code to scan, with the six digits under it. **Computer** shows the digits alone.
 _Avoid_: PIN, invite
 
 **Device Key**:

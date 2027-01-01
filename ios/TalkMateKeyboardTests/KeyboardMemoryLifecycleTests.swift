@@ -437,7 +437,7 @@ struct KeyboardShortcutTests {
         model.copy(item)
         #expect(copied == [shortcut.replacement])
         #expect(inserted.isEmpty)
-        #expect(model.notice?.text == "Copied")
+        #expect(model.notice?.text == "Copied" && model.notice?.done == true)
         #expect(model.page == .shortcuts)
         model.tap(item)
         #expect(inserted == [.init(text: shortcut.replacement, verbatim: false)])

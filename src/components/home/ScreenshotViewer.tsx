@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { type as osType } from "@tauri-apps/plugin-os";
-import { toast } from "@ui-sdk/react/toast";
 import { commands, type Screenshot } from "@/bindings";
 import {
   screenshotSrc,
   splitMarkers,
   useScreenshotDrag,
 } from "@/lib/screenshots";
+import { unwrapCommand } from "@/lib/commandResult";
+import { copyWithToast } from "@/lib/copyToast";
 import { ChevronRightIcon } from "../icons/sf";
 import { Dialog } from "../ui/Dialog";
 import { PrimaryButton } from "../shared/dialogChrome";
@@ -147,9 +148,9 @@ export function ScreenshotViewer({
   };
   const copy = async () => {
     if (!shot) return;
-    const result = await commands.copyScreenshot(shot.id).catch(() => null);
-    if (result?.status === "ok") toast.success(t("talkmateUi.fallback.copied"));
-    else toast.error(t("talkmateUi.fallback.copyFailed"));
+    await copyWithToast(() =>
+      commands.copyScreenshot(shot.id).then(unwrapCommand),
+    );
   };
   const keys = useRef({ go, copy });
   keys.current = { go, copy };

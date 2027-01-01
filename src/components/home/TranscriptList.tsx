@@ -3,7 +3,6 @@ import { fieldChrome } from "../shared/dialogChrome";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  CheckmarkIcon,
   DocOnDocIcon,
   MagnifyingGlassIcon,
   MicNavIcon,
@@ -28,6 +27,7 @@ import {
   MenuTrigger,
 } from "../ui/Menu";
 import { copyDictation } from "@/lib/screenshots";
+import { copyWithToast } from "@/lib/copyToast";
 import {
   MarkedText,
   ScreenshotStack,
@@ -180,7 +180,6 @@ const TranscriptRow = memo(function TranscriptRow({
   actions: React.RefObject<RowActions>;
 }) {
   const { t, i18n } = useTranslation();
-  const [copied, setCopied] = useState(false);
   // The screenshot shown large, while the viewer is open.
   const [viewing, setViewing] = useState<number | null>(null);
   const shots = entry.screenshots ?? [];
@@ -191,16 +190,7 @@ const TranscriptRow = memo(function TranscriptRow({
   const text = rawShown ? entry.transcription_text : cleaned;
   const time = timeFormatter.format(new Date(entry.timestamp * 1000));
 
-  const copy = async () => {
-    if (!text.trim() && !shots.length) return;
-    try {
-      await copyDictation(text, shots);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error("Failed to copy to clipboard:", error);
-    }
-  };
+  const copy = () => void copyWithToast(() => copyDictation(text, shots));
 
   const saveToNotes = async () => {
     const result = await commands
@@ -286,7 +276,7 @@ const TranscriptRow = memo(function TranscriptRow({
           disabled={!text.trim() && !shots.length}
           onClick={copy}
         >
-          {copied ? <CheckmarkIcon size={15} /> : <DocOnDocIcon />}
+          <DocOnDocIcon />
         </QuietIconButton>
         <TranscriptActionsMenu>
           {entry.file_name && (

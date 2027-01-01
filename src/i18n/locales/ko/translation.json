@@ -113,7 +113,6 @@
       "title": "받아쓰기 복사",
       "notPasted": "여기에 붙여넣을 수 없습니다",
       "copied": "복사됨",
-      "copyFailed": "복사할 수 없습니다",
       "saveToNotes": "메모에 저장",
       "saveFailed": "저장할 수 없습니다"
     },
@@ -869,13 +868,18 @@
       "removeDevice": "기기 제거",
       "transcribe": "이 {{device}}의 음성 받아쓰기",
       "copy": "코드 복사",
-      "scan": "TalkMate → 설정 → 기기를 여세요",
       "add": {
         "show": "코드 표시",
         "showHint": "iPhone이나 다른 컴퓨터용",
-        "enter": "코드 입력",
         "enterHint": "다른 컴퓨터에 표시된 코드",
-        "bothOn": "두 기기 모두 네트워크 접근이 켜져 있어야 합니다."
+        "bothOn": "두 기기 모두 네트워크 접근이 켜져 있어야 합니다.",
+        "which": "추가할 기기",
+        "phone": "iPhone 또는 iPad",
+        "computer": "컴퓨터",
+        "scan": "iPhone 또는 iPad의 TalkMate에서\n<b>Settings → Devices</b>를 열어 스캔하세요",
+        "orEnter": "또는 입력",
+        "type": "다른 컴퓨터에서 <b>설정 → 기기</b>를 열고\n<b>기기 추가</b>를 선택해 이 코드를 입력하세요",
+        "enterInstead": "대신 코드 입력"
       },
       "show": {
         "title": "기기 페어링",

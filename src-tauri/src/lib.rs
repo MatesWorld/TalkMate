@@ -547,6 +547,7 @@ pub fn run(cli_args: CliArgs) {
             commands::set_bar_toast_shown,
             commands::open_new_voice_shortcut,
             commands::dismiss_overlay_presentation,
+            commands::show_result_toast,
             commands::arm_failure_toast_shortcut,
             staged_update::stage_update,
             staged_update::discard_update,

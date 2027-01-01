@@ -117,7 +117,6 @@
       "title": "Kopiuj transkrypcję",
       "notPasted": "Nie udało się tu wkleić",
       "copied": "Skopiowano",
-      "copyFailed": "Nie udało się skopiować",
       "saveToNotes": "Zapisz w Notatkach",
       "saveFailed": "Nie udało się zapisać"
     },
@@ -889,13 +888,18 @@
       "removeDevice": "Usuń urządzenie",
       "transcribe": "Transkrybuj dla urządzenia {{device}}",
       "copy": "Kopiuj kod",
-      "scan": "Otwórz TalkMate → Ustawienia → Urządzenia",
       "add": {
         "show": "Pokaż kod",
         "showHint": "Dla iPhone’a lub innego komputera",
-        "enter": "Wpisz kod",
         "enterHint": "Widoczny na innym komputerze",
-        "bothOn": "Dostęp sieciowy musi być włączony na obu urządzeniach."
+        "bothOn": "Dostęp sieciowy musi być włączony na obu urządzeniach.",
+        "which": "Urządzenie do dodania",
+        "phone": "iPhone lub iPad",
+        "computer": "Komputer",
+        "scan": "Zeskanuj z <b>Settings → Devices</b>\nw TalkMate na iPhonie lub iPadzie",
+        "orEnter": "lub wpisz",
+        "type": "Na drugim komputerze otwórz <b>Ustawienia → Urządzenia</b>,\nwybierz <b>Dodaj urządzenie</b> i wpisz ten kod",
+        "enterInstead": "Wpisz kod zamiast tego"
       },
       "show": {
         "title": "Sparuj urządzenie",

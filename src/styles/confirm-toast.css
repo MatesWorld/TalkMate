@@ -1,0 +1,57 @@
+/* The toast that says a copy or a save is done, or that a copy failed
+   (ConfirmToast.tsx). Shared by the floating cards and the app. */
+.confirm-toast {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 60px);
+  height: 40px;
+  padding: 0;
+  padding-inline: 14px 17px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-modal);
+  box-shadow: var(--shadow-lifted);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.confirm-toast svg {
+  flex: none;
+}
+.confirm-toast span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.confirm-toast.failure {
+  padding-inline-end: 5px;
+}
+.confirm-toast.failure svg {
+  color: var(--color-error);
+}
+.confirm-toast button {
+  flex: none;
+  box-sizing: border-box;
+  height: 28px;
+  margin: 0;
+  margin-inline-start: 9px;
+  padding: 0 11px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.confirm-toast button:hover {
+  background: var(--color-surface-hover-tile);
+}
+.confirm-toast button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

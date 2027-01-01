@@ -1128,8 +1128,8 @@ struct ActionRow: View {
     }
 }
 
-/// The keyboard's page: whether it is set up, with the steps when it isn't, then its switches in
-/// Apple's order, grouped, and Labs.
+/// The keyboard's page: the setup steps until it is set up, Paste without asking until iOS
+/// allows it, then its switches in Apple's order, grouped, and Labs.
 struct KeyboardSettingsView: View {
     @State private var showsPasteGuide = false
     @AppStorage(KeyboardSetting.autocorrect.key, store: KeyboardPreferences.store) private var autocorrect = true

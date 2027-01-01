@@ -386,7 +386,7 @@ export const Keyboard = z.object({
   ),
   hapticStrength: z.string(),
   hapticStrengthOptions: z.array(Option),
-  adaptiveTouch: z.object({ on: z.boolean(), status: z.string() }),
+  adaptiveTouch: z.object({ on: z.boolean() }),
   wholeLine: WholeLine,
 });
 

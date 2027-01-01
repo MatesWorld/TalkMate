@@ -13,11 +13,16 @@ import { useUpdateStatus } from "./updateStatus";
  * only once an update is ready.
  */
 export const UpdateButton: React.FC = () => {
-  const { t } = useTranslation();
-  const { status, press } = useUpdateStatus();
   const automatic = useSettingsStore(
     (state) => state.settings?.update_checks_enabled ?? false,
   );
+  const ready = useUpdateStatus(({ status }) => status.kind === "ready");
+  return automatic && !ready ? null : <Button />;
+};
+
+const Button: React.FC = () => {
+  const { t } = useTranslation();
+  const { status, press } = useUpdateStatus();
 
   // A check can finish within a blink, so the spin always completes its turn.
   // Without motion there is no turn to wait for.
@@ -43,8 +48,6 @@ export const UpdateButton: React.FC = () => {
   const canPress =
     !showsCheck && (status.kind === "idle" || status.kind === "ready");
   const hasUpdate = !showsCheck && status.kind !== "idle";
-
-  if (automatic && status.kind !== "ready") return null;
 
   return (
     <button

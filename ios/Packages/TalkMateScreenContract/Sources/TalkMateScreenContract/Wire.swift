@@ -647,8 +647,7 @@ public enum Wire {
 
     public struct AdaptiveTouch: Value {
         public var on: Bool
-        public var status: String
-        public init(on: Bool, status: String) { (self.on, self.status) = (on, status) }
+        public init(on: Bool) { self.on = on }
     }
 
     public enum WholeLineState: String, Value { case unsupported, notDownloaded, downloading, preparing, ready, failed }

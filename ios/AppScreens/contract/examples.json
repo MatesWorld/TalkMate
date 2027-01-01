@@ -1203,8 +1203,7 @@
             }
           ],
           "adaptiveTouch": {
-            "on": true,
-            "status": "Learning 120 of 300"
+            "on": true
           },
           "wholeLine": {
             "on": true,
@@ -2290,8 +2289,7 @@
           }
         ],
         "adaptiveTouch": {
-          "on": true,
-          "status": "Learning 120 of 300"
+          "on": true
         },
         "wholeLine": {
           "on": true,

@@ -95,7 +95,7 @@ final class KeyboardHandler {
                              pastesWithoutAsking: KeyboardPreferences.clipboard.pastesWithoutAsking, groups: groups,
                              hapticStrength: KeyHapticStrength.current.rawValue,
                              hapticStrengthOptions: KeyHapticStrength.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
-                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled, status: AdaptiveTouchSettings.status),
+                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled),
                              wholeLine: wholeLine())
     }
 

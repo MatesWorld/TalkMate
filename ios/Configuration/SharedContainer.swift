@@ -176,8 +176,6 @@ enum AdaptiveTouchSettings {
     static let enabledKey = "adaptiveTouch.enabled"
     static let enabledByDefault = true
     private static let resetKey = "adaptiveTouch.resetAt"
-    private static let tapsKey = "adaptiveTouch.summary.taps"
-    private static let activeKey = "adaptiveTouch.summary.active"
 
     static var isEnabled: Bool {
         KeyboardPreferences.store?.object(forKey: enabledKey) as? Bool ?? enabledByDefault
@@ -186,36 +184,9 @@ enum AdaptiveTouchSettings {
     /// When Reset touch learning last ran: a keyboard holding older averages drops them.
     static var resetAt: TimeInterval { KeyboardPreferences.store?.double(forKey: resetKey) ?? 0 }
 
-    /// What the keyboard last reported, for Settings: the most taps learned on one keyboard, and
-    /// whether personal centres are in use. Counts only.
-    static var summary: (taps: Int, active: Bool)? {
-        get {
-            guard let store = KeyboardPreferences.store, store.object(forKey: tapsKey) != nil else { return nil }
-            return (store.integer(forKey: tapsKey), store.bool(forKey: activeKey))
-        }
-        set {
-            if let newValue {
-                KeyboardPreferences.store?.set(newValue.taps, forKey: tapsKey)
-                KeyboardPreferences.store?.set(newValue.active, forKey: activeKey)
-            } else {
-                KeyboardPreferences.store?.removeObject(forKey: tapsKey)
-                KeyboardPreferences.store?.removeObject(forKey: activeKey)
-            }
-        }
-    }
-
     /// Reset touch learning: every keyboard forgets what it learned, at once if it is running.
     static func requestReset() {
         KeyboardPreferences.store?.set(max(Date().timeIntervalSince1970, resetAt + 0.001), forKey: resetKey)
-        summary = nil
-    }
-
-    /// What Settings says under the switch: without Full Access the keyboard keeps what it
-    /// learns only until it closes.
-    static var status: String {
-        guard KeyboardPreferences.keyboardReady else { return "Session only" }
-        guard let summary else { return "Learning 0 of \(AdaptiveTouchModel.activeTaps)" }
-        return summary.active ? "Active" : "Learning \(min(summary.taps, AdaptiveTouchModel.activeTaps)) of \(AdaptiveTouchModel.activeTaps)"
     }
 }
 

@@ -1,5 +1,5 @@
-// Settings › Keyboard: whether it is set up, with the steps when it isn't, then its switches
-// in Apple's order, grouped, and Labs.
+// Settings › Keyboard: the setup steps until it is set up, Paste without asking until iOS
+// allows it, then its switches in Apple's order, grouped, and Labs.
 import { StyleSheet, View } from 'react-native';
 
 import type { Keyboard as KeyboardState, WholeLine } from '../../../contract/bridge';

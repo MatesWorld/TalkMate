@@ -216,6 +216,39 @@ test("Settings update button checks by hand only with automatic updates off, and
   await expect(dialog).toBeVisible();
 });
 
+test("an update found in the background shows its button only once it is ready", async ({
+  page,
+}) => {
+  await mountUpdater(page, { settings: true });
+  // Every label the button has had, so a moment of another one is caught.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as any).updateLabels = seen;
+    new MutationObserver(() => {
+      for (const button of document.querySelectorAll("button[data-tip]"))
+        seen.add(button.getAttribute("data-tip")!);
+    }).observe(document.body, { childList: true, subtree: true });
+    (window as any).updaterTest.available = true;
+    (window as any).updaterTest.delayDownload = true;
+    (window as any).updaterTest.dailyCheck();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => typeof (window as any).updaterTest.finishDownload),
+    )
+    .toBe("function");
+  await page.evaluate(() => (window as any).updaterTest.finishDownload());
+  await expect(
+    page.getByRole("button", { name: "TalkMate 1.0.12 is ready to install." }),
+  ).toBeVisible();
+  const labels: string[] = await page.evaluate(() => [
+    ...(window as any).updateLabels,
+  ]);
+  expect(
+    labels.filter((label) => /check|prepar|up to date/i.test(label)),
+  ).toEqual([]);
+});
+
 test(
   "five clicks on the sidebar version reveal the preview code",
   { tag: "@webkit" },

@@ -23,7 +23,8 @@ name: "Desktop Preview"
 # it. Authenticode must come before the update signature, which covers
 # the finished file.
 #
-# Each environment allows only the main branch and holds only its own secrets:
+# These environments allow only main, without required reviewers. Only
+# desktop-public-approval requires owner review, for promotion and rollback.
 #
 #   desktop-signing   APPLE_CERTIFICATE (Developer ID .p12, base64),
 #                     APPLE_CERTIFICATE_PASSWORD, APPLE_API_KEY (the .p8's

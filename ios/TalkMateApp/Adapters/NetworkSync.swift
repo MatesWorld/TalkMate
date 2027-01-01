@@ -144,6 +144,11 @@ final class NetworkSync: ObservableObject {
         sleeper?.cancel()
     }
 
+    /// iOS is short of memory. The next sync reads everything again.
+    func freeMemory() {
+        Task { await store?.forgetVersions() }
+    }
+
     private func sleep(until date: Date) async {
         let sleeper = Task { _ = try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow))) }
         self.sleeper = sleeper
@@ -285,7 +290,7 @@ final class NetworkSync: ObservableObject {
 
     #if !TALKMATE_KEYBOARD
     static func pastedDigits() -> String {
-        let digits = (UIPasteboard.general.string ?? "").filter { !$0.isWhitespace && $0 != "-" }
+        let digits = (KeyboardPreferences.clipboard.readString() ?? "").filter { !$0.isWhitespace && $0 != "-" }
         guard digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return "" }
         return digits
     }
@@ -491,6 +496,9 @@ final class NetworkSync: ObservableObject {
             if state == .waiting { delay = Self.changeDelay }
             if state == .offline { delay = min(delay, Self.retryDelay) }
         }
+        // A list no computer takes any more is not kept in memory.
+        let taking = computers.filter { states[$0.id] != .removed }
+        await store.forgetVersions(except: Set(taking.flatMap { choices($0).sharedKinds }))
         return delay
     }
 

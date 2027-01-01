@@ -213,16 +213,12 @@
     "writeForMe": "Für mich schreiben …"
   },
   "talkmateBar": {
-    "hold": "{{key}} halten zum Diktieren",
-    "press": "{{key}} drücken zum Diktieren",
-    "doubleTap": "{{key}} doppelt tippen zum Diktieren",
-    "dictate": "Diktieren",
     "addVoiceShortcut": "Kürzel hinzufügen",
     "voiceShortcuts": "Kürzel",
+    "recent": "Zuletzt",
     "recentDictations": "Letzte Diktate",
-    "noRecentDictations": "Noch keine Diktate",
+    "noRecent": "Noch keine Einträge",
     "clipboard": "Zwischenablage",
-    "noClipboard": "Noch nichts kopiert",
     "clipboardDeleted": "Aus der Zwischenablage gelöscht"
   },
   "usage": {
@@ -305,8 +301,6 @@
     "streak_other": "{{count}} Tage in Folge",
     "streakTitle": "Tage in Folge",
     "best": "Rekord: {{count}}",
-    "less": "Weniger",
-    "more": "Mehr",
     "moreActions": "Weitere Optionen",
     "undoAiEdit": "KI-Änderungen widerrufen",
     "redoAiEdit": "KI-Änderungen wiederholen",
@@ -463,10 +457,6 @@
           "set": "Tastenkürzel konnte nicht gesetzt werden: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Um Konflikte zu vermeiden, stelle unter Systemeinstellungen → Tastatur die Option für das Drücken der Fn-/Globustaste auf „Keine Aktion“."
-      },
-      "aiTextCleanupEnglishOnly": "Überspringt Diktate, die nicht auf Englisch sind.",
       "showDockIcon": "Im Dock anzeigen",
       "keepRunningOnClose": "Nach dem Schließen weiter ausführen",
       "automaticUpdates": "Automatische Updates",
@@ -491,8 +481,7 @@
         "description": "Namen auch aus einem Bildschirmfoto lesen, für Apps, die ihren Text nicht teilen."
       },
       "realtimeScreenImage": {
-        "title": "Bild des aktiven Fensters senden",
-        "description": "Nur mit GPT-Realtime-2.1."
+        "title": "Bild des aktiven Fensters senden"
       },
       "showTalkmateBar": "TalkMate Bar immer anzeigen",
       "barPosition": {
@@ -564,8 +553,7 @@
         "keep_playing": "Weiterspielen",
         "lower": "Leiser",
         "muffle": "Abdämpfen",
-        "mute": "Stummschalten",
-        "permission": "Erlaube die Systemaudioaufnahme, um den Gesang zu dämpfen und den Bass zu erhalten. Ohne Zugriff senkt TalkMate die Lautstärke."
+        "mute": "Stummschalten"
       },
       "audioFeedback": {
         "label": "Audio-Feedback"
@@ -601,62 +589,50 @@
         "view": "Anzeigen",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Lokale Spracherkennungsmodelle",
           "details": "Cohere Transcribe 2 und Cohere Transcribe 2 Nano von Cohere Labs. Lizenziert unter der Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Lokales Spracherkennungsmodell",
           "details": "Fluid Speech Pro von FluidVoice, basierend auf NVIDIA Parakeet TDT 0.6B v3 und Moondream Parakeet Ultra. Lizenziert unter CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Lokales Spracherkennungsmodell (macOS)",
           "details": "Qwen3-ASR 1.7B vom Qwen-Team bei Alibaba Cloud. Lizenziert unter der Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Lokales Spracherkennungsmodell",
           "details": "Rumble 2 Flash von Reson8, ein Fine-Tune von Qwen3-ASR 0.6B. Lizenziert unter der Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Lokales Cleanup-Modell",
           "details": "MiniDictate 01 von den MiniDictate-Mitwirkenden, ein Fine-Tune von „S1-mini“ von „Superwhisper“, basierend auf Qwen3-0.6B. Lizenziert unter der Apache License 2.0 mit der Namensklausel von S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Lokales Cleanup-Modell",
           "details": "S1-mini von Superwhisper, basierend auf Qwen3-0.6B. Lizenziert unter der Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Lokales Cleanup-Modell",
           "details": "Emberon-2 von Promethic Labs, ein Fine-Tune von LFM2.5-350M von Liquid AI für die Diktatbereinigung. Lizenziert unter der LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Lokale Spracherkennungs-Engine (macOS)",
           "details": "Copyright FluidInference-Mitwirkende. Lizenziert unter der Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Lokale Laufzeitumgebung für KI-Inferenz",
           "details": "Copyright llama.cpp-Mitwirkende. Lizenziert unter der MIT-Lizenz."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modell zur Erkennung von Sprachaktivität",
           "details": "Copyright Silero Team. Lizenziert unter der MIT-Lizenz."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Lokale Laufzeitumgebung für Spracherkennung",
           "details": "Copyright die transcribe.cpp-Autoren. Lizenziert unter der MIT-Lizenz."
         },
         "handy": {
           "title": "Handy",
-          "description": "Open-Source-Software, die TalkMate verwendet",
           "details": "Copyright CJ Pais und Mitwirkende. Lizenziert unter der MIT-Lizenz.",
           "button": "Auf GitHub ansehen"
         },
@@ -671,6 +647,7 @@
       "notSet": "Klicken, um ein Tastenkürzel hinzuzufügen",
       "reset": "Auf Standard zurücksetzen",
       "doubleTap": "Doppelt tippen",
+      "toggleTalkmateBar": "TalkMate Bar ein- oder ausblenden",
       "pasteLastDictation": "Letztes Diktat einfügen",
       "pasteLastClipboard": "Letzten Zwischenablage-Eintrag einfügen",
       "copy": "Kopieren",
@@ -713,12 +690,10 @@
         "speechModel": "Sprachmodell",
         "cleanupModel": "Cleanup-Modell",
         "effort": "Aufwand",
-        "geminiTiming": "Live ist auf 10 Minuten begrenzt.",
         "transcription": "Transkription",
         "verbatim": "Wörtlich",
         "smart": "Smart",
         "delay": "Live-Text-Verzögerung",
-        "delayTip": "Höher kann genauer sein.",
         "minimal": "Minimal",
         "low": "Niedrig",
         "medium": "Mittel",
@@ -757,7 +732,6 @@
       },
       "retires": "Wird am {{day}} eingestellt. Danach wechselst du zu einem neueren Modell.",
       "moreModels": "Weitere Modelle",
-      "moreModelsDetails": "Entdecke alle verfügbaren Modelle.",
       "pairedCleanup": "Die Bereinigung über die API des gekoppelten Computers ist nicht verfügbar. TalkMate nutzt ein lokales Modell, falls eines installiert ist.",
       "onThisComputer": "Auf diesem Computer",
       "fromYourSubscription": "Aus deinem Abo",
@@ -1042,8 +1016,7 @@
   },
   "licence": {
     "licensed": "Lizenziert",
-    "title": "Community-Lizenz",
-    "summary": "Kostenlos für die private und berufliche Nutzung in Organisationen jeder Größe."
+    "title": "Community-Lizenz"
   },
   "windowControls": {
     "minimize": "Minimieren",
@@ -1053,7 +1026,7 @@
   },
   "write": {
     "name": "Für mich schreiben",
-    "duringDictation": "Sprich los und drücke dann beim Diktieren W.",
+    "duringDictation": "Beim Diktieren drücken.",
     "switchUnavailable": "W ist nicht verfügbar. Das Diktat läuft weiter.",
     "quoted": "„{{text}}“",
     "placeholder": {
@@ -1067,8 +1040,8 @@
     "send": "Schreiben",
     "replace": "Ersetzen",
     "notice": {
-      "needsModel": "„Für mich schreiben“ braucht ein KI-Modell, das Anweisungen befolgt. Wähle eines für Cleanup unter Einstellungen → KI-Modelle.",
-      "notReady": "Das Cleanup-Modell ist nicht bereit. Prüfe es unter Einstellungen → KI-Modelle.",
+      "needsModel": "Verbinde in den Einstellungen ein Abo oder füge einen API-Schlüssel hinzu.",
+      "notReady": "Dein KI-Anbieter ist noch nicht bereit. Versuche es erneut.",
       "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
       "unclear": "Die Antwort war nicht eindeutig, deshalb wurde nichts geändert. Versuch es noch einmal.",
       "notHeard": "Das war nicht zu verstehen. Drücke das Tastenkürzel und versuche es noch einmal.",
@@ -1083,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Bildschirmtext in „Für mich schreiben“",
-        "description": "„Für mich schreiben“ darf den Text im Fenster lesen, damit Antworten zum Gespräch passen."
+        "title": "„Für mich schreiben“ darf den Bildschirm lesen"
       }
     }
   }

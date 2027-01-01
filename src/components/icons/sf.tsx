@@ -38,7 +38,6 @@ export const CheckmarkIcon = createIcon(glyphs.checkmark, 16);
 export const FallbackXmarkIcon = createIcon(glyphs.dismiss, 11);
 export const FallbackCheckmarkIcon = createIcon(glyphs.checkmark, 12);
 export const InfoCircleIcon = createIcon(glyphs.info, 16);
-export const InfoSmallIcon = createIcon(glyphs.info, 14);
 export const PlusIcon = createIcon(glyphs.add, 16);
 export const ArrowRightIcon = createIcon(glyphs.arrowRight, 16);
 export const ArrowLeftIcon = createIcon(glyphs.arrowLeft, 16);

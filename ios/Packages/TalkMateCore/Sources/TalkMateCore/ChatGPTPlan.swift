@@ -63,15 +63,16 @@ public enum ChatGPTPlan {
         return listed.filter { $0["visibility"] as? String == "list" }.prefix(64).compactMap { model -> APIModel? in
             guard let slug = model["slug"] as? String, (1...128).contains(slug.utf8.count) else { return nil }
             let name = (model["display_name"] as? String).flatMap { (1...128).contains($0.utf8.count) ? $0 : nil }
-            return APIModel(slug, name ?? slug)
+            return APIModel(slug, name ?? slug, fast: model["fast"] as? Bool ?? false)
         }
     }
 
     /// One AI Text Cleanup turn, as this route takes it: nothing stored, the answer as a stream,
     /// the input as a list, and none of the fields it refuses.
-    static func cleanup(model: String, instructions: String, input: String, token: String, reasoning: Bool) -> APIRequest {
+    static func cleanup(model: String, instructions: String, input: String, token: String, reasoning: Bool, fast: Bool = false) -> APIRequest {
         var body: [String: Any] = ["model": model, "instructions": instructions,
                                    "input": [["role": "user", "content": input]], "store": false, "stream": true]
+        if fast { body["service_tier"] = "fast" }
         if reasoning { body["reasoning"] = ["effort": "low"] }
         return APIRequest(url: responses,
                           headers: ["Authorization": "Bearer \(token)", "Content-Type": "application/json", "Accept": "text/event-stream"],
@@ -181,6 +182,10 @@ public enum ChatGPTReply {
 
     static func rejection(code: String?, param: String?, status: Int?) -> ChatGPTRejection {
         switch code {
+        case "model_not_found", "model_not_available", "model_unavailable", "unsupported_model":
+            if status == nil || status == 400 || status == 403 || status == 404 || status == 503 {
+                return .init(.failed, unsupported: "model")
+            }
         case "subscription_sharing_user_not_eligible": return .init(.notEligible)
         case "subscription_sharing_usage_limit_exceeded": return .init(.usageLimit)
         case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable": return .init(.unavailable)
@@ -219,11 +224,13 @@ public enum ChatGPTReply {
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ChatGPTRejection(.failed) }
                 return (text, CloudTokens.reported(.openai, reply: response))
             case "response.failed":
+                guard written.isEmpty else { throw ChatGPTRejection(.failed) }
                 let error = (event["response"] as? [String: Any])?["error"] as? [String: Any]
                 throw rejection(code: error?["code"] as? String, param: error?["param"] as? String, status: nil)
             case "response.incomplete":
                 throw ChatGPTRejection(.failed)
             case "error":
+                guard written.isEmpty else { throw ChatGPTRejection(.failed) }
                 let error = event["error"] as? [String: Any] ?? event
                 throw rejection(code: error["code"] as? String, param: error["param"] as? String, status: nil)
             default:
@@ -413,21 +420,34 @@ public struct ChatGPTClient {
         return session
     }
 
-    /// The model's answer to `input` under `instructions`. A token OpenAI turns down is renewed
-    /// and tried once more; so is a request without the one field outside OpenAI's example, should
-    /// it be refused. Nothing else is asked twice.
     public func respond(model: String, instructions: String, input: String) throws -> (text: String, usage: CloudTokens?) {
+        let reply = try respond(models: [APIModel(model, model)], instructions: instructions, input: input)
+        return (reply.text, reply.usage)
+    }
+
+    /// Retry only an explicit refusal of a model or parameter, never a lost reply.
+    public func respond(models: [APIModel], instructions: String, input: String) throws -> (model: String, text: String, usage: CloudTokens?) {
+        guard var model = models.first else { throw ChatGPTFailure.failed }
+        var alternative = models.dropFirst().first
+        var fast = model.fast
         var current = try session()
         var (reasoning, renewed) = (true, false)
         while true {
-            let (body, status) = try send(ChatGPTPlan.cleanup(model: model, instructions: instructions, input: input,
-                                                              token: current.accessToken, reasoning: reasoning))
+            let (body, status) = try send(ChatGPTPlan.cleanup(model: model.id, instructions: instructions, input: input,
+                                                              token: current.accessToken, reasoning: reasoning, fast: fast))
             do {
-                return try ChatGPTReply.text(status: status, body: body)
+                let reply = try ChatGPTReply.text(status: status, body: body)
+                return (model.id, reply.text, reply.usage)
             } catch let rejection as ChatGPTRejection {
                 if rejection.unauthorized, !renewed {
                     renewed = true
                     current = try session(inPlaceOf: current)
+                } else if fast, rejection.unsupported == "service_tier" {
+                    fast = false
+                } else if rejection.unsupported == "model", let next = alternative {
+                    model = next
+                    fast = next.fast
+                    alternative = nil
                 } else if reasoning, rejection.unsupported?.hasPrefix("reasoning") == true {
                     reasoning = false
                 } else if rejection.unauthorized {

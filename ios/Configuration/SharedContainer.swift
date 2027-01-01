@@ -8,7 +8,7 @@ import TalkMateCore
 /// Apple's keyboard default, which the keyboard also uses when it cannot read the group.
 enum KeyboardSetting: String, CaseIterable, Identifiable {
     case autoCapitalization, autocorrect, lingoboard, spatialAutocorrect, learnHowIType, capsLock, predictiveText, shortcuts, emojiSuggestions, smartPunctuation, slideToType,
-         characterPreview, returnSelection, periodShortcut, leftHanded, sounds, haptics
+         characterPreview, returnSelection, periodShortcut, holdForNumbers, leftHanded, sounds, haptics
 
     var id: String { rawValue }
     var key: String { "keyboard.\(rawValue)" }
@@ -28,13 +28,14 @@ enum KeyboardSetting: String, CaseIterable, Identifiable {
         case .characterPreview: "Character preview"
         case .returnSelection: "Hold Return or Send to select text"
         case .periodShortcut: "Double-space period"
+        case .holdForNumbers: "Hold or swipe down for numbers"
         case .leftHanded: "Left-handed mode"
         case .sounds: "Sounds"
         case .haptics: "Haptic feedback"
         }
     }
     /// Return keeps its normal action until the user opts into selection, and Talk stays on the right.
-    var appleDefault: Bool { ![.haptics, .returnSelection, .leftHanded].contains(self) }
+    var appleDefault: Bool { ![.haptics, .returnSelection, .holdForNumbers, .leftHanded].contains(self) }
     var isOn: Bool { KeyboardPreferences.store?.object(forKey: key) as? Bool ?? appleDefault }
 }
 
@@ -50,6 +51,7 @@ enum KeyboardPreferences {
     /// Opened once per process: the keyboard reads it many times each time it appears.
     /// UserDefaults is thread-safe, which Swift cannot see.
     nonisolated(unsafe) static let store: UserDefaults? = SharedContainer.identifier.flatMap(UserDefaults.init(suiteName:))
+    static var clipboard: KeyboardClipboardTracker { KeyboardClipboardTracker(defaults: store) }
     private static let readyKey = "keyboard.ready"
     /// Whether the keyboard has run with Full Access, which it needs to reach this shared store.
     static var keyboardReady: Bool { store?.bool(forKey: readyKey) ?? false }
@@ -174,8 +176,6 @@ enum AdaptiveTouchSettings {
     static let enabledKey = "adaptiveTouch.enabled"
     static let enabledByDefault = true
     private static let resetKey = "adaptiveTouch.resetAt"
-    private static let tapsKey = "adaptiveTouch.summary.taps"
-    private static let activeKey = "adaptiveTouch.summary.active"
 
     static var isEnabled: Bool {
         KeyboardPreferences.store?.object(forKey: enabledKey) as? Bool ?? enabledByDefault
@@ -184,36 +184,9 @@ enum AdaptiveTouchSettings {
     /// When Reset touch learning last ran: a keyboard holding older averages drops them.
     static var resetAt: TimeInterval { KeyboardPreferences.store?.double(forKey: resetKey) ?? 0 }
 
-    /// What the keyboard last reported, for Settings: the most taps learned on one keyboard, and
-    /// whether personal centres are in use. Counts only.
-    static var summary: (taps: Int, active: Bool)? {
-        get {
-            guard let store = KeyboardPreferences.store, store.object(forKey: tapsKey) != nil else { return nil }
-            return (store.integer(forKey: tapsKey), store.bool(forKey: activeKey))
-        }
-        set {
-            if let newValue {
-                KeyboardPreferences.store?.set(newValue.taps, forKey: tapsKey)
-                KeyboardPreferences.store?.set(newValue.active, forKey: activeKey)
-            } else {
-                KeyboardPreferences.store?.removeObject(forKey: tapsKey)
-                KeyboardPreferences.store?.removeObject(forKey: activeKey)
-            }
-        }
-    }
-
     /// Reset touch learning: every keyboard forgets what it learned, at once if it is running.
     static func requestReset() {
         KeyboardPreferences.store?.set(max(Date().timeIntervalSince1970, resetAt + 0.001), forKey: resetKey)
-        summary = nil
-    }
-
-    /// What Settings says under the switch: without Full Access the keyboard keeps what it
-    /// learns only until it closes.
-    static var status: String {
-        guard KeyboardPreferences.keyboardReady else { return "Session only" }
-        guard let summary else { return "Learning 0 of \(AdaptiveTouchModel.activeTaps)" }
-        return summary.active ? "Active" : "Learning \(min(summary.taps, AdaptiveTouchModel.activeTaps)) of \(AdaptiveTouchModel.activeTaps)"
     }
 }
 

@@ -13,11 +13,14 @@
 //! twenty times").
 
 use std::ops::Range;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::hex;
 
 const DIGITS: &[&str] = &[
-    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "oh",
 ];
 const TEENS: &[&str] = &[
     "ten",
@@ -59,6 +62,203 @@ fn kind(word: &str) -> Option<Kind> {
     ]
     .into_iter()
     .find_map(|(words, kind)| words.contains(&word).then_some(kind))
+}
+
+/// Unicode decimal digits come in ordered sets of ten. Adjacent sets
+/// (such as the mathematical digits) restart at zero every ten characters.
+fn ascii_digit(c: char) -> char {
+    static DECIMAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Nd}").unwrap());
+    let decimal = |ch: char| DECIMAL.is_match(ch.encode_utf8(&mut [0; 4]));
+    if c.is_ascii() || !decimal(c) {
+        return c;
+    }
+    let mut start = c as u32;
+    while char::from_u32(start - 1).is_some_and(decimal) {
+        start -= 1;
+    }
+    char::from_digit((c as u32 - start) % 10, 10).unwrap()
+}
+
+/// A keypad takes even a single spoken digit. Keep digit groups as strings so
+/// that leading zeros and long codes survive, and never apply prose spacing.
+pub fn numeric_field(
+    spoken: &str,
+    delivered: &str,
+    decimal_separator: Option<&str>,
+) -> Option<String> {
+    // Formatting or a cleaner can lose a leading zero or change "point"
+    // to a grouping mark. Prefer the speech result, including for combined
+    // providers. A Shortcut may supply a number when no number was spoken.
+    let digits = keypad_digits(spoken, decimal_separator)?;
+    if !digits.is_empty() {
+        return Some(digits);
+    }
+    if spoken == delivered {
+        return None;
+    }
+    keypad_digits(delivered, decimal_separator).filter(|s| !s.is_empty())
+}
+
+/// An empty string means no number. None means an unsafe conversion, so
+/// even an apparently valid cleaned version should not be pasted.
+fn keypad_digits(text: &str, decimal_separator: Option<&str>) -> Option<String> {
+    // A comma followed by a space separates spoken items, not a fraction.
+    static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{L}+|[.,٫]?[0-9]+").unwrap());
+    let text: String = text
+        .chars()
+        .map(ascii_digit)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    // Keypads without a minus key must never turn a negative into a positive.
+    static NEGATIVE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?:^|[\s(:$€£])[-−－﹣]\s*[$€£]?\s*(?:[.,٫]?[0-9]|[a-z])|\b(?:negative|minus)\b",
+        )
+        .unwrap()
+    });
+    if NEGATIVE.is_match(&text) {
+        return None;
+    }
+    // Give mixed cardinals ("one thousand 2 hundred") to the same grammar
+    // as their spoken forms. Keep multi-digit runs intact, including zeros.
+    let tokens: Vec<&str> = TOKEN
+        .find_iter(&text)
+        .map(|m| {
+            let word = m.as_str();
+            match word.as_bytes() {
+                [d @ b'0'..=b'9'] => DIGITS[(d - b'0') as usize],
+                _ => word,
+            }
+        })
+        .collect();
+    let cents =
+        decimal_separator.is_some() && tokens.iter().any(|w| matches!(*w, "cent" | "cents"));
+    let mut words = tokens.as_slice();
+    let mut digits = String::new();
+    let mut point = None;
+    while let Some((&word, rest)) = words.split_first() {
+        let mut count = 1;
+        let next = rest.first().copied();
+        if let Some(fraction) = word.strip_prefix(['.', ',', '٫']) {
+            // In a US field 1,234 is grouped, but 1,25 can be a dictated
+            // decimal from a recognizer using a different locale.
+            if let Some(separator) = decimal_separator {
+                let grouping = !word.starts_with(separator)
+                    && fraction.len() == 3
+                    && !digits.is_empty()
+                    && digits != "0";
+                if !grouping && point.replace(digits.len()).is_some() {
+                    return None;
+                }
+            }
+            digits.push_str(fraction);
+        } else if cents && CURRENCIES.contains(&word) {
+            if point.replace(digits.len()).is_some() {
+                return None;
+            }
+        } else if cents && matches!(word, "cent" | "cents") {
+            let at = *point.get_or_insert(0);
+            match digits.len() - at {
+                1 => digits.insert(at, '0'),
+                2 => {}
+                _ => return None,
+            }
+        } else if matches!(word, "point" | "dot" | "decimal" | "comma") {
+            if word == "decimal" && next == Some("point") {
+                count = 2;
+            }
+            if decimal_separator.is_some() && point.replace(digits.len()).is_some() {
+                return None;
+            }
+        } else if matches!(word, "double" | "triple") {
+            let repeats = if word == "double" { 2 } else { 3 };
+            if let Some(group) = next.filter(|w| w.as_bytes()[0].is_ascii_digit()) {
+                // Some providers join the following digits, as in "double 012".
+                digits.push_str(&group[..1].repeat(repeats - 1));
+            } else if let Some(digit) = next.filter(|w| kind(w) == Some(Kind::Digit)) {
+                let digit = if digit == "oh" { "zero" } else { digit };
+                digits.push_str(&hex::number(&[digit])?.repeat(repeats));
+                count = 2;
+            }
+        } else if word == "oh" {
+            // Ignore an interjection such as "oh no" outside a digit sequence.
+            let repeated = matches!(next, Some("double" | "triple"))
+                && rest.get(1).is_some_and(|word| is_number_token(word));
+            if !digits.is_empty() || next.is_some_and(is_number_token) || repeated {
+                digits.push('0');
+            }
+        } else if word == "zero" {
+            digits.push('0');
+        } else if is_number_token(word) {
+            count = cardinal_length(words);
+            if count == 1 && word.as_bytes()[0].is_ascii_digit() {
+                digits.push_str(word);
+            } else {
+                let number = hex::number(&words[..count])?;
+                if !number.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                digits.push_str(&number);
+                // "One hundred and 5" can come back partly written.
+                let last = words[count - 1];
+                let tail = count + usize::from(words.get(count) == Some(&"and"));
+                if matches!(kind(last), Some(Kind::Scale | Kind::Ten))
+                    && let Some(value) =
+                        words.get(tail).filter(|s| s.as_bytes()[0].is_ascii_digit())
+                {
+                    let places = match last {
+                        "hundred" => 2,
+                        "thousand" => 3,
+                        "million" => 6,
+                        "billion" => 9,
+                        _ => 1,
+                    };
+                    if value.len() > places || !number.ends_with(&"0".repeat(value.len())) {
+                        return None;
+                    }
+                    digits.truncate(digits.len() - value.len());
+                    digits.push_str(value);
+                    count = tail + 1;
+                }
+            }
+        }
+        words = &words[count..];
+    }
+    if let (Some(at), Some(separator)) = (point, decimal_separator)
+        && at < digits.len()
+    {
+        digits.insert_str(at, separator);
+        if at == 0 {
+            digits.insert(0, '0');
+        }
+    }
+    Some(digits)
+}
+
+fn is_number_token(word: &str) -> bool {
+    word.as_bytes()[0].is_ascii_digit() || kind(word).is_some()
+}
+
+/// Only join words that build a cardinal. "Twenty three four" is 23
+/// followed by 4, and "one two" is always two separate digits.
+fn cardinal_length(words: &[&str]) -> usize {
+    let mut end = 1;
+    while let Some(&next) = words.get(end) {
+        let previous = kind(words[end - 1]);
+        match (previous, kind(next)) {
+            (Some(Kind::Ten), Some(Kind::Digit)) if !matches!(next, "zero" | "oh") => {}
+            (_, Some(Kind::Scale)) => {}
+            (Some(Kind::Scale), Some(_)) if !matches!(next, "zero" | "oh") => {}
+            (Some(Kind::Scale), None)
+                if next == "and" && words.get(end + 1).and_then(|w| kind(w)).is_some() =>
+            {
+                end += 1
+            }
+            _ => break,
+        }
+        end += 1;
+    }
+    end
 }
 
 /// One spoken word: a whitespace-separated token, or one part of a
@@ -222,7 +422,93 @@ pub fn apply(transcript: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+    use super::{apply, numeric_field};
+
+    #[test]
+    fn keypad_keeps_only_digits_in_spoken_order() {
+        for (spoken, expected) in [
+            ("1 2 3 4 5.", "12345"),
+            ("٠١२３𝟜", "01234"),
+            ("One, two, three, four, five!", "12345"),
+            ("My code is zero oh 12-three, 04.", "0012304"),
+            ("eight", "8"),
+            ("five six", "56"),
+            ("double zero triple 7", "00777"),
+            ("double 012", "0012"),
+            ("oh double four one two", "04412"),
+            ("oh triple 7", "0777"),
+            ("one hundred and twenty-three", "123"),
+            ("2 hundred and five", "205"),
+            ("one hundred and 5", "105"),
+            ("one thousand 230", "1230"),
+            ("one thousand 2 hundred", "1200"),
+            ("twenty 5", "25"),
+            ("twenty five forty two", "2542"),
+            ("+61 (0) 412-345-678", "610412345678"),
+            (
+                "00001234567890123456789012345678901234567890",
+                "00001234567890123456789012345678901234567890",
+            ),
+        ] {
+            assert_eq!(
+                numeric_field(spoken, spoken, None).as_deref(),
+                Some(expected),
+                "{spoken}"
+            );
+        }
+        for spoken in ["", "No digits here.", "someone", "oh no", "…?"] {
+            assert_eq!(numeric_field(spoken, spoken, None), None);
+        }
+    }
+
+    #[test]
+    fn keypad_preserves_speech_before_prose_formatting_and_cleanup() {
+        for (speech, cleaned, expected) in [
+            ("double zero one two", "double 012", "0012"),
+            ("one point two three four", "1.234", "1,234"),
+            ("zero one two", "12", "012"),
+            ("my mobile", "0412 345 678", "0412345678"),
+        ] {
+            assert_eq!(
+                numeric_field(speech, cleaned, Some(",")).as_deref(),
+                Some(expected)
+            );
+        }
+        for negative in [
+            "-12.50",
+            "−5",
+            "－１２",
+            "minus twelve point five",
+            "negative one",
+        ] {
+            assert_eq!(numeric_field(negative, "12.50", Some(".")), None);
+            assert_eq!(numeric_field(negative, "1250", None), None);
+        }
+    }
+
+    #[test]
+    fn decimal_keypad_keeps_one_local_separator() {
+        for (spoken, separator, expected) in [
+            ("12.50.", ",", "12,50"),
+            ("forty two dollars and fifty cents", ".", "42.50"),
+            ("2 dollars 5 cents", ",", "2,05"),
+            ("five cents", ".", "0.05"),
+            ("one point zero five", ".", "1.05"),
+            ("point five", ",", "0,5"),
+            ("0.125", ",", "0,125"),
+            ("1, 2, 3.", ".", "123"),
+            ("$1,234.50", ".", "1234.50"),
+            ("1.234,56", ",", "1234,56"),
+            ("twenty-three decimal point five", ".", "23.5"),
+        ] {
+            assert_eq!(
+                numeric_field(spoken, spoken, Some(separator)).as_deref(),
+                Some(expected),
+                "{spoken}"
+            );
+        }
+        assert_eq!(numeric_field("1.2.3", "123", Some(".")), None);
+    }
 
     #[test]
     fn spoken_numbers_become_digits() {

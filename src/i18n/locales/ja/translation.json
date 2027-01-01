@@ -213,16 +213,12 @@
     "writeForMe": "代わりに書く…"
   },
   "talkmateBar": {
-    "hold": "{{key}} を長押しして音声入力",
-    "press": "{{key}} を押して音声入力",
-    "doubleTap": "{{key}} を2回押して音声入力",
-    "dictate": "音声入力",
     "addVoiceShortcut": "ショートカットを追加",
     "voiceShortcuts": "ショートカット",
+    "recent": "最近の項目",
     "recentDictations": "最近の音声入力",
-    "noRecentDictations": "音声入力はまだありません",
+    "noRecent": "最近の項目はありません",
     "clipboard": "クリップボード",
-    "noClipboard": "まだ何もコピーされていません",
     "clipboardDeleted": "クリップボードから削除しました"
   },
   "usage": {
@@ -305,8 +301,6 @@
     "streak_other": "{{count}}日連続",
     "streakTitle": "連続日数",
     "best": "最長 {{count}}日",
-    "less": "少ない",
-    "more": "多い",
     "moreActions": "その他のオプション",
     "undoAiEdit": "AI の編集を取り消す",
     "redoAiEdit": "AI の編集をやり直す",
@@ -463,10 +457,6 @@
           "set": "ショートカットを設定できませんでした: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "競合を避けるには、「システム設定 → キーボード」で「🌐キーを押して」を「何もしない」に設定してください。"
-      },
-      "aiTextCleanupEnglishOnly": "英語以外の音声入力はスキップされます。",
       "showDockIcon": "Dock に表示",
       "keepRunningOnClose": "閉じても実行を続ける",
       "automaticUpdates": "自動アップデート",
@@ -491,8 +481,7 @@
         "description": "テキストを共有しないアプリでは、スクリーンショットからも名前を読み取ります。"
       },
       "realtimeScreenImage": {
-        "title": "アクティブウィンドウの画像を送信",
-        "description": "GPT-Realtime-2.1 の使用時のみ。"
+        "title": "アクティブウィンドウの画像を送信"
       },
       "showTalkmateBar": "TalkMate Bar を常に表示",
       "barPosition": {
@@ -564,8 +553,7 @@
         "keep_playing": "再生を続ける",
         "lower": "音量を下げる",
         "muffle": "低音を残す",
-        "mute": "ミュート",
-        "permission": "システム音声の録音を許可すると、歌声を抑えて低音を残します。許可しない場合は音量を下げます。"
+        "mute": "ミュート"
       },
       "audioFeedback": {
         "label": "オーディオフィードバック"
@@ -601,62 +589,50 @@
         "view": "表示",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "オンデバイス音声認識モデル",
           "details": "Cohere Transcribe 2 と Cohere Transcribe 2 Nano は Cohere Labs が開発しました。Apache License 2.0 のもとでライセンスされています。"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "オンデバイス音声認識モデル",
           "details": "Fluid Speech Pro は FluidVoice が開発し、NVIDIA Parakeet TDT 0.6B v3 と Moondream Parakeet Ultra をベースにしています。CC BY 4.0 のもとでライセンスされています。"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "オンデバイス音声認識モデル（macOS）",
           "details": "Qwen3-ASR 1.7B は Alibaba Cloud の Qwen チームが開発しました。Apache License 2.0 のもとでライセンスされています。"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "オンデバイス音声認識モデル",
           "details": "Rumble 2 Flash は Reson8 が開発した、Qwen3-ASR 0.6B のファインチューニング版です。Apache License 2.0 のもとでライセンスされています。"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "オンデバイス文章整形モデル",
           "details": "MiniDictate 01 は MiniDictate のコントリビューターが開発した、「Superwhisper」の「S1-mini」のファインチューニング版で、Qwen3-0.6B をベースにしています。Apache License 2.0 と S1-mini の命名条項のもとでライセンスされています。"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "オンデバイス文章整形モデル",
           "details": "S1-mini は Superwhisper が開発し、Qwen3-0.6B をベースにしています。Apache License 2.0 のもとでライセンスされています。"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "オンデバイス文章整形モデル",
           "details": "Emberon-2 は Promethic Labs が開発した、Liquid AI の LFM2.5-350M を音声入力の整形向けにファインチューニングしたモデルです。LFM Open License v1.0 のもとでライセンスされています。"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "オンデバイス音声認識エンジン（macOS）",
           "details": "Copyright FluidInference contributors. Apache License 2.0 のもとでライセンスされています。"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "ローカル AI 推論ランタイム",
           "details": "Copyright llama.cpp contributors. MIT License のもとでライセンスされています。"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "音声区間検出モデル",
           "details": "Copyright Silero Team. MIT License のもとでライセンスされています。"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "ローカル音声認識ランタイム",
           "details": "Copyright the transcribe.cpp authors. MIT License のもとでライセンスされています。"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate が使用するオープンソースソフトウェア",
           "details": "Copyright CJ Pais and contributors. MIT License のもとでライセンスされています。",
           "button": "GitHub で見る"
         },
@@ -671,6 +647,7 @@
       "notSet": "クリックしてホットキーを追加",
       "reset": "デフォルトに戻す",
       "doubleTap": "2回押し",
+      "toggleTalkmateBar": "TalkMate Bar の表示／非表示",
       "pasteLastDictation": "最後の音声入力を貼り付け",
       "pasteLastClipboard": "最後にコピーした項目を貼り付け",
       "copy": "コピー",
@@ -713,12 +690,10 @@
         "speechModel": "音声モデル",
         "cleanupModel": "Cleanup モデル",
         "effort": "推論強度",
-        "geminiTiming": "「ライブ」は最長10分です。",
         "transcription": "文字起こし",
         "verbatim": "そのまま",
         "smart": "スマート",
         "delay": "ライブ表示の遅延",
-        "delayTip": "高いほど精度が上がることがあります。",
         "minimal": "最小",
         "low": "低",
         "medium": "中",
@@ -757,7 +732,6 @@
       },
       "retires": "{{day}} に提供終了。以降は新しいモデルに切り替わります。",
       "moreModels": "その他のモデル",
-      "moreModelsDetails": "利用できるすべてのモデルを見る。",
       "pairedCleanup": "ペアリングしたパソコンの API では文章を整えられません。ローカルモデルがインストールされていれば、TalkMate はそれを使用します。",
       "onThisComputer": "このコンピュータ上",
       "fromYourSubscription": "サブスクリプションから",
@@ -1042,8 +1016,7 @@
   },
   "licence": {
     "licensed": "ライセンス済み",
-    "title": "コミュニティライセンス",
-    "summary": "個人でも、あらゆる規模の組織での業務でも無料で利用できます。"
+    "title": "コミュニティライセンス"
   },
   "windowControls": {
     "minimize": "最小化",
@@ -1053,7 +1026,7 @@
   },
   "write": {
     "name": "代わりに書く",
-    "duringDictation": "話し始めてから、音声入力中に W キーを押します。",
+    "duringDictation": "音声入力中に押します。",
     "switchUnavailable": "W キーを使用できません。音声入力を続けます。",
     "quoted": "「{{text}}」",
     "placeholder": {
@@ -1067,8 +1040,8 @@
     "send": "書く",
     "replace": "置き換え",
     "notice": {
-      "needsModel": "「代わりに書く」には指示に従える AI モデルが必要です。設定 → AIモデル の Cleanup で選んでください。",
-      "notReady": "Cleanup のモデルの準備ができていません。設定 → AIモデル で確認してください。",
+      "needsModel": "設定でサブスクリプションを連携するか、API キーを追加してください。",
+      "notReady": "AI サービスの準備ができていません。もう一度お試しください。",
       "failed": "うまくいきませんでした。もう一度お試しください。",
       "unclear": "返答がはっきりしなかったため、何も変更していません。もう一度お試しください。",
       "notHeard": "聞き取れませんでした。ホットキーを押して、もう一度お試しください。",
@@ -1083,8 +1056,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "「代わりに書く」で画面のテキストを使う",
-        "description": "返信が会話に合うように、「代わりに書く」がウインドウ内のテキストを読み取れるようにします。"
+        "title": "「代わりに書く」に画面の読み取りを許可"
       }
     }
   }

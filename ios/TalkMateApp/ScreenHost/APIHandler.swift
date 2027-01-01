@@ -118,11 +118,13 @@ final class APIHandler {
         // Each provider's cleanup model in use, its default included.
         let models = Dictionary(uniqueKeysWithValues: APIProvider.allCases.filter { !$0.cleanupModels.isEmpty }
             .map { ($0.rawValue, api.cleanupModel(for: $0).id) })
+        let writing: Wire.APIProvider?
+        if case .api(let provider) = PersonalAPI.writingProvider { writing = wire(provider) } else { writing = nil }
         return Wire.API(choice: Wire.APIChoice(speech: wire(api.speech), live: api.live,
                                                geminiMode: api.geminiMode == .smart ? .smart : .verbatim,
                                                openaiRealtime: api.openaiRealtime,
                                                cleanup: wire(api.cleanup), cleanupModels: models,
-                                               usesSmart: api.usesSmart, usesRealtime: api.usesRealtime),
+                                               usesSmart: api.usesSmart, usesRealtime: api.usesRealtime, writing: writing),
                         saved: APIProvider.allCases.filter(APIKeys.has).compactMap(wire),
                         lastFailure: PersonalAPI.lastFailure, providers: providers, computer: ComputerStore.active?.name,
                         chatgpt: chatGPT(api))

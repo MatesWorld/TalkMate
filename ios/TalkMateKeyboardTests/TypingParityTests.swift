@@ -1742,6 +1742,35 @@ struct KeyboardWritingTests {
         #expect(keyboard.field.text == "we 9ó")
     }
 
+    @Test func heldAlternativesFloatAboveTheKeyWithTheLetterBesideItsDigit() async throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        let centre = keyboard.centre("i")
+        let touch = keyboard.press(centre)
+        try await Task.sleep(for: .milliseconds(550))
+        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let key = try #require(resting.first { $0.frame.contains(centre) && $0.frame.width < keys.bounds.width / 2 })
+        #expect(popup.frame.maxY <= key.frame.maxY && popup.frame.maxY < centre.y)
+        #expect(popup.frame.minX >= 0 && popup.frame.maxX <= keys.bounds.width + 0.5)
+        #expect(popup.frame.minY >= -keys.popupHeadroom)
+        let labels = popup.subviews.compactMap { $0 as? UILabel }.sorted { $0.frame.minX < $1.frame.minX }
+        #expect(labels.compactMap(\.text) == ["į", "ı", "ī", "ĩ", "ï", "í", "ì", "i", "8", "î", "ǐ"])
+        let digit = try #require(labels.first { $0.text == "8" })
+        #expect(abs(keys.convert(digit.center, from: popup).x - centre.x) < digit.frame.width / 2)
+        keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we 8")
+    }
+
+    @Test func capitalAlternativesStaySingleLetters() {
+        #expect(TypingKeyboardView.alternates(for: "S") == ["S", "ẞ", "Ş", "Ș", "Ś", "Š"])
+        #expect(TypingKeyboardView.alternates(for: "I").contains("İ"))
+        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+            let options = TypingKeyboardView.alternates(for: String(letter))
+            #expect(Set(options).count == options.count && options.allSatisfy { $0.count == 1 })
+        }
+    }
+
     @Test(arguments: [false, true])
     func processingAndWritingUndoReuseTheCenteredDictationButton(leftHanded: Bool) throws {
         let bar = KeyboardBarView(state: DictationButtonState())

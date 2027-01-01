@@ -1619,6 +1619,8 @@ private final class KeyPopupView: UIView {
     /// The chosen alternative, and where each one sits.
     private(set) var selected = 0
     private var slots: [CGRect] = []
+    /// How far a finger sliding straight up can drift.
+    private static let straightUp: CGFloat = 10
     /// Where the finger rests on the held key, which can be well off the first slot's centre.
     var restingX: CGFloat = 0
 
@@ -1694,15 +1696,16 @@ private final class KeyPopupView: UIView {
     }
 
     /// Selects the alternative nearest `point`. The first one holds until the finger moves half a
-    /// slot sideways or reaches the second row, so a press near the key's edge doesn't slip off it.
+    /// slot sideways or reaches the second row. Sliding straight up never changes it.
     func select(at point: CGPoint) {
         let first = slots[0], reach = first.width / 2
         var x = point.x
-        var holds = abs(x - restingX) <= reach
+        let sideways = abs(x - restingX)
+        var holds = sideways <= reach
         if point.y < bounds.height {
             // On the panel, the alternative under the finger wins, as on Apple's. The neighbour's
-            // centre is two reaches away, so it can always be chosen directly.
-            holds = holds && abs(x - first.midX) <= reach * 1.75
+            // centre is two reaches away, so the first one lets go before the finger gets there.
+            holds = holds && (sideways <= Self.straightUp || abs(x - first.midX) <= reach * 1.75)
         } else {
             // On the keys, a press well off the first slot still moves to the next one, not past it.
             let offset = restingX - first.midX

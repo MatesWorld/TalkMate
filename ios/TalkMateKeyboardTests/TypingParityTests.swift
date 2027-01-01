@@ -154,6 +154,13 @@ final class TypedKeyboard {
         return touch
     }
 
+    /// The panel a held key opens, once it is there. `resting` is what the keys show without it.
+    static func popup(on keys: TypingKeyboardView, over resting: [UIView]) async throws -> UIView {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while keys.subviews == resting && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(keys.subviews.first { !resting.contains($0) })
+    }
+
     func tap(_ point: CGPoint) {
         let touch = press(point)
         keys.touchesEnded([touch], with: nil)
@@ -363,8 +370,7 @@ struct KeyboardResponsivenessTests {
         let resting = keys.subviews
         let touch = keyboard.press(keyboard.centre("a"))
         #expect(keys.subviews == resting)
-        try await Task.sleep(for: .milliseconds(550))
-        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
         let labels = popup.subviews.compactMap { $0 as? UILabel }
         let alternate = try #require(labels.first { $0.text == "á" })
         touch.point = keys.convert(alternate.center, from: popup)
@@ -1730,8 +1736,7 @@ struct KeyboardWritingTests {
         let resting = keys.subviews
         for slide in [false, true] {
             let touch = keyboard.press(keyboard.centre("o"))
-            try await Task.sleep(for: .milliseconds(550))
-            let popup = try #require(keys.subviews.first { !resting.contains($0) })
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
             let labels = popup.subviews.compactMap { $0 as? UILabel }
             if slide {
                 let accent = try #require(labels.first { $0.text == "ó" })
@@ -1749,8 +1754,7 @@ struct KeyboardWritingTests {
         let resting = keys.subviews
         let centre = keyboard.centre("i")
         let touch = keyboard.press(centre)
-        try await Task.sleep(for: .milliseconds(550))
-        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
         let key = try #require(resting.first { $0.frame.contains(centre) && $0.frame.width < keys.bounds.width / 2 })
         #expect(popup.frame.maxY <= key.frame.maxY && popup.frame.maxY < centre.y)
         #expect(popup.frame.minX >= 0 && popup.frame.maxX <= keys.bounds.width + 0.5)
@@ -1763,9 +1767,10 @@ struct KeyboardWritingTests {
         #expect(keyboard.field.text == "we 8")
     }
 
-    /// Holds `letter` on a keyboard of this size, `from` points right of its centre, moves the finger
-    /// by each offset, and lifts it. Gives every alternative highlighted on the way, in order, and
-    /// checks that the last one is typed. First checks that the finger can go straight to each one.
+    /// Holds `letter` on a keyboard of this size, `from` its centre (-1 is the key's left edge and 1
+    /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted on the way, in order, and
+    /// checks that the last one is typed. First checks that the finger can go straight to each one
+    /// that isn't straight above it.
     private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, digits: Bool = false,
                       from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
         let landscape = screen.width > screen.height
@@ -1786,16 +1791,16 @@ struct KeyboardWritingTests {
         keys.onAction = { if case .literal(let text) = $0 { typed = text } }
         let cap = try #require(keys.letterLayout?.keys.first { $0.letter == letter }?.cap)
         let touch = TypedKeyboard.Touch()
-        touch.point = CGPoint(x: cap.midX + from, y: cap.midY)
+        touch.point = CGPoint(x: cap.midX + from * cap.width / 2, y: cap.midY)
         keys.previewEnabled = false
         let resting = keys.subviews
         keys.touchesBegan([touch], with: nil)
-        try await Task.sleep(for: .milliseconds(550))
-        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
         let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
         let start = touch.point
         for label in popup.subviews.compactMap({ $0 as? UILabel }) {
             touch.point = keys.convert(label.center, from: popup)
+            guard abs(touch.point.x - start.x) > 10 || label.frame.minY != highlight.frame.minY else { continue }
             keys.touchesMoved([touch], with: nil)
             #expect(highlight.frame == label.frame, "\(label.text ?? "") from \(from)")
         }
@@ -1818,7 +1823,7 @@ struct KeyboardWritingTests {
         return seen
     }
 
-    @Test(arguments: [-34.0, -20, 0, 20, 34])
+    @Test(arguments: [-0.95, -0.5, 0, 0.5, 0.95])
     func slidingFromAnywhereOnAHeldKeyReachesEachAlternative(from: Double) async throws {
         let pad = CGSize(width: 1366, height: 1024)
         let across = Array(repeating: CGVector(dx: 2, dy: 0), count: 50)
@@ -1826,11 +1831,11 @@ struct KeyboardWritingTests {
         #expect(seen.prefix(3) == ["e", "è", "é"])
     }
 
-    @Test(arguments: [-14.0, 0, 14])
+    @Test(arguments: [-0.95, 0.95])
     func slidingStraightUpKeepsTheDigitOverItsKey(from: Double) async throws {
         let up = Array(repeating: CGVector(dx: 0, dy: -12), count: 5)
         for (letter, digit) in [("u", "7"), ("o", "9"), ("p", "0"), ("e", "3")] as [(Character, String)] {
-            for screen in [CGSize(width: 402, height: 874), CGSize(width: 667, height: 375)] {
+            for screen in [CGSize(width: 402, height: 874), CGSize(width: 667, height: 375), CGSize(width: 874, height: 402)] {
                 #expect(try await held(letter, family: .phone, screen: screen, digits: true, from: from, moves: up) == [digit])
             }
         }

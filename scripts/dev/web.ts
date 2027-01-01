@@ -12,7 +12,7 @@ import { cacheRoot, digest, exclusive, id, root, run } from "./shared";
 
 // Reuse installed packages across checkouts without linking node_modules into
 // any checkout. A normal bun install or clean in one thread cannot change the others.
-export async function webServer(label: string) {
+export async function webServer(label: string, checkModels: boolean) {
   const manifests = ["package.json", "bun.lock"];
   // Version bumps and script-only changes don't require another installation.
   const { version, scripts, ...dependencies } = JSON.parse(
@@ -69,6 +69,7 @@ export async function webServer(label: string) {
       "import.meta.env.VITE_TALKMATE_DEV_LABEL": JSON.stringify(
         `Dev · ${label}`,
       ),
+      "import.meta.env.VITE_TALKMATE_DEV_CHECK_MODELS": checkModels,
     },
     server: {
       host: "127.0.0.1",

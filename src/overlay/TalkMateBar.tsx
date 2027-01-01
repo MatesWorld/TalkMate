@@ -396,12 +396,22 @@ const RecentMenu: React.FC<{
       removed.add(key);
       setEntries((list) => list?.filter((entry) => entry.key !== key) ?? null);
     });
-    void loadRecent(os).then((items) => {
-      if (current) setEntries(items.filter((item) => !removed.has(item.key)));
-    });
+    let request = 0;
+    const refresh = async () => {
+      if (!current) return;
+      const latest = ++request;
+      const items = await loadRecent(os);
+      if (current && latest === request)
+        setEntries(items.filter((item) => !removed.has(item.key)));
+    };
+    const clipboard =
+      os === "linux" ? null : listen("clipboard-changed", refresh);
+    if (clipboard) void clipboard.then(refresh);
+    else void refresh();
     return () => {
       current = false;
       void unlisten.then((stop) => stop());
+      void clipboard?.then((stop) => stop());
     };
   }, [shown, os]);
 

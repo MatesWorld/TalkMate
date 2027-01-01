@@ -92,6 +92,24 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
     #expect(PeerChoices.initial([.note, .dictation]).keyboardKinds.isEmpty)
 }
 
+@Test func aConfirmedRemovalSurvivesReloadButDoesNotDisableANewPairing() throws {
+    let suite = "removal.\(UUID())"
+    let shared = try #require(UserDefaults(suiteName: suite))
+    defer { shared.removePersistentDomain(forName: suite) }
+    let link = try #require(SyncPairingLink("talkmate://sync?v=1&code=\(secret)&fp=\(fingerprint)&port=47821&id=pc&name=PC&host=192.168.1.20"))
+    let first = SyncedComputer(link)
+    let saved = try JSONEncoder().encode([first])
+    let keyboard = try #require(SyncedComputer.read(saved).paired.first)
+    #expect(!keyboard.wasRemoved(in: shared))
+    first.recordRemoval(in: shared)
+    #expect(keyboard.wasRemoved(in: shared))
+    let pairedAgain = SyncedComputer(link)
+    #expect(!pairedAgain.wasRemoved(in: shared))
+    pairedAgain.recordRemoval(in: shared)
+    keyboard.recordRemoval(in: shared)
+    #expect(pairedAgain.wasRemoved(in: shared))
+}
+
 @Test func computersThatWereSwitchedOffAreLeftOut() throws {
     let saved = { (id: String, sync: String) in
         #"{"id":"\#(id)","name":"PC","fingerprint":"\#(fingerprint)","port":47821,"hosts":["192.168.1.20"]\#(sync)}"#

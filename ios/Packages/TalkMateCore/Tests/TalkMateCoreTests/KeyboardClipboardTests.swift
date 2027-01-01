@@ -15,6 +15,24 @@ struct KeyboardClipboardTests {
         KeyboardPasteboardSnapshot(changeCount: changeCount, hasStrings: hasStrings, hasURLs: hasURLs, types: types)
     }
 
+    @Test func pasteSetupAllowsOneNewEligibleCopyBeforeTheFirstSilentPaste() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = KeyboardClipboardTracker(defaults: defaults)
+        let keyboard = KeyboardClipboardTracker(defaults: defaults)
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot()))
+        app.beganPasteSetup(changeCount: 1)
+        #expect(!keyboard.pastesWithoutAsking)
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 1)))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 2, types: ["org.nspasteboard.ConcealedType"])))
+        #expect(keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 3)))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 4)))
+        keyboard.recordSilentPaste(changeCount: 3)
+        #expect(keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 4)))
+        #expect(keyboard.shouldPointToAllowPaste(readDuration: 0, refused: true))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 5)))
+    }
+
     @Test func firstPasteRequestNeedsTextFromAnotherApp() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

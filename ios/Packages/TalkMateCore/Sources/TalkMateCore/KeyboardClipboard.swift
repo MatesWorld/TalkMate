@@ -175,6 +175,7 @@ public struct KeyboardClipboardTracker {
         static let ownedChange = "keyboard.clipboard.ownedChange"
         static let allowPasteHints = "keyboard.clipboard.allowPasteHints"
         static let allowPastePrompted = "keyboard.clipboard.allowPastePrompted"
+        static let pasteSetupChange = "keyboard.clipboard.pasteSetupChange"
         static let pasteRequested = "keyboard.clipboard.pasteRequested"
     }
 
@@ -251,9 +252,26 @@ public struct KeyboardClipboardTracker {
         (defaults?.object(forKey: Key.allowPastePrompted) as? Bool) == false
     }
 
+    /// Going to Settings is not proof that the user chose Allow. Try the next
+    /// eligible copy once. Only a successful silent read enables further checks.
+    public func beganPasteSetup(changeCount: Int) {
+        defaults?.set(changeCount, forKey: Key.pasteSetupChange)
+    }
+
+    public func mayReadSharedCopy(_ snapshot: @autoclosure () -> KeyboardPasteboardSnapshot) -> Bool {
+        guard let defaults else { return false }
+        if pastesWithoutAsking { return true }
+        guard let previous = defaults.object(forKey: Key.pasteSetupChange) as? Int else { return false }
+        let copy = snapshot()
+        guard copy.changeCount != previous, copy.holdsPasteableText, !isOwnedCopy(changeCount: copy.changeCount) else { return false }
+        defaults.removeObject(forKey: Key.pasteSetupChange)
+        return true
+    }
+
     /// After a Paste tap's read: whether to show the Allow Paste notice. A refused read always
     /// shows it; a slow read (>= 0.3 s) shows it up to `allowPasteHintLimit` times.
     public func shouldPointToAllowPaste(readDuration: TimeInterval, refused: Bool) -> Bool {
+        defaults?.removeObject(forKey: Key.pasteSetupChange)
         if refused {
             defaults?.set(true, forKey: Key.allowPastePrompted)
             return true
@@ -282,6 +300,7 @@ public struct KeyboardClipboardTracker {
     public func recordSilentPaste(changeCount: Int) {
         guard let defaults else { return }
         if isOwnedCopy(changeCount: changeCount) { return }
+        defaults.removeObject(forKey: Key.pasteSetupChange)
         defaults.set(false, forKey: Key.allowPastePrompted)
         defaults.set(0, forKey: Key.allowPasteHints)
     }
@@ -368,6 +387,7 @@ public extension KeyboardClipboardTracker {
         guard pasteboard.changeCount == snap.changeCount else { return nil }
         recordPasteRequest(changeCount: snap.changeCount)
         if forHistory {
+            defaults?.removeObject(forKey: Key.pasteSetupChange)
             if value == nil || CACurrentMediaTime() - start >= Self.askedReadDuration {
                 defaults?.set(true, forKey: Key.allowPastePrompted)
             } else if !pastesWithoutAsking {

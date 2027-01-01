@@ -72,14 +72,14 @@ public enum ClipboardHistory {
         text.utf16.count <= maxLength && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    public static func canCaptureAutomatically(_ text: String) -> Bool {
+    public static func canSaveCopy(_ text: String) -> Bool {
         keeps(text) && !clipboardHoldsSecret(text: text)
     }
 
     /// `items` with `text` as the newest. A text already in the list moves to the top and keeps its
     /// id; blank or too long text changes nothing.
     public static func adding(_ text: String, to items: [ClipboardEntry]) -> [ClipboardEntry] {
-        guard keeps(text) else { return items }
+        guard canSaveCopy(text) else { return items }
         if items.first?.text == text { return items }
         // A local copy comes after every saved copy, even if another device's clock is ahead.
         let after = items.compactMap(\.copiedAt).max().map { min($0, Int64.max - 1) + 1 } ?? 0

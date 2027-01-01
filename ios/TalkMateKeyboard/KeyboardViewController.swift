@@ -3820,7 +3820,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     }
 
     private func rememberCopy(_ text: String) {
-        guard ClipboardHistory.keeps(text) else { return }
+        guard ClipboardHistory.canSaveCopy(text) else { return }
         let previous = clipboardWrite
         let opening = storeOpening
         clipboardWrite = Task { [weak self] in
@@ -3833,32 +3833,32 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         }
     }
 
-    /// Check once per copy while visible. Only Recents and Paste may initiate paste access.
+    /// Check once per copy while visible, after paste setup or a silent paste.
     private func captureSharedClipboard() {
-        guard fullAccess, store != nil, clipboardTracker.pastesWithoutAsking, !secureField else { return }
+        guard fullAccess, store != nil, !secureField else { return }
         let change = UIPasteboard.general.changeCount
         guard checkedClipboardChange != change else { return }
         checkedClipboardChange = change
-        guard NetworkSync.keyboardSharesClipboard else { return }
-        captureClipboard(automatic: true)
+        guard NetworkSync.keyboardSharesClipboard,
+              UserDefaults.standard.object(forKey: Self.clipboardCountKey) as? Int != change,
+              clipboardTracker.mayReadSharedCopy(KeyboardClipboardTracker.snapshot(bypassCache: true)) else { return }
+        captureClipboard()
     }
 
-    private func captureClipboard(automatic: Bool = false) {
+    private func captureClipboard() {
         let board = UIPasteboard.general
         if let text = Self.newClipboardText(changeCount: board.changeCount, defaults: .standard,
-                                            automatic: automatic, read: clipboardTracker.read(board, forHistory: true)) {
+                                            read: clipboardTracker.read(board, forHistory: true)) {
             rememberCopy(text)
         }
     }
 
     /// A refused read must leave the same copy eligible on the next visit to Recents.
-    static func newClipboardText(changeCount: Int, defaults: UserDefaults, automatic: Bool = false,
-                                 read: @autoclosure () -> String?) -> String? {
+    static func newClipboardText(changeCount: Int, defaults: UserDefaults, read: @autoclosure () -> String?) -> String? {
         guard defaults.object(forKey: clipboardCountKey) as? Int != changeCount,
               let text = read() else { return nil }
-        if automatic, !ClipboardHistory.canCaptureAutomatically(text) { return nil }
         defaults.set(changeCount, forKey: clipboardCountKey)
-        return ClipboardHistory.keeps(text) ? text : nil
+        return ClipboardHistory.canSaveCopy(text) ? text : nil
     }
 
     /// The Copy buttons copy here, and the copy joins the Clipboard list without reading it back.

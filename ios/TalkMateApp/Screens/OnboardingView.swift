@@ -757,7 +757,8 @@ private struct PasteSetupPage: View {
     }
 
     var body: some View {
-        SetupPage(step: .paste, title: SetupHeading("Let TalkMate", "type for you"), detail: nil,
+        SetupPage(step: .paste, title: SetupHeading("Let TalkMate", "type for you"),
+                  detail: Text("With Clipboard sync on, the keyboard shares new copies with your paired computers."),
                   skip: finish, skipTitle: "Skip") {
             PasteSteps()
         } actions: {
@@ -796,8 +797,10 @@ private struct PasteSetupPage: View {
             break
         }
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        let change = UIPasteboard.general.changeCount
         openingSettings = true
         openURL(url) { accepted in
+            if accepted { KeyboardPreferences.clipboard.beganPasteSetup(changeCount: change) }
             // On iPad, Settings can open alongside TalkMate without backgrounding it.
             if accepted, openingSettings { finish() }
             openingSettings = false

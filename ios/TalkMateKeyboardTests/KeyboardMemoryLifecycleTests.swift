@@ -365,11 +365,13 @@ struct RecentsTests {
         let suite = "Recents.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let copy = KeyboardViewController.newClipboardText(changeCount: 1, defaults: defaults, automatic: true, read: "Copied on iPad")
+        let copy = KeyboardViewController.newClipboardText(changeCount: 1, defaults: defaults, read: "Copied on iPad")
         #expect(copy == "Copied on iPad")
         #expect(KeyboardViewController.newClipboardText(changeCount: 1, defaults: defaults, read: "duplicate") == nil)
-        #expect(KeyboardViewController.newClipboardText(changeCount: 2, defaults: defaults, automatic: true, read: "123456") == nil)
-        #expect(KeyboardViewController.newClipboardText(changeCount: 3, defaults: defaults, automatic: true, read: nil) == nil)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 2, defaults: defaults, read: "123456") == nil)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 2, defaults: defaults, read: "not read again") == nil)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 4, defaults: defaults, read: "sk-1234567890abcdefghijklmnop") == nil)
+        #expect(KeyboardViewController.newClipboardText(changeCount: 3, defaults: defaults, read: nil) == nil)
         #expect(KeyboardViewController.newClipboardText(changeCount: 3, defaults: defaults, read: "Allowed") == "Allowed")
     }
 

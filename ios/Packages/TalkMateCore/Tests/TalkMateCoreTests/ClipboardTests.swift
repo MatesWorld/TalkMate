@@ -2,12 +2,13 @@ import Foundation
 import Testing
 @testable import TalkMateCore
 
-@Test func automaticClipboardCaptureKeepsTextAndLinksButSkipsCredentialsAndCodes() {
-    #expect(ClipboardHistory.canCaptureAutomatically("Copied on iPad"))
-    #expect(ClipboardHistory.canCaptureAutomatically("https://example.com/article?id=10"))
+@Test func clipboardHistoryKeepsTextAndLinksButSkipsCredentialsAndCodes() {
+    #expect(ClipboardHistory.canSaveCopy("Copied on iPad"))
+    #expect(ClipboardHistory.canSaveCopy("https://example.com/article?id=10"))
     for text in ["", "  ", "123 456", "Password: abc123", "https://example.com/?token=private",
                  "sk-1234567890abcdefghijklmnop", String(repeating: "a", count: ClipboardHistory.maxLength + 1)] {
-        #expect(!ClipboardHistory.canCaptureAutomatically(text))
+        #expect(!ClipboardHistory.canSaveCopy(text))
+        #expect(ClipboardHistory.adding(text, to: []).isEmpty)
     }
 }
 

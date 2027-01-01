@@ -123,12 +123,25 @@ public struct SyncedComputer: Codable, Equatable, Sendable, Identifiable {
     /// The model connection belongs to this sync pairing only when the device IDs match.
     public var modelDevice: String?
 
+    /// Re-pairing with the same computer must not inherit a late refusal of the old key.
+    private var pairingID: UUID?
+    private var removalKey: String { "networkSync.removed." + id + "." + (pairingID?.uuidString ?? fingerprint) }
+
+    public func recordRemoval(in defaults: UserDefaults?) {
+        defaults?.set(true, forKey: removalKey)
+    }
+
+    public func wasRemoved(in defaults: UserDefaults?) -> Bool {
+        defaults?.bool(forKey: removalKey) == true
+    }
+
     public init(id: String, name: String, fingerprint: String, port: Int, hosts: [String]) {
         (self.id, self.name, self.fingerprint, self.port, self.hosts) = (id, name, fingerprint, port, hosts)
     }
 
     public init(_ link: SyncPairingLink) {
         self.init(id: link.computer, name: link.name, fingerprint: link.fingerprint, port: link.port, hosts: link.hosts)
+        pairingID = UUID()
     }
 
     /// Reads the saved computers. Each once had its own Sync switch: one that was switched off is

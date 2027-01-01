@@ -1061,6 +1061,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             let popup = KeyPopupView(key: track.key, alternates: track.alternates, in: self.bounds, headroom: self.popupHeadroom, metrics: self.metrics, traits: self.traitCollection)
             self.insertSubview(popup, aboveSubview: self.popupLayerAnchor)
             track.popup = popup
+            popup.restingX = self.convert(track.points.last ?? track.start, to: popup).x
             self.feedback()
         }
     }
@@ -1616,8 +1617,9 @@ private final class KeyPopupView: UIView {
     /// The chosen alternative, and where each one sits.
     private(set) var selected = 0
     private var slots: [CGRect] = []
-    /// The held key. A finger still on it keeps the first alternative.
-    private var held = CGRect.zero
+    /// Where the finger rests on the held key. Until it leaves by half a slot, or reaches the
+    /// panel, it keeps the first alternative.
+    var restingX: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1648,7 +1650,6 @@ private final class KeyPopupView: UIView {
             let panel = AlternatesPanel(key: key, options: alternates, in: bounds, headroom: headroom, pad: traits.userInterfaceIdiom == .pad)
             frame = panel.frame
             slots = panel.slots
-            held = key.frame.offsetBy(dx: -frame.minX, dy: -frame.minY)
             radius = AlternatesPanel.highlightRadius + panel.padding
             highlight.backgroundColor = UIColor.systemFill.resolvedColor(with: traits)
             highlight.layer.cornerRadius = AlternatesPanel.highlightRadius
@@ -1693,7 +1694,7 @@ private final class KeyPopupView: UIView {
 
     /// Selects the alternative nearest `point`.
     func select(at point: CGPoint) {
-        guard !held.contains(point) else { return setSelected(0) }
+        if point.y >= bounds.height, abs(point.x - restingX) <= slots[0].width / 2 { return setSelected(0) }
         func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - point.x, slot.midY - point.y) }
         guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
         setSelected(nearest)
@@ -1737,10 +1738,14 @@ private struct AlternatesPanel {
         if case .character(let text) = key.kind { typed = text }
         let left = typed.count == 1 && typed.lowercased().allSatisfy(Self.opensLeft.contains)
         let overKey = slotWidth / 2 + padding
-        let x = min(max(left ? cap.midX + overKey - width : cap.midX - overKey, 0), bounds.width - width)
+        let furthest = bounds.width - width
+        var x = min(max(left ? cap.midX + overKey - width : cap.midX - overKey, 0), furthest)
         let first = min(columns - 1, max(0, Int((cap.midX - x - padding) / slotWidth)))
-        var near = left ? Array((0..<first).reversed()) : Array((first + 1)..<max(first + 1, columns))
-        var far = left ? Array((first + 1)..<max(first + 1, columns)) : Array((0..<first).reversed())
+        // Centre that slot over the key where the edge leaves room.
+        let centred = cap.midX - overKey - CGFloat(first) * slotWidth
+        if (0...max(0, furthest)).contains(centred) { x = centred }
+        let toLeft = Array((0..<first).reversed()), toRight = Array((first + 1)..<columns)
+        var near = left ? toLeft : toRight, far = left ? toRight : toLeft
         var order = [first]
         // A digit takes the place over the key, and the letter stays next to it.
         if options.first != typed, !near.isEmpty { order.append(near.removeFirst()) }

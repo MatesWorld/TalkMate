@@ -602,6 +602,8 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             if configuration.holdForNumbers {
                 for (index, digit) in "1234567890".enumerated() {
                     rows[0][index].secondary = String(digit)
+                    // The letter stays beside its digit, even when it has no accents.
+                    if rows[0][index].alternates.isEmpty { rows[0][index].alternates = [rows[0][index].label] }
                     rows[0][index].alternates.insert(String(digit), at: 0)
                 }
             }
@@ -682,12 +684,14 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         return KeyModel(kind: .enter, label: configuration.returnTitle, symbol: symbol, style: style, selectsText: selectsText)
     }
 
-    /// Long-press alternatives from Apple's English (US) keyboard. The base character comes first.
+    /// Long-press alternatives from Apple's iOS 27 English (US) keyboard, in the order they spread
+    /// out from the key. The base character comes first.
     private static let alternateCharacters = [
-        "a": "aàáâäæãåā", "c": "cçćč", "e": "eèéêëēėę", "i": "iîïíīįì", "l": "lł", "n": "nñń",
-        "o": "oôöòóœøōõ", "s": "sßśš", "u": "uûüùúū", "y": "yÿ", "z": "zžźż",
-        "0": "0°", "-": "-–—•", "/": "/\\", "$": "$€£¥₩₽¢", "&": "&§", "\"": "\"„“”«»",
-        ".": ".…", "?": "?¿", "!": "!¡", "'": "'‘’`", "%": "%‰", "=": "=≠≈"
+        "a": "aàáâäǎæãåāăą", "c": "cçćčċ", "d": "dḏďð", "e": "eèéêëěẽēėę", "g": "gğġ", "h": "hħ",
+        "i": "iìîíǐïĩīıį", "k": "kķ", "l": "lḻłļ", "n": "nṉŋñńņ", "o": "oòôóöǒœøõōő", "r": "rṟř",
+        "s": "sßşșśš", "t": "tṯțťþ", "u": "uùûúǔüūũűůų", "w": "wŵ", "y": "yýŷÿ", "z": "zźžż",
+        "0": "0°", "-": "-–—•", "/": "/\\", "$": "$¢€£¥₩₽", "&": "&§", "\"": "\"”“„»«",
+        ".": ".…", "?": "?¿", "!": "!¡", "'": "'’‘`", "%": "%‰", "=": "=≠≈"
     ]
 
     static func alternates(for key: String) -> [String] {
@@ -695,7 +699,9 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
         let lower = key.lowercased()
         guard let options = alternateCharacters[lower] else { return [] }
         let isUpper = key != lower
-        return options.map { isUpper ? String($0).uppercased() : String($0) }
+        guard isUpper else { return options.map(String.init) }
+        // Swift writes these two as "SS" and a second plain "I".
+        return options.map { $0 == "ß" ? "ẞ" : $0 == "ı" ? "İ" : String($0).uppercased() }
     }
 
     #if DEBUG
@@ -1057,10 +1063,7 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
             let popup = KeyPopupView(key: track.key, alternates: track.alternates, in: self.bounds, headroom: self.popupHeadroom, metrics: self.metrics, traits: self.traitCollection)
             self.insertSubview(popup, aboveSubview: self.popupLayerAnchor)
             track.popup = popup
-            if track.key.secondary == nil, let last = track.points.last {
-                popup.select(at: self.convert(last, to: popup))
-            }
-            track.selected = popup.selected
+            popup.restingX = self.convert(track.points.last ?? track.start, to: popup).x
             self.feedback()
         }
     }
@@ -1606,29 +1609,28 @@ struct KeyPalette {
     }
 }
 
-/// The balloon floating above a pressed character key, as on Raycast's keyboard, or the key's
-/// long-press alternatives, which grow out of the key.
+/// The balloon floating above a pressed character key, as on Raycast's keyboard, or the panel of
+/// the key's long-press alternatives, as on Apple's.
 @MainActor
 private final class KeyPopupView: UIView {
     private let shape = CAShapeLayer()
-    /// The keys' colors: a popup follows the keyboard's appearance, which can differ from the system's.
-    private var palette = KeyPalette(dark: false)
     private var labels: [UILabel] = []
     private let highlight = UIView()
+    /// The chosen alternative, and where each one sits.
     private(set) var selected = 0
-    private var optionWidth: CGFloat = 0
-    private var optionsOrigin: CGFloat = 0
+    private var slots: [CGRect] = []
+    /// How far a finger sliding straight up can drift.
+    private static let straightUp: CGFloat = 10
+    /// Where the finger rests on the held key, which can be well off the first slot's centre.
+    var restingX: CGFloat = 0
+    /// Whether the finger has slid sideways. From then on only its position counts.
+    private var hasSlid = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         shape.shadowColor = UIColor.black.cgColor
-        shape.shadowOpacity = 0.25
-        shape.shadowRadius = 4
-        shape.shadowOffset = CGSize(width: 0, height: 1)
         layer.addSublayer(shape)
-        highlight.backgroundColor = .systemBlue
-        highlight.layer.cornerRadius = 6
         highlight.layer.cornerCurve = .continuous
         addSubview(highlight)
     }
@@ -1637,6 +1639,7 @@ private final class KeyPopupView: UIView {
         self.init(frame: .zero)
         configure(key: key, alternates: alternates, in: bounds, headroom: headroom, metrics: metrics, traits: traits)
     }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func showLetter(_ letter: String) { labels.first?.text = letter }
 
@@ -1644,41 +1647,39 @@ private final class KeyPopupView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        palette = KeyPalette(traits: traits)
-        let cap = key.cap
-        let options = alternates.isEmpty ? [key.label] : alternates
-        // Keep the first alternative over the held key, even for long rows of accents.
-        let room = cap.midX < bounds.midX ? bounds.width - cap.minX : cap.maxX
-        let optionWidth = alternates.isEmpty ? cap.width + 24 : min(max(cap.width, 30), (room - 6) / CGFloat(options.count))
-        // A keyboard extension cannot draw above its own view, so top-row balloons shrink to fit.
-        let balloonHeight = min(cap.height + (alternates.isEmpty ? 11 : 14), cap.minY + headroom - 8)
-        var balloonWidth = optionWidth * CGFloat(options.count) + (alternates.isEmpty ? 0 : 8)
-        balloonWidth = min(balloonWidth, bounds.width - 4)
-        // Keep the balloon on screen; alternatives grow toward the keyboard's center.
-        var balloonX: CGFloat
-        if alternates.isEmpty {
-            balloonX = cap.midX - balloonWidth / 2
+        // A popup follows the keyboard's appearance, which can differ from the system's.
+        let palette = KeyPalette(traits: traits)
+        let holding = !alternates.isEmpty
+        let radius: CGFloat
+        if holding {
+            let panel = AlternatesPanel(key: key, options: alternates, in: bounds, headroom: headroom, pad: traits.userInterfaceIdiom == .pad)
+            frame = panel.frame
+            slots = panel.slots
+            radius = AlternatesPanel.highlightRadius + panel.padding
+            highlight.backgroundColor = UIColor.systemFill.resolvedColor(with: traits)
+            highlight.layer.cornerRadius = AlternatesPanel.highlightRadius
+            shape.shadowOpacity = 0.09
+            shape.shadowRadius = 16
+            shape.shadowOffset = CGSize(width: 0, height: 6)
         } else {
-            balloonX = cap.midX < bounds.midX ? cap.minX - 4 : cap.maxX + 4 - balloonWidth
+            let cap = key.cap
+            let width = min(cap.width + 24, bounds.width - 4)
+            // A keyboard extension cannot draw above its own view, so top-row balloons shrink to fit.
+            let height = min(cap.height + 11, cap.minY + headroom - 8)
+            frame = CGRect(x: min(max(cap.midX - width / 2, 2), bounds.width - 2 - width), y: cap.minY - height - 6,
+                           width: width, height: height)
+            slots = [CGRect(x: 0, y: 4, width: width, height: height - 8)]
+            radius = 13
+            shape.shadowOpacity = 0.25
+            shape.shadowRadius = 4
+            shape.shadowOffset = CGSize(width: 0, height: 1)
         }
-        balloonX = min(max(balloonX, 2), bounds.width - 2 - balloonWidth)
-        let top = cap.minY - balloonHeight - 6
-        let frame = CGRect(x: min(balloonX, cap.minX), y: top,
-                           width: max(balloonX + balloonWidth, cap.maxX) - min(balloonX, cap.minX), height: cap.maxY - top)
-        self.frame = frame
-        self.optionWidth = optionWidth
-        let balloon = CGRect(x: balloonX - frame.minX, y: 0, width: balloonWidth, height: balloonHeight)
-        let stem = CGRect(x: cap.minX - frame.minX, y: cap.minY - frame.minY, width: cap.width, height: cap.height)
-        shape.path = (alternates.isEmpty ? UIBezierPath(roundedRect: balloon, cornerRadius: 13)
-            : Self.path(balloon: balloon, stem: stem, radius: metrics.cornerRadius + 2)).cgPath
+        highlight.isHidden = !holding
+        shape.path = UIBezierPath(roundedRect: self.bounds, cornerRadius: radius).cgPath
         // An explicit shadow path avoids an offscreen render for every popup.
         shape.shadowPath = shape.path
         shape.fillColor = palette.popup.cgColor
-        highlight.isHidden = alternates.isEmpty
-        optionsOrigin = balloon.minX + (alternates.isEmpty ? 0 : 4)
-        // Alternatives read away from the key, with the first choice nearest the finger.
-        let ordered = !alternates.isEmpty && cap.midX >= bounds.midX ? Array(options.reversed()) : options
-        for (index, text) in ordered.enumerated() {
+        for (index, text) in (holding ? alternates : [key.label]).enumerated() {
             if index == labels.count {
                 let label = UILabel()
                 label.textAlignment = .center
@@ -1689,51 +1690,97 @@ private final class KeyPopupView: UIView {
             }
             let label = labels[index]
             label.text = text
-            label.font = .systemFont(ofSize: alternates.isEmpty ? metrics.letterFont + 15.5 : metrics.letterFont + 2, weight: .regular)
+            label.font = .systemFont(ofSize: metrics.letterFont + (holding ? 0 : 15.5), weight: .regular)
             label.textColor = palette.text
-            label.frame = CGRect(x: optionsOrigin + CGFloat(index) * optionWidth, y: 4, width: optionWidth, height: balloonHeight - 8)
+            label.frame = slots[index]
         }
-        reversed = ordered.first != options.first && options.count > 1
-        if !alternates.isEmpty { setSelected(reversed ? labels.count - 1 : 0) }
+        hasSlid = false
+        setSelected(0)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private var reversed = false
-
-    /// Selects the alternative nearest `point`; `selected` indexes the original, unreversed list.
+    /// Selects the alternative nearest `point`. The first one holds until the finger moves half a
+    /// slot along the keys, slides sideways on the panel, or reaches the second row. Sliding
+    /// straight up from the top row of keys never changes it.
     func select(at point: CGPoint) {
-        guard labels.count > 1, optionWidth > 0 else { return }
-        let index = min(labels.count - 1, max(0, Int((point.x - optionsOrigin) / optionWidth)))
-        setSelected(index)
+        let first = slots[0], reach = first.width / 2
+        var x = point.x
+        // On the panel, the alternative under the finger wins, as on Apple's.
+        let onPanel = point.y < bounds.height
+        hasSlid = hasSlid || abs(x - restingX) > (onPanel ? Self.straightUp : reach)
+        if !onPanel {
+            // On the keys, a press well off the first slot still moves to the next one, not past it,
+            // and sliding back to where it began finds the first one again.
+            let offset = restingX - first.midX
+            x -= offset - min(max(offset, -reach / 2), reach / 2)
+        }
+        func distance(_ slot: CGRect) -> CGFloat { hypot(slot.midX - x, slot.midY - point.y) }
+        guard let nearest = slots.indices.min(by: { distance(slots[$0]) < distance(slots[$1]) }) else { return }
+        setSelected(!hasSlid && slots[nearest].minY == first.minY ? 0 : nearest)
+        hasSlid = hasSlid || selected != 0
     }
 
     private func setSelected(_ index: Int) {
-        for (offset, label) in labels.enumerated() { label.textColor = offset == index ? .white : palette.text }
-        highlight.frame = labels[index].frame.insetBy(dx: 1, dy: 2)
-        selected = reversed ? labels.count - 1 - index : index
+        selected = index
+        highlight.frame = slots[index]
     }
+}
 
-    private static func path(balloon: CGRect, stem: CGRect, radius: CGFloat) -> UIBezierPath {
-        let path = UIBezierPath()
-        let neckTop = balloon.maxY + 6
-        let r = min(radius, stem.width / 3)
-        path.move(to: CGPoint(x: stem.minX + r, y: stem.maxY))
-        path.addQuadCurve(to: CGPoint(x: stem.minX, y: stem.maxY - r), controlPoint: CGPoint(x: stem.minX, y: stem.maxY))
-        path.addLine(to: CGPoint(x: stem.minX, y: neckTop))
-        path.addCurve(to: CGPoint(x: balloon.minX, y: balloon.maxY - radius),
-                      controlPoint1: CGPoint(x: stem.minX, y: balloon.maxY),
-                      controlPoint2: CGPoint(x: balloon.minX, y: balloon.maxY))
-        path.addLine(to: CGPoint(x: balloon.minX, y: balloon.minY + radius))
-        path.addQuadCurve(to: CGPoint(x: balloon.minX + radius, y: balloon.minY), controlPoint: balloon.origin)
-        path.addLine(to: CGPoint(x: balloon.maxX - radius, y: balloon.minY))
-        path.addQuadCurve(to: CGPoint(x: balloon.maxX, y: balloon.minY + radius), controlPoint: CGPoint(x: balloon.maxX, y: balloon.minY))
-        path.addLine(to: CGPoint(x: balloon.maxX, y: balloon.maxY - radius))
-        path.addCurve(to: CGPoint(x: stem.maxX, y: neckTop),
-                      controlPoint1: CGPoint(x: balloon.maxX, y: balloon.maxY),
-                      controlPoint2: CGPoint(x: stem.maxX, y: balloon.maxY))
-        path.addLine(to: CGPoint(x: stem.maxX, y: stem.maxY - r))
-        path.addQuadCurve(to: CGPoint(x: stem.maxX - r, y: stem.maxY), controlPoint: CGPoint(x: stem.maxX, y: stem.maxY))
-        path.close()
-        return path
+/// Where a held key's alternatives sit, measured from Apple's iOS 27 keyboard: a panel floating
+/// over the key, with the first alternative over the key itself and the rest beside it.
+private struct AlternatesPanel {
+    static let highlightRadius: CGFloat = 10
+    /// Letters whose alternatives open to the left, as on Apple's keyboard. All others open right.
+    private static let opensLeft = Set("yuiopklnm")
+    private static let longestRow = 11
+
+    let frame: CGRect
+    let padding: CGFloat
+    /// One per option, in the panel's own coordinates.
+    let slots: [CGRect]
+
+    init(key: KeyModel, options: [String], in bounds: CGRect, headroom: CGFloat, pad: Bool) {
+        let cap = key.cap
+        // A keyboard extension cannot draw above its own view, so Apple's height shrinks to fit there.
+        let bottom = cap.minY - 3
+        let room = bottom + headroom - 2
+        // A second row covers the keys above. The top row of keys has none, so it keeps to one.
+        let rows = options.count > Self.longestRow && cap.minY > cap.height && room >= cap.height * 2 ? 2 : 1
+        let columns = (options.count + rows - 1) / rows
+        let rowHeight = min(cap.height + (pad ? 17 : 25), room / CGFloat(rows))
+        let padding = min(10, max(4, (rowHeight - cap.height - (pad ? -3 : 5)) / 2))
+        // iPhone's slots follow the key's width; iPad's wider keys keep narrow ones.
+        let slotWidth = min(pad ? 31 : cap.width + 4, (bounds.width - padding * 2) / CGFloat(columns))
+        let width = slotWidth * CGFloat(columns) + padding * 2
+
+        // The panel opens to one side of the key. Once it reaches the keyboard's edge, the
+        // alternatives left over go on the key's other side.
+        var typed = ""
+        if case .character(let text) = key.kind { typed = text }
+        let left = typed.count == 1 && typed.lowercased().allSatisfy(Self.opensLeft.contains)
+        let overKey = slotWidth / 2 + padding
+        let furthest = bounds.width - width
+        var x = min(max(left ? cap.midX + overKey - width : cap.midX - overKey, 0), furthest)
+        let first = min(columns - 1, max(0, Int((cap.midX - x - padding) / slotWidth)))
+        // Centre that slot over the key where the edge leaves room.
+        let centred = cap.midX - overKey - CGFloat(first) * slotWidth
+        if (0...max(0, furthest)).contains(centred) { x = centred }
+        let toLeft = Array((0..<first).reversed()), toRight = Array((first + 1)..<columns)
+        var near = left ? toLeft : toRight, far = left ? toRight : toLeft
+        var order = [first]
+        // A digit takes the place over the key, and the letter stays next to it.
+        if options.first != typed, !near.isEmpty { order.append(near.removeFirst()) }
+        while !near.isEmpty || !far.isEmpty {
+            if !near.isEmpty { order.append(near.removeFirst()) }
+            if !far.isEmpty { order.append(far.removeFirst()) }
+        }
+
+        self.padding = padding
+        frame = CGRect(x: x, y: bottom - rowHeight * CGFloat(rows), width: width, height: rowHeight * CGFloat(rows))
+        slots = options.indices.map { index in
+            // The first row is the one nearest the key.
+            CGRect(x: padding + CGFloat(order[index % columns]) * slotWidth,
+                   y: rowHeight * CGFloat(rows - 1 - index / columns) + padding,
+                   width: slotWidth, height: rowHeight - padding * 2)
+        }
     }
 }

@@ -48,7 +48,11 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     private var deleteSwipe: DeleteWordSwipe?
     private var initialDeletedText: String?
     private var keyboardHeight: NSLayoutConstraint?
+    private var keysHeight: NSLayoutConstraint!
     private var stackTop: NSLayoutConstraint!
+    // iOS reuses the previous height for its placeholder, even for a new controller.
+    // Start with the same inset and correct it only if the host's glass has changed.
+    private static var lastPhoneTopSpace: CGFloat?
     private var systemTopSpace: CGFloat = 0
     private var frameReader: KeyboardFrameReader?
     private var frameCheck: Task<Void, Never>?
@@ -254,6 +258,20 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         stack.removeFromSuperview()
     }
 
+    override func loadView() {
+        // Give iOS the typing height before it measures the extension for the opening animation.
+        let input = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        input.allowsSelfSizing = true
+        if #available(iOS 27, *), UIDevice.current.userInterfaceIdiom == .phone {
+            systemTopSpace = Self.lastPhoneTopSpace ?? (extensionContext == nil ? 0 : KeyboardBarView.buttonInset)
+        }
+        let height = input.heightAnchor.constraint(equalToConstant: keys.phoneRows.height + KeyboardBarView.height - systemTopSpace)
+        height.priority = .init(999)
+        height.isActive = true
+        keyboardHeight = height
+        view = input
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         #if DEBUG
@@ -281,6 +299,9 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         view.addGestureRecognizer(hideSwipe)
         // The first 17 points of the bar are empty. Count them only once if iOS supplies them.
         stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
+        // iOS can draw the extension at full-screen and default keyboard heights before
+        // accepting ours. Anchor the rows to the bottom even when the top is clipped.
+        stackTop.priority = .init(998)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -308,18 +329,16 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
         bar.onKeyboardListTouch = { [weak self] sender, event in self?.handleInputModeList(from: sender, with: event) }
         bar.onNoticeAction = { [weak self] in self?.openPasteSettings() }
-        let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardBarView.height)
+        // Let spare space fall below the bar's buttons instead of stretching every key.
+        let barHeight = bar.heightAnchor.constraint(greaterThanOrEqualToConstant: KeyboardBarView.height)
         barHeight.priority = .init(999); barHeight.isActive = true
+        keysHeight = keys.heightAnchor.constraint(equalToConstant: keys.phoneRows.height)
+        keysHeight.priority = .init(999)
+        keysHeight.isActive = true
         stack.addArrangedSubview(bar)
         stack.addArrangedSubview(keys)
         keys.popupHeadroom = KeyboardBarView.height
-        // The first height iOS reads, so it must already be the phone's; layout corrects it for others.
         configureSurfaces()
-        let height = keys.phoneRows.height + KeyboardBarView.height
-        keyboardHeight = view.heightAnchor.constraint(equalToConstant: height)
-        keyboardHeight?.priority = .init(999)
-        keyboardHeight?.isActive = true
-        preferredContentSize.height = height
         keys.onSwipeBegan = { [weak self] in self?.beginSwipe() }
         keys.onSwipeMoved = { [weak self] points in self?.previewSwipe(points) }
         keys.onSwipe = { [weak self] points in
@@ -358,7 +377,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
             button.addTarget(self, action: #selector(self.handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         // The keys are built in viewWillAppear, once the text field's details are known.
-        updateDictation()
+        if local.phase != nil { updateDictation() }
     }
 
     /// Only a swipe starting in the top row hides the keyboard. The keys, lists and
@@ -383,6 +402,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         // Hides iOS's own dictation microphone below the keys, since Talk is the dictation key. iOS
         // ignores this when set in viewDidLoad, as tested on iOS 27.
         hasDictationKey = true
+        if needsInputModeSwitchKey { systemTopSpace = 0 }
         isVisible = true
         appearances += 1
         #if DEBUG
@@ -462,8 +482,6 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         refreshFieldOffers()
         pendingResume = allowed && !local.isActive ? hidden : nil
         openStore()
-        // Tells TalkMate the keyboard is added and has Full Access, so Home stops asking for setup.
-        if fullAccess { KeyboardPreferences.markKeyboardReady() }
         // What dictation still needs set up shows as the keyboard appears, before a tap on Talk
         // leaves for TalkMate.
         if let setup = blocker, setup.setup != nil { bar.flash(setup.message, seconds: 5, setupHint: true) }
@@ -485,8 +503,16 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         // Eliminate edge-key touch delay caused by system gesture recognizers on the keyboard window.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         scheduleLaunchWork()
+        if fullAccess {
+            KeyboardPreferences.markKeyboardReady()
+            local.keyboardDidAppear(in: view)
+        }
         if #available(iOS 27, *), traitCollection.userInterfaceIdiom == .phone, !needsInputModeSwitchKey {
             frameReader = KeyboardFrameReader()
+            if frameReader == nil, systemTopSpace != 0 {
+                systemTopSpace = 0
+                view.setNeedsLayout()
+            }
             checkKeyboardFrame()
         }
     }
@@ -576,7 +602,6 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         isVisible = false
         frameCheck?.cancel()
         frameReader = nil
-        systemTopSpace = 0
         mayPrepareDictation = false
         launchWork.forEach { $0.cancel() }
         launchWork = []
@@ -632,7 +657,6 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         // Turning the screen moves every key, so a key held through it could no longer be released.
         // The keyboard's own height changes leave the keys in place.
         guard size.width != view.bounds.width else { return }
-        systemTopSpace = 0
         checkKeyboardFrame()
         keys.cancelTouches()
         wordTaps = []
@@ -1504,6 +1528,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     /// on the computer, or a message from the last Talk stands. The keys and bar stay under it,
     /// unseen rather than hidden, so a finger holding Talk keeps its touch.
     private func updateScreen(_ phase: DictationButtonState.Phase?) {
+        guard phase != nil || pendingStart != nil || screenMessage != nil || screen?.isHidden == false else { return }
         let takeover = local.takeover?.message
         let starting = DictationScreenView.Content(action: .spinner, waveform: .idle, title: "Starting…", detail: nil, dim: true)
         var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: local.microphoneName)
@@ -1659,6 +1684,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         if abs(extra) < 1 { space = 0 }
         else if abs(extra - KeyboardBarView.buttonInset) < 1 { space = KeyboardBarView.buttonInset }
         else { return }
+        if frameReader != nil { Self.lastPhoneTopSpace = space }
         guard space != systemTopSpace else { return }
         systemTopSpace = space
         view.setNeedsLayout()
@@ -1674,6 +1700,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
             keys.phoneRows = KeyboardAppearance.phoneRows(longSide: longSide, landscape: compactLandscape)
         }
         let height = family.keysHeight(landscape: landscape, phoneRows: keys.phoneRows)
+        keysHeight.constant = height
         // In browse mode the emoji keyboard replaces the bar and keys; in search mode it sits above QWERTY.
         let browseRows = compactLandscape ? 3 : 5
         emojiPicker?.isCompactLandscape = compactLandscape
@@ -1686,7 +1713,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         } else {
             EmojiKeyboardView.searchHeight(compactLandscape: compactLandscape)
         }
-        emojiHeight?.constant = emoji
+        if emojiSearchOpen { emojiHeight?.constant = emoji }
         let topSpace = pad || compactLandscape ? 0 : systemTopSpace
         let barHeight = KeyboardBarView.height - topSpace
         bar.coveredTop = topSpace
@@ -1695,19 +1722,14 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         let toolbarSpace = min(topSpace, KeyboardBarView.topSpace + (OptionsScreenView.navHeight - 44) / 2)
         stackTop.constant = emojiOpen ? 0 : optionsScreenOpen ? -toolbarSpace : -topSpace
         let typing = barHeight + height
-        // Browsing replaces the keys. Search shares their space, keeping the host app still.
-        optionsScreenHeight?.constant = optionsScreenModel.searching ? OptionsScreenView.searchHeight : typing + toolbarSpace
         let total: CGFloat = switch emojiMode {
         case .browse: emoji
         case .search: emoji + height
         case .closed: typing
         }
-        // iOS reads the preferred size while switching keyboards, before Auto Layout settles.
+        // The self-sizing input view is the only height request sent to the host.
         guard keyboardHeight?.constant != total else { return }
-        UIView.performWithoutAnimation {
-            keyboardHeight?.constant = total
-            preferredContentSize.height = total
-        }
+        keyboardHeight?.constant = total
     }
 
     /// Follows the screen: an iPad's size picks Apple's layout for it, and sideways rows are taller.
@@ -2762,9 +2784,9 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         picker.needsGlobe = needsInputModeSwitchKey
         picker.showsHideKeyboard = family != .phone
         picker.edgeInset = keys.metrics.edgeInset
-        emojiHeight = picker.heightAnchor.constraint(equalToConstant: EmojiKeyboardView.browseHeight(rows: 5, compactLandscape: false))
+        emojiHeight = picker.heightAnchor.constraint(equalToConstant: EmojiKeyboardView.searchHeight(compactLandscape: false))
         emojiHeight?.priority = .init(999)
-        emojiHeight?.isActive = true; picker.isHidden = true
+        picker.isHidden = true
         picker.onClose = { [weak self] in self?.closeEmoji() }
         picker.onBeginSearch = { [weak self] in self?.enterEmojiSearch() }
         picker.onClear = { [weak self] in self?.emojiQuery = ""; self?.updateEmojiSearch() }
@@ -3519,6 +3541,11 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
     /// over keys, or the Keyboard Bar over keys.
     private func updateSurfaces() {
         filterMenu?.removeFromSuperview()
+        // Only typing pins the key rows. Keep Close and Search visible while iOS
+        // resizes the host by letting the grid, list or search keys take the remaining space.
+        keysHeight.isActive = !optionsScreenOpen && !emojiOpen
+        emojiHeight?.isActive = emojiSearchOpen
+        optionsScreenHeight?.isActive = optionsScreenModel.searching
         optionsScreenHost?.view.isHidden = !optionsScreenOpen
         bar.isHidden = emojiOpen || optionsScreenOpen
         emojiPicker?.isHidden = optionsScreenOpen || !emojiOpen
@@ -3626,9 +3653,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
         addChild(host)
         stack.insertArrangedSubview(host.view, at: stack.arrangedSubviews.firstIndex(of: keys) ?? 0)
         host.didMove(toParent: self)
-        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: preferredContentSize.height)
+        optionsScreenHeight = host.view.heightAnchor.constraint(equalToConstant: OptionsScreenView.searchHeight)
         optionsScreenHeight?.priority = .init(999)
-        optionsScreenHeight?.isActive = true
         optionsScreenHost = host
     }
 

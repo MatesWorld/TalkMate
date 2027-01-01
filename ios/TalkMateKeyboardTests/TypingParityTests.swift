@@ -1009,6 +1009,9 @@ struct KeyboardDismissalTests {
     private func acceptsSwipe(_ keyboard: TypedKeyboard, x: CGFloat, y: CGFloat = 35) throws -> Bool {
         let input = try #require(keyboard.controller.view)
         input.layoutIfNeeded()
+        // A screen change can request a different height from the host.
+        input.frame.size.height = input.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+        input.layoutIfNeeded()
         let swipes = input.gestureRecognizers?.compactMap { $0 as? UISwipeGestureRecognizer }
         let swipe = try #require(swipes?.first { $0.direction == .down })
         let touch = TypedKeyboard.Touch()
@@ -1144,19 +1147,26 @@ struct KeyboardSpacingTests {
         #expect(!hint.isHidden)
     }
 
-    @Test func extraHostHeightDoesNotMoveTalkOrChangeTheRequestedHeight() throws {
+    @Test func openingKeepsTheKeysAtTheirFinalSizeAndAnchoredToTheBottom() throws {
         let keyboard = try TypedKeyboard()
         let input = try #require(keyboard.controller.view)
         let talk = try #require(keyboard.bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
         let height = keyboard.keys.phoneRows.height + KeyboardBarView.height
-        for extra: CGFloat in [0, 44, 0] {
-            input.frame.size.height = height + extra
+        #expect(keyboard.controller.inputView?.allowsSelfSizing == true)
+        // iOS can draw a full-screen frame and its default keyboard before accepting our height.
+        input.frame.size.height = height
+        input.layoutIfNeeded()
+        let layout = keyboard.layout
+        for hostHeight: CGFloat in [852, 216, height, height + 44, height] {
+            input.frame.size.height = hostHeight
             input.layoutIfNeeded()
-            #expect(keyboard.controller.preferredContentSize.height == height)
+            #expect(keyboard.controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == height)
             let button = talk.convert(talk.bounds, to: input)
             let keys = keyboard.keys.convert(keyboard.keys.bounds, to: input)
-            #expect(button.minY == 17 && button.height == 36)
-            if extra == 0 { #expect(keys.minY - button.maxY == 11) }
+            if hostHeight >= height { #expect(button.minY == 17 && button.height == 36) }
+            if hostHeight == height { #expect(keys.minY - button.maxY == 11) }
+            #expect(keys.height == keyboard.keys.phoneRows.height)
+            #expect(keyboard.layout == layout)
             #expect(keys.maxY == input.bounds.height)
         }
     }
@@ -1181,13 +1191,21 @@ struct KeyboardSpacingTests {
             let frame = CGRect(x: 0, y: screen.height - height, width: 390, height: height)
             controller.applyKeyboardFrame(frame, screen: screen)
             input.layoutIfNeeded()
-            input.frame.size.height = controller.preferredContentSize.height
+            // The extension can draw again before the host applies the new height.
+            #expect(keyboard.keys.bounds.height == keyboard.keys.phoneRows.height)
+            input.frame.size.height = controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
             input.layoutIfNeeded()
             #expect(input.bounds.height + top == typing)
             #expect(slots.convert(slots.bounds, to: input).minY >= 0)
             #expect(slots.bounds.height == KeyboardBarView.controlHeight)
             #expect(talk.convert(talk.bounds, to: input).minY + top == 17)
             #expect(keyboard.keys.bounds.height == keyboard.keys.phoneRows.height)
+            if top == 17 {
+                controller.viewWillDisappear(false)
+                controller.viewWillAppear(false)
+                input.layoutIfNeeded()
+                #expect(input.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == typing - top)
+            }
             for y: CGFloat in [0, 43] {
                 #expect(input.hitTest(CGPoint(x: 35, y: y), with: nil)?.accessibilityLabel == "Options")
                 #expect(input.hitTest(CGPoint(x: 355, y: y), with: nil)?.accessibilityLabel?.hasPrefix("Talk") == true)
@@ -1197,7 +1215,7 @@ struct KeyboardSpacingTests {
                       CGRect(x: 0, y: 420, width: 390, height: 340)] {
             controller.applyKeyboardFrame(frame, screen: screen)
             input.layoutIfNeeded()
-            #expect(controller.preferredContentSize.height == typing)
+            #expect(controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == typing)
         }
     }
 
@@ -1235,6 +1253,26 @@ struct KeyboardSpacingTests {
                 #expect(disabled.ink.cgColor.alpha < 0.2)
             }
         }
+    }
+
+    @Test func keyDetailsFollowTheCurrentLayout() throws {
+        let keys = TypingKeyboardView()
+        keys.bounds.size = CGSize(width: 393, height: keys.phoneRows.height)
+        func face(_ name: String) throws -> UIView {
+            let controls = try #require(keys.accessibilityElements as? [UIView])
+            return try #require(controls.first { $0.accessibilityLabel == name }?.subviews.first)
+        }
+        func labels(_ name: String) throws -> [String] {
+            try face(name).subviews.compactMap { $0.isHidden ? nil : ($0 as? UILabel)?.text }
+        }
+        for enabled in [false, true, false] {
+            keys.configure(.init(holdForNumbers: enabled))
+            #expect(try labels("q") == (enabled ? ["q", "1"] : ["q"]))
+        }
+        keys.configure(.init(fieldKind: .numberPad))
+        #expect(try labels("2") == ["2", "ABC"])
+        let delete = try face("Delete")
+        #expect(delete.subviews.contains { ($0 as? UIImageView)?.image != nil })
     }
 
     @Test func mainPagesFitAcrossPhoneAndPadSizes() throws {

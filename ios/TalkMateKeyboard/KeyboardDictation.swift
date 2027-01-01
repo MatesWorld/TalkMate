@@ -27,7 +27,7 @@ final class KeyboardDictation {
     private init() {
         // What an older TalkMate left in its temporary folder. Recordings are kept in
         // `DictationRecordings` now.
-        KeyboardPCMFile.purgeAbandonedFiles()
+        Task.detached(priority: .utility) { KeyboardPCMFile.purgeAbandonedFiles() }
         gpu.log = { KeyboardDictationLog.write($0) }
         gpu.onChange = { [weak self] in self?.onChange?() }
     }
@@ -123,9 +123,8 @@ final class KeyboardDictation {
     /// Whether the Connected Computer's API model transcribes for this device: the whole recording
     /// goes there at Stop, so nothing is transcribed ahead.
     private var computerPaidSpeech = false
-    /// What this device uses its own API keys for (`PersonalAPI`), read when the keyboard appears
-    /// and at Talk.
-    private var personalAPI = PersonalAPIChoice()
+    /// Only speech availability affects the Talk Button. Read the full choice at Talk.
+    private var hasPersonalSpeech = false
     private var connections = CleanupConnections()
     /// Whether the Connected Computer has been asked since the keyboard started. Until then,
     /// nothing loads this device's speech model ahead, as the computer may transcribe instead.
@@ -246,7 +245,7 @@ final class KeyboardDictation {
         // Connected Computer and an installed iOS 26 on-device Apple Speech pack both dictate
         // without waiting on or needing memory for TalkMate's own speech model.
         // So does the provider of this device's own API key; its own models follow only should it fail.
-        if computerSpeech || personalAPI.speech != nil { return nil }
+        if computerSpeech || hasPersonalSpeech { return nil }
         guard SharedModels.speech != nil else { return .speechModel }
         if AppleSpeechRecognizer.isInstalled { return nil }
         return localBlocker(directory)
@@ -343,7 +342,7 @@ final class KeyboardDictation {
         // Only a dictation tries a speech model that ended the keyboard twice. With the Connected
         // Computer ready, its model transcribes, so this device's stays unloaded; should the
         // computer stop answering, the dictation loads it then.
-        if computerKnown, !computerSpeech, personalAPI.speech == nil, SharedModels.speech != nil {
+        if computerKnown, !computerSpeech, !hasPersonalSpeech, SharedModels.speech != nil {
             preparePage(store: store, now: now)
             maybeLoadSpeech(directory, now: now)
         }
@@ -457,26 +456,31 @@ final class KeyboardDictation {
         }
         triedSinceAppearing = []
         cachedStorageLow = nil
-        // Recordings past Keep recordings go, as TalkMate may not open for days.
-        if let recordings {
-            let retention = RecordingRetention.current
-            Task.detached(priority: .utility) { recordings.prune(now: Date(), retention: retention) }
-        }
-        let limit = KeyboardMemory.limit, started = KeyboardMemory.startFootprint
-        SharedModels.keyboardModels = KeyboardModels(
-            speech: Set(SpeechModel.allCases.filter { $0.fitsKeyboard(limit: limit, started: started) }),
-            cleanup: Set(CleanupModel.allCases.filter(fits)))
         // Asked afresh now, so Talk already knows whether the Connected Computer is there. Until it
         // answers, the last answer may be stale, so nothing loads ahead; the keyboard's poll calls
         // `prepare` again once it is known. With no computer paired, the answer is at once.
         computerKnown = false
-        personalAPI = PersonalAPI.choice
+        hasPersonalSpeech = PersonalAPI.savedChoice.speech.map { $0.transcribes && APIKeys.has($0) } ?? false
         Task { await refreshComputer(fresh: true) }
         Task { [weak self] in
             if await AppleSpeechRecognizer.refreshAvailability() {
                 self?.onChange?()
             }
         }
+    }
+
+    /// Maintenance for the app can wait until the keys are on screen.
+    func keyboardDidAppear(in host: UIView) {
+        guard keyboardHost === host else { return }
+        if let recordings {
+            let retention = RecordingRetention.current
+            Task.detached(priority: .utility) { recordings.prune(now: Date(), retention: retention) }
+        }
+        let limit = KeyboardMemory.limit, started = KeyboardMemory.startFootprint
+        let models = KeyboardModels(
+            speech: Set(SpeechModel.allCases.filter { $0.fitsKeyboard(limit: limit, started: started) }),
+            cleanup: Set(CleanupModel.allCases.filter(fits)))
+        if SharedModels.keyboardModels != models { SharedModels.keyboardModels = models }
     }
 
     /// Ongoing work needs its page back even when typing prevents speculative loads.
@@ -611,7 +615,7 @@ final class KeyboardDictation {
     /// Whether Talk can dictate only through the Connected Computer, this device lacking both
     /// room for its own model and an installed Apple Speech pack.
     var needsComputer: Bool {
-        guard personalAPI.speech == nil, !AppleSpeechRecognizer.isInstalled else { return false }
+        guard !hasPersonalSpeech, !AppleSpeechRecognizer.isInstalled else { return false }
         return speechDirectory.map { localBlocker($0) != nil } ?? false
     }
 
@@ -739,7 +743,8 @@ final class KeyboardDictation {
         }
         attachMicrophone(to: host, prewarming: false)
         gpu.appeared(in: host)
-        personalAPI = PersonalAPI.choice
+        let personalAPI = PersonalAPI.choice
+        hasPersonalSpeech = personalAPI.speech != nil
         // With the Connected Computer ready, its model transcribes, and this device's stays
         // unloaded, as it does for the provider of this device's API key. Otherwise kick off a
         // non-blocking background load while Apple Speech handles dictation immediately if the
@@ -760,7 +765,7 @@ final class KeyboardDictation {
             let computer = state == .ready
             guard self.recording?.id == id, self.phase == .starting || self.phase == .recording else { return }
             // This device's own API key works only while the computer does not.
-            let api = computer ? PersonalAPIChoice() : self.personalAPI
+            let api = computer ? PersonalAPIChoice() : personalAPI
             if !computer, api.speech == nil, SharedModels.speech == nil {
                 return self.end(.blocked(.speechModel))
             }

@@ -683,16 +683,17 @@ final class TypingKeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     /// Long-press alternatives from Apple's English (US) keyboard. The base character comes first.
+    private static let alternateCharacters = [
+        "a": "aàáâäæãåā", "c": "cçćč", "e": "eèéêëēėę", "i": "iîïíīįì", "l": "lł", "n": "nñń",
+        "o": "oôöòóœøōõ", "s": "sßśš", "u": "uûüùúū", "y": "yÿ", "z": "zžźż",
+        "0": "0°", "-": "-–—•", "/": "/\\", "$": "$€£¥₩₽¢", "&": "&§", "\"": "\"„“”«»",
+        ".": ".…", "?": "?¿", "!": "!¡", "'": "'‘’`", "%": "%‰", "=": "=≠≈"
+    ]
+
     static func alternates(for key: String) -> [String] {
-        let table: [String: String] = [
-            "a": "aàáâäæãåā", "c": "cçćč", "e": "eèéêëēėę", "i": "iîïíīįì", "l": "lł", "n": "nñń",
-            "o": "oôöòóœøōõ", "s": "sßśš", "u": "uûüùúū", "y": "yÿ", "z": "zžźż",
-            "0": "0°", "-": "-–—•", "/": "/\\", "$": "$€£¥₩₽¢", "&": "&§", "\"": "\"„“”«»",
-            ".": ".…", "?": "?¿", "!": "!¡", "'": "'‘’`", "%": "%‰", "=": "=≠≈"
-        ]
         if key == ".com" { return [".com", ".net", ".org", ".edu", ".us"] }
         let lower = key.lowercased()
-        guard let options = table[lower] else { return [] }
+        guard let options = alternateCharacters[lower] else { return [] }
         let isUpper = key != lower
         return options.map { isUpper ? String($0).uppercased() : String($0) }
     }
@@ -1236,11 +1237,10 @@ private final class KeyCapView: UIView {
     private var numberPadLandscape = false
     private let face = UIView()
     private let label = UILabel()
-    /// An iPad key's character typed by pulling it down.
-    private let secondary = UILabel()
-    /// Phone letters under a number-pad digit ("ABC"..."WXYZ").
-    private let sublabel = UILabel()
-    private let icon = UIImageView()
+    // Most keys only need the main label. A reused cap can gain a hint or symbol on a page change.
+    private var secondary: UILabel?
+    private var sublabel: UILabel?
+    private var icon: UIImageView?
     var activate: (() -> Void)?
     var isGlobe = false
     var highlighted = false {
@@ -1252,9 +1252,9 @@ private final class KeyCapView: UIView {
     var blank = false {
         didSet {
             label.isHidden = blank
-            icon.isHidden = blank
-            secondary.isHidden = blank || model.secondary == nil
-            sublabel.isHidden = blank || model.phoneLetters == nil
+            icon?.isHidden = blank
+            secondary?.isHidden = blank || model.secondary == nil
+            sublabel?.isHidden = blank || model.phoneLetters == nil
         }
     }
     /// While pulled down, the key shows only the character it will type, as Apple's does.
@@ -1270,15 +1270,6 @@ private final class KeyCapView: UIView {
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
         face.addSubview(label)
-        secondary.textAlignment = .center
-        secondary.isAccessibilityElement = false
-        face.addSubview(secondary)
-        sublabel.textAlignment = .center
-        sublabel.isAccessibilityElement = false
-        sublabel.isHidden = true
-        face.addSubview(sublabel)
-        icon.contentMode = .center
-        face.addSubview(icon)
         isAccessibilityElement = true
         accessibilityTraits = [.keyboardKey]
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cap: KeyCapView, _: UITraitCollection) in
@@ -1297,10 +1288,19 @@ private final class KeyCapView: UIView {
         face.frame = CGRect(origin: CGPoint(x: model.cap.minX - model.frame.minX, y: model.cap.minY - model.frame.minY),
                             size: model.cap.size)
         face.layer.cornerRadius = metrics.cornerRadius
+        if model.symbol != nil, icon == nil {
+            let image = UIImageView()
+            image.contentMode = .center
+            image.isHidden = blank
+            face.addSubview(image)
+            icon = image
+        }
+        if model.secondary != nil, secondary == nil { secondary = makeDetailLabel() }
+        if model.phoneLetters != nil, sublabel == nil { sublabel = makeDetailLabel() }
         if model.kind == .delete {
             updateDeleteSymbol()
         } else {
-            icon.image = model.symbol.flatMap {
+            icon?.image = model.symbol.flatMap {
                 UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: metrics.symbolSize, weight: model.style == .primary ? .medium : .regular))
             }
         }
@@ -1319,25 +1319,33 @@ private final class KeyCapView: UIView {
         updateColors()
     }
 
+    private func makeDetailLabel() -> UILabel {
+        let detail = UILabel()
+        detail.textAlignment = .center
+        detail.isAccessibilityElement = false
+        face.addSubview(detail)
+        return detail
+    }
+
     private func updateDeleteSymbol() {
         let name = highlighted ? "delete.left.fill" : "delete.left"
-        icon.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: model.capless ? 20 : metrics.symbolSize, weight: .regular))
+        icon?.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: model.capless ? 20 : metrics.symbolSize, weight: .regular))
     }
 
     private func layoutLabels() {
         // Apple's iOS 27 space bar has no label.
         label.text = model.symbol == nil && model.kind != .space ? model.label : nil
-        secondary.text = model.secondary
-        sublabel.isHidden = model.phoneLetters == nil || blank
+        secondary?.text = model.secondary
+        sublabel?.isHidden = model.phoneLetters == nil || blank
         let bounds = face.bounds
         if model.isNumberPadDigit {
-            secondary.isHidden = true
+            secondary?.isHidden = true
             let digitFont = UIFont.systemFont(ofSize: 22, weight: .regular)
             label.font = digitFont
             label.textAlignment = .center
             if numberPadLandscape {
                 label.frame = bounds
-                if let letters = model.phoneLetters {
+                if let letters = model.phoneLetters, let sublabel {
                     let digitWidth = (model.label as NSString).size(withAttributes: [.font: digitFont]).width
                     let attributed = NSAttributedString(
                         string: letters,
@@ -1355,7 +1363,7 @@ private final class KeyCapView: UIView {
                 }
             } else {
                 let scale = bounds.height / 48
-                if let letters = model.phoneLetters {
+                if let letters = model.phoneLetters, let sublabel {
                     let digitCenterY = 19 * scale
                     label.frame = CGRect(x: 2, y: digitCenterY - 14, width: bounds.width - 4, height: 28)
                     let attributed = NSAttributedString(
@@ -1378,15 +1386,15 @@ private final class KeyCapView: UIView {
                     label.frame = CGRect(x: 2, y: centerY - 14, width: bounds.width - 4, height: 28)
                 }
             }
-            icon.frame = bounds
+            icon?.frame = bounds
             return
         }
         if model.capless, model.symbol == nil {
-            secondary.isHidden = true
+            secondary?.isHidden = true
             label.font = .systemFont(ofSize: 24, weight: .medium)
             label.textAlignment = .center
             label.frame = bounds
-            icon.frame = bounds
+            icon?.frame = bounds
             return
         }
         let isCharacter: Bool = { if case .character(let text) = model.kind { return text.count == 1 } else { return false } }()
@@ -1401,24 +1409,24 @@ private final class KeyCapView: UIView {
             label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: isLowercase ? -2 : (isCharacter ? -1 : -0.7))
         }
         label.textAlignment = .center
-        icon.frame = bounds
-        icon.contentMode = .center
-        secondary.isHidden = model.secondary == nil || blank
+        icon?.frame = bounds
+        icon?.contentMode = .center
+        secondary?.isHidden = model.secondary == nil || blank
         if flicked, let character = model.secondary {
             // Pulled down: only the character it will type, in the label's place.
-            secondary.isHidden = true
+            secondary?.isHidden = true
             label.text = character
             label.font = .systemFont(ofSize: metrics.letterFont)
-        } else if model.secondary != nil, metrics.rowUnits == 10 {
+        } else if let secondary, model.secondary != nil, metrics.rowUnits == 10 {
             secondary.font = .systemFont(ofSize: metrics.phoneLandscape ? 8 : 10)
             secondary.frame = CGRect(x: bounds.width - 10, y: 0, width: 9, height: 12)
-        } else if model.secondary != nil, model.stacked {
+        } else if let secondary, model.secondary != nil, model.stacked {
             // Apple's punctuation keys: the pulled character above the tapped one, the same size.
             label.font = .systemFont(ofSize: metrics.stackedFont)
             secondary.font = label.font
             label.frame = CGRect(x: 2, y: bounds.height * 0.71 - 12, width: bounds.width - 4, height: 24)
             secondary.frame = CGRect(x: 2, y: bounds.height * 0.33 - 12, width: bounds.width - 4, height: 24)
-        } else if model.secondary != nil {
+        } else if let secondary, model.secondary != nil {
             // Apple's letter keys: a small gray character near the top, the letter below the middle.
             secondary.font = .systemFont(ofSize: metrics.secondaryFont)
             label.frame = CGRect(x: 2, y: bounds.height * 0.69 - 15, width: bounds.width - 4, height: 30)
@@ -1428,8 +1436,8 @@ private final class KeyCapView: UIView {
             let leading = model.placement == .bottomLeading
             label.textAlignment = leading ? .left : .right
             label.frame = CGRect(x: 9, y: bounds.height - 26, width: bounds.width - 18, height: 24)
-            icon.contentMode = leading ? .left : .right
-            icon.frame = CGRect(x: 8, y: bounds.height - 31, width: bounds.width - 16, height: 30)
+            icon?.contentMode = leading ? .left : .right
+            icon?.frame = CGRect(x: 8, y: bounds.height - 31, width: bounds.width - 16, height: 30)
         }
     }
 
@@ -1526,10 +1534,10 @@ private final class KeyCapView: UIView {
         }
         face.backgroundColor = background
         label.textColor = foreground
-        sublabel.textColor = foreground
-        icon.tintColor = foreground
+        sublabel?.textColor = foreground
+        icon?.tintColor = foreground
         // A letter's pulled character is a gray hint; a punctuation key's is a full label.
-        secondary.textColor = model.stacked ? foreground : foreground.withAlphaComponent(0.4)
+        secondary?.textColor = model.stacked ? foreground : foreground.withAlphaComponent(0.4)
     }
 }
 

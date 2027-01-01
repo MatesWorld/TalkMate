@@ -16,6 +16,7 @@ import {
   CollectionPage,
   CollectionRow,
   EmptyState,
+  GrowingRows,
   PageHeader,
   RowCard,
   SearchRow,
@@ -194,37 +195,41 @@ export function PersonalVocabularySettings() {
           )
         ) : (
           <RowCard>
-            {visible.map((entry) => (
-              <CollectionRow
-                key={entry.id}
-                onOpen={() => setDialog({ kind: "edit", entry })}
-                onDelete={() => remove(entry)}
-              >
-                <div className="min-w-0 flex-1 break-words py-2.5">
-                  <p className="text-body-sm font-medium text-text-primary">
-                    {entry.term}
-                  </p>
-                  {!!entry.aliases?.length && (
-                    <p className="text-supporting text-text-muted">
-                      {entry.aliases.join(", ")}
+            <GrowingRows items={visible}>
+              {(entry) => (
+                <CollectionRow
+                  key={entry.id}
+                  onOpen={() => setDialog({ kind: "edit", entry })}
+                  onDelete={() => remove(entry)}
+                >
+                  <div className="min-w-0 flex-1 break-words py-2.5">
+                    <p className="text-body-sm font-medium text-text-primary">
+                      {entry.term}
                     </p>
-                  )}
-                </div>
-                {entry.addedFromSuggestion ? (
-                  <span
-                    data-tip={t("talkmateUi.personalVocabulary.suggestedBadge")}
-                    aria-label={t(
-                      "talkmateUi.personalVocabulary.suggestedBadge",
+                    {!!entry.aliases?.length && (
+                      <p className="text-supporting text-text-muted">
+                        {entry.aliases.join(", ")}
+                      </p>
                     )}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center text-text-muted"
-                  >
-                    <LightbulbIcon />
-                  </span>
-                ) : (
-                  <span className="h-7 w-7 shrink-0" />
-                )}
-              </CollectionRow>
-            ))}
+                  </div>
+                  {entry.addedFromSuggestion ? (
+                    <span
+                      data-tip={t(
+                        "talkmateUi.personalVocabulary.suggestedBadge",
+                      )}
+                      aria-label={t(
+                        "talkmateUi.personalVocabulary.suggestedBadge",
+                      )}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center text-text-muted"
+                    >
+                      <LightbulbIcon />
+                    </span>
+                  ) : (
+                    <span className="h-7 w-7 shrink-0" />
+                  )}
+                </CollectionRow>
+              )}
+            </GrowingRows>
           </RowCard>
         )}
       </div>

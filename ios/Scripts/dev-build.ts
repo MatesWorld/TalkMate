@@ -19,11 +19,10 @@ import {
   sources,
 } from "../../scripts/dev/shared";
 
-export type Device = {
-  destination: string;
-  config: string;
-  live: boolean;
-};
+export type Device = { config: string } & (
+  | { destination: string; live: boolean }
+  | { destination: null; live: false }
+);
 export function identity(config?: string) {
   const physical = config !== undefined;
   const value = (key: string) =>
@@ -74,13 +73,14 @@ export function buildInputs(files: Map<string, string>, live: boolean) {
 
 // Xcode thins the keyboard's images for the target device. Reusing a signed
 // product across devices can leave the old signature on a new asset catalog.
-export function previewBuildFolder(destination?: string) {
+export function previewBuildFolder(destination?: string | null) {
+  if (destination === null) return "preview-archive";
   return destination
     ? "preview-device-" + digest(destination).slice(0, 16)
     : "preview-sim";
 }
 
-function validate(app: string, expected: ReturnType<typeof identity>) {
+export function validate(app: string, expected: ReturnType<typeof identity>) {
   const check = (folder: string, key: string, value: string) => {
     const actual = execFileSync(
       "/usr/libexec/PlistBuddy",
@@ -117,12 +117,14 @@ export function planBuild(device?: Device) {
     ".build-support",
     previewBuildFolder(device?.destination),
   );
-  const app = join(
-    derived,
-    "Build/Products",
-    config + "-" + sdk,
-    "TalkMate.app",
-  );
+  // A link needs a universal archive, independent of any connected device.
+  const archive =
+    device?.destination === null
+      ? join(derived, "TalkMate.xcarchive")
+      : undefined;
+  const app = archive
+    ? join(archive, "Products/Applications/TalkMate.app")
+    : join(derived, "Build/Products", config + "-" + sdk, "TalkMate.app");
   const stamp = join(derived, config + "-preview-key");
   const files = sources(root, [
     ".cargo",
@@ -194,9 +196,10 @@ export function planBuild(device?: Device) {
           "Scripts/build-screens.sh",
           ...(live ? ["--debug"] : []),
         );
+        if (archive) rmSync(archive, { recursive: true, force: true });
         await build(
           "xcodebuild",
-          "build",
+          ...(archive ? ["archive", "-archivePath", archive] : ["build"]),
           "-quiet",
           "-jobs",
           "4",
@@ -207,9 +210,11 @@ export function planBuild(device?: Device) {
           "-configuration",
           config,
           "-destination",
-          device
-            ? `id=${device.destination}`
-            : "generic/platform=iOS Simulator",
+          archive
+            ? "generic/platform=iOS"
+            : device
+              ? `id=${device.destination}`
+              : "generic/platform=iOS Simulator",
           "-derivedDataPath",
           derived,
           `TALKMATE_BUNDLE_ID=${target.bundle}`,
@@ -222,7 +227,7 @@ export function planBuild(device?: Device) {
             ? [
                 `DEVELOPMENT_TEAM=${target.team}`,
                 "-allowProvisioningUpdates",
-                "-allowProvisioningDeviceRegistration",
+                ...(archive ? [] : ["-allowProvisioningDeviceRegistration"]),
               ]
             : [
                 "CODE_SIGNING_ALLOWED=NO",
@@ -239,5 +244,5 @@ export function planBuild(device?: Device) {
       }
       await use(app);
     });
-  return { key, bundle: target.bundle, withApp };
+  return { key, bundle: target.bundle, archive, withApp };
 }

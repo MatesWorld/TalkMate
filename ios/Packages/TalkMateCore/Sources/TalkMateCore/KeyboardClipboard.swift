@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// What the Keyboard Bar offers from the clipboard or iOS's one-time-code AutoFill.
 /// Deciding to offer reads only pasteboard metadata (`changeCount`, `hasStrings`, `hasURLs`,
-/// and item types), never its contents; the clipboard is read only when Paste is tapped.
+/// and item types), never its contents.
 public enum KeyboardClipboardOffer: Equatable, Sendable {
     /// Something pasteable was copied recently, hasn't been pasted from the keyboard yet, and the
     /// field is empty.
@@ -355,18 +355,25 @@ public extension KeyboardClipboardTracker {
         return text
     }
 
-    /// Reads the pasteboard for Paste or Recents: text first, else a URL string.
+    /// Reads the pasteboard for Paste or clipboard history: text first, else a URL string.
     /// Always inspects fresh metadata and checks that `changeCount` did not change across the read.
     @MainActor
-    func read(_ pasteboard: UIPasteboard = .general) -> String? {
+    func read(_ pasteboard: UIPasteboard = .general, forHistory: Bool = false) -> String? {
         let snap = Self.snapshot(of: pasteboard, bypassCache: true)
         guard snap.holdsPasteableText else { return nil }
+        let start = CACurrentMediaTime()
         let value: String?
-        if pasteboard.hasStrings { value = pasteboard.string }
-        else if pasteboard.hasURLs { value = pasteboard.url?.absoluteString }
-        else { return nil }
+        if snap.hasStrings { value = pasteboard.string }
+        else { value = pasteboard.url?.absoluteString }
         guard pasteboard.changeCount == snap.changeCount else { return nil }
         recordPasteRequest(changeCount: snap.changeCount)
+        if forHistory {
+            if value == nil || CACurrentMediaTime() - start >= Self.askedReadDuration {
+                defaults?.set(true, forKey: Key.allowPastePrompted)
+            } else if !pastesWithoutAsking {
+                recordSilentPaste(changeCount: snap.changeCount)
+            }
+        }
         return value
     }
 

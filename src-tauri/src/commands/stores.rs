@@ -152,12 +152,15 @@ pub fn insert_clipboard_entry(
 #[tauri::command]
 #[specta::specta]
 pub fn delete_clipboard_entry(
+    app: AppHandle,
     stores: State<'_, Arc<TalkMateStores>>,
     id: String,
 ) -> Result<(), String> {
     stores
         .remove_clipboard_entry(&id)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    crate::clipboard_watch::changed(&app);
+    Ok(())
 }
 
 #[tauri::command]

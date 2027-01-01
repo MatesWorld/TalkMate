@@ -166,7 +166,7 @@ public enum Wire {
 
     // MARK: deletes
 
-    public enum DeleteKind: String, Value { case dictation, note, word, shortcut, model }
+    public enum DeleteKind: String, Value { case dictation, clipboard, note, word, shortcut, model }
 
     public struct DeleteKey: Value {
         public var kind: DeleteKind
@@ -234,15 +234,19 @@ public enum Wire {
 
     // MARK: history
 
+    public enum RecentKind: String, Value { case dictation, clipboard }
+
     public struct HistoryEntry: Value {
+        public var kind: RecentKind
         public var id: String
         public var createdAt: Date
         public var rawText: String
         public var finalText: String
-        public var outcome: String
+        @Null public var outcome: String?
         public var hasTranscript: Bool
         public var hasAIEdit: Bool
-        public init(id: String, createdAt: Date, rawText: String, finalText: String, outcome: String, hasTranscript: Bool, hasAIEdit: Bool) {
+        public init(kind: RecentKind, id: String, createdAt: Date, rawText: String, finalText: String, outcome: String?, hasTranscript: Bool, hasAIEdit: Bool) {
+            self.kind = kind
             (self.id, self.createdAt, self.rawText, self.finalText) = (id, createdAt, rawText, finalText)
             (self.outcome, self.hasTranscript, self.hasAIEdit) = (outcome, hasTranscript, hasAIEdit)
         }

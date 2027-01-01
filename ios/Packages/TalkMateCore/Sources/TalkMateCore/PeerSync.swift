@@ -88,6 +88,10 @@ public extension Dictionary where Key == String, Value == PeerChoice {
     }
 
     var sharedKinds: [SyncKind] { SyncKind.allCases.filter { self[$0.rawValue]?.on == true } }
+
+    var keyboardKinds: [SyncKind] {
+        sharedKinds.filter { $0 == .shortcut || $0 == .vocabulary || $0 == .clipboard }
+    }
 }
 
 /// The mobile client of the desktop's existing six-digit pairing protocol.

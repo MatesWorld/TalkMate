@@ -602,6 +602,8 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
     );
     keyboard.as_keyboard();
     desk.data.set(Kind::Dictation, "d1", "only in the app");
+    items.set(Kind::Clipboard, "c1", "copied on iPad");
+    desk.data.set(Kind::Clipboard, "c2", "copied on desktop");
     let typed = talkmate_core::sync::peer::sync::<Failure, _, _, _>(
         &&ledger,
         &keyboard,
@@ -614,8 +616,28 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
     .unwrap();
     assert!(typed.done && typed.applied);
     assert!(items.all(Kind::Dictation).is_empty());
+    for device in [&items, &desk.data] {
+        assert_eq!(
+            device.all(Kind::Clipboard),
+            ["c1=copied on iPad", "c2=copied on desktop"]
+        );
+    }
     assert_eq!(items.all(Kind::Vocabulary), ["v1=Kubernetes"]);
     assert!(desk.sync.status().devices[0].last_synced.is_none());
+    desk.sync.set_choice(&phone.id, "clipboard", false).unwrap();
+    items.set(Kind::Clipboard, "c3", "private copy");
+    // A keyboard whose cached settings are stale must respect the desktop's switch.
+    talkmate_core::sync::peer::sync::<Failure, _, _, _>(
+        &&ledger,
+        &keyboard,
+        &Local(&items),
+        &desk.id(),
+        &[Kind::Clipboard],
+        now_ms,
+    )
+    .await
+    .unwrap();
+    assert_eq!(desk.data.all(Kind::Clipboard).len(), 2);
     let mut choices = config::Choices::from_kinds(&config::default_kinds());
     desk.sync
         .set_choice(&phone.id, "transcription", true)

@@ -906,7 +906,8 @@ impl NetworkSync {
         let mut kinds = lock(&self.config).choices_for(id).synced();
         let keyboard = receipt == Some("keyboard");
         if keyboard {
-            kinds.retain(|kind| matches!(kind, Kind::Shortcut | Kind::Vocabulary));
+            kinds
+                .retain(|kind| matches!(kind, Kind::Shortcut | Kind::Vocabulary | Kind::Clipboard));
         }
         let offer = body.request.offer;
         let (answer, touched) = {

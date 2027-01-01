@@ -83,6 +83,15 @@ private let secret = "q8Zr1mT0bV3xW6yE2nA9cQ"
     #expect(choices["clipboard"]?.merged(with: PeerChoice(true, revision: 2)).on == true)
 }
 
+@Test func keyboardSharesCopiesOnlyWhenEnabledAndLeavesNotesAndDictationsToTheApp() {
+    var choices = PeerChoices.initial(SyncKind.defaults)
+    #expect(choices.keyboardKinds == [.shortcut, .vocabulary, .clipboard])
+    choices.change("clipboard", on: false)
+    #expect(choices.keyboardKinds == [.shortcut, .vocabulary])
+    #expect(PeerChoices.initial([.clipboard]).keyboardKinds == [.clipboard])
+    #expect(PeerChoices.initial([.note, .dictation]).keyboardKinds.isEmpty)
+}
+
 @Test func computersThatWereSwitchedOffAreLeftOut() throws {
     let saved = { (id: String, sync: String) in
         #"{"id":"\#(id)","name":"PC","fingerprint":"\#(fingerprint)","port":47821,"hosts":["192.168.1.20"]\#(sync)}"#

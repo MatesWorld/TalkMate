@@ -3,13 +3,13 @@ import SwiftUI
 import TalkMateCore
 
 /// The desktop Home, stacked for iPhone: the setup notice, the hero card, the three stats
-/// cards, then History grouped by day. With room for both, such as a 13-inch iPad or an unfolded
+/// cards, then Recents grouped by day. With room for both, such as a 13-inch iPad or an unfolded
 /// iPhone Duo held sideways, the stats move to a column of their own, as on the desktop.
 struct HomeView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deletes: UndoDelete
-    @State private var entries: [HistoryEntry] = []
+    @State private var entries: [RecentEntry] = []
     /// The dictations whose recording is still kept, which Re-transcribe can run on.
     @State private var recorded: Set<UUID> = []
     /// Why Re-transcribe last failed, until the user has read it.
@@ -77,31 +77,34 @@ struct HomeView: View {
     }
 
     private func reload() async {
-        entries = await coordinator.history()
+        entries = await coordinator.recents()
         recorded = coordinator.recordingIDs()
         updateStats()
         loaded = true
     }
 
-    /// History without the dictations that wait to be deleted.
-    private var visible: [HistoryEntry] {
-        deletes.hidden.isEmpty ? entries : entries.filter { !deletes.hidden.contains(Self.key($0)) }
+    /// Recents without the items that wait to be deleted.
+    private var visible: [RecentEntry] {
+        deletes.hidden.isEmpty ? entries : entries.filter { !deletes.hidden.contains($0.id) }
     }
-
-    private static func key(_ entry: HistoryEntry) -> UndoDelete.Key { .init(.dictation, entry.id.uuidString) }
 
     /// Counted once per change rather than on every redraw.
     private func updateStats() {
-        stats = DictationStats(entries: visible.map { (date: $0.createdAt, text: $0.finalText) }, now: Date(), activityDays: Heatmap.dayCount)
+        stats = DictationStats(entries: visible.compactMap(\.dictation).map { (date: $0.createdAt, text: $0.finalText) }, now: Date(), activityDays: Heatmap.dayCount)
     }
 
     private func retranscribe(_ entry: HistoryEntry) {
         Task { retranscribeFailure = await coordinator.retranscribe(entry) }
     }
 
-    private func delete(_ entry: HistoryEntry) {
-        deletes.delete(Self.key(entry), text: "Dictation deleted") {
-            guard await coordinator.deleteHistory(entry.id) else { return "Couldn't delete the dictation. Try again." }
+    private func delete(_ entry: RecentEntry) {
+        deletes.delete(entry.id, text: entry.dictation == nil ? "Deleted from Clipboard" : "Dictation deleted") {
+            switch entry {
+            case .clipboard(let copy):
+                if let failure = await coordinator.deleteClipboard(copy.id) { return failure }
+            case .dictation(let dictation):
+                guard await coordinator.deleteHistory(dictation.id) else { return "Couldn't delete the dictation. Try again." }
+            }
             // A reload that started before the delete may have put the row back.
             await reload()
             return nil
@@ -416,7 +419,7 @@ final class HistoryPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate {
 /// Dictations grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
 /// The first heading shares its row with the search field.
 private struct HistoryList: View {
-    let entries: [HistoryEntry]
+    let entries: [RecentEntry]
     @Binding var query: String
     /// The dictations whose recording is still kept.
     let recorded: Set<UUID>
@@ -425,7 +428,7 @@ private struct HistoryList: View {
     /// Keeps a dictation's text as a new note.
     let saveToNotes: (String) -> Void
     let retranscribe: (HistoryEntry) -> Void
-    let delete: (HistoryEntry) -> Void
+    let delete: (RecentEntry) -> Void
     @StateObject private var playback = HistoryPlayback()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -436,17 +439,17 @@ private struct HistoryList: View {
         let stacked = typeSize.isAccessibilitySize
         let header = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
         VStack(alignment: .leading, spacing: 12) {
-            // Stays in one place across day groups and results, keeping its focus. Appears with the first dictation.
+            // Stays in one place across day groups and results, keeping its focus. Appears with the first item.
             if !entries.isEmpty {
                 header {
                     Eyebrow(text: title(for: groups.first?.day ?? Date()))
                     if !stacked { Spacer(minLength: 16) }
-                    SearchField(prompt: "Search transcripts", text: $query).frame(width: stacked ? nil : 196)
+                    SearchField(prompt: "Search recents", text: $query).frame(width: stacked ? nil : 196)
                 }
             }
             if groups.isEmpty {
-                if searching { EmptyState(title: "No matching transcripts") }
-                else { EmptyState(title: "No dictations yet", icon: .mic) }
+                if searching { EmptyState(title: "No matches") }
+                else { EmptyState(title: "Nothing recent yet", icon: .clock) }
             } else {
                 LazyVStack(alignment: .leading, spacing: 26) {
                     ForEach(groups, id: \.day) { group in
@@ -454,14 +457,18 @@ private struct HistoryList: View {
                             if group.day != groups.first?.day { Eyebrow(text: title(for: group.day)) }
                             VStack(spacing: 0) {
                                 ForEach(group.entries) { entry in
-                                    HistoryRow(entry: entry, recorded: recorded.contains(entry.id), retranscribing: retranscribing,
-                                               playing: playback.playing == entry.id, play: { playback.toggle(entry.id) },
-                                               saveToNotes: saveToNotes, retranscribe: { playback.stop(); retranscribe(entry) },
-                                               delete: {
-                                                   if playback.playing == entry.id { playback.stop() }
+                                    let spoken = entry.dictation
+                                    let playing = spoken != nil && playback.playing == spoken?.id
+                                    HistoryRow(entry: entry, recorded: spoken.map { recorded.contains($0.id) } ?? false,
+                                               retranscribing: retranscribing, playing: playing,
+                                               play: { if let spoken { playback.toggle(spoken.id) } },
+                                               saveToNotes: saveToNotes, retranscribe: {
+                                                   if let spoken { playback.stop(); retranscribe(spoken) }
+                                               }, delete: {
+                                                   if playing { playback.stop() }
                                                    delete(entry)
                                                })
-                                        .onDisappear { if playback.playing == entry.id { playback.stop() } }
+                                        .onDisappear { if playing { playback.stop() } }
                                     if entry.id != group.entries.last?.id { Divider().overlay(Palette.border) }
                                 }
                             }
@@ -478,16 +485,16 @@ private struct HistoryList: View {
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private var filtered: [HistoryEntry] {
+    private var filtered: [RecentEntry] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return entries }
-        return entries.filter { $0.finalText.localizedCaseInsensitiveContains(needle) || $0.rawText.localizedCaseInsensitiveContains(needle) }
+        return entries.filter { $0.text.localizedCaseInsensitiveContains(needle) || $0.dictation?.rawText.localizedCaseInsensitiveContains(needle) == true }
     }
 
     /// Search results form one group; otherwise one group per day.
-    private func groups(_ shown: [HistoryEntry]) -> [(day: Date, entries: [HistoryEntry])] {
+    private func groups(_ shown: [RecentEntry]) -> [(day: Date, entries: [RecentEntry])] {
         guard !searching else { return shown.isEmpty ? [] : [(Date.distantPast, shown)] }
-        var result: [(day: Date, entries: [HistoryEntry])] = []
+        var result: [(day: Date, entries: [RecentEntry])] = []
         for entry in shown {
             let day = Calendar.current.startOfDay(for: entry.createdAt)
             if result.last?.day == day { result[result.count - 1].entries.append(entry) }
@@ -505,7 +512,7 @@ private struct HistoryList: View {
 }
 
 private struct HistoryRow: View {
-    let entry: HistoryEntry
+    let entry: RecentEntry
     /// Whether its recording is still kept, for Re-transcribe, as on the desktop.
     let recorded: Bool
     /// The dictation Re-transcribe works on now, this one or another.
@@ -521,9 +528,12 @@ private struct HistoryRow: View {
     @State private var savedToNotes = 0
 
     var body: some View {
-        let text = showsOriginal ? entry.rawText : entry.finalText
+        let spoken = entry.dictation
+        let text = showsOriginal ? spoken?.rawText ?? entry.text : entry.text
+        let hasText = spoken?.hasTranscript ?? true
+        let busy = spoken != nil && retranscribing == spoken?.id
         VStack(alignment: .leading, spacing: 8) {
-            if entry.hasTranscript {
+            if hasText {
                 Text(text).font(.sans(.subheadline)).foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
@@ -534,21 +544,25 @@ private struct HistoryRow: View {
             }
             // Undo comes first, so Play, Copy and More keep their place on every row.
             HStack(spacing: 0) {
+                Icon(spoken == nil ? .clipboard : .mic, size: 14)
+                    .foregroundStyle(Palette.muted)
+                    .accessibilityLabel(spoken == nil ? "Clipboard" : "Dictation")
+                    .padding(.trailing, 5)
                 Text(entry.createdAt.formatted(date: .omitted, time: .shortened))
                     .font(.sans(.caption, .medium)).monospacedDigit().foregroundStyle(Palette.muted)
                 Spacer()
-                if entry.hasAIEdit {
+                if spoken?.hasAIEdit == true {
                     icon(showsOriginal ? .sparkle : .undo, label: showsOriginal ? "Redo AI edits" : "Undo AI edits") {
                         showsOriginal.toggle()
                     }
                 }
-                if retranscribing == entry.id {
+                if busy {
                     ProgressView().controlSize(.small).frame(width: 44, height: 30).accessibilityLabel("Re-transcribing")
                 } else if recorded {
                     icon(playing ? .stop : .play, label: playing ? "Stop playback" : "Play recording", action: play)
                 }
-                if entry.hasTranscript {
-                    icon(copied ? .checkmark : .copy, label: "Copy transcript") {
+                if hasText {
+                    icon(copied ? .checkmark : .copy, label: spoken == nil ? "Copy" : "Copy transcript") {
                         UIPasteboard.general.string = text
                         KeyboardPreferences.clipboard.markOwnedCopy()
                         copied = true
@@ -556,7 +570,7 @@ private struct HistoryRow: View {
                     }
                 }
                 Menu {
-                    if entry.hasTranscript {
+                    if hasText {
                         Button {
                             saveToNotes(text)
                             savedToNotes += 1
@@ -568,8 +582,8 @@ private struct HistoryRow: View {
                         Button(action: retranscribe) { Label("Re-transcribe", icon: .refresh, size: 20) }
                             .disabled(retranscribing != nil)
                     }
-                    Button(role: .destructive, action: delete) { Label("Delete transcript", icon: .delete, size: 20) }
-                        .disabled(retranscribing == entry.id)
+                    Button(role: .destructive, action: delete) { Label(spoken == nil ? "Delete from Clipboard" : "Delete transcript", icon: .delete, size: 20) }
+                        .disabled(busy)
                 } label: {
                     Icon(.moreVertical, size: 18).frame(width: 44, height: 44).contentShape(Rectangle())
                 }

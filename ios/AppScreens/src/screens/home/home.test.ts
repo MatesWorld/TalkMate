@@ -5,6 +5,7 @@ import { groupHistory, matching, searchTexts } from './history';
 import { barHeight, dictationsText, heatLevel, monthLabels, pairedCell, rowLabels, weekColumns } from './numbers';
 
 const entry = (id: string, at: Date, finalText: string, rawText = finalText): HistoryEntry => ({
+  kind: 'dictation',
   id,
   createdAt: at.toISOString(),
   rawText,
@@ -21,6 +22,25 @@ const entries = [
   entry('c', new Date(2026, 11, 22, 23, 59), 'Call Sam.'),
   entry('d', new Date(2026, 10, 3, 12), 'Old one.'),
 ];
+
+test('Recents searches copied text and keeps copies separate from dictations with the same ID', () => {
+  const copy: HistoryEntry = {
+    ...entries[0]!,
+    kind: 'clipboard',
+    rawText: '',
+    finalText: 'Gate A12',
+    hasTranscript: false,
+    hasAIEdit: false,
+    outcome: null,
+  };
+  const all = [copy, ...entries];
+  expect(matching(all, searchTexts(all), 'gate')).toEqual([copy]);
+  expect(
+    groupHistory(all, false, now)
+      .items.slice(0, 2)
+      .map((item) => item.key),
+  ).toEqual(['clipboard:a', 'dictation:a']);
+});
 
 test('History is grouped by day, the first title beside the search field', () => {
   const groups = groupHistory(entries, false, now);

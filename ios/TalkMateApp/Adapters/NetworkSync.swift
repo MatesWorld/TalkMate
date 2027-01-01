@@ -4,7 +4,7 @@ import SwiftUI
 import TalkMateCore
 import TalkMateStorage
 
-/// Settings › Devices: Shortcuts, Vocabulary, notes and dictations synced straight
+/// Settings › Devices: Shortcuts, Vocabulary, notes, dictations and clipboard history synced straight
 /// with the user's computers, with no account and no cloud, over Wi-Fi, a cable or a VPN such as
 /// Tailscale. The desktop's side is `src-tauri/src/network_sync/`; the steps are in `core/`.
 ///
@@ -12,7 +12,7 @@ import TalkMateStorage
 /// for a Device Key, kept in the Keychain. It only asks: the computer answers. A background loop
 /// syncs with each paired computer when TalkMate opens, a moment after a change here, and on a
 /// timer while TalkMate is open. A computer that does not answer is tried again later. Audio, API
-/// keys and settings stay on this iPhone. The keyboard checks only Shortcuts and Vocabulary.
+/// keys and settings stay on this iPhone. The keyboard skips notes and dictations.
 @MainActor
 final class NetworkSync: ObservableObject {
     /// How a paired computer stands since TalkMate opened.
@@ -171,8 +171,14 @@ final class NetworkSync: ObservableObject {
         KeyboardPreferences.store?.set(try? JSONEncoder().encode(access), forKey: KeyboardAccess.key)
     }
 
-    /// One pass per appearance, independent of the app's repeating timer.
-    static func keyboardAppeared(store: TransportStore, onApplied: @escaping @MainActor () async -> Void) async {
+    static var keyboardSharesClipboard: Bool {
+        guard let access = KeyboardAccess.current else { return false }
+        let sync = NetworkSync(keyboard: access)
+        return access.computers.contains { sync.choices($0)["clipboard"]?.on == true }
+    }
+
+    /// One pass on appearance or after a clipboard edit, independent of the app's timer.
+    static func syncKeyboard(store: TransportStore, onApplied: @escaping @MainActor () async -> Void) async {
         guard let access = KeyboardAccess.current, !access.computers.isEmpty,
               !Task.isCancelled else { return }
         let sync = NetworkSync(keyboard: access)
@@ -540,7 +546,7 @@ final class NetworkSync: ObservableObject {
         guard let request = self.request(reached, host: host, path: "/peer/v1/sync", key: key) else { return .offline }
         do {
             let preferences = try await exchangeChoices(reached, host: host, session: session, key: key)
-            let kinds = preferences.sharedKinds.filter { keyboard == nil || $0 == .shortcut || $0 == .vocabulary }
+            let kinds = keyboard == nil ? preferences.sharedKinds : preferences.keyboardKinds
             if keyboard != nil, kinds.isEmpty { return .waiting }
             // Check remote preferences even if both lists were off locally.
             // Only claim the ledger once this peer has answered and there is work.
@@ -588,7 +594,8 @@ final class NetworkSync: ObservableObject {
 
     private func allows(_ id: String, kinds: [SyncKind]) -> Bool {
         guard !Task.isCancelled, let computer = computers.first(where: { $0.id == id }) else { return false }
-        let allowed = choices(computer).sharedKinds.filter { keyboard == nil || $0 == .shortcut || $0 == .vocabulary }
+        let preferences = choices(computer)
+        let allowed = keyboard == nil ? preferences.sharedKinds : preferences.keyboardKinds
         guard allowed == kinds else { return false }
         if let keyboard { return KeyboardAccess.current == keyboard }
         return true

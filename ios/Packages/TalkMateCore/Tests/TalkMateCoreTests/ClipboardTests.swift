@@ -2,6 +2,26 @@ import Foundation
 import Testing
 @testable import TalkMateCore
 
+@Test func automaticClipboardCaptureKeepsTextAndLinksButSkipsCredentialsAndCodes() {
+    #expect(ClipboardHistory.canCaptureAutomatically("Copied on iPad"))
+    #expect(ClipboardHistory.canCaptureAutomatically("https://example.com/article?id=10"))
+    for text in ["", "  ", "123 456", "Password: abc123", "https://example.com/?token=private",
+                 "sk-1234567890abcdefghijklmnop", String(repeating: "a", count: ClipboardHistory.maxLength + 1)] {
+        #expect(!ClipboardHistory.canCaptureAutomatically(text))
+    }
+}
+
+@Test func homeRecentsSeparateCopiesFromDictationsWithTheSameID() {
+    let spoken = HistoryEntry(id: UUID(), createdAt: Date(timeIntervalSince1970: 20), rawText: "one", finalText: "One.", outcome: .cleaned)
+    let newer = ClipboardEntry(text: "two", id: spoken.id, copiedAt: 20_001)
+    let older = ClipboardEntry(text: "zero", copiedAt: 19_999)
+    let items = RecentEntry.newestFirst(dictations: [spoken], clipboard: [newer, older])
+    #expect(items.map(\.text) == ["two", "One.", "zero"])
+    #expect(items.compactMap(\.dictation) == [spoken])
+    #expect(items[0].id != items[1].id)
+    #expect(items.filter { $0.id != UndoDelete.Key(.clipboard, newer.id.uuidString) }.map(\.text) == ["One.", "zero"])
+}
+
 @Test func clipboardTimeTravelsAsIntegerMilliseconds() {
     let entry = ClipboardEntry(text: "copied", copiedAt: 1_700_000_000_123)
     #expect(entry.syncPayload.json.contains("\"copiedAt\":1700000000123,"))

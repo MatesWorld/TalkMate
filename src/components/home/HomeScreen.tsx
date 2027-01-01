@@ -6,10 +6,12 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import {
   commands,
   events,
+  type ClipboardEntry,
   type HistoryEntry,
   type HistoryUpdatePayload,
 } from "@/bindings";
@@ -20,7 +22,7 @@ import { usePaused } from "@/hooks/usePaused";
 import { primaryShortcut } from "@/lib/shortcuts";
 import { formatKeyCombination } from "@/lib/utils/keyboard";
 import AccessibilityPermissions from "../AccessibilityPermissions";
-import { TranscriptList } from "./TranscriptList";
+import { TranscriptList, recentTime, type RecentEntry } from "./TranscriptList";
 import {
   deleteKey,
   deleteWithUndo,
@@ -169,6 +171,33 @@ const HeroCard = memo(function HeroCard({
     </div>
   );
 });
+
+function useClipboardEntries() {
+  const os = useOsType();
+  const [copies, setCopies] = useState<ClipboardEntry[]>([]);
+  useEffect(() => {
+    if (os === "linux") return;
+    let revision = 0;
+    let active = true;
+    const refresh = async () => {
+      if (!active) return;
+      const request = ++revision;
+      const items = await commands.getClipboardEntries().catch(() => null);
+      if (active && request === revision && Array.isArray(items))
+        setCopies(items);
+    };
+    const unlisten = listen("clipboard-changed", refresh);
+    void unlisten.then(refresh);
+    return () => {
+      active = false;
+      void unlisten.then((stop) => stop());
+    };
+  }, [os]);
+  useDeleted("clipboard", (id) =>
+    setCopies((list) => list.filter((copy) => copy.id !== id)),
+  );
+  return copies;
+}
 
 export const HomeScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -380,18 +409,43 @@ export const HomeScreen: React.FC = () => {
   const listed = isSearching
     ? (searchResults?.entries ?? EMPTY_ENTRIES)
     : entries;
-  const shown = useMemo(
-    () =>
-      listed.filter((entry) => !hidden.has(deleteKey("dictation", entry.id))),
-    [listed, hidden],
-  );
+  const copies = useClipboardEntries();
+  const query = isSearching ? (searchResults?.query ?? searchQuery.trim()) : "";
+  const shown = useMemo(() => {
+    const items: RecentEntry[] = listed.filter(
+      (entry) => !hidden.has(deleteKey("dictation", entry.id)),
+    );
+    // Older copies belong among the dictations on later pages. Keep the
+    // pagination cursor tied to dictations even when every row is a copy.
+    const oldest =
+      !isSearching && hasMore && listed.length
+        ? recentTime(listed[listed.length - 1])
+        : -Infinity;
+    const needle = query.toLocaleLowerCase();
+    for (const copy of copies) {
+      if (copy.copiedAt < oldest || hidden.has(deleteKey("clipboard", copy.id)))
+        continue;
+      if (needle && !copy.text.toLocaleLowerCase().includes(needle)) continue;
+      items.push(copy);
+    }
+    return items.sort((a, b) => recentTime(b) - recentTime(a));
+  }, [listed, copies, hidden, hasMore, isSearching, query]);
   const deleteEntry = useCallback(
-    async (id: number) =>
+    async (id: number | string) =>
       deleteWithUndo({
-        key: deleteKey("dictation", id),
-        title: t("settings.history.deleted"),
+        key: deleteKey(typeof id === "string" ? "clipboard" : "dictation", id),
+        title:
+          typeof id === "string"
+            ? t("talkmateBar.clipboardDeleted")
+            : t("settings.history.deleted"),
         undo: t("talkmateUi.common.undo"),
         run: async () => {
+          if (typeof id === "string") {
+            const result = await commands.deleteClipboardEntry(id);
+            return result.status === "ok"
+              ? null
+              : t("settings.history.deleteError");
+          }
           const result = await commands
             .deleteHistoryEntry(id)
             .catch(() => null);

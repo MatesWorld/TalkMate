@@ -72,7 +72,7 @@ export const Hello = z.object({
 
 // MARK: deletes
 
-export const DeleteKind = z.enum(['dictation', 'note', 'word', 'shortcut', 'model']);
+export const DeleteKind = z.enum(['dictation', 'clipboard', 'note', 'word', 'shortcut', 'model']);
 export const DeleteKey = z.object({ kind: DeleteKind, id: z.string() });
 
 export const Deletes = z.object({
@@ -118,11 +118,12 @@ export const CleanupOutcome = z.enum([
 ]);
 
 export const HistoryEntry = z.object({
+  kind: z.enum(['dictation', 'clipboard']),
   id: z.string(),
   createdAt: date,
   rawText: z.string(),
   finalText: z.string(),
-  outcome: CleanupOutcome,
+  outcome: CleanupOutcome.nullable(),
   hasTranscript: z.boolean(),
   hasAIEdit: z.boolean(),
 });

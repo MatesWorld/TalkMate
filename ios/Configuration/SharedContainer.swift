@@ -506,6 +506,12 @@ enum SignedListStore {
 }
 
 extension UserDefaults {
+    /// The keyboard can change Recents while Home stays visible on iPad.
+    @objc dynamic var keyboardClipboardRevision: String? {
+        get { string(forKey: "keyboardClipboardRevision") }
+        set { set(newValue, forKey: "keyboardClipboardRevision") }
+    }
+
     /// The keyboard's report of the models it can run, for TalkMate to watch as it changes.
     @objc dynamic var keyboardModels: [String]? { stringArray(forKey: SharedModels.keyboardModelsKey) }
 }

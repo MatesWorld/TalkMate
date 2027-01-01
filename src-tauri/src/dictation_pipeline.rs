@@ -236,6 +236,7 @@ mod tests {
                 }),
                 secure: false,
                 destination: None,
+                numeric: None,
                 unverified: false,
             }),
         }
@@ -635,6 +636,49 @@ mod tests {
         ) -> Result<CleanupResult> {
             Ok(CleanupResult::new(text, self.0))
         }
+    }
+
+    #[test]
+    fn numeric_field_gets_digits_after_speech_and_cleanup() {
+        use crate::insertion::NumericField;
+        use crate::settings::CloudSpeech;
+
+        for speech in [
+            None,
+            Some(CloudSpeech::OpenaiApi),
+            Some(CloudSpeech::GeminiApi),
+        ] {
+            for mode in [TextMode::Raw, TextMode::Clean] {
+                let mut session = session(mode);
+                session.cloud_speech = speech;
+                session.insertion_snapshot.as_mut().unwrap().numeric = Some(NumericField::Digits);
+                let field = session.insertion_snapshot.as_ref().unwrap();
+                // The test field has text on both sides. Neither side may add a space.
+                let spoken = "Zero, one 2 three.";
+                for decision in [
+                    CleanupDecision::Cleaned,
+                    CleanupDecision::FallbackModelError,
+                ] {
+                    let result =
+                        process_dictation(spoken, &session, AcceptedCleanup(decision)).unwrap();
+                    assert_eq!(
+                        field.prepare_dictation(spoken, &result.text).as_deref(),
+                        Some("0123")
+                    );
+                }
+                assert_eq!(
+                    field.prepare_dictation("Nothing heard.", "Nothing heard."),
+                    None
+                );
+            }
+        }
+        let mut field = session(TextMode::Raw).insertion_snapshot.unwrap();
+        field.numeric = Some(NumericField::Decimal(",".into()));
+        assert_eq!(
+            field.prepare_dictation("12.50.", "12.50.").as_deref(),
+            Some("12,50")
+        );
+        assert_eq!(field.prepare_dictation("1.2.3", "123"), None);
     }
 
     #[test]

@@ -213,16 +213,12 @@
     "writeForMe": "Benim için yaz…"
   },
   "talkmateBar": {
-    "hold": "Dikte etmek için {{key}} tuşunu basılı tutun",
-    "press": "Dikte etmek için {{key}} tuşuna basın",
-    "doubleTap": "Dikte etmek için {{key}} tuşuna iki kez basın",
-    "dictate": "Dikte et",
     "addVoiceShortcut": "Kısayol ekle",
     "voiceShortcuts": "Kısayollar",
+    "recent": "Son öğeler",
     "recentDictations": "Son dikteler",
-    "noRecentDictations": "Henüz dikte yok",
+    "noRecent": "Henüz son öğe yok",
     "clipboard": "Pano",
-    "noClipboard": "Henüz bir şey kopyalanmadı",
     "clipboardDeleted": "Panodan silindi"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Kısayol tuşu eklemek için tıkla",
       "reset": "Varsayılana sıfırla",
       "doubleTap": "İki kez basma",
+      "toggleTalkmateBar": "TalkMate Bar’ı göster veya gizle",
       "pasteLastDictation": "Son dikteyi yapıştır",
       "pasteLastClipboard": "Son pano öğesini yapıştır",
       "copy": "Kopyala",
@@ -1067,8 +1064,8 @@
     "send": "Yaz",
     "replace": "Değiştir",
     "notice": {
-      "needsModel": "Benim için yaz, talimatları izleyen bir yapay zekâ modeli gerektirir. Ayarlar → Yapay Zekâ Modelleri bölümünde Cleanup için bir model seç.",
-      "notReady": "Cleanup modeli hazır değil. Ayarlar → Yapay Zekâ Modelleri bölümünden kontrol et.",
+      "needsModel": "Ayarlardan bir abonelik bağlayın veya API anahtarı ekleyin.",
+      "notReady": "Yapay zekâ sağlayıcınız henüz hazır değil. Tekrar deneyin.",
       "failed": "Olmadı. Tekrar dene.",
       "unclear": "Yanıt net değildi, bu yüzden hiçbir şey değiştirilmedi. Tekrar dene.",
       "notHeard": "Hiçbir şey duyulmadı. Klavye kısayoluna basıp tekrar deneyin.",

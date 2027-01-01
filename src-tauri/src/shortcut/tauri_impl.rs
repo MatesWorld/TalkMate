@@ -61,7 +61,11 @@ pub fn validate_shortcut(raw: &str) -> Result<(), String> {
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     // While TalkMate is paused a dictation shortcut stays unregistered; a
     // resume registers it.
-    if !binding.is_set() || binding.is_write_switch() || crate::pause::is_paused() {
+    if !binding.is_set()
+        || binding.is_write_switch()
+        || crate::pause::is_paused()
+        || super::inactive_writing_shortcut(app, &binding.id)
+    {
         return Ok(());
     }
     // Validate for Tauri requirements

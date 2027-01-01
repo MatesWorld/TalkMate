@@ -242,9 +242,9 @@ function App() {
 
       // A dictation meanwhile waits for its model to get ready.
       if (permitted) setEarlyInput(true);
-      // A fresh preview is also useful before choosing a speech model.
-      // The Setup Assistant remains available from Help.
-      if (developmentLabel) {
+      // A copied profile may have relied on online speech. Run the usual
+      // download check on first launch, leaving empty development installs alone.
+      if (developmentLabel && !import.meta.env.VITE_TALKMATE_DEV_CHECK_MODELS) {
         await completeStartup(null, false);
         return;
       }

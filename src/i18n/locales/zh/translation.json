@@ -213,16 +213,12 @@
     "writeForMe": "帮我写…"
   },
   "talkmateBar": {
-    "hold": "按住 {{key}} 开始听写",
-    "press": "按 {{key}} 开始听写",
-    "doubleTap": "双击 {{key}} 开始听写",
-    "dictate": "听写",
     "addVoiceShortcut": "添加快捷短语",
     "voiceShortcuts": "快捷短语",
+    "recent": "最近",
     "recentDictations": "最近的听写",
-    "noRecentDictations": "暂无听写",
+    "noRecent": "暂无最近项目",
     "clipboard": "剪贴板",
-    "noClipboard": "尚未复制任何内容",
     "clipboardDeleted": "已从剪贴板删除"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "点击添加快捷键",
       "reset": "恢复默认",
       "doubleTap": "双击",
+      "toggleTalkmateBar": "显示或隐藏 TalkMate Bar",
       "pasteLastDictation": "粘贴上一次听写",
       "pasteLastClipboard": "粘贴最近复制的内容",
       "copy": "复制",
@@ -1067,8 +1064,8 @@
     "send": "写",
     "replace": "替换",
     "notice": {
-      "needsModel": "“帮我写”需要能按指令工作的 AI 模型。请在 设置 → AI 模型 中为 Cleanup 选择一个。",
-      "notReady": "Cleanup 模型尚未就绪。请在 设置 → AI 模型 中查看。",
+      "needsModel": "请在设置中关联订阅或添加 API 密钥。",
+      "notReady": "AI 服务尚未就绪，请重试。",
       "failed": "没有成功。请再试一次。",
       "unclear": "回复不够明确,所以没有做任何更改。请再试一次。",
       "notHeard": "没有听到声音。请按下快捷键再试一次。",

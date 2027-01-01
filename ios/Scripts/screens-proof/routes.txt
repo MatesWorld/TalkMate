@@ -15,6 +15,7 @@ settings/dictation/speechModel
 settings/cleanup
 settings/cleanup/cleanupModel
 settings/keyboard
+settings/keyboard/paste
 settings/keyboardSetup
 settings/about
 settings/about/notices

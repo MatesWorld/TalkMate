@@ -213,16 +213,12 @@
     "writeForMe": "Viết giúp tôi…"
   },
   "talkmateBar": {
-    "hold": "Giữ {{key}} để đọc chính tả",
-    "press": "Nhấn {{key}} để đọc chính tả",
-    "doubleTap": "Nhấn đúp {{key}} để đọc chính tả",
-    "dictate": "Đọc chính tả",
     "addVoiceShortcut": "Thêm lối tắt",
     "voiceShortcuts": "Lối tắt",
+    "recent": "Gần đây",
     "recentDictations": "Đọc chính tả gần đây",
-    "noRecentDictations": "Chưa có lần đọc chính tả nào",
+    "noRecent": "Chưa có mục nào gần đây",
     "clipboard": "Bộ nhớ tạm",
-    "noClipboard": "Chưa sao chép gì",
     "clipboardDeleted": "Đã xóa khỏi bộ nhớ tạm"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Nhấp để thêm phím tắt",
       "reset": "Đặt lại về mặc định",
       "doubleTap": "Nhấn đúp",
+      "toggleTalkmateBar": "Hiện hoặc ẩn TalkMate Bar",
       "pasteLastDictation": "Dán bản đọc chính tả gần nhất",
       "pasteLastClipboard": "Dán mục gần nhất trong bộ nhớ tạm",
       "copy": "Sao chép",
@@ -1067,8 +1064,8 @@
     "send": "Viết",
     "replace": "Thay thế",
     "notice": {
-      "needsModel": "Viết giúp tôi cần một mô hình AI làm theo hướng dẫn. Hãy chọn một mô hình cho Chỉnh sửa văn bản trong Cài đặt → Mô hình AI.",
-      "notReady": "Mô hình chỉnh sửa văn bản chưa sẵn sàng. Hãy kiểm tra trong Cài đặt → Mô hình AI.",
+      "needsModel": "Kết nối gói đăng ký hoặc thêm khóa API trong Cài đặt.",
+      "notReady": "Nhà cung cấp AI chưa sẵn sàng. Hãy thử lại.",
       "failed": "Không thực hiện được. Hãy thử lại.",
       "unclear": "Câu trả lời không rõ ràng nên không có gì thay đổi. Hãy thử lại.",
       "notHeard": "Không nghe được gì. Hãy nhấn phím tắt và thử lại.",

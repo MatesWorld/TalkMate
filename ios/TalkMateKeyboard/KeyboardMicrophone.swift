@@ -11,8 +11,8 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     enum Event {
         /// The microphone is on, at this sample rate, with iOS's name for it, such as "iPhone Microphone".
         case started(sampleRate: Double, device: String)
-        /// 16-bit mono audio.
-        case samples(Data)
+        /// Queued audio still belongs to the recording, but only new buffers confirm a restart.
+        case samples(Data, current: Bool)
         /// iOS kept the microphone, such as for a phone call, or ended the page that records.
         case interrupted
         /// The microphone did not start. `denied` when TalkMate may not use it.
@@ -22,6 +22,7 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     var onEvent: ((Event) -> Void)?
     var onStopped: (() -> Void)?
     private let webView: WKWebView
+    private var appearance = 0
     private var loaded = false
     private var loading = false
     private(set) var isTornDown = false
@@ -85,6 +86,15 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 Task { @MainActor in self?.onStopped?() }
             }
         }
+    }
+
+    /// WebKit can run while the keyboard process is suspended. Bound capture there too,
+    /// and never request a new microphone while the keyboard is off screen.
+    func setHiddenDeadline(_ deadline: Date?) {
+        guard loaded, !isTornDown else { return }
+        let milliseconds = (deadline?.timeIntervalSince1970 ?? 0) * 1000
+        appearance += 1
+        webView.evaluateJavaScript("void (hiddenUntil = \(milliseconds), appearance = \(appearance))")
     }
 
     /// Moves the page into `host`, the view of the keyboard now on screen.
@@ -167,7 +177,7 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             KeyboardDictationLog.write("microphone: step \(body["name"] as? String ?? "")")
         case "pcm":
             guard let encoded = body["data"] as? String, let data = Data(base64Encoded: encoded) else { return }
-            onEvent?(.samples(data))
+            onEvent?(.samples(data, current: body["appearance"] as? Int == appearance))
         case "stopped":
             onStopped?()
         case "interrupted":
@@ -184,13 +194,14 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// start still has in progress lets go of what it opened instead of going on.
     private static let page = """
     <!doctype html><meta charset="utf-8"><script>
-    let ctx, stream, source, node, healing, run = 0, listed = "";
+    let ctx, stream, source, node, healing, run = 0, hiddenUntil = 0, appearance = 0, listed = "";
     const post = (message) => webkit.messageHandlers.talkmate.postMessage(message);
     const drop = (s, c) => {
       if (s) s.getTracks().forEach((t) => t.stop());
       if (c) c.close().catch(() => {});
     };
     function release() {
+      hiddenUntil = 0;
       clearInterval(healing);
       try { node && node.disconnect(); source && source.disconnect(); } catch (e) {}
       drop(stream, ctx);
@@ -267,6 +278,10 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         let said = "running", since = 0, mutedAt = 0, reopening = false, nextReopen = 0, backoff = 1000;
         const heal = async () => {
           if (mine !== run) return;
+          if (hiddenUntil) {
+            if (Date.now() >= hiddenUntil) interrupted("keyboard hidden");
+            return;
+          }
           const track = stream.getAudioTracks()[0];
           const ended = !track || track.readyState === "ended";
           const muted = !ended && track.muted;
@@ -305,13 +320,17 @@ final class KeyboardMicrophone: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         node = c.createScriptProcessor(2048, 1, 1);
         node.onaudioprocess = (event) => {
           if (mine !== run) return;
+          // A muted track can still deliver buffers of zeros. They are not proof of a live mic.
+          const track = stream.getAudioTracks()[0];
+          if (!track || track.muted || track.readyState === "ended") return;
+          if (hiddenUntil && Date.now() >= hiddenUntil) return interrupted("keyboard hidden");
           const input = event.inputBuffer.getChannelData(0);
           const pcm = new Int16Array(input.length);
           for (let i = 0; i < input.length; i++) {
             const sample = Math.max(-1, Math.min(1, input[i]));
             pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
           }
-          post({ type: "pcm", data: btoa(String.fromCharCode.apply(null, new Uint8Array(pcm.buffer))) });
+          post({ type: "pcm", appearance, data: btoa(String.fromCharCode.apply(null, new Uint8Array(pcm.buffer))) });
         };
         source.connect(node);
         node.connect(c.destination);

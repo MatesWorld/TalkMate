@@ -213,16 +213,12 @@
     "writeForMe": "Skriv for mig…"
   },
   "talkmateBar": {
-    "hold": "Hold {{key}} for at diktere",
-    "press": "Tryk på {{key}} for at diktere",
-    "doubleTap": "Dobbelttryk på {{key}} for at diktere",
-    "dictate": "Diktér",
     "addVoiceShortcut": "Tilføj genvej",
     "voiceShortcuts": "Genveje",
+    "recent": "Seneste",
     "recentDictations": "Seneste dikteringer",
-    "noRecentDictations": "Ingen dikteringer endnu",
+    "noRecent": "Ingen seneste emner endnu",
     "clipboard": "Udklipsholder",
-    "noClipboard": "Intet kopieret endnu",
     "clipboardDeleted": "Slettet fra udklipsholderen"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Klik for at tilføje en tastaturgenvej",
       "reset": "Nulstil til standard",
       "doubleTap": "Dobbelttryk",
+      "toggleTalkmateBar": "Vis eller skjul TalkMate Bar",
       "pasteLastDictation": "Indsæt seneste diktering",
       "pasteLastClipboard": "Indsæt seneste udklip",
       "copy": "Kopiér",
@@ -1067,8 +1064,8 @@
     "send": "Skriv",
     "replace": "Erstat",
     "notice": {
-      "needsModel": "Skriv for mig kræver en AI-model, der følger instruktioner. Vælg en til Cleanup i Indstillinger → AI-modeller.",
-      "notReady": "Cleanup-modellen er ikke klar. Tjek den i Indstillinger → AI-modeller.",
+      "needsModel": "Tilknyt et abonnement eller tilføj en API-nøgle i Indstillinger.",
+      "notReady": "Din AI-udbyder er ikke klar. Prøv igen.",
       "failed": "Det virkede ikke. Prøv igen.",
       "unclear": "Svaret var uklart, så intet blev ændret. Prøv igen.",
       "notHeard": "Det kunne ikke høres. Tryk på tastaturgenvejen, og prøv igen.",

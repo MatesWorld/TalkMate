@@ -767,6 +767,14 @@ impl AudioRecordingManager {
         self.state.lock().unwrap().transfer(from, to)
     }
 
+    /// The coordinator can check for speech without holding the recorder lock.
+    pub(crate) fn current_recording(&self) -> Option<Arc<LiveRecording>> {
+        match &*self.state.lock().unwrap() {
+            RecordingState::Recording { live, .. } => Some(Arc::clone(live)),
+            _ => None,
+        }
+    }
+
     pub fn stop_recording(
         &self,
         binding_id: &str,

@@ -14,12 +14,11 @@ const ED25519_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const lines = (base64: string) =>
   Buffer.from(base64, "base64").toString("utf8").split("\n");
 
-/** Verifies a minisign signature as `tauri signer sign` writes it, and that
- * it was made for this app version. Throws when anything differs. */
-export function verifyUpdate(
+/** Model catalogues and updates use the same Tauri signing key. Returns
+ * the authenticated comment so updates can also check their version. */
+export function verifySignedFile(
   data: Uint8Array,
   signature: string,
-  version: string,
   pubkey = INSTALLED_APPS.pubkey,
 ) {
   const key = Buffer.from(lines(pubkey)[1], "base64");
@@ -49,6 +48,16 @@ export function verifyUpdate(
     )
   )
     throw new Error("The updater signature's comment was altered.");
+  return trusted;
+}
+
+export function verifyUpdate(
+  data: Uint8Array,
+  signature: string,
+  version: string,
+  pubkey = INSTALLED_APPS.pubkey,
+) {
+  const trusted = verifySignedFile(data, signature, pubkey);
   if (!trusted.split("\t").includes(`version:${version}`))
     throw new Error(`The updater signature is not for ${version}.`);
 }

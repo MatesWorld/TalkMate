@@ -213,16 +213,12 @@
     "writeForMe": "Write for me…"
   },
   "talkmateBar": {
-    "hold": "Hold {{key}} to dictate",
-    "press": "Press {{key}} to dictate",
-    "doubleTap": "Double-tap {{key}} to dictate",
-    "dictate": "Dictate",
     "addVoiceShortcut": "Add shortcut",
     "voiceShortcuts": "Shortcuts",
+    "recent": "Recent",
     "recentDictations": "Recent dictations",
-    "noRecentDictations": "No dictations yet",
+    "noRecent": "Nothing recent yet",
     "clipboard": "Clipboard",
-    "noClipboard": "Nothing copied yet",
     "clipboardDeleted": "Deleted from Clipboard"
   },
   "usage": {
@@ -671,6 +667,7 @@
       "notSet": "Click to add a hotkey",
       "reset": "Reset to default",
       "doubleTap": "Double-tap",
+      "toggleTalkmateBar": "Show or hide TalkMate Bar",
       "pasteLastDictation": "Paste last dictation",
       "pasteLastClipboard": "Paste last clipboard entry",
       "copy": "Copy",
@@ -1067,8 +1064,8 @@
     "send": "Write",
     "replace": "Replace",
     "notice": {
-      "needsModel": "Write for me needs an AI model that follows instructions. Choose one for Cleanup in Settings → AI Models.",
-      "notReady": "The Cleanup model isn’t ready. Check it in Settings → AI Models.",
+      "needsModel": "Connect a subscription or API key in Settings → AI Models.",
+      "notReady": "Your AI provider isn’t ready. Try again.",
       "failed": "That didn’t work. Try again.",
       "unclear": "The reply wasn’t clear, so nothing was changed. Try again.",
       "notHeard": "Didn’t catch that. Press the hotkey and try again.",

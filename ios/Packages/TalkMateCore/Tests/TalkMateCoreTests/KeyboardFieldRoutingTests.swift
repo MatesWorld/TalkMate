@@ -29,6 +29,45 @@ struct KeyboardFieldRoutingTests {
         #expect(!KeyboardFieldRouting.showsNumberPad(field: .decimalPad, isPhone: false, overlayOpen: false))
     }
 
+    @Test func onlyNumericFieldsFilterDictation() {
+        func insert(_ text: String, into type: KeyboardInputType, locale: String = "en_AU") -> String? {
+            let field = KeyboardFieldRouting.route(for: type).field
+            return InsertionFormatter.finalOnly(text, field: field, locale: Locale(identifier: locale))
+        }
+        for type: KeyboardInputType in [.numberPad, .asciiCapableNumberPad, .phonePad] {
+            #expect(insert("One, two, 3 4 five.", into: type) == "12345")
+            #expect(insert("Oh, zero, ١２-3!", into: type) == "00123")
+            #expect(insert("00.123", into: type) == "00123")
+            #expect(insert("Try again.", into: type) == nil)
+            #expect(insert("Oh no.", into: type) == nil)
+        }
+        #expect(insert("Twelve point zero five.", into: .decimalPad) == "12.05")
+        #expect(insert("12.05.", into: .decimalPad, locale: "de_DE") == "12,05")
+        #expect(insert("1.2.3", into: .decimalPad) == nil)
+        for type: KeyboardInputType in [.default, .numbersAndPunctuation, .namePhonePad, .emailAddress, .url, .webSearch] {
+            #expect(insert("One, two, three.", into: type) == "One, two, three.")
+        }
+    }
+
+    @Test func numericFieldsHandleRawAndCleanedTranscriptsWithEitherFormattingSetting() {
+        for enabled in [false, true] {
+            var settings = DictationSettings()
+            settings.spokenFormatting = enabled
+            settings.fullStop = true
+            let raw = TranscriptRules.apply("Zero one two three four.", settings: settings)
+            for (text, cleaned) in [(raw, false), ("01, 234.", true), ("Zero, one, 2-3-4.", true)] {
+                let delivered = DeliveredText.apply(text, cleaned: cleaned, settings: settings, context: nil)
+                #expect(InsertionFormatter.finalOnly(delivered, field: .numberPad) == "01234")
+            }
+            let code = "double zero one two"
+            #expect(InsertionFormatter.finalOnly(TranscriptRules.apply(code, settings: settings),
+                                                 spoken: code, field: .numberPad) == "0012")
+            let decimal = "one point two three four"
+            #expect(InsertionFormatter.finalOnly(TranscriptRules.apply(decimal, settings: settings),
+                                                 spoken: decimal, field: .decimalPad, locale: Locale(identifier: "de_DE")) == "1,234")
+        }
+    }
+
     @Test func numberPadLettersAndLocaleDecimalSeparators() {
         #expect(KeyboardNumberPad.letters(for: "1") == nil)
         #expect(KeyboardNumberPad.letters(for: "2") == "ABC")

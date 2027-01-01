@@ -35,7 +35,7 @@ struct SettingsView: View {
                     }
                     SettingsCard {
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
-                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "API keys", value: savedKeys) }
+                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "Your AI", value: savedKeys) }
                         link(.usage) { NavRow(icon: .histogram, title: "Usage") }
                         link(.about) { NavRow(icon: .info, title: "About", value: "Version \(Self.version)") }
                     }
@@ -94,7 +94,7 @@ struct SettingsView: View {
         }
     }
 
-    /// What the API keys row says: whose keys are saved, after ChatGPT when it is connected. The
+    /// What the Your AI row says: whose keys are saved, after ChatGPT when it is connected. The
     /// rows above say what is in use.
     private var savedKeys: String {
         let names = (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(keys.contains).map(\.name)
@@ -392,13 +392,9 @@ private struct CleanupSettingsView: View {
                         }))
                     }
                     if api.usesCombined {
-                        // The chosen speech model decides: a lock, and what set it.
-                        LabeledContent("Cleanup model") {
-                            HStack(spacing: 6) {
-                                Icon(.lockClosed, size: 15)
-                                Text("Set by \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")").font(.sans(.subheadline))
-                            }
-                            .foregroundStyle(Palette.muted)
+                        LabeledContent("Cleanup") {
+                            Text("Included in \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")")
+                                .font(.sans(.subheadline)).foregroundStyle(Palette.muted)
                         }
                         .frame(minHeight: 44)
                         .accessibilityElement(children: .combine)
@@ -1137,6 +1133,7 @@ struct ActionRow: View {
 /// The keyboard's page: whether it is set up, with the steps when it isn't, then its switches in
 /// Apple's order, grouped, and Labs.
 struct KeyboardSettingsView: View {
+    @State private var showsPasteGuide = false
     @AppStorage(KeyboardSetting.autocorrect.key, store: KeyboardPreferences.store) private var autocorrect = true
     @AppStorage(KeyboardSetting.haptics.key, store: KeyboardPreferences.store) private var haptics = false
     @AppStorage(KeyHapticStrength.key, store: KeyboardPreferences.store) private var hapticStrength = KeyHapticStrength.light
@@ -1152,6 +1149,10 @@ struct KeyboardSettingsView: View {
                     SettingsCard {
                         ReadyRow(text: "The TalkMate keyboard is ready")
                         Button { openSettings() } label: { LinkRow(title: "Open Settings", icon: .open) }
+                            .buttonStyle(.plain)
+                    }
+                    SettingsCard {
+                        Button { showsPasteGuide = true } label: { NavRow(icon: .clipboard, title: "Paste without asking") }
                             .buttonStyle(.plain)
                     }
                 } else {
@@ -1191,6 +1192,7 @@ struct KeyboardSettingsView: View {
         .canvasBackground()
         .navigationTitle("Keyboard")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showsPasteGuide) { PasteSettingsView() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { ready = KeyboardPreferences.keyboardSetUp } }
         .onDisappear { hapticDriver.tearDown() }
     }
@@ -1210,7 +1212,7 @@ extension KeyboardPreferences {
 extension KeyboardSetting {
     /// iPad keys have no slide to type or character preview, as on Apple's docked iPad keyboard.
     @MainActor static let available = KeyboardSetting.allCases.filter {
-        UIDevice.current.userInterfaceIdiom == .phone || ($0 != .slideToType && $0 != .characterPreview)
+        UIDevice.current.userInterfaceIdiom == .phone || ![.slideToType, .characterPreview, .holdForNumbers].contains($0)
     }
 
     @MainActor static func shown(in group: SettingsGroup, autocorrect: Bool) -> [KeyboardSetting] {
@@ -1233,7 +1235,7 @@ extension KeyboardSetting {
         switch self {
         case .autoCapitalization, .autocorrect, .lingoboard, .spatialAutocorrect, .learnHowIType, .capsLock, .predictiveText, .shortcuts, .emojiSuggestions, .smartPunctuation,
              .periodShortcut, .leftHanded: .typing
-        case .slideToType, .characterPreview, .returnSelection: .gestures
+        case .slideToType, .characterPreview, .returnSelection, .holdForNumbers: .gestures
         case .sounds, .haptics: .feedback
         }
     }

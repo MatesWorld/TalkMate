@@ -217,16 +217,12 @@
     "writeForMe": "Écrire pour moi…"
   },
   "talkmateBar": {
-    "hold": "Maintenez {{key}} pour dicter",
-    "press": "Appuyez sur {{key}} pour dicter",
-    "doubleTap": "Appuyez deux fois sur {{key}} pour dicter",
-    "dictate": "Dicter",
     "addVoiceShortcut": "Ajouter un raccourci",
     "voiceShortcuts": "Raccourcis",
+    "recent": "Récents",
     "recentDictations": "Dictées récentes",
-    "noRecentDictations": "Aucune dictée pour l’instant",
+    "noRecent": "Aucun élément récent",
     "clipboard": "Presse-papiers",
-    "noClipboard": "Rien de copié pour l’instant",
     "clipboardDeleted": "Supprimé du presse-papiers"
   },
   "usage": {
@@ -680,6 +676,7 @@
       "notSet": "Cliquer pour ajouter un raccourci clavier",
       "reset": "Rétablir par défaut",
       "doubleTap": "Double appui",
+      "toggleTalkmateBar": "Afficher ou masquer TalkMate Bar",
       "pasteLastDictation": "Coller la dernière dictée",
       "pasteLastClipboard": "Coller le dernier élément copié",
       "copy": "Copier",
@@ -1079,8 +1076,8 @@
     "send": "Écrire",
     "replace": "Remplacer",
     "notice": {
-      "needsModel": "Écrire pour moi a besoin d’un modèle d’IA qui suit des instructions. Choisissez-en un pour Correction dans Paramètres → Modèles d’IA.",
-      "notReady": "Le modèle de correction n’est pas prêt. Vérifiez-le dans Paramètres → Modèles d’IA.",
+      "needsModel": "Connectez un abonnement ou ajoutez une clé API dans les paramètres.",
+      "notReady": "Votre fournisseur d’IA n’est pas prêt. Réessayez.",
       "failed": "Cela n’a pas fonctionné. Réessayez.",
       "unclear": "La réponse n’était pas claire, rien n’a donc été modifié. Réessayez.",
       "notHeard": "Rien n’a été entendu. Appuyez sur le raccourci clavier et réessayez.",

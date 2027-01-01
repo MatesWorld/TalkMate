@@ -18,8 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  channel:
+  approve:
+    name: Approve public rollback to ${{ inputs.version }}
     if: github.repository == 'MatesWorld/TalkMate' && github.ref == 'refs/heads/main' && github.actor_id == '309725944' && github.triggering_actor == 'TalkMate-App'
+    environment: desktop-public-approval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Public rollback approved."
+
+  channel:
+    needs: approve
+    if: github.triggering_actor == 'TalkMate-App'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-publish

@@ -217,16 +217,12 @@
     "writeForMe": "Escreva por mim…"
   },
   "talkmateBar": {
-    "hold": "Mantenha {{key}} para ditar",
-    "press": "Pressione {{key}} para ditar",
-    "doubleTap": "Toque duas vezes em {{key}} para ditar",
-    "dictate": "Ditar",
     "addVoiceShortcut": "Adicionar atalho",
     "voiceShortcuts": "Atalhos",
+    "recent": "Recentes",
     "recentDictations": "Ditados recentes",
-    "noRecentDictations": "Nenhum ditado ainda",
+    "noRecent": "Ainda não há itens recentes",
     "clipboard": "Área de transferência",
-    "noClipboard": "Nada copiado ainda",
     "clipboardDeleted": "Excluído da área de transferência"
   },
   "usage": {
@@ -680,6 +676,7 @@
       "notSet": "Clique para adicionar um atalho de teclado",
       "reset": "Restaurar padrão",
       "doubleTap": "Toque duplo",
+      "toggleTalkmateBar": "Mostrar ou ocultar a TalkMate Bar",
       "pasteLastDictation": "Colar o último ditado",
       "pasteLastClipboard": "Colar o último item copiado",
       "copy": "Copiar",
@@ -1079,8 +1076,8 @@
     "send": "Escrever",
     "replace": "Substituir",
     "notice": {
-      "needsModel": "Escreva por mim precisa de um modelo de IA que siga instruções. Escolha um para Cleanup em Configurações → Modelos de IA.",
-      "notReady": "O modelo de Cleanup não está pronto. Verifique em Configurações → Modelos de IA.",
+      "needsModel": "Conecte uma assinatura ou adicione uma chave de API nas configurações.",
+      "notReady": "Seu provedor de IA ainda não está pronto. Tente novamente.",
       "failed": "Não funcionou. Tente de novo.",
       "unclear": "A resposta não ficou clara, então nada foi alterado. Tente de novo.",
       "notHeard": "Não deu para ouvir. Pressione o atalho de teclado e tente de novo.",

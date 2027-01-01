@@ -485,6 +485,19 @@ public struct APIRequest: Equatable, Sendable {
 
 /// The text of a provider's reply. Only the answer's text: a model's thinking is never kept.
 public enum APIReply {
+    public static func modelUnavailable(status: Int, body: Data) -> Bool {
+        guard [400, 403, 404, 503].contains(status),
+              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let error = object["error"] as? [String: Any] else { return false }
+        if ["model_not_found", "model_not_available", "model_unavailable", "unsupported_model"].contains(error["code"] as? String ?? "") {
+            return true
+        }
+        if (status == 400 || status == 404) && error["param"] as? String == "model" { return true }
+        guard status == 404, let message = error["message"] as? String else { return false }
+        return (error["status"] as? String == "NOT_FOUND" && message.hasPrefix("models/")) ||
+            (error["type"] as? String == "not_found_error" && message.hasPrefix("model:"))
+    }
+
     public static func transcript(_ provider: APIProvider, status: Int, body: Data) throws -> String {
         try transcriptReply(provider, status: status, body: body).text
     }

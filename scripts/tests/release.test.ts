@@ -651,8 +651,14 @@ describe("who can release, and with what", () => {
       };
       expect(Object.keys(dispatch.inputs)).toEqual(["version"]);
       expect(dispatch.inputs.version).toMatchObject({ required: true });
+      expect(workflow.jobs.approve.environment).toBe("desktop-public-approval");
+      expect(workflow.jobs.channel.needs).toBe("approve");
       expect(workflow.jobs.channel.environment).toBe("desktop-publish");
+      expect(workflow.jobs["github-release"].needs).toBe("channel");
     }
+    expect(JSON.stringify(workflows.release)).not.toContain(
+      "desktop-public-approval",
+    );
     const steps = (workflow: Workflow) =>
       Object.values(workflow.jobs)
         .flatMap((job) => job.steps?.map((step) => step.run))
@@ -745,7 +751,11 @@ describe("who can release, and with what", () => {
   test("secrets reach only jobs in an environment, never the builds", () => {
     for (const [name, job] of jobs) {
       const secrets = JSON.stringify(job).includes("secrets.");
-      expect([name, secrets]).toEqual([name, job.environment !== undefined]);
+      expect([name, secrets]).toEqual([
+        name,
+        job.environment !== undefined &&
+          job.environment !== "desktop-public-approval",
+      ]);
       expect(job.secrets).toBeUndefined();
       // Nothing holds a secret and writes to the repository.
       if (job.environment)

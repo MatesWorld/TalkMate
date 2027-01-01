@@ -214,7 +214,6 @@ commands.allow = [
   "set_bar_layout",
   "set_modal_hover_rect",
   "set_selected_microphone",
-  "toggle_transcription",
   "undo_learned_misspelling",
   "undo_vocabulary_learning",
   "write_accept",

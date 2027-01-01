@@ -588,6 +588,7 @@ private struct HistoryRow: View {
                 if entry.hasTranscript {
                     icon(copied ? .checkmark : .copy, label: "Copy transcript") {
                         UIPasteboard.general.string = text
+                        KeyboardPreferences.clipboard.markOwnedCopy()
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                     }

@@ -62,7 +62,16 @@ public final class KeyboardPCMFile: @unchecked Sendable {
 
     /// Opens a recording written earlier, such as one kept to be transcribed later, for reading
     /// only. Its length is what reached the disk, whether or not its header was finished.
-    public init(reading url: URL) throws {
+    public convenience init(reading url: URL) throws {
+        try self.init(existing: url, continuing: false)
+    }
+
+    /// Only the keyboard holding the recording's exclusive lock may continue it.
+    convenience init(continuing url: URL) throws {
+        try self.init(existing: url, continuing: true)
+    }
+
+    private init(existing url: URL, continuing: Bool) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard let size = (attributes[.size] as? NSNumber)?.int64Value,
               size >= Int64(Self.wavHeaderBytes) else { throw FileError.invalidRange }
@@ -78,6 +87,19 @@ public final class KeyboardPCMFile: @unchecked Sendable {
         self.fd = -1
         self.scratch = []
         self.writtenSamples = Int((size - Int64(Self.wavHeaderBytes)) / 2)
+        guard continuing else { return }
+        // A dismissal during startup can leave just the header. Require our PCM format,
+        // but use the actual length since the previous process may never have finalized it.
+        guard stored == Self.defaultSampleRate, header.starts(with: "RIFF".utf8),
+              header[8..<16].elementsEqual("WAVEfmt ".utf8), header[20..<24].elementsEqual([1, 0, 1, 0]),
+              header[32..<36].elementsEqual([2, 0, 16, 0]), header[36..<40].elementsEqual("data".utf8)
+        else { throw FileError.invalidRange }
+        fd = Darwin.open(url.path, O_RDWR)
+        guard fd >= 0 else { throw FileError.ioError(errno) }
+        guard Darwin.lseek(fd, 0, SEEK_END) == Self.wavHeaderBytes + writtenSamples * 2 else {
+            throw FileError.invalidRange
+        }
+        scratch = [Int16](repeating: 0, count: Self.scratchSamples)
     }
 
     public static var recordingsDirectory: URL {

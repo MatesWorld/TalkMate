@@ -1,10 +1,9 @@
 import UIKit
 import TalkMateCore
 
-/// Swipe down here to dismiss the keyboard on iPhone. On iPad, use the Hide keyboard key.
 /// Tap Talk for hands-free dictation or hold it to dictate until the finger lifts.
 @MainActor
-final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecognizerDelegate {
+final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
     struct Suggestion: Equatable {
         enum Kind { case typed, correction, normal, revert, emoji, shortcut }
         let title: String
@@ -34,7 +33,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     var onPress: (() -> Void)?
     /// The iPad has its own Hide keyboard key.
     var isPhone = true {
-        didSet { if isPhone != oldValue { updateDismissal() } }
+        didSet { if isPhone != oldValue { updateAccessibilityDismissal() } }
     }
     /// Talk on the left and Options on the right. The suggestions mirror with them, so words still
     /// start beside Options and emoji beside Talk.
@@ -50,7 +49,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     private var talkRight: [NSLayoutConstraint] = []
     private var talkLeft: [NSLayoutConstraint] = []
-    private let swipe = UISwipeGestureRecognizer()
 
     /// A dictation started: an earlier message does not carry past it.
     func dictationStarted() {
@@ -82,21 +80,11 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
     private var flashText: String?
     private var isSetupHint = false
-    /// Actionable two-line notice with a trailing pill button (such as Allow Paste › Settings).
+    /// A paste reminder uses the entire message as a button between Options and Talk.
     var actionNotice: KeyboardClipboardNotice? {
-        didSet {
-            guard actionNotice != oldValue else { return }
-            actionNoticeTitle.text = actionNotice?.title
-            actionNoticeDetail.text = actionNotice?.detail
-            if let title = actionNotice?.buttonTitle {
-                var config = actionNoticeButton.configuration ?? .plain()
-                config.title = title
-                actionNoticeButton.configuration = config
-            }
-            updateVisibility()
-            updateColors()
-        }
+        didSet { if actionNotice != oldValue { updateVisibility() } }
     }
+
     /// Progress and both kinds of undo share the existing centered button.
     enum UndoState: Equatable {
         case dictation, writing, processing(String)
@@ -129,6 +117,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     var showsUndo: Bool { undoState == .dictation || undoState == .writing }
+    var canWrite: (() async -> Bool)?
     var onWrite: ((WritingAction) -> Void)?
     var lastTranslation: String?
     /// Empty-field clipboard / one-time-code buttons ("Paste" and/or "Code from Messages").
@@ -159,9 +148,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     private let clipboardRow = UIStackView()
     private let pasteButton = UIButton(type: .custom)
     private let codeButton = UIButton(type: .custom)
-    private let actionNoticeRow = UIStackView()
-    private let actionNoticeTitle = UILabel()
-    private let actionNoticeDetail = UILabel()
     private let actionNoticeButton = UIButton(type: .custom)
     private let talkFace = BarButton()
     private let talkButton: TalkButton
@@ -180,13 +166,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             talkFace.alpha = state.mode == .ready ? 1 : 0.7
         }
         state.onChange?()
-        swipe.addTarget(self, action: #selector(swiped))
-        swipe.direction = .down
-        swipe.delegate = self
-        // Taps on the suggestions and Cancel land at once, not after the swipe gives up.
-        swipe.delaysTouchesEnded = false
-        addGestureRecognizer(swipe)
-        updateDismissal()
+        updateAccessibilityDismissal()
         updateOptionsButton()
         optionsButton.addAction(UIAction { [weak self] _ in self?.toggleOptions() }, for: .touchUpInside)
         talkButton.addAction(UIAction { [weak self] _ in self?.onTalkDown?() }, for: .touchDown)
@@ -286,41 +266,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         clipboardRow.addArrangedSubview(pasteButton)
         clipboardRow.addArrangedSubview(codeButton)
 
-        actionNoticeTitle.font = .systemFont(ofSize: 13, weight: .semibold)
-        actionNoticeTitle.lineBreakMode = .byTruncatingTail
-        actionNoticeTitle.adjustsFontSizeToFitWidth = true
-        actionNoticeTitle.minimumScaleFactor = 0.75
-        actionNoticeDetail.font = .systemFont(ofSize: 11.5, weight: .regular)
-        actionNoticeDetail.lineBreakMode = .byTruncatingTail
-        actionNoticeDetail.adjustsFontSizeToFitWidth = true
-        actionNoticeDetail.minimumScaleFactor = 0.75
-        let noticeLines = UIStackView(arrangedSubviews: [actionNoticeTitle, actionNoticeDetail])
-        noticeLines.axis = .vertical
-        noticeLines.alignment = .leading
-        noticeLines.spacing = 1
-        noticeLines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        actionNoticeButton.configuration = Self.capsule("Settings", font: .systemFont(ofSize: 13, weight: .semibold))
-        actionNoticeButton.setContentHuggingPriority(.required, for: .horizontal)
-        actionNoticeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        actionNoticeButton.accessibilityHint = "Opens TalkMate in Settings"
         actionNoticeButton.addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchDown)
         actionNoticeButton.addAction(UIAction { [weak self] _ in self?.onNoticeAction?() }, for: .touchUpInside)
 
-        actionNoticeRow.axis = .horizontal
-        actionNoticeRow.alignment = .center
-        actionNoticeRow.spacing = 8
-        actionNoticeRow.addArrangedSubview(noticeLines)
-        actionNoticeRow.addArrangedSubview(actionNoticeButton)
-
         addLayoutGuide(middleBand)
-        for view in [optionsButton, slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
+        for view in [optionsButton, slots, message, autoFillHint, actionNoticeButton, undoButton, deselectButton, clipboardRow, talkFace, talkButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let height = Self.controlHeight, pillHeight = KeyboardAppearance.size(.pillHeight)
         // Taller suggestions and notices can extend above the buttons. Move just those
         // controls down far enough to clear the edge of the keyboard extension.
-        let centered = [slots, message, autoFillHint, actionNoticeRow, undoButton, deselectButton, clipboardRow].flatMap { control in
+        let centered = [slots, message, autoFillHint, actionNoticeButton, undoButton, deselectButton, clipboardRow].flatMap { control in
             [control.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.rowCenter).withPriority(.init(749)),
              control.topAnchor.constraint(greaterThanOrEqualTo: middleBand.topAnchor),
              control.bottomAnchor.constraint(lessThanOrEqualTo: middleBand.bottomAnchor).withPriority(.init(998))]
@@ -362,10 +320,9 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             message.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
             autoFillHint.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             autoFillHint.widthAnchor.constraint(lessThanOrEqualTo: middleBand.widthAnchor, constant: -8),
-            actionNoticeRow.leadingAnchor.constraint(equalTo: middleBand.leadingAnchor, constant: 6),
-            actionNoticeRow.trailingAnchor.constraint(equalTo: middleBand.trailingAnchor, constant: -6),
-            actionNoticeRow.heightAnchor.constraint(lessThanOrEqualToConstant: Self.rowHeight - 4),
-            actionNoticeButton.heightAnchor.constraint(equalToConstant: 32),
+            actionNoticeButton.leadingAnchor.constraint(equalTo: message.leadingAnchor),
+            actionNoticeButton.trailingAnchor.constraint(equalTo: message.trailingAnchor),
+            actionNoticeButton.heightAnchor.constraint(equalToConstant: 44),
             undoButton.centerXAnchor.constraint(equalTo: middleBand.centerXAnchor),
             undoButton.leadingAnchor.constraint(greaterThanOrEqualTo: middleBand.leadingAnchor, constant: 4),
             undoButton.trailingAnchor.constraint(lessThanOrEqualTo: middleBand.trailingAnchor, constant: -4),
@@ -627,9 +584,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
                     self?.onPage?(screen)
                 }
             }
-            menu.addItem("Polish", icon: .sparkle) { [weak self] in self?.write(.polish) }
-            menu.addItem("Translate", symbol: "translate", next: true) { [weak self] in self?.showMenu(.translate) }
-            menu.addItem("Rewrite", icon: .edit, next: true) { [weak self] in self?.showMenu(.rewrite) }
+            Task { [weak self, weak menu] in
+                guard await self?.canWrite?() == true, let self, let menu, optionsMenu === menu else { return }
+                menu.addItem("Polish", icon: .sparkle) { [weak self] in self?.write(.polish) }
+                menu.addItem("Translate", symbol: "translate", next: true) { [weak self] in self?.showMenu(.translate) }
+                menu.addItem("Rewrite", icon: .edit, next: true) { [weak self] in self?.showMenu(.rewrite) }
+                UIAccessibility.post(notification: .layoutChanged, argument: nil)
+            }
         case .rewrite:
             menu.back("Rewrite") { [weak self] in self?.showMenu(.options) }
             let symbols = ["Formal": "briefcase", "Friendly": "face.smiling", "Email": "envelope", "List": "list.bullet"]
@@ -681,8 +642,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         return super.hitTest(CGPoint(x: point.x, y: Self.rowCenter), with: event)
     }
 
-    private func updateDismissal() {
-        swipe.isEnabled = isPhone
+    private func updateAccessibilityDismissal() {
         // The bar is a container. Put the alternate dismissal action on its first focusable button.
         optionsButton.accessibilityCustomActions = isPhone ? [
             UIAccessibilityCustomAction(name: "Hide keyboard") { [weak self] _ in
@@ -691,8 +651,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         ] : nil
     }
 
-    @objc private func swiped() { onHide?() }
-
     override func accessibilityPerformEscape() -> Bool {
         guard isPhone, let onHide else { return false }
         onHide()
@@ -700,10 +658,19 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
     }
 
     /// The swipe leaves Talk, Options, and the keyboard-list Code button alone.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = touch.view else { return true }
-        if clipboardOffer?.opensList == true, view.isDescendant(of: codeButton) { return false }
-        return !view.isDescendant(of: talkButton) && !view.isDescendant(of: optionsButton)
+    func allowsDismissalSwipe(from view: UIView, at point: CGPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        // The open menu covers the bar. Only its backdrop can start a swipe, and
+        // the buttons at either end keep their usual touch areas underneath it.
+        let hit: UIView
+        if let optionsMenu {
+            guard view === optionsMenu, let underlying = hitTest(point, with: nil) else { return false }
+            hit = underlying
+        } else {
+            if clipboardOffer?.opensList == true, view.isDescendant(of: codeButton) { return false }
+            hit = view
+        }
+        return !hit.isDescendant(of: talkButton) && !hit.isDescendant(of: optionsButton)
     }
 
     @objc private func codeNextTapped() {
@@ -748,10 +715,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
         message.text = switch active {
         case .flash: flashText
         case .notice: notice
+        case .actionNotice: actionNotice?.message
         default: nil
         }
-        message.isHidden = active != .flash && active != .notice
-        actionNoticeRow.isHidden = active != .actionNotice
+        message.isHidden = message.text == nil
+        message.isAccessibilityElement = active != .actionNotice
+        actionNoticeButton.isHidden = active != .actionNotice
+        actionNoticeButton.accessibilityLabel = actionNotice?.message.replacingOccurrences(of: "\n", with: " ")
         deselectButton.isHidden = active != .deselect
         undoButton.isHidden = active != .undo
         clipboardRow.isHidden = active != .clipboard
@@ -781,12 +751,6 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback, UIGestureRecogniz
             config.background.backgroundColor = pillFill
             button.configuration = config
         }
-        actionNoticeTitle.textColor = .label
-        actionNoticeDetail.textColor = .secondaryLabel
-        var noticeBtnConfig = actionNoticeButton.configuration ?? .plain()
-        noticeBtnConfig.baseForegroundColor = Self.onAccentColor(dark: dark)
-        noticeBtnConfig.background.backgroundColor = Self.accentColor(dark: dark)
-        actionNoticeButton.configuration = noticeBtnConfig
         optionsButton.setQuietColors(dark: dark)
         talkFace.setQuietColors(dark: dark)
         message.textColor = .label
@@ -937,6 +901,7 @@ final class KeyboardDropdown: UIControl {
         addSubview(panel)
         rows.axis = .vertical
         let scroll = UIScrollView()
+        scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: header == nil ? 12 : 0, left: 0, bottom: 12, right: 2)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         panel.contentView.addSubview(scroll)
         let content = scroll.contentLayoutGuide
@@ -966,7 +931,8 @@ final class KeyboardDropdown: UIControl {
             scroll.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor),
-            scroll.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 12).withPriority(.init(999)),
+            // Scroll long menus before moving the keyboard bar offscreen.
+            scroll.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 12).withPriority(.defaultHigh),
             rows.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             rows.topAnchor.constraint(equalTo: content.topAnchor, constant: 6),
             rows.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -6),
@@ -975,7 +941,6 @@ final class KeyboardDropdown: UIControl {
         ])
         layoutIfNeeded()
         UIAccessibility.post(notification: .layoutChanged, argument: header ?? rows.arrangedSubviews.first)
-        scroll.flashScrollIndicators()
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         panel.transform = CGAffineTransform(translationX: left ? -14 : 14, y: -12).scaledBy(x: 0.8, y: 0.8)
         UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0,

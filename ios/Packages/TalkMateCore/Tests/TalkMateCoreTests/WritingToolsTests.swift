@@ -3,6 +3,49 @@ import Testing
 @testable import TalkMateCore
 
 struct WritingToolsTests {
+    @Test func writingWorksWithoutASeparateCleanupModel() {
+        var choice = PersonalAPIChoice()
+        #expect(choice.writingProvider(connected: false, saved: []) == nil)
+        #expect(choice.writingProvider(connected: true, saved: []) == .chatGPT)
+        #expect(choice.writingProvider(connected: false, saved: [.claude]) == .api(.claude))
+        #expect(choice.writingProvider(connected: false, saved: [.claude], needsSignIn: true) == nil)
+        choice.chatGPT = true
+        #expect(choice.writingProvider(connected: false, saved: [.claude]) == nil)
+        #expect(choice.writingProvider(connected: false, saved: []) == nil)
+        choice.speech = .gemini
+        #expect(choice.writingProvider(connected: false, saved: [.gemini]) == .api(.gemini))
+        choice.cleanup = .claude
+        #expect(choice.writingProvider(connected: false, saved: [.gemini, .claude]) == .api(.gemini))
+        choice.speech = .openai
+        choice.openaiRealtime = true
+        #expect(choice.writingProvider(connected: false, saved: [.openai, .claude]) == .api(.openai))
+    }
+
+    @Test func aPausedChatGPTAccountNeverFallsThroughToPaidCredits() {
+        var choice = PersonalAPIChoice()
+        #expect(choice.writingProvider(connected: true, saved: [.gemini], pausedUntil: .distantFuture) == nil)
+        choice.chatGPT = true
+        choice.speech = .openai
+        #expect(choice.writingProvider(connected: true, saved: [.openai, .gemini], pausedUntil: .distantFuture) == nil)
+        #expect(choice.writingProvider(connected: true, saved: [.openai, .gemini], pausedUntil: .distantPast) == .chatGPT)
+        choice.openaiRealtime = true
+        #expect(choice.writingProvider(connected: true, saved: [.openai], pausedUntil: .distantFuture) == .api(.openai))
+    }
+
+    @Test func writingUsesSmallModelsRegardlessOfTheCleanupDefault() {
+        for (provider, expected) in [(APIProvider.openai, "gpt-6.1-terra"), (.claude, "claude-haiku-5-5"), (.gemini, "gemini-3.8-flash")] {
+            let models = CloudModels.builtIn(provider).forWriting(provider: provider.serverID)
+            #expect(models.first?.id == expected)
+            #expect(models.count == 2)
+        }
+        let missing = Data(#"{"error":{"code":"model_not_found"}}"#.utf8)
+        #expect(APIReply.modelUnavailable(status: 404, body: missing))
+        #expect(APIReply.modelUnavailable(status: 403, body: missing))
+        #expect(!APIReply.modelUnavailable(status: 403, body: Data()))
+        #expect(!APIReply.modelUnavailable(status: 404, body: Data()))
+        #expect(!APIReply.modelUnavailable(status: 429, body: missing))
+    }
+
     @Test func fixedWritingActionsStayOutOfDictation() {
         #expect(WritingPreset.all.map(\.name) == ["Formal", "Friendly", "Email", "List"])
         let normal = CleanupPrompt.instructions(for: .init())

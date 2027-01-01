@@ -28,6 +28,12 @@ pub trait LocalData {
     async fn expired_dictations(&self) -> Result<Vec<String>, Self::Error> {
         Ok(Vec::new())
     }
+    /// A number that stays the same until an item of `kind` changes other
+    /// than through `apply`. `None` when the device cannot tell, and the
+    /// ledger reads every version again.
+    async fn mark(&self, _kind: Kind) -> Result<Option<i64>, Self::Error> {
+        Ok(None)
+    }
     /// Every item as (id, version), in the order to send them.
     async fn versions(&self, kind: Kind) -> Result<Vec<(String, String)>, Self::Error>;
     /// The listed items as they are sent. Ones that no longer exist are left

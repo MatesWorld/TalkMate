@@ -8,7 +8,7 @@ use crate::dictation_pipeline::{cleanup_prompt_start, process_dictation, Process
 use crate::dictation_session::{
     DictationSession, DictationSessionStore, RecoverableDictation, RecoverableDictationStore,
 };
-use crate::insertion::{FocusedInsertionService, TextInsertionFormatter};
+use crate::insertion::{FocusedInsertionService, FocusedInsertionSnapshot, TextInsertionFormatter};
 use crate::live_transcription::{
     settled_in_background, LiveTranscript, LiveTranscription, TranscriptSink, TranscriptWatch,
 };
@@ -159,7 +159,7 @@ pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool
             })
             .filter(|value| !value.secure)
     };
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     let capture = queued_history_target(capture);
     let _ = crate::clipboard::dispatch_insertion(app, move || {
         let Some(snapshot) = capture() else {
@@ -189,9 +189,9 @@ pub(crate) fn insert_text_at_focus(app: &AppHandle, text: String, verbatim: bool
     });
 }
 
-/// The Linux queue can be busy with another paste. Bind the request now
+/// The insertion queue can be busy with another paste. Bind the request now
 /// and check its destination again when the worker reaches it.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn queued_history_target(
     capture: impl Fn() -> Option<crate::insertion::FocusedInsertionSnapshot>,
 ) -> impl FnOnce() -> Option<crate::insertion::FocusedInsertionSnapshot> {
@@ -216,11 +216,11 @@ fn show_failure_toast(app: &AppHandle, samples: Arc<Vec<f32>>, session: Dictatio
     set_tray_state(app, TrayIconState::Idle);
 }
 
-/// Recheck whatever the host exposed before a final-only paste. A Retry
-/// retains the target and selection but discards the surrounding text.
+/// A queued paste or Retry must stay at the original insertion point.
+/// Retry retains the target and selection but discards the surrounding text.
 fn unchanged_target(
-    original: Option<&crate::insertion::FocusedInsertionSnapshot>,
-    now: &crate::insertion::FocusedInsertionSnapshot,
+    original: Option<&FocusedInsertionSnapshot>,
+    now: &FocusedInsertionSnapshot,
 ) -> bool {
     original.is_some_and(|start| {
         !start.secure
@@ -235,6 +235,54 @@ fn unchanged_target(
                 .as_ref()
                 .is_none_or(|context| now.context.as_ref() == Some(context))
     })
+}
+
+/// A queued accessibility lookup can start late or retry. Verify the
+/// shortcut's destination on both sides of that lookup.
+#[cfg(any(windows, target_os = "macos", test))]
+fn field_at_stop<T>(
+    expected: Option<crate::insertion::ForegroundWindow>,
+    foreground: impl Fn() -> Option<crate::insertion::ForegroundWindow>,
+    read: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    if expected.is_none() || foreground() != expected {
+        return None;
+    }
+    read().filter(|_| foreground() == expected)
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn validate_stop_field(
+    pinned: Option<&crate::insertion::FocusedTextTargetIdentifier>,
+    read: impl FnOnce() -> Option<FocusedInsertionSnapshot>,
+) -> Option<FocusedInsertionSnapshot> {
+    let pinned = pinned?;
+    read().filter(|field| !field.secure && &field.target_identifier == pinned)
+}
+
+/// The user can place the caret while speaking. For a fresh dictation the
+/// field at Stop is authoritative. Retry and Linux use the original target.
+fn can_finish_in(
+    start: Option<&FocusedInsertionSnapshot>,
+    stop: Option<&FocusedInsertionSnapshot>,
+    now: &FocusedInsertionSnapshot,
+) -> bool {
+    match stop {
+        Some(field) => {
+            !start.is_some_and(|s| s.secure) && crate::clipboard::same_paste_target(now, field)
+        }
+        None => unchanged_target(start, now),
+    }
+}
+
+/// Draw borrows the verified identity. Keep the whole Stop snapshot for
+/// text even if saving the screenshots fails or produces no images.
+fn draw_field(
+    target: Option<&FocusedInsertionSnapshot>,
+) -> Option<crate::insertion::FocusedTextTargetIdentifier> {
+    target
+        .filter(|s| !s.secure && !s.unverified)
+        .map(|s| s.target_identifier.clone())
 }
 
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
@@ -533,13 +581,11 @@ where
     }
 }
 
-/// When the user asked for this text (hotkey release, or retry click) and how
-/// long stopping capture took, threaded through the pipeline for the
-/// end-to-end timing summary.
-#[derive(Clone, Copy)]
-struct DictationTiming {
+/// Start resolving the field at Stop while the audio is transcribed.
+struct DictationFinish {
     released_at: Instant,
     capture_stop: Duration,
+    field: Option<tauri::async_runtime::JoinHandle<Option<FocusedInsertionSnapshot>>>,
 }
 
 /// One clock per Stop. The field owner reports a draft only after inserting
@@ -1239,7 +1285,7 @@ async fn process_recorded_samples(
     samples: Arc<Vec<f32>>,
     mut session: DictationSession,
     cancel_generation: u64,
-    timing: DictationTiming,
+    timing: DictationFinish,
     finish_guard: FinishGuard,
 ) {
     let post_process = session.mode == TextMode::Clean;
@@ -1375,6 +1421,28 @@ async fn process_recorded_samples(
     if rm.was_cancelled_since(cancel_generation) {
         discard();
         return;
+    }
+    let resolving_stop = timing.field.is_some();
+    let stop_target = match timing.field {
+        Some(field) => field.await.ok().flatten(),
+        None => None,
+    };
+    if resolving_stop {
+        // Never let a draft write back to the starting field after Stop
+        // selected another one, even if focus has already returned.
+        let same = session
+            .insertion_snapshot
+            .as_ref()
+            .zip(stop_target.as_ref())
+            .is_some_and(|(start, stop)| crate::clipboard::same_paste_target(stop, start));
+        if !same {
+            ah.state::<Arc<FocusedInsertionService>>()
+                .drafts
+                .invalidate_target(cancel_generation);
+        }
+        if session.draw {
+            session.draw_target = draw_field(stop_target.as_ref());
+        }
     }
     let (screenshots, marks) = keep_screenshots(
         &ah,
@@ -1570,7 +1638,7 @@ async fn process_recorded_samples(
     // A modifier still held for Push to talk could turn Ctrl+V into
     // Ctrl+Alt+V. Wait off the UI thread and fall back to Copy if it sticks.
     let mut modifiers_released = true;
-    if send_after_paste && session.practice.is_none() {
+    if session.practice.is_none() && (cfg!(windows) || send_after_paste) {
         let deadline = Instant::now() + Duration::from_secs(2);
         while crate::input::paste_modifiers_held() {
             if rm_for_paste.was_cancelled_since(cancel_generation) || Instant::now() >= deadline {
@@ -1592,6 +1660,7 @@ async fn process_recorded_samples(
         // Keep completion tied to this paste, including time in the queue.
         let _finish_guard = finish_guard;
         let mut keep_overlay_open = false;
+        let mut pending = None;
         let mut outcome = "pasted";
         if rm_for_paste.was_cancelled_since(cancel_generation) {
             discard();
@@ -1607,16 +1676,26 @@ async fn process_recorded_samples(
             }
             .emit(&ah_clone);
             None
-        } else if !modifiers_released {
+        } else if !modifiers_released || (resolving_stop && stop_target.is_none()) {
             None
         } else {
             insertion_service
                 .capture(false)
+                .or_else(|error| {
+                    // A slow editor can time out while returning its text.
+                    // Recheck the field alone before giving up. An explicit
+                    // non-editor or password result never takes this path.
+                    if stop_target.is_none() {
+                        return Err(error);
+                    }
+                    debug!("Could not read paste context: {error:#}");
+                    insertion_service.target()
+                })
                 .unwrap_or_else(|error| {
                     debug!("Focused paste target unavailable: {error:#}");
                     None
                 })
-                .filter(|value| !value.secure)
+                .filter(|value| can_finish_in(start_target.as_ref(), stop_target.as_ref(), value))
         };
         // Accessibility checks can block while Escape or a new dictation arrives.
         if rm_for_paste.was_cancelled_since(cancel_generation) {
@@ -1654,8 +1733,9 @@ async fn process_recorded_samples(
                         &ah_clone,
                         text,
                         send_after_paste,
+                        cancel_generation,
                         &original.target_identifier,
-                        || confirmed() && !rm_for_paste.was_cancelled_since(cancel_generation),
+                        confirmed,
                     )
                 },
             );
@@ -1668,10 +1748,8 @@ async fn process_recorded_samples(
                 Some(Err(reason)) => (String::new(), Err(reason)),
                 None => {
                     let text = insertion;
-                    let paste = if !unchanged_target(start_target.as_ref(), &snapshot)
-                        || rm_for_paste.was_cancelled_since(cancel_generation)
-                    {
-                        Err("The original insertion point changed".into())
+                    let paste = if rm_for_paste.was_cancelled_since(cancel_generation) {
+                        Err("The paste was cancelled".into())
                     } else if let Some(text) = &text {
                         let settings = get_settings(&ah_clone);
                         inserts = settings.paste_method != crate::settings::PasteMethod::None;
@@ -1679,6 +1757,7 @@ async fn process_recorded_samples(
                             text.clone(),
                             ah_clone.clone(),
                             send_after_paste,
+                            cancel_generation,
                             &snapshot,
                             settings,
                         )
@@ -1688,7 +1767,10 @@ async fn process_recorded_samples(
                     (text.unwrap_or_default(), paste)
                 }
             };
-            // Give feedback once, after the read on Windows reliable paste.
+            if rm_for_paste.was_cancelled_since(cancel_generation) {
+                return;
+            }
+            // Give feedback once, after the read on a reliable paste.
             let delivered = move |app: &AppHandle| -> bool {
                 if inserts {
                     field.field_visible(Display::Final, Instant::now());
@@ -1746,14 +1828,14 @@ async fn process_recorded_samples(
                 Ok(None) => keep_overlay_open = delivered(&ah_clone),
                 Ok(Some(receipt)) => {
                     outcome = "paste_pending";
-                    on_paste_result(&ah_clone, cancel_generation, receipt, move |app, read| {
+                    pending = Some((receipt, move |app: &AppHandle, read: bool| {
                         if read {
                             delivered(app);
                         } else {
                             info!("[reliable-paste] no read, offering copy fallback");
                             undelivered(app);
                         }
-                    });
+                    }));
                 }
             }
         } else {
@@ -1781,6 +1863,11 @@ async fn process_recorded_samples(
         );
         if !keep_overlay_open {
             utils::hide_recording_overlay(&ah_clone);
+        }
+        // A ready receipt can run immediately on another thread. Hide the
+        // capsule first so it cannot dismiss the recovery card that follows.
+        if let Some((receipt, present)) = pending {
+            on_paste_result(&ah_clone, cancel_generation, receipt, present);
         }
         set_tray_state(&ah_clone, TrayIconState::Idle);
     })
@@ -1891,10 +1978,11 @@ pub(crate) async fn retry_failed_dictation(app: AppHandle) -> Result<(), String>
             samples,
             session,
             cancel_generation,
-            DictationTiming {
+            DictationFinish {
                 released_at: Instant::now(),
                 // Retry starts from stored samples; there is nothing to stop.
                 capture_stop: Duration::ZERO,
+                field: None,
             },
             guard,
         )
@@ -2497,42 +2585,52 @@ impl ShortcutAction for TranscribeAction {
     }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
-        if !app.state::<Arc<AudioRecordingManager>>().is_recording() {
+        let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
+        if !rm.is_recording() {
             return;
         }
+        let stop_time = Instant::now();
+        let write = binding_id == crate::settings::WRITE_ID;
+        let cancel_generation = rm.cancel_generation();
+        app.state::<Arc<FocusedInsertionService>>()
+            .drafts
+            .stop(cancel_generation);
+        rm.invalidate_recording_readiness();
+        // A slow accessibility provider must not extend the recording.
+        let stopping = {
+            let recorder = Arc::clone(&rm);
+            let binding = binding_id.to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                let captured = recorder.stop_recording(&binding, cancel_generation);
+                (captured, stop_time.elapsed())
+            })
+        };
+        // Pin the field itself before any queued lookup or overlay change.
+        // A later lookup may verify that choice but may never replace it.
         #[cfg(any(target_os = "macos", windows))]
-        let draw_target = crate::draw::stop(app).then(|| {
-            // Capture the destination while the microphone stops, before
-            // transcription can take long enough for focus to move again.
-            let app = app.clone();
-            tauri::async_runtime::spawn_blocking(
-                move || match crate::clipboard::DrawTarget::capture(&app) {
-                    crate::clipboard::DrawTarget::Field(target) => Some(target),
-                    _ => None,
-                },
-            )
-        });
-        // Prevent a slow microphone from emitting a ready event or start chime
-        // after the user has already requested stop.
-        app.state::<Arc<AudioRecordingManager>>()
-            .invalidate_recording_readiness();
+        let foreground = crate::insertion::foreground();
+        #[cfg(any(target_os = "macos", windows))]
+        let pinned = if !write && foreground.is_some() {
+            crate::insertion::stop_field()
+        } else {
+            None
+        };
+        #[cfg(any(target_os = "macos", windows))]
+        let drawn = crate::draw::stop(app);
 
         // The cancel (Escape) shortcut stays registered through transcription and
         // insertion so Escape can abort the pipeline, not just the recording; it
         // is released when processing finishes (FinishGuard::drop).
 
-        let stop_time = Instant::now();
         debug!("TranscribeAction::stop called for binding: {}", binding_id);
 
         let ah = app.clone();
-        let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
         let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
 
         set_tray_state(app, TrayIconState::Transcribing);
         // Stop should give immediate visual feedback: the compact capsule
         // switches from listening to its processing wave (None no-ops in
         // show_*). A Write for me request keeps its own card.
-        let write = binding_id == crate::settings::WRITE_ID;
         if write {
             crate::write::heard(app);
         } else {
@@ -2563,11 +2661,22 @@ impl ShortcutAction for TranscribeAction {
         if let Some(live) = &session.live_transcription {
             live.stop();
         }
-        let cancel_generation = rm.cancel_generation();
-        app.state::<Arc<FocusedInsertionService>>()
-            .drafts
-            .stop(cancel_generation);
-
+        #[cfg(any(target_os = "macos", windows))]
+        let mut field = (!session.write && session.practice.is_none()).then(|| {
+            let service = Arc::clone(&app.state::<Arc<FocusedInsertionService>>());
+            tauri::async_runtime::spawn_blocking(move || {
+                field_at_stop(foreground, crate::insertion::foreground, || {
+                    validate_stop_field(pinned.as_ref(), || {
+                        service.target().unwrap_or_else(|error| {
+                            debug!("Could not identify the field at Stop: {error:#}");
+                            None
+                        })
+                    })
+                })
+            })
+        });
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let field = None;
         tauri::async_runtime::spawn(async move {
             let guard = FinishGuard(ah.clone(), cancel_generation);
             debug!(
@@ -2575,19 +2684,22 @@ impl ShortcutAction for TranscribeAction {
                 binding_id
             );
 
-            let stop_recording_time = Instant::now();
-            if let Some(captured) = rm.stop_recording(&binding_id, cancel_generation) {
+            if let Ok((Some(captured), capture_stop)) = stopping.await {
                 let samples = captured.samples;
                 // Kept on the session, so a Retry of this recording skips the
                 // same silent windows.
                 session.speech = captured.speech;
                 #[cfg(any(target_os = "macos", windows))]
-                if let Some(target) = draw_target {
-                    session.draw_target = target.await.ok().flatten();
+                // A speech dictation resolves this once in process_recorded_samples.
+                // Only the image-only path needs the result here.
+                if drawn && (samples.is_empty() || !session.speech.any()) {
+                    if let Some(target) = field.take() {
+                        session.draw_target = draw_field(target.await.ok().flatten().as_ref());
+                    }
                 }
                 debug!(
                     "Recording stopped and samples retrieved in {:?}, sample count: {}",
-                    stop_recording_time.elapsed(),
+                    capture_stop,
                     samples.len()
                 );
 
@@ -2661,9 +2773,10 @@ impl ShortcutAction for TranscribeAction {
                         Arc::new(samples),
                         session,
                         cancel_generation,
-                        DictationTiming {
+                        DictationFinish {
                             released_at: stop_time,
-                            capture_stop: stop_recording_time.elapsed(),
+                            capture_stop,
+                            field,
                         },
                         guard,
                     )
@@ -2742,6 +2855,16 @@ impl ShortcutAction for PasteLast {
             let _ = screenshots;
             insert_text_at_focus(&app, text, matches!(source, Self::Clipboard));
         });
+    }
+}
+
+struct ToggleBarAction;
+
+impl ShortcutAction for ToggleBarAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
+            coordinator.toggle_bar();
+        }
     }
 }
 
@@ -2827,6 +2950,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     let mut map: HashMap<String, Arc<dyn ShortcutAction>> = HashMap::new();
     map.insert(PASTE_DICTATION_ID.into(), Arc::new(PasteLast::Dictation));
     map.insert(PASTE_CLIPBOARD_ID.into(), Arc::new(PasteLast::Clipboard));
+    map.insert(
+        crate::settings::TOGGLE_BAR_ID.into(),
+        Arc::new(ToggleBarAction),
+    );
     map.insert(
         crate::settings::PASTE_AND_SEND_ID.into(),
         Arc::new(PasteAndSendAction),
@@ -2935,6 +3062,100 @@ mod tests {
         let queued = super::queued_history_target(capture);
         focus.set(Some(1));
         assert!(queued().is_none());
+    }
+
+    #[test]
+    fn stop_lookup_cannot_follow_a_switch_before_or_during_capture() {
+        use super::field_at_stop;
+        use crate::insertion::ForegroundWindow;
+        let first = Some(ForegroundWindow {
+            process: 1,
+            window: 10,
+        });
+        let second = Some(ForegroundWindow {
+            process: 1,
+            window: 11,
+        });
+        let window = std::cell::Cell::new(first);
+        let current = || window.get();
+        assert_eq!(field_at_stop(first, current, || Some(7)), Some(7));
+        assert_eq!(field_at_stop::<i32>(None, current, || panic!()), None);
+        assert_eq!(field_at_stop::<i32>(second, current, || panic!()), None);
+        assert_eq!(
+            field_at_stop(first, current, || {
+                window.set(second);
+                Some(8)
+            }),
+            None
+        );
+        window.set(Some(ForegroundWindow {
+            process: 2,
+            window: 10,
+        }));
+        assert_eq!(field_at_stop::<i32>(first, current, || panic!()), None);
+    }
+
+    #[test]
+    fn dictation_follows_the_field_chosen_while_speaking_but_not_a_later_switch() {
+        use crate::insertion::{
+            FocusedInsertionSnapshot, FocusedTextSelection, FocusedTextTargetIdentifier,
+            NumericField,
+        };
+        let mut field = FocusedInsertionSnapshot {
+            target_identifier: FocusedTextTargetIdentifier {
+                process_identifier: 24,
+                element_identifier: vec![7],
+            },
+            selection: Some(FocusedTextSelection {
+                location: 2,
+                length: 0,
+            }),
+            context: Some(talkmate_core::FocusedTextContext {
+                text_before_cursor: "Hi".into(),
+                selected_text: String::new(),
+                text_after_cursor: String::new(),
+            }),
+            secure: false,
+            numeric: None,
+            unverified: false,
+            destination: None,
+        };
+        let start = field.clone();
+        field.selection = None;
+        field.context = None;
+        assert!(super::can_finish_in(Some(&start), Some(&field), &field));
+        assert!(super::can_finish_in(None, Some(&field), &field));
+        assert!(!super::can_finish_in(None, None, &field));
+        assert!(!super::can_finish_in(Some(&start), None, &field));
+
+        // A page at Start, its composer at Stop, then a different input
+        // in that same process while transcription is underway.
+        field.target_identifier.element_identifier = vec![8];
+        // Losing the images after choosing the Draw field cannot redirect
+        // the remaining text to the field selected when recording started.
+        assert_eq!(
+            super::draw_field(Some(&field)),
+            Some(field.target_identifier.clone())
+        );
+        assert!(
+            super::validate_stop_field(Some(&start.target_identifier), || Some(field.clone()))
+                .is_none()
+        );
+        assert!(super::validate_stop_field(None, || panic!("no field at Stop")).is_none());
+        assert_eq!(
+            super::validate_stop_field(Some(&field.target_identifier), || Some(field.clone())),
+            Some(field.clone())
+        );
+        assert!(super::can_finish_in(Some(&start), Some(&field), &field));
+        assert!(!super::can_finish_in(Some(&start), Some(&field), &start));
+        let mut changed = field.clone();
+        changed.numeric = Some(NumericField::Digits);
+        assert!(!super::can_finish_in(Some(&start), Some(&field), &changed));
+        changed.numeric = None;
+        changed.secure = true;
+        assert!(!super::can_finish_in(Some(&start), Some(&field), &changed));
+        assert!(!super::can_finish_in(Some(&start), Some(&changed), &field));
+        assert!(!super::can_finish_in(Some(&changed), Some(&field), &field));
     }
 
     #[test]

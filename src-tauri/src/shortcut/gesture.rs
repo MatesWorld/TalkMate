@@ -82,6 +82,8 @@ pub enum TriggerMode {
 pub enum GestureInput {
     /// The hotkey became active (modifiers superset reached / combo key down).
     BindingPressed,
+    /// This modifier can also be the first part of a longer shortcut.
+    ChordPrefixPressed,
     /// The hotkey became inactive.
     BindingReleased,
     /// Any key-down that is not part of the hotkey.
@@ -115,6 +117,9 @@ pub struct GestureMachine {
     // --- Service layer (HotkeyService.swift) ---
     /// The binding is currently active (held down).
     binding_active: bool,
+    /// A hands-free toggle waits for the modifier's release. A second
+    /// key consumes it without stopping or starting a recording.
+    pending_prefix: Option<Instant>,
     /// Double-tap window: a second activation at or before this instant is a
     /// double-tap (`pendingTapDeadline`). Passive — needs no wakeup.
     pending_tap_deadline: Option<Instant>,
@@ -168,6 +173,7 @@ impl GestureMachine {
             shape,
             mode,
             binding_active: false,
+            pending_prefix: None,
             pending_tap_deadline: None,
             press_started_at: None,
             latched: false,
@@ -189,6 +195,11 @@ impl GestureMachine {
     /// A Push to talk hold whose key is still down.
     pub fn is_held(&self) -> bool {
         self.hold_down
+    }
+
+    /// A toggle can be recording after the physical key has come up.
+    pub fn is_pressed(&self) -> bool {
+        self.binding_active
     }
 
     /// When a Push to talk hold that is still down began.
@@ -236,7 +247,23 @@ impl GestureMachine {
     /// Feed one input observed at monotonic time `now`.
     pub fn handle(&mut self, input: GestureInput, now: Instant) -> Vec<GestureAction> {
         match input {
-            GestureInput::BindingPressed => self.on_binding_pressed(now),
+            // A modifier routed into the Write editor uses a KeyCombo
+            // toggle even for Push to talk. Capture its first press now,
+            // while the editor can still hand over the request and caret.
+            GestureInput::ChordPrefixPressed
+                if self.latched
+                    || (self.mode == TriggerMode::Toggle
+                        && (self.dictating || self.shape != HotkeyShape::KeyCombo)) =>
+            {
+                if !self.binding_active {
+                    self.pending_prefix.get_or_insert(now);
+                }
+                vec![]
+            }
+            // A fresh Push to talk hold must capture speech immediately.
+            GestureInput::BindingPressed | GestureInput::ChordPrefixPressed => {
+                self.on_binding_pressed(now)
+            }
             GestureInput::BindingReleased => self.on_binding_released(now),
             GestureInput::OtherKeyDown => self.on_other_key_down(now),
             GestureInput::PipelineBusy(busy) => {
@@ -320,7 +347,11 @@ impl GestureMachine {
     }
 
     fn on_binding_released(&mut self, now: Instant) -> Vec<GestureAction> {
-        let mut out = self.expire(now);
+        let mut out = match self.pending_prefix.take() {
+            Some(at) => self.on_binding_pressed(at),
+            None => vec![],
+        };
+        out.extend(self.expire(now));
         if !self.binding_active {
             return out;
         }
@@ -359,6 +390,7 @@ impl GestureMachine {
     }
 
     fn on_other_key_down(&mut self, now: Instant) -> Vec<GestureAction> {
+        self.pending_prefix = None;
         let mut out = self.expire(now);
         if self.shape == HotkeyShape::DoubleTapModifier {
             self.pending_tap_deadline = None;
@@ -518,6 +550,7 @@ impl GestureMachine {
 
     /// resetHoldGestureState.
     fn reset_hold_gesture(&mut self) {
+        self.pending_prefix = None;
         self.pending_cancel_at = None;
         self.hold_down = false;
         self.hold_press_started_at = None;

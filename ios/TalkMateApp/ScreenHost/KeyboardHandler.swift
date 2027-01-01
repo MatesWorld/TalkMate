@@ -26,6 +26,7 @@ final class KeyboardHandler {
             .sink { [haptics] _ in Task { @MainActor in haptics.tearDown() } }
 
         handlers.answer(.keyboardGet) { feed.value() }
+        handlers.run(.keyboardOpenPasteGuide) { app.presenter.openPasteGuide() }
         handlers.run(.keyboardSet) { (change: Wire.KeyboardSet) in
             guard let setting = KeyboardSetting.available.first(where: { $0.id == change.id }) else { throw BridgeError.badParams }
             KeyboardPreferences.store?.set(change.on, forKey: setting.key)
@@ -90,10 +91,11 @@ final class KeyboardHandler {
             }
             return Wire.KeyboardGroup(id: id, settings: shown.map { Wire.KeyboardSwitch(id: $0.id, title: $0.title, on: $0.isOn) })
         }
-        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.keyboardSetUp, groups: groups,
+        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.keyboardSetUp,
+                             pastesWithoutAsking: KeyboardPreferences.clipboard.pastesWithoutAsking, groups: groups,
                              hapticStrength: KeyHapticStrength.current.rawValue,
                              hapticStrengthOptions: KeyHapticStrength.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
-                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled, status: AdaptiveTouchSettings.status),
+                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled),
                              wholeLine: wholeLine())
     }
 

@@ -221,16 +221,12 @@
     "writeForMe": "Напиши за мене…"
   },
   "talkmateBar": {
-    "hold": "Утримуйте {{key}}, щоб диктувати",
-    "press": "Натисніть {{key}}, щоб диктувати",
-    "doubleTap": "Двічі натисніть {{key}}, щоб диктувати",
-    "dictate": "Диктувати",
     "addVoiceShortcut": "Додати скорочення",
     "voiceShortcuts": "Скорочення",
+    "recent": "Нещодавні",
     "recentDictations": "Нещодавні диктування",
-    "noRecentDictations": "Диктувань ще немає",
+    "noRecent": "Ще немає нещодавніх записів",
     "clipboard": "Буфер обміну",
-    "noClipboard": "Ще нічого не скопійовано",
     "clipboardDeleted": "Видалено з буфера обміну"
   },
   "usage": {
@@ -323,8 +319,6 @@
     "streak_other": "{{count}} дня поспіль",
     "streakTitle": "Дні поспіль",
     "best": "Рекорд: {{count}}",
-    "less": "Менше",
-    "more": "Більше",
     "moreActions": "Інші дії",
     "undoAiEdit": "Скасувати правки ШІ",
     "redoAiEdit": "Повернути правки ШІ",
@@ -481,10 +475,6 @@
           "set": "Не вдалося встановити скорочення: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Щоб уникнути конфліктів, виберіть «Системні параметри → Клавіатура → Натискання клавіші Fn/глобуса → Нічого не робити»."
-      },
-      "aiTextCleanupEnglishOnly": "Пропускає диктування не англійською мовою.",
       "showDockIcon": "Показувати в Dock",
       "keepRunningOnClose": "Працювати після закриття вікна",
       "automaticUpdates": "Автоматичні оновлення",
@@ -509,8 +499,7 @@
         "description": "Читає імена й зі знімка екрана — для застосунків, які не діляться текстом."
       },
       "realtimeScreenImage": {
-        "title": "Надсилати зображення активного вікна",
-        "description": "Лише з GPT-Realtime-2.1."
+        "title": "Надсилати зображення активного вікна"
       },
       "showTalkmateBar": "Завжди показувати TalkMate Bar",
       "barPosition": {
@@ -582,8 +571,7 @@
         "keep_playing": "Продовжити",
         "lower": "Тихіше",
         "muffle": "Приглушити",
-        "mute": "Вимкнути звук",
-        "permission": "Дозвольте запис системного звуку, щоб приглушити вокал і зберегти баси. Без дозволу TalkMate зменшить гучність."
+        "mute": "Вимкнути звук"
       },
       "audioFeedback": {
         "label": "Звукове сповіщення"
@@ -619,62 +607,50 @@
         "view": "Показати",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Моделі розпізнавання мовлення на пристрої",
           "details": "Cohere Transcribe 2 і Cohere Transcribe 2 Nano від Cohere Labs. Ліцензія Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Модель розпізнавання мовлення на пристрої",
           "details": "Fluid Speech Pro від FluidVoice, на основі NVIDIA Parakeet TDT 0.6B v3 і Moondream Parakeet Ultra. Ліцензія CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Модель розпізнавання мовлення на пристрої (macOS)",
           "details": "Qwen3-ASR 1.7B від команди Qwen в Alibaba Cloud. Ліцензія Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Модель розпізнавання мовлення на пристрої",
           "details": "Rumble 2 Flash від Reson8, донавчена версія Qwen3-ASR 0.6B. Ліцензія Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Модель очищення тексту на пристрої",
           "details": "MiniDictate 01 від учасників MiniDictate, донавчена версія «S1-mini» від «Superwhisper» на основі Qwen3-0.6B. Ліцензія Apache 2.0 з умовою S1-mini щодо назви."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Модель очищення тексту на пристрої",
           "details": "S1-mini від Superwhisper, на основі Qwen3-0.6B. Ліцензія Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Модель очищення тексту на пристрої",
           "details": "Emberon-2 від Promethic Labs, версія LFM2.5-350M від Liquid AI, донавчена для очищення диктування. Ліцензія LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Рушій розпізнавання мовлення на пристрої (macOS)",
           "details": "© Учасники FluidInference. Ліцензія Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Середовище локального запуску ШІ-моделей",
           "details": "© Учасники llama.cpp. Ліцензія MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Модель виявлення голосу",
           "details": "© Silero Team. Ліцензія MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Середовище локального розпізнавання мовлення",
           "details": "© Автори transcribe.cpp. Ліцензія MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Відкрите ПЗ, яке використовує TalkMate",
           "details": "© CJ Pais та учасники. Ліцензія MIT.",
           "button": "Відкрити на GitHub"
         },
@@ -689,6 +665,7 @@
       "notSet": "Натисніть, щоб додати гарячу клавішу",
       "reset": "Скинути до типового",
       "doubleTap": "Подвійне натискання",
+      "toggleTalkmateBar": "Показати або приховати TalkMate Bar",
       "pasteLastDictation": "Вставити останнє диктування",
       "pasteLastClipboard": "Вставити останнє з буфера обміну",
       "copy": "Копіювати",
@@ -731,12 +708,10 @@
         "speechModel": "Модель мовлення",
         "cleanupModel": "Модель очищення",
         "effort": "Рівень зусиль",
-        "geminiTiming": "Live обмежено 10 хвилинами.",
         "transcription": "Транскрипція",
         "verbatim": "Дослівна",
         "smart": "Розумна",
         "delay": "Затримка тексту наживо",
-        "delayTip": "Більше: точність може бути вищою.",
         "minimal": "Мінімальний",
         "low": "Низький",
         "medium": "Середній",
@@ -775,7 +750,6 @@
       },
       "retires": "Буде вимкнена {{day}}. Після цього ви перейдете на новішу модель.",
       "moreModels": "Інші моделі",
-      "moreModelsDetails": "Перегляньте всі доступні моделі.",
       "pairedCleanup": "Очищення через API сполученого комп’ютера недоступне. TalkMate використовує локальну модель, якщо її встановлено.",
       "onThisComputer": "На цьому комп’ютері",
       "fromYourSubscription": "З вашої підписки",
@@ -1066,8 +1040,7 @@
   },
   "licence": {
     "licensed": "Ліцензовано",
-    "title": "Ліцензія спільноти",
-    "summary": "Безкоштовно для особистого й професійного використання в організаціях будь-якого розміру."
+    "title": "Ліцензія спільноти"
   },
   "windowControls": {
     "minimize": "Згорнути",
@@ -1077,7 +1050,7 @@
   },
   "write": {
     "name": "Напиши за мене",
-    "duringDictation": "Почніть говорити, потім натисніть W під час диктування.",
+    "duringDictation": "Натисніть під час диктування.",
     "switchUnavailable": "Клавіша W недоступна. Диктування продовжиться.",
     "quoted": "«{{text}}»",
     "placeholder": {
@@ -1091,8 +1064,8 @@
     "send": "Написати",
     "replace": "Замінити",
     "notice": {
-      "needsModel": "Для «Напиши за мене» потрібна модель ШІ, яка виконує інструкції. Виберіть її для розділу «Очищення» у Налаштування → Моделі ШІ.",
-      "notReady": "Модель для розділу «Очищення» не готова. Перевірте її в Налаштування → Моделі ШІ.",
+      "needsModel": "Підключіть підписку або додайте ключ API в налаштуваннях.",
+      "notReady": "Сервіс ШІ ще не готовий. Спробуйте ще раз.",
       "failed": "Не вдалося. Спробуйте ще раз.",
       "unclear": "Відповідь була нечіткою, тому нічого не змінено. Спробуйте ще раз.",
       "notHeard": "Нічого не чути. Натисніть сполучення клавіш і спробуйте ще раз.",
@@ -1107,8 +1080,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Текст з екрана в «Напиши за мене»",
-        "description": "Дозволити «Напиши за мене» читати текст у вікні, щоб відповіді пасували до розмови."
+        "title": "Дозволити «Напиши за мене» читати екран"
       }
     }
   }

@@ -575,8 +575,8 @@ export function PracticeStep({
   }, [round, phase, focused]);
 
   const done = phase === "result" && dictation !== null;
-  // The TalkMate Bar can also start a session while setup has focus.
-  const fromBar = listening && bindingId === "transcribe";
+  // A session started from the command line has no physical stop key.
+  const externalToggle = listening && bindingId === "transcribe";
 
   // The shortcut that is recording, else the one this round teaches.
   const recordingWith =
@@ -703,7 +703,7 @@ export function PracticeStep({
                             : "onboarding.setup.practice.cleaning",
                         )}
                       </span>
-                      {fromBar && (
+                      {externalToggle && (
                         <button
                           type="button"
                           className="setup-quiet"

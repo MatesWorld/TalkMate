@@ -847,6 +847,132 @@ test.describe("history sync refresh", () => {
     await expect(input).toHaveValue("New");
   });
 
+  test(
+    "a new, changed or loaded dictation draws no other row",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await reply(page, "pages", 0, {
+        entries: rows("History", 30),
+        has_more: true,
+      });
+      await expect(page.getByText("History 1", { exact: true })).toBeVisible();
+      // Each row formats its time once per draw.
+      await page.evaluate(() => {
+        const proto = Intl.DateTimeFormat.prototype;
+        const { get } = Object.getOwnPropertyDescriptor(proto, "format")!;
+        (window as any).rowDraws = 0;
+        Object.defineProperty(proto, "format", {
+          configurable: true,
+          get(this: Intl.DateTimeFormat) {
+            if (this.resolvedOptions().hour) (window as any).rowDraws += 1;
+            return get!.call(this);
+          },
+        });
+      });
+      const draws = () =>
+        page.evaluate(() => {
+          const count = (window as any).rowDraws;
+          (window as any).rowDraws = 0;
+          return count;
+        });
+      const emit = (action: "added" | "updated", entry: unknown) =>
+        page.evaluate((payload) => (window as any).emitHistory(payload), {
+          action,
+          entry,
+        });
+
+      await emit("added", row(99, "Just spoken"));
+      await expect(
+        page.getByText("Just spoken", { exact: true }),
+      ).toBeVisible();
+      expect(await draws()).toBe(1);
+
+      await emit("updated", row(1, "Transcribed again"));
+      await expect(
+        page.getByText("Transcribed again", { exact: true }),
+      ).toBeVisible();
+      expect(await draws()).toBe(1);
+
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      await expect.poll(() => requests(page, "pages")).toHaveLength(2);
+      await reply(page, "pages", 1, {
+        entries: Array.from({ length: 30 }, (_, i) =>
+          row(i + 31, `History ${i + 31}`),
+        ),
+        has_more: false,
+      });
+      await expect(page.getByText("History 60", { exact: true })).toHaveCount(
+        1,
+      );
+      expect(await draws()).toBe(30);
+    },
+  );
+
+  test(
+    "a row that stayed as it was follows the day, the language and its own buttons",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      const midday = new Date(2026, 5, 10, 12);
+      const at = (date: Date) => Math.floor(date.getTime() / 1000);
+      const cleaned = (id: number, name: string, date: Date) => ({
+        ...row(id, `${name} as spoken`),
+        timestamp: at(date),
+        post_processed_text: `${name} cleaned up`,
+        post_process_requested: true,
+      });
+      await page.clock.setFixedTime(midday);
+      await reply(page, "pages", 0, {
+        entries: [
+          cleaned(2, "Second", midday),
+          cleaned(1, "First", new Date(2026, 5, 10, 11)),
+        ],
+        has_more: false,
+      });
+      const headings = page.locator("h2.text-eyebrow");
+      await expect(headings).toHaveText(["Today"]);
+
+      // The first dictation after midnight moves the older ones to Yesterday.
+      const morning = new Date(2026, 5, 11, 9);
+      await page.clock.setFixedTime(morning);
+      await page.evaluate(
+        (entry) => (window as any).emitHistory({ action: "added", entry }),
+        cleaned(3, "Third", morning),
+      );
+      await expect(headings).toHaveText(["Today", "Yesterday"]);
+
+      const undo = page.getByRole("button", { name: "Undo AI edits" });
+      await undo.nth(1).click();
+      await expect(page.getByText("Second as spoken")).toBeVisible();
+      await undo.nth(1).click();
+      await expect(page.getByText("First as spoken")).toBeVisible();
+      await expect(page.getByText("Third cleaned up")).toBeVisible();
+      await page.getByRole("button", { name: "Redo AI edits" }).first().click();
+      await expect(page.getByText("Second cleaned up")).toBeVisible();
+      await expect(page.getByText("First as spoken")).toBeVisible();
+
+      await page.evaluate(async () => {
+        const path = "/src/i18n/index.ts";
+        await (await import(path)).applyLanguage("de");
+      });
+      await expect(headings).toHaveText(["Heute", "Gestern"]);
+      await expect(
+        page.getByRole("button", { name: "KI-Änderungen widerrufen" }),
+      ).toHaveCount(2);
+      await expect(page.getByText("11:00", { exact: true })).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Weitere Optionen" })
+        .nth(1)
+        .click();
+      await page.getByRole("menuitem", { name: "Eintrag löschen" }).click();
+      await expect(page.getByText("Second cleaned up")).toHaveCount(0);
+      await expect(page.getByText("First as spoken")).toBeVisible();
+      await expect(page.getByText("Third cleaned up")).toBeVisible();
+    },
+  );
+
   test("a Bar deletion removes the dictation from search and Home despite a late reply", async ({
     page,
   }) => {

@@ -15,6 +15,53 @@ struct KeyboardClipboardTests {
         KeyboardPasteboardSnapshot(changeCount: changeCount, hasStrings: hasStrings, hasURLs: hasURLs, types: types)
     }
 
+    @Test func firstPasteRequestNeedsTextFromAnotherApp() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tracker = KeyboardClipboardTracker(defaults: defaults)
+        func action(_ copy: KeyboardPasteboardSnapshot) -> PasteSetupAction {
+            tracker.pasteSetupAction(requested: false, snapshot: copy)
+        }
+        #expect(action(plainSnapshot(hasStrings: false, types: [])) == .copyFirst)
+        #expect(action(plainSnapshot(types: [KeyboardClipboardTracker.fileURLType])) == .copyFirst)
+        for secret in KeyboardClipboardTracker.secretTypes {
+            #expect(action(plainSnapshot(types: [secret])) == .copyFirst)
+        }
+        tracker.markOwnedCopy(changeCount: 1)
+        tracker.recordSilentPaste(changeCount: 1)
+        #expect(action(plainSnapshot()) == .copyFirst)
+        #expect(action(plainSnapshot(changeCount: 2)) == .request)
+    }
+
+    @Test func returningToPasteSettingsDoesNotNeedAnotherCopy() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tracker = KeyboardClipboardTracker(defaults: defaults)
+        func unexpectedSnapshot() -> KeyboardPasteboardSnapshot {
+            Issue.record("The paste setting is already available")
+            return plainSnapshot(hasStrings: false)
+        }
+        #expect(tracker.pasteSetupAction(requested: true, snapshot: unexpectedSnapshot()) == .openSettings)
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0.1, refused: true))
+        #expect(tracker.pasteSetupAction(requested: false, snapshot: unexpectedSnapshot()) == .openSettings)
+        tracker.recordSilentPaste(changeCount: 5)
+        #expect(tracker.pasteSetupAction(requested: false, snapshot: unexpectedSnapshot()) == .openSettings)
+    }
+
+    @Test func aPasteOutsideSetupUnlocksSettingsEvenAfterTheClipboardEmpties() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let reader = KeyboardClipboardTracker(defaults: defaults)
+        let empty = plainSnapshot(changeCount: 3, hasStrings: false, types: [])
+        reader.markOwnedCopy(changeCount: 1)
+        reader.recordPasteRequest(changeCount: 1)
+        #expect(reader.pasteSetupAction(requested: false, snapshot: empty) == .copyFirst)
+        reader.recordPasteRequest(changeCount: 2)
+        let guide = KeyboardClipboardTracker(defaults: defaults)
+        #expect(guide.pasteSetupAction(requested: false, snapshot: empty) == .openSettings)
+        #expect(!guide.needsAllowPasteSetting)
+    }
+
     @Test func freshCopyExpiresAfterThreeMinutesAndResetsOnNewChange() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -59,6 +106,29 @@ struct KeyboardClipboardTests {
         // A fast paste from another app proves Allow is set and clears the state.
         tracker.recordSilentPaste(changeCount: 51)
         #expect(!tracker.needsAllowPasteSetting)
+    }
+
+    @Test func pastesWithoutAskingFollowsTheLastPasteFromAnotherApp() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tracker = KeyboardClipboardTracker(defaults: defaults)
+        #expect(!tracker.pastesWithoutAsking)
+
+        // A fast read alone, and TalkMate's own copy, prove nothing.
+        #expect(!tracker.shouldPointToAllowPaste(readDuration: 0.05, refused: false))
+        tracker.markOwnedCopy(changeCount: 1)
+        tracker.recordSilentPaste(changeCount: 1)
+        #expect(!tracker.pastesWithoutAsking)
+
+        tracker.recordSilentPaste(changeCount: 2)
+        #expect(tracker.pastesWithoutAsking)
+
+        // iOS asks again, or refuses: the setting is no longer Allow.
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0.5, refused: false))
+        #expect(!tracker.pastesWithoutAsking)
+        tracker.recordSilentPaste(changeCount: 3)
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0.05, refused: true))
+        #expect(!tracker.pastesWithoutAsking)
     }
 
     @Test func excludesSecretTypesAndFileURLs() {

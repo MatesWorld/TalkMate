@@ -1,5 +1,5 @@
-// Settings › Keyboard: whether it is set up, with the steps when it isn't, then its switches
-// in Apple's order, grouped, and Labs.
+// Settings › Keyboard: the setup steps until it is set up, Paste without asking until iOS
+// allows it, then its switches in Apple's order, grouped, and Labs.
 import { StyleSheet, View } from 'react-native';
 
 import type { Keyboard as KeyboardState, WholeLine } from '../../../contract/bridge';
@@ -9,15 +9,15 @@ import {
   AccentSwitch,
   ActionRow,
   CompactButton,
-  LinkRow,
   LoadState,
+  NavRow,
   ProgressBar,
   Screen,
   SegmentedChoice,
   SettingsCard,
   Txt,
 } from '../../ui';
-import { Column, ReadyRow, useChange } from './parts';
+import { Column, useChange } from './parts';
 import { useDevice } from './shared';
 import { KeyboardSetupSteps } from './Setup';
 import { keyboardGroupTitles, removeModelTitle, wholeLineShowsModel, wholeLineStatus } from './words';
@@ -32,19 +32,17 @@ export function Keyboard() {
   return (
     <Screen>
       <Column gap={24}>
-        {data.setUp ? (
+        {/* Each shows only until it is done. */}
+        {data.setUp ? null : <KeyboardSetupSteps />}
+        {data.setUp && !data.pastesWithoutAsking ? (
           <SettingsCard>
-            <ReadyRow text="The TalkMate keyboard is ready" />
-            {/* TalkMate's own page in Settings, where its keyboard and Full Access are turned on. */}
-            <LinkRow
-              title="Open Settings"
-              icon="open"
-              onPress={() => change(bridge.call('app.openSystemSettings'))}
+            <NavRow
+              icon="clipboard"
+              title="Paste without asking"
+              onPress={() => change(bridge.call('keyboard.openPasteGuide'))}
             />
           </SettingsCard>
-        ) : (
-          <KeyboardSetupSteps />
-        )}
+        ) : null}
         {data.groups.map((group) => {
           const haptics = group.id === 'feedback' && group.settings.some((setting) => setting.id === 'haptics' && setting.on);
           return (
@@ -86,21 +84,13 @@ export function Keyboard() {
 // The two below give rows to the card, which rules a line between each: so they are lists of
 // rows, not components.
 
-/** Adaptive touch's switch, and below it while on, what the keyboard has learned and its reset. */
+/** Adaptive touch's switch, and below it while on, the reset for what the keyboard has learned. */
 function adaptiveTouchRows(
   touch: KeyboardState['adaptiveTouch'],
   on: { set: (on: boolean) => void; reset: () => void },
 ) {
   return [
     <AccentSwitch key="touch" label="Adaptive touch" value={touch.on} onChange={on.set} />,
-    touch.on ? (
-      <View key="status" style={styles.labeled} accessible>
-        <Txt style={styles.fill}>Status</Txt>
-        <Txt color={palette.secondary} style={styles.shrinks}>
-          {touch.status}
-        </Txt>
-      </View>
-    ) : null,
     touch.on ? <ActionRow key="reset" title="Reset touch learning" onPress={on.reset} /> : null,
   ];
 }
@@ -120,13 +110,16 @@ function wholeLineRows(line: WholeLine, device: string, act: (action: WholeLineA
       </View>,
     ];
   }
+  const status = wholeLineStatus(line);
   return [
     <AccentSwitch key="line" label={title} value={line.on} onChange={(on) => act(on ? 'on' : 'off')} />,
     wholeLineShowsModel(line) ? (
       <View key="model" style={styles.block}>
-        <Txt font={sans('footnote')} color={palette.muted}>
-          {wholeLineStatus(line)}
-        </Txt>
+        {status ? (
+          <Txt font={sans('footnote')} color={palette.muted}>
+            {status}
+          </Txt>
+        ) : null}
         {line.state === 'downloading' ? <ProgressBar value={line.progress ?? 0} label={title} /> : null}
         <View style={styles.action}>
           {line.state === 'downloading' ? (
@@ -145,10 +138,7 @@ function wholeLineRows(line: WholeLine, device: string, act: (action: WholeLineA
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  shrinks: { flexShrink: 1 },
   block: { gap: 8, paddingVertical: 4 },
-  labeled: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   unsupported: { gap: 4 },
   action: { alignItems: 'flex-start' },
 });

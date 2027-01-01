@@ -217,16 +217,12 @@
     "writeForMe": "Escreva por mim…"
   },
   "talkmateBar": {
-    "hold": "Mantenha {{key}} para ditar",
-    "press": "Pressione {{key}} para ditar",
-    "doubleTap": "Toque duas vezes em {{key}} para ditar",
-    "dictate": "Ditar",
     "addVoiceShortcut": "Adicionar atalho",
     "voiceShortcuts": "Atalhos",
+    "recent": "Recentes",
     "recentDictations": "Ditados recentes",
-    "noRecentDictations": "Nenhum ditado ainda",
+    "noRecent": "Ainda não há itens recentes",
     "clipboard": "Área de transferência",
-    "noClipboard": "Nada copiado ainda",
     "clipboardDeleted": "Excluído da área de transferência"
   },
   "usage": {
@@ -314,8 +310,6 @@
     "streak_other": "Sequência de {{count}} dias",
     "streakTitle": "Sequência",
     "best": "Recorde: {{count}}",
-    "less": "Menos",
-    "more": "Mais",
     "moreActions": "Mais opções",
     "undoAiEdit": "Desfazer edições da IA",
     "redoAiEdit": "Refazer edições da IA",
@@ -472,10 +466,6 @@
           "set": "Falha ao definir atalho: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Para evitar conflitos, em Ajustes do Sistema → Teclado, defina “Pressionar a tecla Fn/Globo para” como “Não Fazer Nada”."
-      },
-      "aiTextCleanupEnglishOnly": "Ignora ditados que não estão em inglês.",
       "showDockIcon": "Mostrar no Dock",
       "keepRunningOnClose": "Continuar aberto ao fechar a janela",
       "automaticUpdates": "Atualizações automáticas",
@@ -500,8 +490,7 @@
         "description": "Lê nomes também de uma captura de tela, para apps que não compartilham o texto."
       },
       "realtimeScreenImage": {
-        "title": "Enviar imagem da janela ativa",
-        "description": "Só com o GPT-Realtime-2.1."
+        "title": "Enviar imagem da janela ativa"
       },
       "showTalkmateBar": "Mostrar sempre a TalkMate Bar",
       "barPosition": {
@@ -573,8 +562,7 @@
         "keep_playing": "Continuar tocando",
         "lower": "Baixar volume",
         "muffle": "Abafar",
-        "mute": "Silenciar",
-        "permission": "Permita a gravação do áudio do sistema para suavizar as vozes e manter os graves. Sem acesso, o TalkMate baixa o volume."
+        "mute": "Silenciar"
       },
       "audioFeedback": {
         "label": "Feedback de Áudio"
@@ -610,62 +598,50 @@
         "view": "Ver",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modelos de reconhecimento de fala no dispositivo",
           "details": "Cohere Transcribe 2 e Cohere Transcribe 2 Nano, da Cohere Labs. Sob a licença Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Modelo de reconhecimento de fala no dispositivo",
           "details": "Fluid Speech Pro, da FluidVoice, criado com base no NVIDIA Parakeet TDT 0.6B v3 e no Moondream Parakeet Ultra. Sob a licença CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Modelo de reconhecimento de fala no dispositivo (macOS)",
           "details": "Qwen3-ASR 1.7B, da equipe Qwen da Alibaba Cloud. Sob a licença Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Modelo de reconhecimento de fala no dispositivo",
           "details": "Rumble 2 Flash, da Reson8, um ajuste fino do Qwen3-ASR 0.6B. Sob a licença Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Modelo de ajuste de texto no dispositivo",
           "details": "MiniDictate 01, dos colaboradores do MiniDictate, um ajuste fino do “S1-mini” da “Superwhisper”, baseado no Qwen3-0.6B. Sob a licença Apache 2.0, com o termo de nomenclatura do S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Modelo de ajuste de texto no dispositivo",
           "details": "S1-mini, da Superwhisper, baseado no Qwen3-0.6B. Sob a licença Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Modelo de ajuste de texto no dispositivo",
           "details": "Emberon-2, da Promethic Labs, um ajuste fino do LFM2.5-350M da Liquid AI para ajustar ditados. Sob a licença LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Mecanismo de reconhecimento de fala no dispositivo (macOS)",
           "details": "Copyright dos colaboradores do FluidInference. Sob a licença Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Mecanismo local de inferência de IA",
           "details": "Copyright dos colaboradores do llama.cpp. Sob a licença MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modelo de detecção de atividade de voz",
           "details": "Copyright da Silero Team. Sob a licença MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Mecanismo local de reconhecimento de fala",
           "details": "Copyright dos autores do transcribe.cpp. Sob a licença MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Software de código aberto usado pelo TalkMate",
           "details": "Copyright de CJ Pais e colaboradores. Sob a licença MIT.",
           "button": "Ver no GitHub"
         },
@@ -680,6 +656,7 @@
       "notSet": "Clique para adicionar um atalho de teclado",
       "reset": "Restaurar padrão",
       "doubleTap": "Toque duplo",
+      "toggleTalkmateBar": "Mostrar ou ocultar a TalkMate Bar",
       "pasteLastDictation": "Colar o último ditado",
       "pasteLastClipboard": "Colar o último item copiado",
       "copy": "Copiar",
@@ -722,12 +699,10 @@
         "speechModel": "Modelo de fala",
         "cleanupModel": "Modelo de Cleanup",
         "effort": "Esforço",
-        "geminiTiming": "O Live tem limite de 10 minutos.",
         "transcription": "Transcrição",
         "verbatim": "Literal",
         "smart": "Inteligente",
         "delay": "Atraso do texto ao vivo",
-        "delayTip": "Maior pode melhorar a precisão.",
         "minimal": "Mínimo",
         "low": "Baixo",
         "medium": "Médio",
@@ -766,7 +741,6 @@
       },
       "retires": "Sai de uso em {{day}}. Depois, você passa para um modelo mais novo.",
       "moreModels": "Mais modelos",
-      "moreModelsDetails": "Veja todos os modelos disponíveis.",
       "pairedCleanup": "A limpeza pela API do computador emparelhado não está disponível. O TalkMate usa um modelo local se houver um instalado.",
       "onThisComputer": "Neste computador",
       "fromYourSubscription": "Da sua assinatura",
@@ -1054,8 +1028,7 @@
   },
   "licence": {
     "licensed": "Licenciado",
-    "title": "Licença da comunidade",
-    "summary": "Grátis para uso pessoal e profissional em organizações de qualquer tamanho."
+    "title": "Licença da comunidade"
   },
   "windowControls": {
     "minimize": "Minimizar",
@@ -1065,7 +1038,7 @@
   },
   "write": {
     "name": "Escreva por mim",
-    "duringDictation": "Comece a falar e pressione W durante o ditado.",
+    "duringDictation": "Pressione durante o ditado.",
     "switchUnavailable": "A tecla W não está disponível. O ditado continuará.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1079,8 +1052,8 @@
     "send": "Escrever",
     "replace": "Substituir",
     "notice": {
-      "needsModel": "Escreva por mim precisa de um modelo de IA que siga instruções. Escolha um para Cleanup em Configurações → Modelos de IA.",
-      "notReady": "O modelo de Cleanup não está pronto. Verifique em Configurações → Modelos de IA.",
+      "needsModel": "Conecte uma assinatura ou adicione uma chave de API nas configurações.",
+      "notReady": "Seu provedor de IA ainda não está pronto. Tente novamente.",
       "failed": "Não funcionou. Tente de novo.",
       "unclear": "A resposta não ficou clara, então nada foi alterado. Tente de novo.",
       "notHeard": "Não deu para ouvir. Pressione o atalho de teclado e tente de novo.",
@@ -1095,8 +1068,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Texto da tela no Escreva por mim",
-        "description": "Permite que o Escreva por mim leia o texto da janela, para que as respostas combinem com a conversa."
+        "title": "Permitir que o Escreva por mim leia a tela"
       }
     }
   }

@@ -948,7 +948,8 @@
               "claude": "claude-haiku"
             },
             "usesSmart": false,
-            "usesRealtime": false
+            "usesRealtime": false,
+            "writing": "openai"
           },
           "saved": [
             "openai"
@@ -1093,6 +1094,7 @@
         "result": {
           "ready": true,
           "setUp": true,
+          "pastesWithoutAsking": false,
           "groups": [
             {
               "id": "typing",
@@ -1201,8 +1203,7 @@
             }
           ],
           "adaptiveTouch": {
-            "on": true,
-            "status": "Learning 120 of 300"
+            "on": true
           },
           "wholeLine": {
             "on": true,
@@ -1214,6 +1215,9 @@
           }
         }
       }
+    ],
+    "keyboard.openPasteGuide": [
+      {}
     ],
     "keyboard.set": [
       {
@@ -2122,7 +2126,8 @@
             "claude": "claude-haiku"
           },
           "usesSmart": false,
-          "usesRealtime": false
+          "usesRealtime": false,
+          "writing": "openai"
         },
         "saved": [
           "openai"
@@ -2175,6 +2180,7 @@
       {
         "ready": true,
         "setUp": true,
+        "pastesWithoutAsking": false,
         "groups": [
           {
             "id": "typing",
@@ -2283,8 +2289,7 @@
           }
         ],
         "adaptiveTouch": {
-          "on": true,
-          "status": "Learning 120 of 300"
+          "on": true
         },
         "wholeLine": {
           "on": true,

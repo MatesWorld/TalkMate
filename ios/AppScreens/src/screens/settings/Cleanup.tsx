@@ -63,7 +63,7 @@ export function Cleanup() {
             />
           ) : null}
           {combined ? (
-            <LockedRow label="Cleanup model" value={`Set by ${usesSmart ? 'Gemini Smart' : 'GPT-Realtime-2.1'}`} />
+            <LockedRow label="Cleanup" value={`Included in ${usesSmart ? 'Gemini Smart' : 'GPT-Realtime-2.1'}`} />
           ) : (
             <AccentSwitch label="AI Text Cleanup" value={data.cleanup} onChange={(cleanup) => set({ cleanup })} />
           )}
@@ -118,13 +118,12 @@ export function Cleanup() {
   );
 }
 
-/** A setting the chosen speech model decides: a lock, and what set it. */
+/** A setting the chosen speech model decides: show what includes cleanup. */
 function LockedRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.locked} accessible accessibilityLabel={`${label}, ${value}`}>
       <Txt style={styles.lockedLabel}>{label}</Txt>
       <View style={styles.lockedValue}>
-        <Icon name="lock-closed" size={15} color={palette.muted} />
         <Txt font={sans('subheadline')} color={palette.muted}>
           {value}
         </Txt>

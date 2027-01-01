@@ -1,4 +1,5 @@
 import ObjectiveC
+import class SwiftUI.UIHostingController
 import TalkMateCore
 import Testing
 import UIKit
@@ -33,6 +34,7 @@ final class TypedKeyboard {
         var spellCheckingType = UITextSpellCheckingType.default
         var keyboardType = UIKeyboardType.default
         var textContentType: UITextContentType! = nil
+        var isSecureTextEntry = false
         func adjustTextPosition(byCharacterOffset offset: Int) {
             let value = contents
             let position = String.Index(utf16Offset: text.utf16.count + offset, in: value)
@@ -84,7 +86,9 @@ final class TypedKeyboard {
 
     final class Touch: UITouch {
         var point = CGPoint.zero
-        override func location(in view: UIView?) -> CGPoint { point }
+        var input: UIView?
+        override var view: UIView? { input?.hitTest(point, with: nil) }
+        override func location(in view: UIView?) -> CGPoint { input?.convert(point, to: view) ?? point }
     }
 
     private static var fields: [ObjectIdentifier: Field] = [:]
@@ -108,7 +112,7 @@ final class TypedKeyboard {
     let bar: KeyboardBarView
 
     init(_ text: String = "", contentType: UITextContentType? = nil, dictionary: TypingDictionary? = nil,
-         lingoboard: Bool = false, returnSelection: Bool = false) throws {
+         lingoboard: Bool = false, returnSelection: Bool = false, holdForNumbers: Bool = false) throws {
         _ = Self.installed
         Self.fields[ObjectIdentifier(controller)] = field
         field.text = text
@@ -118,6 +122,7 @@ final class TypedKeyboard {
         controller.readSettings = {
             var settings = Set(KeyboardSetting.allCases.filter { $0.appleDefault && ($0 != .lingoboard || lingoboard) })
             if returnSelection { settings.insert(.returnSelection) }
+            if holdForNumbers { settings.insert(.holdForNumbers) }
             return settings
         }
         let view = try #require(controller.view)
@@ -147,6 +152,13 @@ final class TypedKeyboard {
         touch.point = point
         keys.touchesBegan([touch], with: nil)
         return touch
+    }
+
+    /// The panel a held key opens, once it is there. `resting` is what the keys show without it.
+    static func popup(on keys: TypingKeyboardView, over resting: [UIView]) async throws -> UIView {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while keys.subviews == resting && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(keys.subviews.first { !resting.contains($0) })
     }
 
     func tap(_ point: CGPoint) {
@@ -358,8 +370,7 @@ struct KeyboardResponsivenessTests {
         let resting = keys.subviews
         let touch = keyboard.press(keyboard.centre("a"))
         #expect(keys.subviews == resting)
-        try await Task.sleep(for: .milliseconds(550))
-        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
         let labels = popup.subviews.compactMap { $0 as? UILabel }
         let alternate = try #require(labels.first { $0.text == "á" })
         touch.point = keys.convert(alternate.center, from: popup)
@@ -922,6 +933,44 @@ struct TypingParityTests {
         #expect(keyboard.field.text == "andMary ")
     }
 
+    @Test func autoFillHintFollowsEmptyEmailAndUsernameFields() throws {
+        let keyboard = try TypedKeyboard(contentType: .username)
+        let field = keyboard.field
+        #expect(keyboard.bar.showsAutoFillHint)
+        keyboard.type("a")
+        #expect(!keyboard.bar.showsAutoFillHint)
+        keyboard.delete()
+        #expect(keyboard.bar.showsAutoFillHint)
+
+        field.textContentType = nil
+        keyboard.controller.textDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.textContentType = .emailAddress
+        keyboard.controller.textDidChange(nil)
+        #expect(keyboard.bar.showsAutoFillHint)
+        field.textContentType = nil
+        field.keyboardType = .emailAddress
+        keyboard.controller.textDidChange(nil)
+        #expect(keyboard.bar.showsAutoFillHint)
+        field.documentContextAfterInput = "already filled"
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.documentContextAfterInput = nil
+        field.selectedText = "selected"
+        keyboard.controller.selectionDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+        field.selectedText = nil
+        for type: UITextContentType in [.oneTimeCode, .password, .newPassword, .URL] {
+            field.textContentType = type
+            keyboard.controller.textDidChange(nil)
+            #expect(!keyboard.bar.showsAutoFillHint)
+        }
+        field.textContentType = .username
+        field.isSecureTextEntry = true
+        keyboard.controller.textDidChange(nil)
+        #expect(!keyboard.bar.showsAutoFillHint)
+    }
+
     @Test func vocabularyStaysOutOfTheJournal() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -962,20 +1011,170 @@ struct TypingParityTests {
 }
 
 @MainActor
+struct KeyboardDismissalTests {
+    private func acceptsSwipe(_ keyboard: TypedKeyboard, x: CGFloat, y: CGFloat = 35) throws -> Bool {
+        let input = try #require(keyboard.controller.view)
+        input.layoutIfNeeded()
+        // A screen change can request a different height from the host.
+        input.frame.size.height = input.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+        input.layoutIfNeeded()
+        let swipes = input.gestureRecognizers?.compactMap { $0 as? UISwipeGestureRecognizer }
+        let swipe = try #require(swipes?.first { $0.direction == .down })
+        let touch = TypedKeyboard.Touch()
+        touch.input = input
+        touch.point = CGPoint(x: x, y: y)
+        try #require(touch.view != nil)
+        return swipe.isEnabled && swipe.delegate?.gestureRecognizer?(swipe, shouldReceive: touch) == true
+    }
+
+    @Test(arguments: [390, 1024])
+    func typingAndMenusShareTheSwipeAboveTheKeys(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        let input = try #require(keyboard.controller.view)
+        input.frame.size.width = width
+        keyboard.bar.isPhone = width < 600
+        keyboard.bar.dictationStarted() // Clear any setup hint covering the suggestions.
+        keyboard.bar.notice = nil
+        keyboard.bar.show([.init(title: "Hello", kind: .normal)])
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(try !acceptsSwipe(keyboard, x: 35))
+        #expect(try !acceptsSwipe(keyboard, x: width - 35))
+        #expect(try !acceptsSwipe(keyboard, x: width / 2, y: KeyboardBarView.height + 1))
+        keyboard.bar.clipboardOffer = .code(canPaste: false, opensList: true)
+        #expect(try !acceptsSwipe(keyboard, x: width / 2))
+
+        let options = try #require(input.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        let buttonFrame = options.convert(options.bounds, to: input)
+        options.sendActions(for: .touchUpInside)
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(options.convert(options.bounds, to: input) == buttonFrame)
+        #expect(try !acceptsSwipe(keyboard, x: 35))
+        #expect(try !acceptsSwipe(keyboard, x: width - 35))
+        #expect(try !acceptsSwipe(keyboard, x: 95, y: KeyboardBarView.height - 1))
+        #expect(try !acceptsSwipe(keyboard, x: 95, y: 89))
+    }
+
+    @Test(arguments: [390, 1024])
+    func optionsScreensAllowSwipingTheTitleAndSearchFieldButKeepTheListScrollable(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.view.frame.size.width = width
+        for page in [OptionsScreenModel.Page.recents, .shortcuts] {
+            keyboard.bar.onPage?(page)
+            let hosts = keyboard.controller.children.compactMap { $0 as? UIHostingController<OptionsScreenView> }
+            let host = try #require(hosts.first)
+            let model = host.rootView.model
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            model.available = true
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: 35))
+            #expect(try !acceptsSwipe(keyboard, x: width - 35))
+            #expect(try acceptsSwipe(keyboard, x: width - 79) == (page == .shortcuts))
+            let results = KeyboardBarView.topSpace + OptionsScreenView.navHeight + 1
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: results))
+            if page == .recents {
+                model.onShowFilter(CGRect(x: width - 97, y: results - 45, width: 36, height: 36))
+                #expect(try acceptsSwipe(keyboard, x: width / 2))
+                #expect(try !acceptsSwipe(keyboard, x: width - 140, y: results - 2))
+                let menu = try #require(host.view.superview?.subviews.compactMap { $0 as? KeyboardDropdown }.first)
+                menu.sendActions(for: .touchUpInside)
+            }
+            model.beginSearch()
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: results))
+            let clear = width - (page == .recents ? 83 : 39)
+            #expect(try acceptsSwipe(keyboard, x: clear))
+            model.type("a")
+            #expect(try !acceptsSwipe(keyboard, x: clear))
+            model.onClose()
+        }
+    }
+
+    @Test(arguments: [390, 1024])
+    func emojiAllowsSwipingTheSearchFieldButLeavesTheGridAndResultsAlone(width: CGFloat) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.view.frame.size.width = width
+        keyboard.keys.onAction?(.emoji)
+        let picker = try #require(keyboard.bar.superview?.subviews.compactMap { $0 as? EmojiKeyboardView }.first)
+        for mode in [EmojiKeyboardView.Mode.browse, .search] {
+            if mode == .search { picker.onBeginSearch?() }
+            #expect(try acceptsSwipe(keyboard, x: width / 2))
+            #expect(try !acceptsSwipe(keyboard, x: 35))
+            #expect(try !acceptsSwipe(keyboard, x: width / 2, y: 65))
+        }
+        keyboard.keys.onAction?(.text("a"))
+        #expect(try !acceptsSwipe(keyboard, x: width - picker.edgeInset - 19))
+        #expect(try acceptsSwipe(keyboard, x: width / 2))
+    }
+
+    @Test(arguments: [false, true])
+    func dictationKeepsCancelDoneAndSendOutOfTheSwipe(leftHanded: Bool) throws {
+        let keyboard = try TypedKeyboard()
+        keyboard.controller.fullAccess = false
+        keyboard.bar.leftHanded = leftHanded
+        keyboard.bar.onTalkUp?(true)
+        let screen = try #require(keyboard.controller.view.subviews.compactMap { $0 as? DictationScreenView }.first)
+        #expect(try acceptsSwipe(keyboard, x: 200))
+        var listening = DictationScreenView.Content(action: .done, waveform: .listening, title: "Listening", detail: nil)
+        listening.send = true
+        screen.content = listening
+        #expect(try acceptsSwipe(keyboard, x: 200))
+        #expect(try !acceptsSwipe(keyboard, x: 200, y: 90))
+        for label in ["Cancel", "Done", "Send"] {
+            let button = try #require(screen.subviews.first { $0.accessibilityLabel == label })
+            #expect(try !acceptsSwipe(keyboard, x: button.center.x))
+        }
+    }
+}
+
+@MainActor
 struct KeyboardSpacingTests {
-    @Test func extraHostHeightDoesNotMoveTalkOrChangeTheRequestedHeight() throws {
+    @Test(arguments: [320, 393, 820, 1024])
+    func autoFillHintUsesOnlyTheFreeSpaceBetweenTheButtons(width: CGFloat) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.isPhone = width < 768
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardBarView.height)
+        bar.showsAutoFillHint = true
+        let hint = try #require(bar.subviews.compactMap { $0 as? UIStackView }.first {
+            $0.arrangedSubviews.contains { ($0 as? UILabel)?.text == "Hold field for AutoFill" }
+        })
+        for leftHanded in [false, true] {
+            bar.leftHanded = leftHanded
+            bar.layoutIfNeeded()
+            #expect(!hint.isHidden)
+            #expect(abs(hint.frame.midX - bar.bounds.midX) < 1)
+            #expect(hint.frame.minX > KeyboardBarView.buttonInset + KeyboardBarView.buttonSize)
+            #expect(hint.bounds.height > 0 && hint.bounds.height <= KeyboardBarView.rowHeight)
+        }
+        bar.clipboardOffer = .paste
+        #expect(hint.isHidden)
+        bar.clipboardOffer = nil
+        #expect(!hint.isHidden)
+        bar.notice = "Try again"
+        #expect(hint.isHidden)
+        bar.notice = nil
+        #expect(!hint.isHidden)
+    }
+
+    @Test func openingKeepsTheKeysAtTheirFinalSizeAndAnchoredToTheBottom() throws {
         let keyboard = try TypedKeyboard()
         let input = try #require(keyboard.controller.view)
         let talk = try #require(keyboard.bar.subviews.compactMap { $0 as? BarButton }.first { !$0.isUserInteractionEnabled })
         let height = keyboard.keys.phoneRows.height + KeyboardBarView.height
-        for extra: CGFloat in [0, 44, 0] {
-            input.frame.size.height = height + extra
+        #expect(keyboard.controller.inputView?.allowsSelfSizing == true)
+        // iOS can draw a full-screen frame and its default keyboard before accepting our height.
+        input.frame.size.height = height
+        input.layoutIfNeeded()
+        let layout = keyboard.layout
+        for hostHeight: CGFloat in [852, 216, height, height + 44, height] {
+            input.frame.size.height = hostHeight
             input.layoutIfNeeded()
-            #expect(keyboard.controller.preferredContentSize.height == height)
+            #expect(keyboard.controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == height)
             let button = talk.convert(talk.bounds, to: input)
             let keys = keyboard.keys.convert(keyboard.keys.bounds, to: input)
-            #expect(button.minY == 17 && button.height == 36)
-            if extra == 0 { #expect(keys.minY - button.maxY == 11) }
+            if hostHeight >= height { #expect(button.minY == 17 && button.height == 36) }
+            if hostHeight == height { #expect(keys.minY - button.maxY == 11) }
+            #expect(keys.height == keyboard.keys.phoneRows.height)
+            #expect(keyboard.layout == layout)
             #expect(keys.maxY == input.bounds.height)
         }
     }
@@ -1000,13 +1199,21 @@ struct KeyboardSpacingTests {
             let frame = CGRect(x: 0, y: screen.height - height, width: 390, height: height)
             controller.applyKeyboardFrame(frame, screen: screen)
             input.layoutIfNeeded()
-            input.frame.size.height = controller.preferredContentSize.height
+            // The extension can draw again before the host applies the new height.
+            #expect(keyboard.keys.bounds.height == keyboard.keys.phoneRows.height)
+            input.frame.size.height = controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
             input.layoutIfNeeded()
             #expect(input.bounds.height + top == typing)
             #expect(slots.convert(slots.bounds, to: input).minY >= 0)
             #expect(slots.bounds.height == KeyboardBarView.controlHeight)
             #expect(talk.convert(talk.bounds, to: input).minY + top == 17)
             #expect(keyboard.keys.bounds.height == keyboard.keys.phoneRows.height)
+            if top == 17 {
+                controller.viewWillDisappear(false)
+                controller.viewWillAppear(false)
+                input.layoutIfNeeded()
+                #expect(input.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == typing - top)
+            }
             for y: CGFloat in [0, 43] {
                 #expect(input.hitTest(CGPoint(x: 35, y: y), with: nil)?.accessibilityLabel == "Options")
                 #expect(input.hitTest(CGPoint(x: 355, y: y), with: nil)?.accessibilityLabel?.hasPrefix("Talk") == true)
@@ -1016,7 +1223,7 @@ struct KeyboardSpacingTests {
                       CGRect(x: 0, y: 420, width: 390, height: 340)] {
             controller.applyKeyboardFrame(frame, screen: screen)
             input.layoutIfNeeded()
-            #expect(controller.preferredContentSize.height == typing)
+            #expect(controller.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == typing)
         }
     }
 
@@ -1054,6 +1261,26 @@ struct KeyboardSpacingTests {
                 #expect(disabled.ink.cgColor.alpha < 0.2)
             }
         }
+    }
+
+    @Test func keyDetailsFollowTheCurrentLayout() throws {
+        let keys = TypingKeyboardView()
+        keys.bounds.size = CGSize(width: 393, height: keys.phoneRows.height)
+        func face(_ name: String) throws -> UIView {
+            let controls = try #require(keys.accessibilityElements as? [UIView])
+            return try #require(controls.first { $0.accessibilityLabel == name }?.subviews.first)
+        }
+        func labels(_ name: String) throws -> [String] {
+            try face(name).subviews.compactMap { $0.isHidden ? nil : ($0 as? UILabel)?.text }
+        }
+        for enabled in [false, true, false] {
+            keys.configure(.init(holdForNumbers: enabled))
+            #expect(try labels("q") == (enabled ? ["q", "1"] : ["q"]))
+        }
+        keys.configure(.init(fieldKind: .numberPad))
+        #expect(try labels("2") == ["2", "ABC"])
+        let delete = try face("Delete")
+        #expect(delete.subviews.contains { ($0 as? UIImageView)?.image != nil })
     }
 
     @Test func mainPagesFitAcrossPhoneAndPadSizes() throws {
@@ -1474,5 +1701,289 @@ struct LivePreviewMarkedTextTests {
         textView.unmarkText()
         #expect(textView.markedTextRange == nil)
         #expect(textView.text == "Before old after")
+    }
+}
+
+@MainActor
+struct KeyboardWritingTests {
+    @Test(arguments: [false, true])
+    func optionsShowOnlyAvailableTools(connected: Bool) async throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: 393, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        var checked = false
+        bar.canWrite = {
+            checked = true
+            return connected
+        }
+        options.sendActions(for: .touchUpInside)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !checked && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(checked)
+        keyboard.layoutIfNeeded()
+        let menu = try #require(keyboard.subviews.compactMap { $0 as? KeyboardDropdown }.first)
+        func buttons(_ view: UIView) -> [String] {
+            if let button = view as? UIButton { return [button.accessibilityLabel ?? ""] }
+            return view.subviews.flatMap { buttons($0) }
+        }
+        let names = buttons(menu)
+        #expect(names == ["Recents", "Shortcuts"] + (connected ? ["Polish", "Translate", "Rewrite"] : []))
+        let item = keyboard.hitTest(CGPoint(x: 95, y: 181), with: nil) as? UIButton
+        #expect(item?.accessibilityLabel == (connected ? "Polish" : nil))
+    }
+
+    @Test(arguments: [false, true])
+    func digitsComeBeforeAllExistingVariants(shifted: Bool) {
+        let plain = TypingKeyboardView.rows(for: .init(shifted: shifted))
+        let held = TypingKeyboardView.rows(for: .init(shifted: shifted, holdForNumbers: true))
+        #expect(held.count == 4)
+        #expect(held.map { $0.map(\.kind) } == plain.map { $0.map(\.kind) })
+        for (index, digit) in "1234567890".enumerated() {
+            #expect(held[0][index].secondary == String(digit))
+            let letter = plain[0][index]
+            #expect(held[0][index].alternates == [String(digit)] + (letter.alternates.isEmpty ? [letter.label] : letter.alternates))
+        }
+        #expect(held.dropFirst().joined().allSatisfy { $0.secondary == nil })
+    }
+
+    @Test func downwardFlickTypesTheDigitWhileATapStillTypesTheLetter() throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        keyboard.tap(keyboard.centre("r"))
+        let touch = keyboard.press(keyboard.centre("r"))
+        touch.point.y += 40
+        keyboard.keys.touchesMoved([touch], with: nil)
+        keyboard.keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we r4")
+    }
+
+    @Test func holdingOSelectsNineAndSlidingStillSelectsAnAccent() async throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        for slide in [false, true] {
+            let touch = keyboard.press(keyboard.centre("o"))
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+            let labels = popup.subviews.compactMap { $0 as? UILabel }
+            if slide {
+                let accent = try #require(labels.first { $0.text == "ó" })
+                touch.point = keys.convert(accent.center, from: popup)
+                keys.touchesMoved([touch], with: nil)
+            }
+            keys.touchesEnded([touch], with: nil)
+        }
+        #expect(keyboard.field.text == "we 9ó")
+    }
+
+    @Test func heldAlternativesFloatAboveTheKeyWithTheLetterBesideItsDigit() async throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        let centre = keyboard.centre("i")
+        let touch = keyboard.press(centre)
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+        let key = try #require(resting.first { $0.frame.contains(centre) && $0.frame.width < keys.bounds.width / 2 })
+        #expect(popup.frame.maxY <= key.frame.maxY && popup.frame.maxY < centre.y)
+        #expect(popup.frame.minX >= 0 && popup.frame.maxX <= keys.bounds.width + 0.5)
+        #expect(popup.frame.minY >= -keys.popupHeadroom)
+        let labels = popup.subviews.compactMap { $0 as? UILabel }.sorted { $0.frame.minX < $1.frame.minX }
+        #expect(labels.compactMap(\.text) == ["į", "ı", "ī", "ĩ", "ï", "í", "ì", "i", "8", "î", "ǐ"])
+        let digit = try #require(labels.first { $0.text == "8" })
+        #expect(abs(keys.convert(digit.center, from: popup).x - centre.x) < digit.frame.width / 2)
+        keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we 8")
+    }
+
+    /// Holds `letter` on a keyboard of this size, `from` its centre (-1 is the key's left edge and 1
+    /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted
+    /// on the way, in order, and checks that the last one is typed. Then holds it again and checks
+    /// that the finger can go to each one once it has moved sideways, back through all of them, and
+    /// home to the first.
+    private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, iOS26: Bool = false,
+                      digits: Bool = false, from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
+        let landscape = screen.width > screen.height
+        let rows = PhoneKeyboardRows(longSide: max(screen.width, screen.height), landscape: landscape, iOS26: iOS26,
+                                     look: KeyboardAppearance.look)
+        let keys = TypingKeyboardView()
+        keys.traitOverrides.userInterfaceIdiom = family == .phone ? .phone : .pad
+        keys.updateTraitsIfNeeded()
+        keys.metrics = family.metrics(landscape: landscape)
+        keys.phoneRows = rows
+        keys.popupHeadroom = KeyboardBarView.height
+        keys.frame = CGRect(x: 0, y: 0, width: screen.width, height: family.keysHeight(landscape: landscape, phoneRows: rows))
+        var configuration = TypingKeyboardView.Configuration()
+        configuration.family = family
+        configuration.holdForNumbers = digits
+        keys.configure(configuration)
+        keys.layoutIfNeeded()
+        var typed: String?
+        keys.onAction = { if case .literal(let text) = $0 { typed = text } }
+        let cap = try #require(keys.letterLayout?.keys.first { $0.letter == letter }?.cap)
+        let start = CGPoint(x: cap.midX + from * cap.width / 2, y: cap.midY)
+        keys.previewEnabled = false
+        func hold() async throws -> (TypedKeyboard.Touch, UIView, highlight: UIView, labels: [UILabel]) {
+            let touch = TypedKeyboard.Touch()
+            touch.point = start
+            let resting = keys.subviews
+            keys.touchesBegan([touch], with: nil)
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+            let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
+            return (touch, popup, highlight, popup.subviews.compactMap { $0 as? UILabel })
+        }
+
+        let (touch, _, highlight, labels) = try await hold()
+        var seen: [String] = []
+        func look() {
+            let label = labels.first { $0.frame == highlight.frame }
+            if let text = label?.text, text != seen.last { seen.append(text) }
+        }
+        look()
+        for move in moves {
+            touch.point.x += move.dx
+            touch.point.y += move.dy
+            keys.touchesMoved([touch], with: nil)
+            look()
+        }
+        keys.touchesEnded([touch], with: nil)
+        #expect(typed == seen.last)
+
+        let (again, popup, chosen, choices) = try await hold()
+        func go(to label: UILabel) {
+            again.point = keys.convert(label.center, from: popup)
+            keys.touchesMoved([again], with: nil)
+            #expect(chosen.frame == label.frame, "\(label.text ?? "") from \(from)")
+        }
+        let sideways = choices.drop { abs(keys.convert($0.center, from: popup).x - start.x) <= 10 }
+        for label in sideways { go(to: label) }
+        for label in choices.reversed() { go(to: label) }
+        go(to: choices[choices.count - 1])
+        again.point = start
+        keys.touchesMoved([again], with: nil)
+        #expect(chosen.frame == choices[0].frame, "back from \(from)")
+        keys.touchesEnded([again], with: nil)
+        return seen
+    }
+
+    @Test(arguments: [-0.95, -0.5, 0, 0.5, 0.95])
+    func slidingFromAnywhereOnAHeldKeyReachesEachAlternative(from: Double) async throws {
+        let pad = CGSize(width: 1366, height: 1024)
+        let across = Array(repeating: CGVector(dx: 2, dy: 0), count: 50)
+        let seen = try await held("e", family: .padLarge, screen: pad, from: from, moves: across)
+        #expect(seen.prefix(3) == ["e", "è", "é"])
+    }
+
+    @Test(arguments: [-0.95, 0.95])
+    func slidingStraightUpKeepsTheDigitOverItsKey(from: Double) async throws {
+        let up = Array(repeating: CGVector(dx: 0, dy: -12), count: 5)
+        for (letter, digit) in [("u", "7"), ("o", "9"), ("p", "0"), ("e", "3")] as [(Character, String)] {
+            for (width, height, iOS26) in [(402.0, 874.0, false), (667, 375, false), (874, 402, false), (874, 402, true)] {
+                let seen = try await held(letter, family: .phone, screen: CGSize(width: width, height: height), iOS26: iOS26,
+                                          digits: true, from: from, moves: up)
+                #expect(seen == [digit])
+            }
+        }
+    }
+
+    @Test func theSecondRowOfAlternativesIsReachable() async throws {
+        let phone = CGSize(width: 402, height: 874)
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 0, dy: -50)]) == ["a"])
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 187, dy: -100)]) == ["a", "ą"])
+    }
+
+    @Test func capitalAlternativesStaySingleLetters() {
+        #expect(TypingKeyboardView.alternates(for: "S") == ["S", "ẞ", "Ş", "Ș", "Ś", "Š"])
+        #expect(TypingKeyboardView.alternates(for: "I").contains("İ"))
+        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+            let options = TypingKeyboardView.alternates(for: String(letter))
+            #expect(Set(options).count == options.count && options.allSatisfy { $0.count == 1 })
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func processingAndWritingUndoReuseTheCenteredDictationButton(leftHanded: Bool) throws {
+        let bar = KeyboardBarView(state: DictationButtonState())
+        bar.frame = CGRect(x: 0, y: 0, width: 320, height: KeyboardBarView.height)
+        bar.leftHanded = leftHanded
+        bar.undoState = .dictation
+        bar.layoutIfNeeded()
+        let button = try #require(bar.subviews.first { $0.accessibilityLabel == "Undo dictation" } as? UIButton)
+        let center = button.center
+        for state in [KeyboardBarView.UndoState.processing("Chinese (Simplified)"), .processing("Polishing"),
+                      .processing("Email"), .writing, .dictation] {
+            bar.undoState = state
+            bar.layoutIfNeeded()
+            #expect(!button.isHidden)
+            #expect(abs(button.center.x - center.x) < 1)
+            #expect(abs(button.center.y - center.y) < 1)
+            #expect(abs(button.center.x - bar.bounds.midX) < 1)
+            if case .processing(let name) = state {
+                #expect(button.configuration?.showsActivityIndicator == true)
+                #expect(button.accessibilityLabel == name)
+            } else {
+                #expect(button.configuration?.showsActivityIndicator == false)
+                #expect(button.accessibilityLabel == (state == .writing ? "Undo" : "Undo dictation"))
+            }
+        }
+    }
+
+    private func waitForResult(_ bar: KeyboardBarView) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while case .processing = bar.undoState, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func rewriteOnlyReplacesTheSelectionAndUndoRestoresIt() async throws {
+        let keyboard = try TypedKeyboard("Keep ")
+        keyboard.field.selectedText = "this"
+        keyboard.field.documentContextAfterInput = " too"
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { text, instructions in
+            #expect(text == "this")
+            #expect(instructions.contains("punctuation"))
+            return "that"
+        }
+        keyboard.bar.onWrite?(.polish)
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.field.contents == "Keep that too")
+        #expect(keyboard.bar.showsUndo)
+        keyboard.bar.onUndoDictation?()
+        #expect(keyboard.field.contents == "Keep this too")
+        #expect(!keyboard.bar.showsUndo)
+    }
+
+    @Test(arguments: ["unchanged", "failure", "cancel"])
+    func secondEditKeepsUndoUntilItSucceeds(_ outcome: String) async throws {
+        let keyboard = try TypedKeyboard("hey sam")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { _, _ in "Hey Sam!" }
+        keyboard.bar.onWrite?(.rewrite(try #require(WritingPreset.all.first)))
+        try await waitForResult(keyboard.bar)
+        try #require(keyboard.field.contents == "Hey Sam!")
+        keyboard.controller.generateWriting = { text, _ in
+            if outcome == "failure" { throw APIFailure.failed }
+            return outcome == "cancel" ? "Too late" : text
+        }
+        keyboard.bar.onWrite?(.polish)
+        if outcome == "cancel" { keyboard.bar.onCancelWriting?() }
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.bar.undoState == .writing)
+        keyboard.bar.onUndoDictation?()
+        #expect(keyboard.field.contents == "hey sam")
+    }
+
+    @Test func lateReplyCannotOverwriteNewText() async throws {
+        let keyboard = try TypedKeyboard("hey sam")
+        keyboard.controller.fullAccess = true
+        keyboard.controller.generateWriting = { [field = keyboard.field] _, _ in
+            field.insertText(" and alex")
+            return "Hey Sam."
+        }
+        keyboard.bar.onWrite?(.polish)
+        try await waitForResult(keyboard.bar)
+        #expect(keyboard.field.contents == "hey sam and alex")
+        #expect(!keyboard.bar.showsUndo)
     }
 }

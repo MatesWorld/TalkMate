@@ -125,4 +125,18 @@ assert.equal(reads, 2);
 assert.equal(scans, 1);
 assert.equal(useSettingsStore.getState().settings?.selected_microphone, "New");
 
+// A bar hotkey can change visibility while Settings is already open.
+for (const shown of [false, true]) {
+  commands.getAppSettings = async () => ({
+    status: "ok",
+    data: { ...settings, show_talkmate_bar: shown },
+  });
+  handlers.get("settings-changed")!({
+    payload: { setting: "show_talkmate_bar", value: shown },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(useSettingsStore.getState().settings?.show_talkmate_bar, shown);
+  assert.equal(scans, 1);
+}
+
 console.log("Settings recovery: all assertions passed");

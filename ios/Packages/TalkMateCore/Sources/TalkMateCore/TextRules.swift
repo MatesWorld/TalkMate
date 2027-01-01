@@ -129,6 +129,13 @@ public enum DeliveredText {
 }
 
 public enum InsertionFormatter {
+    /// Structured fields receive the finished dictation without reading the surrounding text.
+    public static func finalOnly(_ text: String, spoken: String? = nil, field: KeyboardFieldKind, locale: Locale = .current) -> String? {
+        guard field.isNumberPad else { return text }
+        let separator = field == .decimalPad ? KeyboardNumberPad.decimalSeparator(for: locale) : nil
+        return numericDictation(spoken: spoken ?? text, text: text, decimalSeparator: separator)
+    }
+
     /// `text` joined to the text either side of the cursor: spacing, and no punctuation doubled
     /// with what is already there. A side that can't be read counts as empty.
     public static func format(_ text: String, context: DocumentContext) -> String {

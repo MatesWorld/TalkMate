@@ -258,7 +258,7 @@ export function SpeechRows({
         : "live";
   return (
     <>
-      <Row sub title={t("model")} help={g ? t("geminiTiming") : undefined}>
+      <Row sub title={t("model")}>
         <Picker
           label={t("speechModel")}
           value={value}
@@ -292,7 +292,7 @@ export function SpeechRows({
       ) : (
         !cloud.openai_batch &&
         !cloud.openai_realtime && (
-          <Row sub title={t("delay")} help={t("delayTip")}>
+          <Row sub title={t("delay")}>
             <Picker
               label={t("delay")}
               options={delayValues.map((value) => ({ value, label: t(value) }))}

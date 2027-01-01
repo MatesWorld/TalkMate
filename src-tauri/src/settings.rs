@@ -3,7 +3,7 @@ use log::{debug, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::{Store, StoreExt};
@@ -108,6 +108,7 @@ pub const PUSH_TO_TALK_SLOTS: [&str; 3] = ["push_to_talk", "push_to_talk_2", "pu
 pub const HANDS_FREE_SLOTS: [&str; 3] = ["hands_free", "hands_free_2", "hands_free_3"];
 pub const PASTE_DICTATION_ID: &str = "paste_last_dictation";
 pub const PASTE_CLIPBOARD_ID: &str = "paste_last_clipboard";
+pub const TOGGLE_BAR_ID: &str = "toggle_talkmate_bar";
 /// Ends the current dictation, pastes it and presses the send key.
 pub const PASTE_AND_SEND_ID: &str = "paste_and_send";
 /// Draw: held while dictating, the pointer marks the screen. It is never
@@ -129,9 +130,10 @@ pub const COPY_FALLBACK_CLOSE_ID: &str = "copy_fallback_close";
 
 /// Actions other than dictation that also take up to three shortcuts: the
 /// action's own id, then `<id>_2` and `<id>_3`. Extra slots start unset.
-pub const MULTI_SLOT_ACTIONS: [&str; 9] = [
+pub const MULTI_SLOT_ACTIONS: [&str; 10] = [
     DRAW_ID,
     WRITE_ID,
+    TOGGLE_BAR_ID,
     CANCEL_ID,
     PASTE_AND_SEND_ID,
     PASTE_DICTATION_ID,
@@ -187,6 +189,13 @@ pub fn is_dictation_slot(id: &str) -> bool {
 }
 
 impl AppSettings {
+    /// The bar can be brought back while hidden, but not when the whole
+    /// overlay is disabled and its controls are unavailable in Settings.
+    pub fn is_idle_binding(&self, id: &str) -> bool {
+        !is_dynamic_binding(id)
+            && (action_of(id) != TOGGLE_BAR_ID || self.overlay_style != OverlayStyle::None)
+    }
+
     /// A shortcut by id, from `bindings` or `modal_bindings`.
     pub fn shortcut(&self, id: &str) -> Option<&ShortcutBinding> {
         self.bindings
@@ -689,6 +698,17 @@ fn settings_store(app: &AppHandle) -> Arc<Store<tauri::Wry>> {
         .clone()
 }
 
+pub(crate) fn writing_provider(app: &AppHandle) -> Option<String> {
+    settings_store(app)
+        .get("writing_provider")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+pub(crate) fn remember_writing_provider(app: &AppHandle, provider: &str) {
+    settings_store(app).set("writing_provider", provider);
+}
+
 pub fn get_default_settings() -> AppSettings {
     // Hold to talk, as Hex does: Option on macOS (either side), and only the
     // left Alt on Windows, so AltGr still types its characters. These are only
@@ -754,6 +774,11 @@ pub fn get_default_settings() -> AppSettings {
         &format!("{paste_keys}+v"),
     );
     add(WRITE_ID, "Write for me", "w");
+    add(
+        TOGGLE_BAR_ID,
+        "Show or hide TalkMate Bar",
+        &format!("{default_shortcut}+b"),
+    );
     #[cfg(not(target_os = "linux"))]
     add(
         PASTE_CLIPBOARD_ID,
@@ -982,6 +1007,7 @@ fn add_missing_shortcuts(settings: &mut AppSettings) -> bool {
     }
     // An upgrade must never take a key the user already assigned.
     for id in [
+        TOGGLE_BAR_ID,
         PASTE_DICTATION_ID,
         PASTE_CLIPBOARD_ID,
         PASTE_AND_SEND_ID,
@@ -1007,19 +1033,30 @@ fn add_missing_shortcuts(settings: &mut AppSettings) -> bool {
     {
         updated = true;
     }
+    // Reads the saved default, so it runs before the defaults are brought up to date.
+    updated |= migrate_write_switch(settings);
     for (map, default_map) in [
         (&mut settings.bindings, defaults.bindings),
         (&mut settings.modal_bindings, defaults.modal_bindings),
     ] {
         for (key, value) in default_map {
-            if let std::collections::hash_map::Entry::Vacant(entry) = map.entry(key) {
-                debug!("Adding missing binding: {}", entry.key());
-                entry.insert(value);
-                updated = true;
+            match map.entry(key) {
+                Entry::Vacant(entry) => {
+                    debug!("Adding missing binding: {}", entry.key());
+                    entry.insert(value);
+                    updated = true;
+                }
+                // A later version's default is what Reset to default sets.
+                Entry::Occupied(mut entry) => {
+                    let saved = entry.get_mut();
+                    if saved.default_binding != value.default_binding {
+                        saved.default_binding = value.default_binding;
+                        updated = true;
+                    }
+                }
             }
         }
     }
-    updated |= migrate_write_switch(settings);
     updated
 }
 
@@ -1434,6 +1471,34 @@ mod tests {
     }
 
     #[test]
+    fn the_bar_hotkey_uses_the_default_hold_plus_b_without_claiming_existing_keys() {
+        let mut settings = get_default_settings();
+        let chord = format!("{}+b", settings.bindings["push_to_talk"].current_binding);
+        assert_eq!(settings.bindings[TOGGLE_BAR_ID].current_binding, chord);
+        assert!(crate::actions::ACTION_MAP.contains_key(TOGGLE_BAR_ID));
+        assert!(!is_dynamic_binding(TOGGLE_BAR_ID));
+        for slot in slots_of(TOGGLE_BAR_ID) {
+            assert_eq!(action_of(&slot), TOGGLE_BAR_ID);
+            settings.bindings.remove(&slot);
+        }
+        assert!(add_missing_shortcuts(&mut settings));
+        assert_eq!(settings.bindings[TOGGLE_BAR_ID].current_binding, chord);
+        settings
+            .shortcut_mut(TOGGLE_BAR_ID)
+            .unwrap()
+            .current_binding
+            .clear();
+        assert!(!add_missing_shortcuts(&mut settings));
+        assert!(!settings.bindings[TOGGLE_BAR_ID].is_set());
+
+        settings.bindings.remove(TOGGLE_BAR_ID);
+        settings.shortcut_mut("hands_free").unwrap().current_binding = chord.clone();
+        assert!(add_missing_shortcuts(&mut settings));
+        assert_eq!(settings.bindings["hands_free"].current_binding, chord);
+        assert!(!settings.bindings[TOGGLE_BAR_ID].is_set());
+    }
+
+    #[test]
     fn paste_shortcuts_are_live_and_do_not_replace_custom_keys_on_upgrade() {
         let mut settings = get_default_settings();
         let keys = if cfg!(target_os = "macos") {
@@ -1528,11 +1593,18 @@ mod tests {
     fn a_saved_hold_shortcut_keeps_its_keys_after_the_default_changes() {
         let mut stored = default_settings_json();
         for field in ["default_binding", "current_binding"] {
-            stored["bindings"]["push_to_talk"][field] = serde_json::json!("alt");
+            stored["bindings"]["push_to_talk"][field] = serde_json::json!("ctrl");
         }
         let mut settings: AppSettings = serde_json::from_value(stored).unwrap();
-        add_missing_shortcuts(&mut settings);
-        assert_eq!(settings.bindings["push_to_talk"].current_binding, "alt");
+        assert!(add_missing_shortcuts(&mut settings));
+        let saved = &settings.bindings["push_to_talk"];
+        assert_eq!(saved.current_binding, "ctrl");
+        // Settings offers Reset while the two differ.
+        assert_eq!(
+            saved.default_binding,
+            get_default_settings().bindings["push_to_talk"].default_binding
+        );
+        assert!(!add_missing_shortcuts(&mut settings));
     }
 
     fn migrated(stored: serde_json::Value) -> AppSettings {

@@ -17,9 +17,9 @@
 //!
 //! Two rules make the receipt trustworthy:
 //!
-//! 1. Only receipts observed *after* the paste chord was injected count. A
-//!    read before that is an eager third party (clipboard manager, antivirus)
-//!    reacting to the clipboard change itself.
+//! 1. Only reads *after* the paste chord can authorize Enter. A clipboard
+//!    manager may request the data earlier, leaving no second notification
+//!    when the editor reads it. In that case we also avoid offering a duplicate.
 //! 2. Restoration only happens while we still own the clipboard
 //!    (sequence number / changeCount unchanged, no ownership-lost event). If
 //!    the user copied something else in the meantime, their action wins.
@@ -53,35 +53,27 @@ use windows as platform;
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) use platform::{copy_dictation, copy_if_current, prepare_legacy};
 
-/// How long after the *last* observed read the transcript stays on the
-/// clipboard before restoring. Covers applications that read the clipboard
-/// several times per paste (e.g. Chromium probe-then-read).
+/// Minimum quiet time between screenshot steps and before auto-submit.
 pub(crate) const QUIET_PERIOD: Duration = Duration::from_millis(200);
 
-/// Upper bound on how long after the paste chord we wait for a read before
-/// restoring regardless of receipts. Long enough that a realistically loaded
-/// target always gets to read first; short enough that a lost keystroke does
-/// not strand the transcript on the clipboard for long.
+/// An app can leave the paste shortcut queued past the read deadline.
+/// Keep serving the transcript until the read settles or this backstop.
 pub(crate) const RESTORE_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// When the chord could not be injected at all, no legitimate receipt can
 /// arrive, so restore quickly instead of waiting out the full timeout.
 pub(crate) const FAILED_INJECTION_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// How long a Windows paste may go unread before offering recovery.
-#[cfg(any(target_os = "windows", test))]
+/// How long to trust a first read for auto-submit and keeping a transcript.
 const READ_WAIT: Duration = Duration::from_secs(1);
+/// Many editors probe the clipboard and come back for the content.
+const TEXT_RESTORE_DELAY: Duration = Duration::from_millis(500);
 /// The same for programs that read the clipboard late: Word, Outlook,
 /// WhatsApp, and remote desktops, which pass the paste to another computer.
 #[cfg(any(target_os = "windows", test))]
 const SLOW_READ_WAIT: Duration = Duration::from_secs(3);
 #[cfg(any(target_os = "windows", test))]
-const SLOW_READERS: &[&str] = &[
-    "winword",
-    "outlook",
-    "olk",
-    "whatsapp",
-    "whatsapp.root",
+const REMOTE_READERS: &[&str] = &[
     "mstsc",
     "msrdc",
     "msrdcw",
@@ -100,27 +92,25 @@ const SLOW_READERS: &[&str] = &[
     "parsecd",
 ];
 
-/// The read wait for a target run by `program_file` (`WINWORD.EXE`).
+/// A remote desktop can read promptly here but take longer to transfer
+/// the clipboard to the computer where the editor runs.
 #[cfg(any(target_os = "windows", test))]
-fn read_wait_for(program_file: Option<&str>) -> Duration {
-    let slow = program_file.is_some_and(|file| {
-        let file = file.to_ascii_lowercase();
-        let stem = file.strip_suffix(".exe").unwrap_or(&file);
-        SLOW_READERS.contains(&stem)
-    });
-    if slow {
-        SLOW_READ_WAIT
-    } else {
-        READ_WAIT
+fn text_timing_for(program_file: Option<&str>) -> (Duration, Duration) {
+    let file = program_file.unwrap_or_default().to_ascii_lowercase();
+    match file.strip_suffix(".exe").unwrap_or(&file) {
+        "winword" | "outlook" | "olk" | "whatsapp" | "whatsapp.root" => {
+            (SLOW_READ_WAIT, Duration::from_secs(3))
+        }
+        remote if REMOTE_READERS.contains(&remote) => (SLOW_READ_WAIT, Duration::from_secs(5)),
+        _ => (READ_WAIT, TEXT_RESTORE_DELAY),
     }
 }
 
-/// A Windows paste reports once. Dropping the sender supersedes the paste.
+/// A text paste reports once. Dropping the sender supersedes the paste.
 pub(crate) type ReadReceipt = tokio::sync::oneshot::Receiver<bool>;
 
-/// How long the target may take to read one screenshot of a Draw paste. A
-/// program can still be busy with the screenshot before it.
-pub(crate) const IMAGE_READ_WAIT: Duration = Duration::from_secs(3);
+/// An unread image may still have a queued shortcut, just like text.
+const IMAGE_READ_WAIT: Duration = RESTORE_TIMEOUT;
 
 /// What a paste transaction promises on the clipboard.
 pub(crate) enum Payload {
@@ -180,20 +170,30 @@ impl Image {
     }
 }
 
-/// `image` as a PNG to keep. It is kept and synced, so it favors size.
+/// `image` as a PNG to keep. It is synced, so size matters, but paste waits
+/// for it. Without the unused opacity, level 3 makes files no larger than
+/// level 9 did with it, in a fraction of the time.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) fn encode_png(image: &image::RgbaImage, letter: char) -> Result<Vec<u8>, String> {
+    use image::buffer::ConvertBuffer;
+    let rgb: image::RgbImage;
+    let (color, pixels) = if image.pixels().all(|pixel| pixel[3] == u8::MAX) {
+        rgb = image.convert();
+        (png::ColorType::Rgb, rgb.as_raw())
+    } else {
+        (png::ColorType::Rgba, image.as_raw())
+    };
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_compression(png::Compression::High);
+    encoder.set_color(color);
+    encoder.set_deflate_compression(png::DeflateCompression::Level(3));
     // Keep the original letter across deletion, sync and retranscription.
     encoder
         .add_text_chunk("Draw".into(), letter.to_string())
         .map_err(|e| e.to_string())?;
     encoder
         .write_header()
-        .and_then(|mut w| w.write_image_data(image.as_raw()))
+        .and_then(|mut w| w.write_image_data(pixels))
         .map_err(|e| e.to_string())?;
     Ok(bytes)
 }
@@ -271,16 +271,55 @@ pub(crate) struct TxState {
     pub logged_receipt: bool,
     /// Set for a watched paste: how long the target may take to read it.
     pub read_wait: Option<Duration>,
-    /// What a watched paste reported. After `Some(false)` the Copy Fallback
-    /// Modal is up, so a late read must not be followed by auto-submit.
+    /// How long to keep text available once requested.
+    restore_delay: Option<Duration>,
+    /// After the read deadline passes, even a late read during restoration
+    /// must not be followed by auto-submit.
     pub read_reported: Option<bool>,
-    #[cfg(target_os = "windows")]
     read_sender: Option<tokio::sync::oneshot::Sender<bool>>,
 }
 
 impl TxState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn watch_read(
+        &mut self,
+        wait: Duration,
+        restore_delay: Duration,
+        auto_submit: bool,
+    ) -> ReadReceipt {
+        let (sender, receipt) = tokio::sync::oneshot::channel();
+        self.read_wait = Some(wait);
+        // Settlement also presses Enter. Never hold that key back for
+        // seconds while the user can already be writing the next message.
+        self.restore_delay = Some(if auto_submit {
+            QUIET_PERIOD
+        } else {
+            restore_delay
+        });
+        self.read_sender = Some(sender);
+        receipt
+    }
+
+    /// Success can be reported immediately. On a miss, restore the previous
+    /// clipboard before the Copy button becomes available.
+    fn report_read(&mut self, now: Instant) {
+        if let Some(read) = read_report(self, now) {
+            self.read_reported = Some(read);
+            if read {
+                self.finish_read();
+            }
+        }
+    }
+
+    fn finish_read(&mut self) {
+        if let (Some(sender), Some(_)) = (self.read_sender.take(), self.read_reported) {
+            // A late reader can still get the text while we reacquire the
+            // clipboard. Do not offer a second paste if that happened.
+            let _ = sender.send(self.injection_succeeded && !self.receipts.is_empty());
+        }
     }
 
     /// Records a read receipt, logging the first one that counts as evidence.
@@ -304,14 +343,23 @@ impl TxState {
         self.receipts.iter().copied().rev().find(|t| *t >= injected)
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub fn any_receipt_after_injection(&self) -> bool {
         self.last_receipt_after_injection().is_some()
     }
 
-    pub fn can_auto_submit(&self) -> bool {
+    /// A pre-rendered promise can suppress a duplicate recovery prompt,
+    /// but cannot authorize Enter or replacing the user's clipboard.
+    pub fn confirmed_delivery(&self) -> bool {
+        let (Some(injected), Some(sent)) = (self.injected_at, self.sent_at) else {
+            return false;
+        };
         self.injection_succeeded
-            && self.any_receipt_after_injection()
             && self.read_reported != Some(false)
+            && self
+                .receipts
+                .iter()
+                .any(|&at| at >= injected && self.read_wait.is_none_or(|wait| at <= sent + wait))
     }
 }
 
@@ -329,14 +377,13 @@ fn deliver(state: &Mutex<TxState>, write: impl FnOnce() -> bool) {
 /// Pure decision for a watched paste: report it read (`true`), unread
 /// (`false`), or not yet. Call before a finishing transaction is marked
 /// cancelled: `cancelled` here means a newer paste replaced this one.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn read_report(state: &TxState, now: Instant) -> Option<bool> {
+fn read_report(state: &TxState, now: Instant) -> Option<bool> {
     let wait = state.read_wait?;
     if state.read_reported.is_some() || state.cancelled || !state.injection_succeeded {
         return None;
     }
-    // Windows renders a promised format only once. If a clipboard manager
-    // requested it before Ctrl+V, the editor can read it without another
+    // The OS may render a promised format only once. If a clipboard manager
+    // requested it before Paste, the editor can read it without another
     // message. Suppress a speculative failure, but never infer Enter is safe.
     if !state.receipts.is_empty() {
         return Some(true);
@@ -346,8 +393,8 @@ pub(crate) fn read_report(state: &TxState, now: Instant) -> Option<bool> {
     (state.ownership_lost || now.duration_since(sent) >= wait).then_some(false)
 }
 
-/// True after a confirmed image read. False only if nobody requested the
-/// image, so a manual paste can try the original formats. Errors stop replay.
+/// True after a confirmed image read. An unread image stops the sequence,
+/// since a timeout cannot prove an injected shortcut was discarded.
 pub(crate) fn step_result(
     state: &TxState,
     now: Instant,
@@ -378,8 +425,8 @@ pub(crate) fn step_result(
     Some(Ok(false))
 }
 
-/// The timeout is provisional. A consumer can still receive the picture
-/// until the owning thread has put back the original clipboard.
+/// Only a disabled image paste, before any shortcut went out, can fall
+/// back to a manual paste of the original formats.
 pub(crate) fn confirm_unread_after_flush(
     state: &Mutex<TxState>,
     flush: impl FnOnce(),
@@ -390,7 +437,7 @@ pub(crate) fn confirm_unread_after_flush(
     // an eager clipboard read cannot mean we pasted it. A partially sent
     // chord is never safe to repeat.
     let no_keys = state.injected_at.is_none() && state.injection_failed && state.sent_at.is_some();
-    if !state.restored || !(no_keys || (state.injection_succeeded && state.receipts.is_empty())) {
+    if !state.restored || !no_keys {
         return Err("Cannot safely replay the original copy".into());
     }
     Ok(())
@@ -399,10 +446,10 @@ pub(crate) fn confirm_unread_after_flush(
 /// Blocks until `step_result` decides. Call off the main thread: macOS
 /// records the receipts there.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) fn wait_for_step(state: &Mutex<TxState>, wait: Duration) -> Result<bool, String> {
+pub(crate) fn wait_for_step(state: &Mutex<TxState>) -> Result<bool, String> {
     loop {
         let result = match state.lock() {
-            Ok(state) => step_result(&state, Instant::now(), wait),
+            Ok(state) => step_result(&state, Instant::now(), IMAGE_READ_WAIT),
             Err(_) => Some(Err("The paste stopped unexpectedly")),
         };
         if let Some(result) = result {
@@ -474,7 +521,7 @@ pub(crate) fn evaluate(state: &TxState, now: Instant) -> WaitDecision {
         return WaitDecision::Finish;
     }
     if let Some(last) = state.last_receipt_after_injection() {
-        if now.duration_since(last) >= QUIET_PERIOD {
+        if now.duration_since(last) >= state.restore_delay.unwrap_or(QUIET_PERIOD) {
             return WaitDecision::Finish;
         }
     }
@@ -489,33 +536,10 @@ pub(crate) fn evaluate(state: &TxState, now: Instant) -> WaitDecision {
     WaitDecision::KeepWaiting
 }
 
-/// Modifier hold validated for reliable paste on macOS and Windows.
-const CHORD_HOLD_MS: u64 = 20;
-
-/// Sends the platform paste chord for the configured method.
-pub(crate) fn send_chord(
-    enigo: &mut enigo::Enigo,
-    paste_method: &crate::settings::PasteMethod,
-) -> Result<(), String> {
-    use crate::settings::PasteMethod;
-    let hold_ms = CHORD_HOLD_MS;
-    log::debug!("Reliable paste modifier hold: {hold_ms}ms");
-    match paste_method {
-        PasteMethod::CtrlV => crate::input::send_paste_ctrl_v(enigo, hold_ms),
-        PasteMethod::CtrlShiftV => crate::input::send_paste_ctrl_shift_v(enigo, hold_ms),
-        PasteMethod::ShiftInsert => crate::input::send_paste_shift_insert(enigo, hold_ms),
-        other => Err(format!(
-            "Invalid paste method for clipboard paste: {:?}",
-            other
-        )),
-    }
-}
-
 /// Attempts the receipt-sequenced paste. Returns `Err` before anything has
 /// been published when the platform transaction cannot start, in which case
-/// the caller should fall back to the legacy paste path. On `Ok`, the clipboard
-/// was published and guarded restoration is running asynchronously. The caller
-/// must return the contained injection result without attempting another paste.
+/// the caller should fall back to the legacy paste path. On `Ok`, restoration
+/// is handled here and the caller must never attempt a second paste.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn try_reliable_paste(
@@ -524,28 +548,27 @@ pub(crate) fn try_reliable_paste(
     paste_method: &crate::settings::PasteMethod,
     enigo: &mut enigo::Enigo,
     auto_submit: bool,
+    generation: u64,
     auto_submit_key: crate::settings::AutoSubmitKey,
     clipboard_handling: crate::settings::ClipboardHandling,
     target: &crate::insertion::FocusedInsertionSnapshot,
 ) -> Result<PublishedPaste, String> {
-    platform::run(
+    let (paste, state) = platform::run(
         Payload::Text(text.to_string()),
         app_handle,
         paste_method,
         enigo,
-        auto_submit,
+        auto_submit.then_some(generation),
         auto_submit_key,
         clipboard_handling,
         &target.target_identifier,
-        || {
-            crate::clipboard::check_paste_target(
-                app_handle,
-                &target.target_identifier,
-                target.unverified,
-            )
-        },
-    )
-    .map(|(paste, _)| paste)
+        || crate::clipboard::check_paste_target(app_handle, target, generation),
+    )?;
+    if paste.injection_result.is_err() {
+        // An immediate error opens recovery without waiting for a receipt.
+        flush(app_handle, enigo, Some(&state));
+    }
+    Ok(paste)
 }
 
 /// Pastes one screenshot of a Draw paste the same way, and never sends. The
@@ -560,30 +583,38 @@ pub(crate) fn paste_image(
     target: &FocusedTextTargetIdentifier,
     check: impl FnOnce() -> Result<(), String>,
 ) -> Result<(PublishedPaste, std::sync::Arc<Mutex<TxState>>), String> {
-    platform::run(
+    let (paste, state) = platform::run(
         Payload::Image(image),
         app_handle,
         paste_method,
         enigo,
-        false,
+        None,
         crate::settings::AutoSubmitKey::Enter,
         crate::settings::ClipboardHandling::DontModify,
         target,
         check,
-    )
+    )?;
+    if paste.injection_result.is_err() {
+        flush(app_handle, enigo, Some(&state));
+    }
+    Ok((paste, state))
 }
 
-/// Settles the paste that still holds the clipboard, if any: what was there
-/// before it comes back now, unless something newer was copied. On macOS,
-/// call on the main thread.
+/// Restore before continuing. A completed step may only settle its own
+/// transaction. A new paste settles any predecessor. Call on the main
+/// thread on macOS.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) fn flush(app_handle: &tauri::AppHandle, enigo: &mut enigo::Enigo) {
+pub(crate) fn flush(
+    app_handle: &tauri::AppHandle,
+    enigo: &mut enigo::Enigo,
+    expected: Option<&std::sync::Arc<Mutex<TxState>>>,
+) {
     #[cfg(target_os = "macos")]
-    platform::flush_pending(app_handle, enigo);
+    platform::flush_pending(app_handle, enigo, expected);
     #[cfg(target_os = "windows")]
     {
         let _ = (app_handle, enigo);
-        platform::flush_pending();
+        platform::flush_pending(expected);
     }
 }
 
@@ -688,7 +719,7 @@ mod tests {
         assert_eq!(paste.injection_result, Err("focus changed".into()));
         let state = state.lock().unwrap();
         assert!(state.injected_at.is_none());
-        assert!(!state.can_auto_submit());
+        assert!(!state.confirmed_delivery());
         let now = Instant::now();
         assert!(matches!(evaluate(&state, now), WaitDecision::Finish));
         assert!(matches!(
@@ -707,7 +738,7 @@ mod tests {
                 // A clipboard manager can read even though the paste chord fails.
                 let mut state = state.lock().unwrap();
                 state.record_receipt(Instant::now());
-                assert!(!state.can_auto_submit());
+                assert!(!state.confirmed_delivery());
                 Err("paste key could not be sent".into())
             },
         );
@@ -720,7 +751,7 @@ mod tests {
         assert!(state.injection_failed);
         assert!(!state.injection_succeeded);
         assert!(state.any_receipt_after_injection());
-        assert!(!state.can_auto_submit());
+        assert!(!state.confirmed_delivery());
         assert!(matches!(
             evaluate(&state, state.sent_at.unwrap() + FAILED_INJECTION_TIMEOUT),
             WaitDecision::Finish
@@ -735,20 +766,127 @@ mod tests {
     }
 
     #[test]
+    fn reports_one_result_to_the_caller_for_each_text_paste() {
+        for read in [true, false] {
+            let mut state = TxState::new();
+            let mut receipt = state.watch_read(READ_WAIT, TEXT_RESTORE_DELAY, false);
+            let state = Mutex::new(state);
+            let result = inject_published_paste(&state, || Ok(()), || Ok(()));
+            assert!(result.injection_result.is_ok());
+            let mut state = state.lock().unwrap();
+            let sent = state.sent_at.unwrap();
+            state.report_read(sent);
+            assert!(receipt.try_recv().is_err());
+            if read {
+                state.record_receipt(sent);
+                state.report_read(sent);
+            }
+            state.report_read(sent + READ_WAIT);
+            if !read {
+                assert!(receipt.try_recv().is_err());
+                assert!(matches!(
+                    evaluate(&state, sent + READ_WAIT),
+                    WaitDecision::KeepWaiting
+                ));
+                assert!(matches!(
+                    evaluate(&state, sent + RESTORE_TIMEOUT),
+                    WaitDecision::Finish
+                ));
+                state.finish_read();
+            }
+            assert_eq!(receipt.try_recv(), Ok(read));
+            assert!(state.read_sender.is_none());
+            assert_eq!(state.confirmed_delivery(), read);
+        }
+    }
+
+    #[test]
+    fn a_slow_editor_still_gets_the_transcript_after_the_submit_deadline() {
+        for timer_ran in [false, true] {
+            let mut state = state_after_chord(Duration::ZERO);
+            let sent = state.sent_at.unwrap();
+            state.injection_succeeded = true;
+            let mut receipt = state.watch_read(READ_WAIT, TEXT_RESTORE_DELAY, true);
+            if timer_ran {
+                state.report_read(sent + READ_WAIT);
+            }
+            let late = sent + Duration::from_millis(1200);
+            assert!(matches!(evaluate(&state, late), WaitDecision::KeepWaiting));
+            state.record_receipt(late);
+            state.report_read(late);
+            assert!(!state.confirmed_delivery());
+            assert!(matches!(
+                evaluate(&state, late + QUIET_PERIOD),
+                WaitDecision::Finish
+            ));
+            state.finish_read();
+            assert_eq!(receipt.try_recv(), Ok(true));
+        }
+    }
+
+    #[test]
+    fn a_read_during_restore_suppresses_recovery_but_never_sends() {
+        let mut state = state_after_chord(READ_WAIT);
+        state.injection_succeeded = true;
+        let mut receipt = state.watch_read(READ_WAIT, TEXT_RESTORE_DELAY, true);
+        state.report_read(Instant::now());
+        assert_eq!(state.read_reported, Some(false));
+        assert!(receipt.try_recv().is_err());
+        state.record_receipt(Instant::now());
+        state.finish_read();
+        assert_eq!(receipt.try_recv(), Ok(true));
+        assert!(!state.confirmed_delivery());
+    }
+
+    #[test]
+    fn a_text_read_confirms_immediately_but_leaves_time_for_a_second_read() {
+        for early in [false, true] {
+            let mut state = state_after_chord(Duration::ZERO);
+            let mut receipt = state.watch_read(READ_WAIT, TEXT_RESTORE_DELAY, false);
+            state.injection_succeeded = true;
+            let sent = state.sent_at.unwrap();
+            let read = if early {
+                sent - Duration::from_millis(50)
+            } else {
+                sent + Duration::from_millis(50)
+            };
+            state.record_receipt(read);
+            let available = sent.max(read);
+            state.report_read(available);
+            assert_eq!(receipt.try_recv(), Ok(true));
+            assert_eq!(state.confirmed_delivery(), !early);
+            assert!(matches!(
+                evaluate(&state, available + QUIET_PERIOD),
+                WaitDecision::KeepWaiting
+            ));
+            let quiet = evaluate(&state, available + TEXT_RESTORE_DELAY);
+            if early {
+                assert!(matches!(quiet, WaitDecision::KeepWaiting));
+                assert!(matches!(
+                    evaluate(&state, sent + RESTORE_TIMEOUT),
+                    WaitDecision::Finish
+                ));
+            } else {
+                assert!(matches!(quiet, WaitDecision::Finish));
+            }
+        }
+    }
+
+    #[test]
     fn failed_delivery_cannot_confirm_a_paste_advance_a_step_or_submit() {
         let state = Mutex::new(watched_after_chord(Duration::ZERO, READ_WAIT));
         deliver(&state, || false);
         {
             let st = state.lock().unwrap();
             let deadline = st.sent_at.unwrap() + IMAGE_READ_WAIT;
-            assert!(!st.can_auto_submit());
+            assert!(!st.confirmed_delivery());
             assert_eq!(read_report(&st, deadline), Some(false));
             assert_eq!(step_result(&st, deadline, IMAGE_READ_WAIT), Some(Ok(false)));
         }
         deliver(&state, || true);
         let st = state.lock().unwrap();
         let now = Instant::now() + QUIET_PERIOD;
-        assert!(st.can_auto_submit());
+        assert!(st.confirmed_delivery());
         assert_eq!(read_report(&st, now), Some(true));
         assert_eq!(step_result(&st, now, IMAGE_READ_WAIT), Some(Ok(true)));
     }
@@ -774,7 +912,7 @@ mod tests {
         s.receipts
             .push(s.injected_at.unwrap() - Duration::from_millis(1));
         assert_eq!(read_report(&s, Instant::now()), Some(true));
-        assert!(!s.can_auto_submit());
+        assert!(!s.confirmed_delivery());
     }
 
     #[test]
@@ -783,7 +921,7 @@ mod tests {
         let sent = s.sent_at.unwrap();
         assert_eq!(read_report(&s, sent + READ_WAIT), None);
         assert_eq!(read_report(&s, sent + SLOW_READ_WAIT), Some(false));
-        // Reported unread before the restore timeout settles the paste.
+        // The recovery decision comes before the overall backstop.
         assert!(SLOW_READ_WAIT < RESTORE_TIMEOUT);
     }
 
@@ -801,7 +939,7 @@ mod tests {
         let mut s = watched_after_chord(READ_WAIT, READ_WAIT);
         s.read_reported = read_report(&s, Instant::now());
         s.receipts.push(Instant::now());
-        assert!(!s.can_auto_submit());
+        assert!(!s.confirmed_delivery());
     }
 
     #[test]
@@ -842,16 +980,25 @@ mod tests {
     }
 
     #[test]
-    fn unread_image_leaves_the_text_paste_available() {
+    fn unread_image_waits_for_the_restore_backstop() {
         let s = state_after_chord(Duration::ZERO);
         let sent = s.sent_at.unwrap();
-        assert_eq!(step_result(&s, sent, IMAGE_READ_WAIT), None);
+        assert_eq!(
+            step_result(&s, sent + Duration::from_secs(3), IMAGE_READ_WAIT),
+            None
+        );
+        assert_eq!(
+            step_result(
+                &s,
+                sent + RESTORE_TIMEOUT - Duration::from_millis(1),
+                IMAGE_READ_WAIT
+            ),
+            None
+        );
         assert!(matches!(
-            step_result(&s, sent + IMAGE_READ_WAIT, IMAGE_READ_WAIT),
+            step_result(&s, sent + RESTORE_TIMEOUT, IMAGE_READ_WAIT),
             Some(Ok(false))
         ));
-        // Reported before the restore timeout puts the old clipboard back.
-        assert!(IMAGE_READ_WAIT < RESTORE_TIMEOUT);
     }
 
     #[test]
@@ -910,7 +1057,7 @@ mod tests {
     }
 
     #[test]
-    fn native_replay_requires_restoration_and_no_read_even_during_flush() {
+    fn an_injected_image_is_never_replayed_even_after_restoration() {
         for (restored, late_read) in [(true, false), (true, true), (false, false)] {
             let s = watched_after_chord(IMAGE_READ_WAIT, IMAGE_READ_WAIT);
             assert_eq!(
@@ -924,7 +1071,7 @@ mod tests {
                 }
                 state.lock().unwrap().restored = restored;
             });
-            assert_eq!(result.is_ok(), restored && !late_read);
+            assert!(result.is_err());
         }
     }
 
@@ -938,7 +1085,7 @@ mod tests {
             step_result(&s, sent + IMAGE_READ_WAIT, IMAGE_READ_WAIT),
             Some(Err(_))
         ));
-        assert!(!s.can_auto_submit());
+        assert!(!s.confirmed_delivery());
     }
 
     #[test]
@@ -981,6 +1128,28 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[test]
+    fn kept_screenshot_drops_only_unused_opacity() {
+        let mut picture = image::RgbaImage::from_fn(64, 48, |x, y| {
+            image::Rgba([(x * 4) as u8, (y * 5) as u8, (x ^ y) as u8, 255])
+        });
+        let color = |png: &[u8]| {
+            let reader = png::Decoder::new(std::io::Cursor::new(png));
+            reader.read_info().unwrap().info().color_type
+        };
+        let opaque = encode_png(&picture, 'C').unwrap();
+        assert_eq!(color(&opaque), png::ColorType::Rgb);
+        let decoded = image::load_from_memory(&opaque).unwrap().into_rgba8();
+        assert_eq!(decoded, picture);
+        // One see-through pixel, the last, is enough to keep opacity.
+        picture[(63, 47)][3] = 254;
+        let clear = encode_png(&picture, 'C').unwrap();
+        assert_eq!(color(&clear), png::ColorType::Rgba);
+        let decoded = image::load_from_memory(&clear).unwrap().into_rgba8();
+        assert_eq!(decoded, picture);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
     fn bitmap_is_a_bottom_up_opaque_bgr_dib() {
         let dib = dib(&screenshot());
         assert_eq!(dib.len(), 40 + 2 * 3 * 4);
@@ -1009,7 +1178,7 @@ mod tests {
             "mstsc.exe",
             "msrdc.exe",
         ] {
-            assert_eq!(read_wait_for(Some(file)), SLOW_READ_WAIT, "{file}");
+            assert_eq!(text_timing_for(Some(file)).0, SLOW_READ_WAIT, "{file}");
         }
         for file in [
             Some("EXCEL.EXE"),
@@ -1017,8 +1186,17 @@ mod tests {
             Some("winword2.exe"),
             None,
         ] {
-            assert_eq!(read_wait_for(file), READ_WAIT, "{file:?}");
+            assert_eq!(
+                text_timing_for(file),
+                (READ_WAIT, TEXT_RESTORE_DELAY),
+                "{file:?}"
+            );
         }
+        assert_eq!(
+            text_timing_for(Some("WINWORD.EXE")).1,
+            Duration::from_secs(3)
+        );
+        assert_eq!(text_timing_for(Some("mstsc.exe")).1, Duration::from_secs(5));
     }
 
     #[test]
@@ -1030,8 +1208,8 @@ mod tests {
         assert!(paste.injection_result.is_ok());
         let mut state = state.lock().unwrap();
         assert!(!state.injection_failed);
-        assert!(!state.can_auto_submit());
+        assert!(!state.confirmed_delivery());
         state.record_receipt(Instant::now());
-        assert!(state.can_auto_submit());
+        assert!(state.confirmed_delivery());
     }
 }

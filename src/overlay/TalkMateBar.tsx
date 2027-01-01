@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,10 +22,7 @@ import {
 } from "../components/icons/sf";
 import {
   commands,
-  type AppSettings,
   type BarLayout,
-  type ClipboardEntry,
-  type HistoryEntry,
   events,
   type Screenshot,
   type VoiceShortcut,
@@ -36,16 +34,14 @@ import {
 } from "@/lib/screenshots";
 import { FadingScroll } from "./FadingScroll";
 import { MarkedText } from "./FallbackScreenshots";
-import { BrandMark } from "@/components/icons/TalkMateLogo";
 import { formatRelativeTime } from "@/components/notes/noteDates";
 import { microphoneNames } from "@/lib/microphoneName";
-import { primaryShortcut } from "@/lib/shortcuts";
-import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
+import type { OSType } from "@/lib/utils/keyboard";
 import { useOsType } from "@/hooks/useOsType";
 import { unwrapCommand } from "@/lib/commandResult";
 import { deleteKey } from "@/lib/undoDelete";
 
-type Menu = "mic" | "recent" | "clipboard" | "shortcuts";
+type Menu = "mic" | "recent" | "shortcuts";
 
 /** The cursor over the bar's window, in CSS pixels. */
 export type BarPoint = { x: number; y: number };
@@ -70,9 +66,7 @@ const CLOSE_MS: Record<Exclude<BarLayout, "recent">, number> = {
     cursor can cross the gap into it. */
 const PREVIEW_SHOW_MS = 250;
 const PREVIEW_HIDE_MS = 200;
-/** How many recent dictations their menu lists, like the Clipboard list's
-    limit. Every list menu shows four rows and a half; the rest scroll
-    (RecordingOverlay.css). */
+/** Keep up to 50 dictations alongside the Clipboard list. */
 const RECENT_COUNT = 50;
 /** What the cursor highlights (`data-hover`, which React leaves alone) and
     the preview follows. */
@@ -87,9 +81,7 @@ const wait = (ms: number) =>
 
 /**
  * The TalkMate Bar: the Dictation Capsule at rest between dictations. A
- * small pill that opens while hovered into five buttons: the Clipboard menu,
- * the recent dictations menu, dictation, the Shortcuts menu, and the
- * microphone menu. Linux has no Clipboard, so four.
+ * small pill that opens on hover into Microphone, Recent and Shortcuts.
  * Every part stays drawn and moves by CSS transition, so opening and closing
  * ease rather than jump. Its window is sized to the layout shown
  * (set_bar_layout): grown before a bigger layout animates in, shrunk once a
@@ -111,7 +103,6 @@ export const TalkMateBar: React.FC<{
   const [hovered, setHovered] = useState<Element | null>(null);
   const [overDrawn, setOverDrawn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [settings, setSettings] = useState<AppSettings | null>(null);
   // What is drawn, and the size last sent to the native window: a grow
   // overtaken by a newer request leaves the window bigger than the drawing.
   const layoutRef = useRef<BarLayout>("idle");
@@ -161,15 +152,13 @@ export const TalkMateBar: React.FC<{
     return () => clearTimeout(timer);
   }, [inside]);
 
-  // What the cursor is over, found again as it moves, as parts appear, as
-  // a deleted row leaves, and as the window resizes. Empty space hits the
-  // bar itself.
+  // The native cursor watcher only reports movement. Scrolling, resizing
+  // and opening the bar can move a different item under a still cursor.
   const waiting = useWaitingDeletes();
-  const [resizes, setResizes] = useState(0);
+  const [revision, recheck] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const resized = () => setResizes((count) => count + 1);
-    window.addEventListener("resize", resized);
-    return () => window.removeEventListener("resize", resized);
+    window.addEventListener("resize", recheck);
+    return () => window.removeEventListener("resize", recheck);
   }, []);
   useEffect(() => {
     const target = point ? document.elementFromPoint(point.x, point.y) : null;
@@ -179,39 +168,25 @@ export const TalkMateBar: React.FC<{
         target !== rootRef.current &&
         !!rootRef.current?.contains(target),
     );
-  }, [point?.x, point?.y, layout, menu, waiting, resizes]);
+  }, [point?.x, point?.y, layout, menu, waiting, revision]);
   useEffect(() => {
     hovered?.setAttribute("data-hover", "");
     return () => hovered?.removeAttribute("data-hover");
   }, [hovered]);
 
-  // Read at rest and again on every open for the hint’s shortcut.
   const open = layout !== "idle";
-  useEffect(() => {
-    void commands.getAppSettings().then((result) => {
-      if (result.status === "ok") setSettings(result.data);
-    });
-  }, [open]);
-
-  // The two menus with a preview beside them take the wide window.
+  // Only Recent needs room for a full preview beside the menu.
   const toggleMenu = (which: Menu) =>
     void (menuRef.current === which
       ? changeLayout("open", null)
-      : changeLayout(
-          which === "recent" || which === "clipboard" ? "recent" : "menu",
-          which,
-        ));
+      : changeLayout(which === "recent" ? "recent" : "menu", which));
   // Closes `which` if still shown: a slow microphone switch must not reopen
   // a bar that closed meanwhile, or close the menu opened since.
   const closeMenu = (which: Menu) => {
     if (menuRef.current === which) void changeLayout("open", null);
   };
-  // Over the microphone or a menu button, the hint names that button;
-  // anywhere else it names the dictation shortcut.
-  const hoveredLabel =
-    hovered?.matches(".bar-btn:not(.bar-dictate)") &&
-    hovered.getAttribute("aria-label");
-  const hintText = hoveredLabel || hint(t, settings, os);
+  const hintText =
+    hovered?.matches(".bar-btn") && hovered.getAttribute("aria-label");
   const pointAt = (event: React.PointerEvent) =>
     setPagePointer({ x: event.clientX, y: event.clientY });
 
@@ -235,6 +210,10 @@ export const TalkMateBar: React.FC<{
       onPointerEnter={pointAt}
       onPointerMove={pointAt}
       onPointerLeave={() => setPagePointer(null)}
+      onScrollCapture={recheck}
+      onTransitionEnd={(event) => {
+        if (event.propertyName === "transform") recheck();
+      }}
     >
       <div className="bar-zone" />
       <MicrophoneMenu
@@ -242,18 +221,13 @@ export const TalkMateBar: React.FC<{
         os={os}
         onPicked={() => closeMenu("mic")}
       />
-      <RecentDictationsMenu
+      <RecentMenu
         shown={menu === "recent"}
+        os={os}
         hovered={hovered}
+        revision={revision}
         onDone={() => closeMenu("recent")}
       />
-      {os !== "linux" && (
-        <ClipboardMenu
-          shown={menu === "clipboard"}
-          hovered={hovered}
-          onDone={() => closeMenu("clipboard")}
-        />
-      )}
       <VoiceShortcutsMenu
         shown={menu === "shortcuts"}
         onDone={() => closeMenu("shortcuts")}
@@ -264,55 +238,25 @@ export const TalkMateBar: React.FC<{
         </div>
       )}
       <div className="bar-row" aria-hidden={!open}>
-        {/* Linux records no copies, so it has no Clipboard. */}
-        {os !== "linux" &&
-          menuButton(
-            "clipboard",
-            t("talkmateBar.clipboard"),
-            <ClipboardIcon size={14} />,
-          )}
-        {menuButton(
-          "recent",
-          t("talkmateBar.recentDictations"),
-          <HistoryIcon size={14} />,
-        )}
-        <button
-          type="button"
-          className="bar-btn bar-dictate"
-          aria-label={t("talkmateBar.dictate")}
-          tabIndex={open ? 0 : -1}
-          onClick={() => void commands.toggleTranscription()}
-        >
-          <BrandMark size={18} fill="currentColor" />
-        </button>
-        {menuButton(
-          "shortcuts",
-          t("talkmateBar.voiceShortcuts"),
-          <BoltIcon size={14} />,
-        )}
         {menuButton(
           "mic",
           t("settings.sound.microphone.title"),
           <MicIcon size={14} />,
         )}
+        {menuButton(
+          "recent",
+          t("talkmateBar.recent"),
+          <HistoryIcon size={14} />,
+        )}
+        {menuButton(
+          "shortcuts",
+          t("talkmateBar.voiceShortcuts"),
+          <BoltIcon size={14} />,
+        )}
       </div>
       <div className="bar-idle" />
     </div>
   );
-};
-
-/** "Hold fn to dictate", naming the gesture the user's main dictation
-    shortcut takes, as Wispr Flow does. None without a shortcut. */
-const hint = (
-  t: ReturnType<typeof useTranslation>["t"],
-  settings: AppSettings | null,
-  os: OSType,
-) => {
-  const primary = primaryShortcut(settings);
-  if (!primary) return null;
-  const key = formatKeyCombination(primary.binding.current_binding, os);
-  if (primary.binding.double_tap) return t("talkmateBar.doubleTap", { key });
-  return t(primary.holds ? "talkmateBar.hold" : "talkmateBar.press", { key });
 };
 
 /** The microphones, the chosen one checked. Picking one switches to it. */
@@ -391,56 +335,82 @@ const MicrophoneMenu: React.FC<{
   );
 };
 
-/** A dictation's final text: the cleaned text when cleanup ran. */
-const finalText = (entry: HistoryEntry) =>
-  entry.post_processed_text ?? entry.transcription_text;
+type RecentItem = {
+  key: string;
+  text: string;
+  time: number;
+  screenshots?: Screenshot[];
+} & ({ kind: "dictation"; id: number } | { kind: "clipboard"; id: string });
 
-/** The last few dictations, newest first, in the same rows as the
-    Clipboard menu. Resting on one shows its whole text beside the menu. */
-const RecentDictationsMenu: React.FC<{
+/** Dictations use seconds and copies use milliseconds. Keep each source's
+    identity for previews, copy feedback and Undo, even if their ids match. */
+async function loadRecent(os: OSType): Promise<RecentItem[]> {
+  const [history, clipboard] = await Promise.all([
+    commands
+      .getHistoryEntries(null, RECENT_COUNT + 5)
+      .then(unwrapCommand)
+      .catch(() => null),
+    os === "linux" ? [] : commands.getClipboardEntries().catch(() => []),
+  ]);
+  const items: RecentItem[] = [];
+  for (const entry of history?.entries ?? []) {
+    const text = entry.post_processed_text ?? entry.transcription_text;
+    if (!text.trim() && !entry.screenshots?.length) continue;
+    items.push({
+      kind: "dictation",
+      id: entry.id,
+      key: deleteKey("dictation", entry.id),
+      text,
+      time: entry.timestamp * 1000,
+      screenshots: entry.screenshots,
+    });
+    if (items.length === RECENT_COUNT) break;
+  }
+  for (const entry of clipboard) {
+    items.push({
+      kind: "clipboard",
+      id: entry.id,
+      key: deleteKey("clipboard", entry.id),
+      text: entry.text,
+      time: entry.copiedAt,
+    });
+  }
+  return items.sort((a, b) => b.time - a.time);
+}
+
+const RecentMenu: React.FC<{
   shown: boolean;
+  os: OSType;
   hovered: Element | null;
+  revision: number;
   onDone: () => void;
-}> = ({ shown, hovered, onDone }) => {
+}> = ({ shown, os, hovered, revision, onDone }) => {
   const { t, i18n } = useTranslation();
-  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [entries, setEntries] = useState<RecentItem[] | null>(null);
   const [copied, markCopied] = useCopiedMark();
   const waiting = useWaitingDeletes();
   const menuRef = useRef<HTMLDivElement>(null);
-  const rows = entries?.filter(
-    (entry) => !waiting.has(deleteKey("dictation", entry.id)),
-  );
+  const rows = entries?.filter((entry) => !waiting.has(entry.key));
 
-  // Fresh on every open. A few extra, as an empty dictation has no text.
+  // Refresh on every open. A deletion while either store is loading wins.
   useEffect(() => {
     if (!shown) return;
-    const removed = new Set<number>();
-    const unlisten = events.historyUpdatePayload.listen(({ payload }) => {
-      if (payload.action !== "deleted") return;
-      removed.add(payload.id);
-      setEntries(
-        (list) => list?.filter((entry) => entry.id !== payload.id) ?? null,
-      );
-    });
     let current = true;
-    void commands.getHistoryEntries(null, RECENT_COUNT + 5).then((result) => {
-      if (!current) return;
-      setEntries(
-        result.status === "ok"
-          ? result.data.entries
-              .filter((entry) => !removed.has(entry.id))
-              .filter(
-                (entry) => finalText(entry).trim() || entry.screenshots?.length,
-              )
-              .slice(0, RECENT_COUNT)
-          : [],
-      );
+    const removed = new Set<string>();
+    const unlisten = events.historyUpdatePayload.listen(({ payload }) => {
+      if (!current || payload.action !== "deleted") return;
+      const key = deleteKey("dictation", payload.id);
+      removed.add(key);
+      setEntries((list) => list?.filter((entry) => entry.key !== key) ?? null);
+    });
+    void loadRecent(os).then((items) => {
+      if (current) setEntries(items.filter((item) => !removed.has(item.key)));
     });
     return () => {
       current = false;
       void unlisten.then((stop) => stop());
     };
-  }, [shown]);
+  }, [shown, os]);
 
   return (
     <>
@@ -453,135 +423,59 @@ const RecentDictationsMenu: React.FC<{
         <FadingScroll className="bar-menu-scroll">
           {rows?.map((entry) => (
             <TextRow
-              key={entry.id}
-              rowKey={String(entry.id)}
-              text={finalText(entry)}
-              detail={
-                entry.screenshots?.length ? (
-                  <>
-                    {timeAgo(entry.timestamp * 1000, i18n.language)}
-                    <span aria-hidden>·</span>
-                    <span
-                      className="bar-menu-shots"
-                      aria-label={t("talkmateUi.screenshots.count", {
-                        count: entry.screenshots.length,
-                      })}
-                    >
-                      <PhotoIcon size={12} />
-                      {entry.screenshots.length}
-                    </span>
-                  </>
-                ) : (
-                  timeAgo(entry.timestamp * 1000, i18n.language)
-                )
-              }
-              shown={shown}
-              copied={copied === String(entry.id)}
-              onPaste={() =>
-                commands
-                  .insertHistoryEntry(entry.id)
-                  .then(unwrapCommand)
-                  .then(onDone)
-              }
-              onCopy={() =>
-                copyDictation(finalText(entry), entry.screenshots ?? []).then(
-                  () => markCopied(String(entry.id)),
-                )
-              }
-              onDelete={() =>
-                deleteWithToast({
-                  kind: "dictation",
-                  id: String(entry.id),
-                  title: t("settings.history.deleted"),
-                })
-              }
-            />
-          ))}
-          {rows?.length === 0 && (
-            <div className="bar-menu-empty">
-              {t("talkmateBar.noRecentDictations")}
-            </div>
-          )}
-        </FadingScroll>
-      </div>
-      <MenuPreview
-        shown={shown}
-        hovered={hovered}
-        menuRef={menuRef}
-        text={(key) => {
-          const entry = entries?.find((entry) => String(entry.id) === key);
-          return entry && finalText(entry);
-        }}
-        shots={(key) =>
-          entries?.find((entry) => String(entry.id) === key)?.screenshots ?? []
-        }
-      />
-    </>
-  );
-};
-
-/** The texts the user copied while the TalkMate Bar was on, newest first.
-    Resting on one shows its whole text beside the menu. */
-const ClipboardMenu: React.FC<{
-  shown: boolean;
-  hovered: Element | null;
-  onDone: () => void;
-}> = ({ shown, hovered, onDone }) => {
-  const { t, i18n } = useTranslation();
-  const [entries, setEntries] = useState<ClipboardEntry[] | null>(null);
-  const [copied, markCopied] = useCopiedMark();
-  const waiting = useWaitingDeletes();
-  const menuRef = useRef<HTMLDivElement>(null);
-  const rows = entries?.filter(
-    (entry) => !waiting.has(deleteKey("clipboard", entry.id)),
-  );
-
-  // Fresh on every open: the user copies while the bar rests.
-  useEffect(() => {
-    if (!shown) return;
-    void commands
-      .getClipboardEntries()
-      .then(setEntries)
-      .catch(() => setEntries([]));
-  }, [shown]);
-
-  return (
-    <>
-      <div
-        ref={menuRef}
-        className={`bar-menu bar-menu-clipboard${shown ? " shown" : ""}`}
-        role="menu"
-        aria-hidden={!shown}
-      >
-        <FadingScroll className="bar-menu-scroll">
-          {rows?.map((entry) => (
-            <TextRow
-              key={entry.id}
-              rowKey={entry.id}
+              key={entry.key}
+              rowKey={entry.key}
+              source={entry.kind}
               text={entry.text}
-              detail={timeAgo(entry.copiedAt, i18n.language)}
+              detail={
+                <>
+                  {timeAgo(entry.time, i18n.language)}
+                  {!!entry.screenshots?.length && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span
+                        className="bar-menu-shots"
+                        aria-label={t("talkmateUi.screenshots.count", {
+                          count: entry.screenshots.length,
+                        })}
+                      >
+                        <PhotoIcon size={12} />
+                        {entry.screenshots.length}
+                      </span>
+                    </>
+                  )}
+                </>
+              }
               shown={shown}
-              copied={copied === entry.id}
-              onPaste={() =>
-                commands
-                  .insertClipboardEntry(entry.id)
-                  .then(unwrapCommand)
-                  .then(onDone)
-              }
-              onCopy={() =>
-                writeText(entry.text).then(() => markCopied(entry.id))
-              }
+              copied={copied === entry.key}
+              onPaste={async () => {
+                const result =
+                  entry.kind === "dictation"
+                    ? await commands.insertHistoryEntry(entry.id)
+                    : await commands.insertClipboardEntry(entry.id);
+                unwrapCommand(result);
+                onDone();
+              }}
+              onCopy={async () => {
+                if (entry.kind === "dictation")
+                  await copyDictation(entry.text, entry.screenshots ?? []);
+                else await writeText(entry.text);
+                markCopied(entry.key);
+              }}
               onDelete={() =>
                 deleteWithToast({
-                  kind: "clipboard",
-                  id: entry.id,
-                  title: t("talkmateBar.clipboardDeleted"),
+                  kind: entry.kind,
+                  id: String(entry.id),
+                  title:
+                    entry.kind === "dictation"
+                      ? t("settings.history.deleted")
+                      : t("talkmateBar.clipboardDeleted"),
                 })
               }
             />
           ))}
           {rows?.length === 0 && (
-            <div className="bar-menu-empty">{t("talkmateBar.noClipboard")}</div>
+            <div className="bar-menu-empty">{t("talkmateBar.noRecent")}</div>
           )}
         </FadingScroll>
       </div>
@@ -589,7 +483,8 @@ const ClipboardMenu: React.FC<{
         shown={shown}
         hovered={hovered}
         menuRef={menuRef}
-        text={(key) => entries?.find((entry) => entry.id === key)?.text}
+        entries={rows ?? []}
+        revision={revision}
       />
     </>
   );
@@ -656,12 +551,13 @@ const useCopiedMark = () => {
   return [copied, setCopied] as const;
 };
 
-/** A row of the Recent Dictations, Clipboard and Shortcuts menus: its main
+/** A row of the Recent and Shortcuts menus: its main
     line and one beneath it. A click pastes it where the user is typing. Copy and Delete
     wait at its end, shown while the cursor is on the row. `rowKey` ties it
     to its preview. */
 const TextRow: React.FC<{
   rowKey: string;
+  source?: RecentItem["kind"];
   text: string;
   /** The line beneath: when it was made, or the text a Shortcut
       inserts. */
@@ -671,7 +567,17 @@ const TextRow: React.FC<{
   onPaste: () => Promise<void>;
   onCopy: () => Promise<void>;
   onDelete: () => void;
-}> = ({ rowKey, text, detail, shown, copied, onPaste, onCopy, onDelete }) => {
+}> = ({
+  rowKey,
+  source,
+  text,
+  detail,
+  shown,
+  copied,
+  onPaste,
+  onCopy,
+  onDelete,
+}) => {
   const { t } = useTranslation();
   return (
     <div
@@ -688,6 +594,23 @@ const TextRow: React.FC<{
           void onPaste().catch(() => emit("bar-action-failed", "paste"))
         }
       >
+        {source && (
+          <span
+            className="bar-menu-source"
+            role="img"
+            aria-label={
+              source === "dictation"
+                ? t("sidebar.dictation")
+                : t("talkmateBar.clipboard")
+            }
+          >
+            {source === "dictation" ? (
+              <MicIcon size={14} filled />
+            ) : (
+              <ClipboardIcon size={14} filled />
+            )}
+          </span>
+        )}
         <span className="bar-menu-label" dir="auto">
           {text}
         </span>
@@ -725,17 +648,16 @@ const MenuPreview: React.FC<{
   shown: boolean;
   hovered: Element | null;
   menuRef: React.RefObject<HTMLDivElement | null>;
-  text: (key: string) => string | undefined;
-  /** A dictation's screenshots, shown under its text to drag out. */
-  shots?: (key: string) => Screenshot[];
-}> = ({ shown, hovered, menuRef, text, shots }) => {
+  entries: RecentItem[];
+  revision: number;
+}> = ({ shown, hovered, menuRef, entries, revision }) => {
   const drag = useScreenshotDrag();
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [previewShown, setPreviewShown] = useState(false);
   const [place, setPlace] = useState({ top: 0, tail: 0 });
   const previewRef = useRef<HTMLDivElement>(null);
 
-  // Only this menu's rows: another menu's preview has its own.
+  // Shortcuts share the row layout but have no preview.
   const row = hovered?.closest("[data-preview]");
   const hoveredKey =
     row && menuRef.current?.contains(row)
@@ -764,8 +686,9 @@ const MenuPreview: React.FC<{
     return () => clearTimeout(timer);
   }, [shown, hoveredKey, onPreviewNow, previewShown]);
 
-  const shownText = previewKey === null ? undefined : text(previewKey);
-  const shownShots = (previewKey !== null && shots?.(previewKey)) || [];
+  const entry = entries.find((item) => item.key === previewKey);
+  const shownText = entry?.text;
+  const shownShots = entry?.screenshots ?? [];
 
   // Beside its row, centered on it where the window allows, the tail on the
   // row's middle.
@@ -786,7 +709,7 @@ const MenuPreview: React.FC<{
       top: placed,
       tail: Math.max(14, Math.min(middle - placed, size - 14)),
     });
-  }, [previewShown, previewKey, shownText, shownShots.length]);
+  }, [previewShown, previewKey, shownText, shownShots.length, revision]);
 
   return (
     <div
@@ -825,8 +748,8 @@ const MenuPreview: React.FC<{
   );
 };
 
-/** The user's Shortcuts, newest first, in the same rows as the
-    Clipboard menu: the phrase to say, then the text it inserts, pasted where they are typing when clicked. Without any, a way into TalkMate to add the first. */
+/** The user's Shortcuts, newest first, in the same rows as
+    Recent: the phrase to say, then the text it inserts, pasted where they are typing when clicked. Without any, a way into TalkMate to add the first. */
 const VoiceShortcutsMenu: React.FC<{ shown: boolean; onDone: () => void }> = ({
   shown,
   onDone,

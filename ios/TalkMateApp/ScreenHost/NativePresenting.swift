@@ -6,6 +6,8 @@ import TalkMateCore
 /// in them is handed to JavaScript: a handler gets it here and answers only with the outcome.
 @MainActor
 protocol NativePresenting: AnyObject {
+    func openPasteGuide()
+
     /// Opens Add key for `provider`. With `use`, a saved key is used for that job at once, as
     /// from a Model Picker; without, it is only saved. `APIKeys.changed` says when one was saved.
     func addAPIKey(provider: APIProvider, use: ModelKind?)

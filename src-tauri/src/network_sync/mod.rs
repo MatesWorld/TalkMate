@@ -53,6 +53,9 @@ const PERIOD: Duration = Duration::from_secs(5 * 60);
 /// How soon to try a computer again that did not answer, at first and at most.
 const RETRY: Duration = Duration::from_secs(30);
 const MOST_RETRY: Duration = Duration::from_secs(5 * 60);
+/// How often to save how far two devices have read each other when no item
+/// changed. After a crash they exchange at most this much again.
+const PROGRESS_PERIOD: Duration = Duration::from_secs(30);
 
 static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 static CHANGED: AtomicBool = AtomicBool::new(false);
@@ -225,6 +228,7 @@ pub struct NetworkSync {
     /// Invalidate pending exchanges whenever a user changes consent.
     permissions: tokio::sync::watch::Sender<()>,
     ledger: tokio::sync::Mutex<Ledger>,
+    ledger_saved: Mutex<Option<Instant>>,
     code: Mutex<Option<pairing::Code>>,
     pairing_failed: AtomicBool,
     identity: Mutex<Option<Arc<Identity>>>,
@@ -258,8 +262,13 @@ impl NetworkSync {
             }
             // An offline edit can recreate the file before the next sync.
             // A restart must still know to fetch the older items from peers.
-            if let Err(error) = Self::save_ledger(dir, ledger) {
-                log::warn!("Network sync could not save list recovery: {error:#}");
+            if ledger.must_save() {
+                match crate::stores::json_file::save_compact(ledger, &dir.join(LEDGER_FILE)) {
+                    Ok(()) => ledger.saved(),
+                    Err(error) => {
+                        log::warn!("Network sync could not save list recovery: {error:#}")
+                    }
+                }
             }
         }
         let ledger = saved.unwrap_or_else(|| Ledger::new(config.device.clone(), random_id()));
@@ -269,6 +278,7 @@ impl NetworkSync {
             config: Mutex::new(config),
             permissions: tokio::sync::watch::channel(()).0,
             ledger: tokio::sync::Mutex::new(ledger),
+            ledger_saved: Mutex::new(None),
             code: Mutex::new(None),
             pairing_failed: AtomicBool::new(false),
             identity: Mutex::new(None),
@@ -533,7 +543,7 @@ impl NetworkSync {
         });
 
         ledger.forget_peer(id);
-        Self::save_ledger(&self.dir, &mut ledger)?;
+        self.save_ledger(&mut ledger)?;
         let write_key = |key: Option<&str>| match key {
             Some(key) => self.vault.store(&slot, key),
             None => self.vault.clear(&slot),
@@ -595,10 +605,14 @@ impl NetworkSync {
         }
     }
 
-    fn save_ledger(dir: &Path, ledger: &mut Ledger) -> anyhow::Result<()> {
-        if ledger.changed() {
-            crate::stores::json_file::save(&*ledger, &dir.join(LEDGER_FILE))?;
+    fn save_ledger(&self, ledger: &mut Ledger) -> anyhow::Result<()> {
+        let mut saved = lock(&self.ledger_saved);
+        if ledger.must_save()
+            || ledger.changed() && saved.is_none_or(|at| at.elapsed() >= PROGRESS_PERIOD)
+        {
+            crate::stores::json_file::save_compact(&*ledger, &self.dir.join(LEDGER_FILE))?;
             ledger.saved();
+            *saved = Some(Instant::now());
         }
         Ok(())
     }
@@ -900,7 +914,7 @@ impl NetworkSync {
                 .answer(&Local(data), &device.id, body.request, &kinds, now_ms())
                 .await
                 .map_err(Refused::failed)?;
-            Self::save_ledger(&self.dir, &mut ledger).map_err(Refused::failed)?;
+            self.save_ledger(&mut ledger).map_err(Refused::failed)?;
             answered
         };
         drop(ledger);
@@ -1211,7 +1225,7 @@ impl<'a> peer::Keeper for Keeper<'a> {
     }
 
     async fn save(&self, ledger: &mut Ledger) -> anyhow::Result<()> {
-        NetworkSync::save_ledger(&self.0.dir, ledger)
+        self.0.save_ledger(ledger)
     }
 }
 
@@ -1288,7 +1302,7 @@ pub async fn run<D: Data>(sync: Arc<NetworkSync>, data: D) {
                 let update = ledger
                     .refresh(&Local(&data), now_ms())
                     .await
-                    .and_then(|()| NetworkSync::save_ledger(&sync.dir, &mut ledger));
+                    .and_then(|()| sync.save_ledger(&mut ledger));
                 if let Err(error) = update {
                     log::warn!("Network sync could not record changes: {error:#}");
                 }

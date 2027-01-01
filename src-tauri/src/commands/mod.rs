@@ -163,15 +163,20 @@ pub fn dismiss_overlay_presentation(app: AppHandle) {
 }
 
 /// Gives back the Copy Fallback Modal's keys. Unlike a cancellation, this
-/// leaves a paste that runs alone.
+/// leaves a paste that runs alone. With the capsule turned off a dictation can
+/// run behind the modal: Escape is its own then.
 fn release_copy_fallback(app: &AppHandle) {
-    crate::shortcut::unregister_cancel_shortcut(app);
+    let dictating = app.state::<Arc<AudioRecordingManager>>().is_recording();
+    if !dictating && !crate::tray::is_busy(app) {
+        crate::shortcut::unregister_cancel_shortcut(app);
+    }
     crate::shortcut::unregister_copy_fallback_shortcut(app);
 }
 
 /// Says a copy or a save from a card or the TalkMate Bar is done, or that the
 /// copy failed: the card leaves at once and a toast takes its place. A
-/// dictation that has just started keeps the screen.
+/// dictation that has just started keeps the screen, and so does the Write for
+/// me editor, which the toast would cover.
 #[tauri::command]
 #[specta::specta]
 pub fn show_result_toast(app: AppHandle, toast: crate::overlay::ResultToast) {
@@ -180,13 +185,16 @@ pub fn show_result_toast(app: AppHandle, toast: crate::overlay::ResultToast) {
     }
     let current = crate::overlay::overlay_hydration();
     match current.state.as_str() {
-        "copy_fallback" => release_copy_fallback(&app),
+        "copy_fallback" if current.visible => release_copy_fallback(&app),
         "write" if current.visible => {
             if !crate::write::discard_card(&app) {
                 return;
             }
             crate::shortcut::unregister_cancel_shortcut(&app);
         }
+        // Try again in the failure's own toast, which is replaced.
+        "copy_failed" if current.visible => {}
+        _ if crate::write::editor_open(&app) => return,
         _ => {}
     }
     crate::overlay::show_result_toast(&app, toast);

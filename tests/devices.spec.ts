@@ -66,6 +66,9 @@ async function mountDevices(page: Page, models = false) {
             link: "talkmate://sync?v=1&code=x",
             expires_in: 120,
           };
+        case "copy_sync_code":
+          if ((window as any).devicesTest.failCopy) throw "clipboard is busy";
+          return null;
         case "cancel_sync_code":
           status.pairing = false;
           status.pairing_digits = false;
@@ -315,10 +318,17 @@ test(
     // A toast says so; the dialog stays for the other device.
     const toast = page.locator(".confirm-toast");
     await expect(toast).toHaveText("Copied");
+    // Going to the app the code is for does not keep the toast.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await expect(dialog.getByText("482 913")).toBeVisible();
     await expect(toast).toHaveCount(0);
-    expect(await calls(page, "copy_sync_code")).toHaveLength(1);
+    // A failure goes with the code it would copy again.
+    await page.evaluate(() => ((window as any).devicesTest.failCopy = true));
+    await dialog.getByRole("button", { name: "Copy code" }).click();
+    await expect(toast).toContainText("Something went wrong");
     await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(toast).toHaveCount(0);
+    expect(await calls(page, "copy_sync_code")).toHaveLength(2);
     await expect.poll(() => calls(page, "cancel_pairing_code")).toHaveLength(1);
     expect(await calls(page, "cancel_sync_code")).toHaveLength(1);
   },

@@ -7,6 +7,10 @@ export const copyToaster = createToaster();
 
 const COPIED = "copied";
 const FAILED = "copy-failed";
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Closes the failure once what it would copy again is gone. */
+export const dismissFailedCopy = () => copyToaster.dismiss(FAILED);
 
 /**
  * Runs `copy`, then says how it went at the bottom centre of the window, as
@@ -33,6 +37,10 @@ export async function copyWithToast(copy: () => Promise<unknown>) {
   copyToaster.dismiss(FAILED);
   copyToaster.success(i18n.t("talkmateUi.fallback.copied"), {
     id: COPIED,
-    duration: CONFIRM_TOAST_MS,
+    // Timed here: the toast's own time stops while another app is in front,
+    // which is where a copied text is usually taken.
+    duration: Infinity,
   });
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => copyToaster.dismiss(COPIED), CONFIRM_TOAST_MS);
 }

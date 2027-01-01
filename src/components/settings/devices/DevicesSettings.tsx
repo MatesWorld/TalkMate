@@ -9,7 +9,7 @@ import {
   followNetworkSync,
   useNetworkSyncStore,
 } from "../../../stores/networkSyncStore";
-import { copyWithToast } from "@/lib/copyToast";
+import { copyWithToast, dismissFailedCopy } from "@/lib/copyToast";
 import { BrandMark } from "../../icons/TalkMateLogo";
 import {
   CheckmarkIcon,
@@ -350,6 +350,8 @@ function AddSyncDeviceDialog({
   const { t } = useTranslation();
   const [enter, setEnter] = useState(false);
   const [adding, setAdding] = useState(initial);
+  // The code goes with the dialog, so there is nothing left to copy again.
+  useEffect(() => () => void dismissFailedCopy(), []);
   return (
     <Dialog
       open

@@ -5,8 +5,8 @@ import { test, expect, type Page } from "@playwright/test";
 // An in-memory notes backend behind the Tauri IPC bridge, with event emit.
 // A command named in `native.held` waits in `native.waiting` until a test
 // answers it or fails it, as a slow or failing disk would.
-async function mockNative(page: Page, overlay: boolean) {
-  await initWithEvents(page, overlay, (events, overlay) => {
+async function mockNative(page: Page, overlay: boolean, os = "macos") {
+  await initWithEvents(page, { overlay, os }, (events, { overlay, os }) => {
     let presentation = 0;
     const emit = (event: string, payload: unknown) => {
       if (event === "show-overlay")
@@ -85,7 +85,7 @@ async function mockNative(page: Page, overlay: boolean) {
     };
     Object.assign(window, {
       native,
-      __TAURI_OS_PLUGIN_INTERNALS__: { os_type: "macos" },
+      __TAURI_OS_PLUGIN_INTERNALS__: { os_type: os },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
         convertFileSrc: () =>
@@ -126,8 +126,8 @@ const callsTo = (page: Page, command: string) =>
     command,
   );
 
-async function mountFallback(page: Page) {
-  await mockNative(page, true);
+async function mountFallback(page: Page, os = "macos") {
+  await mockNative(page, true, os);
   await page.setViewportSize({ width: 500, height: 232 });
   await page.goto("/src/overlay/index.html");
   // The overlay reads its state once all its listeners are on; an event sent
@@ -210,6 +210,26 @@ test("a copy that keeps failing keeps the text for Try again", async ({
   expect(writes).toHaveLength(7);
   expect(writes.at(-1).args.text).toBe("Try copying again");
 });
+
+for (const os of ["macos", "linux"])
+  test(`a failed copy ${os === "linux" ? "goes by itself" : "waits"} on ${os}`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const show = await mountFallback(page, os);
+    await show("Clipboard is busy");
+    await page.evaluate(() => {
+      const { native } = window as any;
+      native.failCopies = 3;
+      native.emit("copy-fallback-copy", null);
+    });
+    await page.clock.runFor(1000);
+    const toast = page.locator(".confirm-toast");
+    await expect(toast).toContainText("Something went wrong");
+    // Escape does not reach the toast on Linux.
+    await page.clock.runFor(20_000);
+    await expect(toast).toHaveCount(os === "linux" ? 0 : 1);
+  });
 
 test("the Copy Fallback Modal has Copy alone; its save shortcut saves to Notes", async ({
   page,

@@ -886,7 +886,7 @@
         "which": "המכשיר להוספה",
         "phone": "iPhone או iPad",
         "computer": "מחשב",
-        "scan": "סרקו מתוך <b>Settings ← Devices</b>\nב-TalkMate ב-iPhone או ב-iPad",
+        "scan": "סרקו מתוך <b>Settings → Devices</b>\nב-TalkMate ב-iPhone או ב-iPad",
         "orEnter": "או הזינו",
         "type": "במחשב השני, פתחו את <b>הגדרות ← מכשירים</b>,\nבחרו <b>הוספת מכשיר</b> והזינו את הקוד הזה",
         "enterInstead": "הזנת קוד במקום זאת"

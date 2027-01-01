@@ -916,7 +916,7 @@
         "which": "الجهاز المراد إضافته",
         "phone": "iPhone أو iPad",
         "computer": "حاسوب",
-        "scan": "امسح الرمز من <b>Settings ← Devices</b>\nفي TalkMate على iPhone أو iPad",
+        "scan": "امسح الرمز من <b>Settings → Devices</b>\nفي TalkMate على iPhone أو iPad",
         "orEnter": "أو أدخل",
         "type": "على الحاسوب الآخر، افتح <b>الإعدادات ← الأجهزة</b>،\nواختر <b>إضافة جهاز</b> وأدخل هذا الرمز",
         "enterInstead": "إدخال رمز بدلًا من ذلك"

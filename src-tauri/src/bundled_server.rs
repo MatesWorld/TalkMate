@@ -54,8 +54,6 @@ struct State {
     /// Where the server answers; `None` while it starts or restarts.
     connection: Option<Connection>,
     stopping: bool,
-    /// The server is to be started afresh (see [`BundledServer::restart`]).
-    restart: bool,
     supervisor: Option<JoinHandle<()>>,
 }
 
@@ -136,20 +134,6 @@ impl BundledServer {
         }
     }
 
-    /// Ends the server the app started and starts it again at once. No crash:
-    /// it is neither delayed nor counted as one. A server the app found
-    /// running is left alone.
-    pub fn restart(&self) {
-        self.state().restart = true;
-    }
-
-    /// Takes back a [`Self::restart`] that has not begun: the server keeps
-    /// running. Once one begins, [`Self::connection`] is `None` until the
-    /// fresh server answers.
-    pub fn keep_running(&self) {
-        self.state().restart = false;
-    }
-
     fn state(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()
@@ -182,14 +166,7 @@ impl BundledServer {
         while !self.state().stopping {
             let started = Instant::now();
             let ended = match self.running_server() {
-                Found::None => match self.run_once(port) {
-                    // The app quits, or asked for a fresh server.
-                    Ok(()) => {
-                        failures = 0;
-                        continue;
-                    }
-                    ended => ended,
-                },
+                Found::None => self.run_once(port),
                 Found::Ours(port) => {
                     self.adopt(port);
                     failures = 0;
@@ -343,8 +320,7 @@ impl BundledServer {
         }
     }
 
-    /// Starts the server and returns when it has ended: `Ok` when the app
-    /// quits or asked for a fresh one.
+    /// Starts the server and returns when it has ended or the app quits.
     fn run_once(&self, port: Port) -> Result<(), Ended> {
         let port = match port {
             Port::Saved => saved_settings(&self.home).map_or(DEFAULT_PORT, |saved| saved.port),
@@ -368,16 +344,6 @@ impl BundledServer {
             drop(child.stdin.take());
             return ended;
         }
-        if ended.is_ok() {
-            // A fresh server was asked for: this one stops the same way.
-            drop(child.stdin.take());
-            let asked = Instant::now();
-            while asked.elapsed() < STOP_TIMEOUT && matches!(child.try_wait(), Ok(None)) {
-                if self.stopping_within(ANSWER_CHECK_INTERVAL) {
-                    return ended;
-                }
-            }
-        }
         // The server ended or never listened: no server is left behind.
         let _ = child.kill();
         let _ = child.wait();
@@ -385,7 +351,7 @@ impl BundledServer {
     }
 
     /// Waits until the server says where it listens, shares that, then waits
-    /// until it ends, the app quits or a fresh server is asked for.
+    /// until it ends.
     fn watch(&self, child: &mut Child, said_port: &mpsc::Receiver<u16>) -> Result<(), Ended> {
         let started = Instant::now();
         let port = loop {
@@ -425,7 +391,6 @@ impl BundledServer {
             if state.stopping {
                 return Ok(());
             }
-            state.restart = false;
             state.connection = Some(Connection {
                 address: address.clone(),
                 key: Some(key),
@@ -442,13 +407,6 @@ impl BundledServer {
                 .map_err(|error| Ended::Later(error.into()))?;
             if let Some(status) = ended {
                 return Err(Ended::Later(anyhow::anyhow!("{status}")));
-            }
-            let mut state = self.state();
-            if state.restart {
-                // Requests wait for the fresh server from here on.
-                state.connection = None;
-                log::info!("ServeMate restarts, as the app asked");
-                return Ok(());
             }
         }
         Ok(())
@@ -598,6 +556,9 @@ fn spawn(binary: &Path, home: &Path, port: u16) -> std::io::Result<(Child, mpsc:
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+        // ServeMate unloads the speech model under its decode lock. Let the
+        // bundled Vulkan backend release its NVIDIA device at the same time.
+        command.env("TALKMATE_RELEASE_VULKAN", "1");
         #[cfg(debug_assertions)]
         command.env(
             "SERVEMATE_DEV_LAN",
@@ -792,79 +753,6 @@ mod tests {
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock
         );
-    }
-
-    #[test]
-    fn a_restart_the_app_asks_for_is_not_delayed_as_a_crash_is() {
-        // Says a port, then runs until its standard input closes. Each run
-        // adds a line to `runs`.
-        let home = tempfile::tempdir().unwrap();
-        let (name, script) = if cfg!(windows) {
-            (
-                "server.cmd",
-                "@echo run>>\"%~dp0runs\"\r\n@echo port=50123\r\n@more >nul\r\n",
-            )
-        } else {
-            (
-                "server",
-                "#!/bin/sh\necho run >>\"$(dirname \"$0\")/runs\"\necho port=50123\ncat >/dev/null\n",
-            )
-        };
-        let binary = home.path().join(name);
-        std::fs::write(&binary, script).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        std::fs::write(home.path().join("config.json"), r#"{"key":"test"}"#).unwrap();
-        let server = Arc::new(BundledServer {
-            binary,
-            home: home.path().into(),
-            http: reqwest::Client::new(),
-            state: Mutex::default(),
-            stopped: Condvar::new(),
-        });
-        let supervisor = Arc::clone(&server);
-        server.state().supervisor = Some(std::thread::spawn(move || supervisor.supervise()));
-        let runs = || {
-            std::fs::read_to_string(home.path().join("runs")).map_or(0, |runs| runs.lines().count())
-        };
-        let wait_for_run = |run: usize| {
-            let started = Instant::now();
-            while runs() < run || server.connection().is_none() {
-                assert!(started.elapsed() < Duration::from_secs(10), "run {run}");
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        };
-        wait_for_run(1);
-        // As crashes, these would wait 0, 2, 4 and 8 seconds.
-        let started = Instant::now();
-        for run in 2..=5 {
-            server.restart();
-            wait_for_run(run);
-        }
-        assert!(started.elapsed() < Duration::from_secs(8));
-        // Nothing asked for: it keeps running.
-        std::thread::sleep(WATCH_INTERVAL * 2);
-        assert_eq!(runs(), 5);
-        // Taken back at any moment: either it had begun, and requests wait
-        // for the fresh server, or the one they are sent to keeps running.
-        let mut run = 5;
-        for wait in (0..=300).step_by(50) {
-            server.restart();
-            std::thread::sleep(Duration::from_millis(wait));
-            server.keep_running();
-            if server.connection().is_none() || runs() > run {
-                run += 1;
-                wait_for_run(run);
-            }
-            std::thread::sleep(WATCH_INTERVAL * 2);
-            assert_eq!(runs(), run, "taken back after {wait} ms");
-        }
-        assert!(run < 5 + 7, "no restart was taken back in time");
-        server.release();
-        assert!(server.connection().is_none());
     }
 
     #[test]

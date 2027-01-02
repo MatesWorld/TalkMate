@@ -9,9 +9,7 @@
 //! - closes the microphone stream it keeps ready;
 //! - has its own server let go of its speech and cleanup models, and does not
 //!   load them again. A paired computer, and devices that use this computer's
-//!   server, are left as they are;
-//! - restarts its own server where only that gives the graphics memory back
-//!   (`model_readiness::free_graphics_memory`).
+//!   server, are left as they are.
 //!
 //! The pause lasts while the app runs: a new launch starts unpaused. It never
 //! starts while a dictation runs, so no dictation is lost.
@@ -96,9 +94,6 @@ fn pause_for(app: &AppHandle, parked: bool) -> Result<(), &'static str> {
     app.state::<Arc<crate::managers::audio::AudioRecordingManager>>()
         .release_microphone_stream();
     crate::model_readiness::release(app);
-    if !parked {
-        crate::model_readiness::free_graphics_memory(app);
-    }
     announce(app, !parked);
     Ok(())
 }
@@ -124,7 +119,6 @@ pub fn resume(app: &AppHandle) {
     *resumed_at() = Some(Instant::now());
     PAUSED.store(false, Ordering::SeqCst);
     PARKED.store(false, Ordering::SeqCst);
-    crate::model_readiness::keep_server(app);
     log::info!("TalkMate resumed");
     // Before the Setup Assistant finishes, it registers them itself.
     if shortcuts_ready(app) {

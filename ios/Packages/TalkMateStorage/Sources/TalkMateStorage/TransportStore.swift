@@ -10,6 +10,10 @@ public actor TransportStore {
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
     var peerSession: UUID?
+    /// The stored bytes of a synced item with the version read from them, or nil when it is not sent.
+    typealias ReadVersion = (payload: Data, version: SyncVersion?)
+    /// By row id. A version is used only while the row's bytes are still the same.
+    var readVersions: [SyncKind: [String: ReadVersion]] = [:]
 
     public init(url: URL) throws {
         connection = try Connection(url: url)
@@ -197,17 +201,23 @@ final class Connection {
         guard code == SQLITE_DONE else { throw StorageError.sqlite(code) }
     }
     func blobs(_ sql: String, _ bindings: [Binding] = []) throws -> [Data] {
+        try read(sql, bindings) { Self.blob($0, 0) }
+    }
+    /// Each row's id with its payload.
+    func rows(_ sql: String) throws -> [(id: String, payload: Data)] {
+        try read(sql, []) { (sqlite3_column_text($0, 0).map { String(cString: $0) } ?? "", Self.blob($0, 1)) }
+    }
+    private static func blob(_ stmt: OpaquePointer, _ column: Int32) -> Data {
+        // SQLite also returns nil for a zero-length blob. Keep the row for decoding.
+        sqlite3_column_blob(stmt, column).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(stmt, column))) } ?? Data()
+    }
+    private func read<Row>(_ sql: String, _ bindings: [Binding], _ row: (OpaquePointer) -> Row) throws -> [Row] {
         let stmt = try statement(sql, bindings)
         defer { sqlite3_finalize(stmt) }
-        var rows: [Data] = []
+        var rows: [Row] = []
         var code = sqlite3_step(stmt)
         while code == SQLITE_ROW {
-            if let bytes = sqlite3_column_blob(stmt, 0) {
-                rows.append(Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, 0))))
-            } else {
-                // SQLite also returns nil for a zero-length blob. Keep the row for decoding.
-                rows.append(Data())
-            }
+            rows.append(row(stmt))
             code = sqlite3_step(stmt)
         }
         guard code == SQLITE_DONE else { throw StorageError.sqlite(code) }

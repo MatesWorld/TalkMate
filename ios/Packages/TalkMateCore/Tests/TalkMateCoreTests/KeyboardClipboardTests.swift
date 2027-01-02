@@ -15,6 +15,24 @@ struct KeyboardClipboardTests {
         KeyboardPasteboardSnapshot(changeCount: changeCount, hasStrings: hasStrings, hasURLs: hasURLs, types: types)
     }
 
+    @Test func pasteSetupAllowsOneNewEligibleCopyBeforeTheFirstSilentPaste() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = KeyboardClipboardTracker(defaults: defaults)
+        let keyboard = KeyboardClipboardTracker(defaults: defaults)
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot()))
+        app.beganPasteSetup(changeCount: 1)
+        #expect(!keyboard.pastesWithoutAsking)
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 1)))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 2, types: ["org.nspasteboard.ConcealedType"])))
+        #expect(keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 3)))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 4)))
+        keyboard.recordSilentPaste(changeCount: 3)
+        #expect(keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 4)))
+        #expect(keyboard.shouldPointToAllowPaste(readDuration: 0, refused: true))
+        #expect(!keyboard.mayReadSharedCopy(plainSnapshot(changeCount: 5)))
+    }
+
     @Test func firstPasteRequestNeedsTextFromAnotherApp() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -106,6 +124,29 @@ struct KeyboardClipboardTests {
         // A fast paste from another app proves Allow is set and clears the state.
         tracker.recordSilentPaste(changeCount: 51)
         #expect(!tracker.needsAllowPasteSetting)
+    }
+
+    @Test func pastesWithoutAskingFollowsTheLastPasteFromAnotherApp() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tracker = KeyboardClipboardTracker(defaults: defaults)
+        #expect(!tracker.pastesWithoutAsking)
+
+        // A fast read alone, and TalkMate's own copy, prove nothing.
+        #expect(!tracker.shouldPointToAllowPaste(readDuration: 0.05, refused: false))
+        tracker.markOwnedCopy(changeCount: 1)
+        tracker.recordSilentPaste(changeCount: 1)
+        #expect(!tracker.pastesWithoutAsking)
+
+        tracker.recordSilentPaste(changeCount: 2)
+        #expect(tracker.pastesWithoutAsking)
+
+        // iOS asks again, or refuses: the setting is no longer Allow.
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0.5, refused: false))
+        #expect(!tracker.pastesWithoutAsking)
+        tracker.recordSilentPaste(changeCount: 3)
+        #expect(tracker.shouldPointToAllowPaste(readDuration: 0.05, refused: true))
+        #expect(!tracker.pastesWithoutAsking)
     }
 
     @Test func excludesSecretTypesAndFileURLs() {

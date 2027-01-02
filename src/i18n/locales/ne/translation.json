@@ -113,7 +113,6 @@
       "title": "ट्रान्सक्रिप्सन कपी गर्नुहोस्",
       "notPasted": "यहाँ पेस्ट गर्न सकिएन",
       "copied": "कपी भयो",
-      "copyFailed": "कपी गर्न सकिएन",
       "saveToNotes": "नोटहरूमा सुरक्षित गर्नुहोस्",
       "saveFailed": "सुरक्षित गर्न सकिएन"
     },
@@ -290,9 +289,13 @@
     },
     "today": "आज",
     "yesterday": "हिजो",
-    "searchPlaceholder": "खोज्नुहोस्",
+    "filter": "हालैका वस्तुहरू फिल्टर गर्नुहोस्",
+    "all": "सबै",
+    "dictationFilter": "श्रुतिलेखन",
+    "noClipboard": "अहिलेसम्म केही पनि प्रतिलिपि गरिएको छैन",
+    "searchPlaceholder": "हालैका वस्तुहरू खोज्नुहोस्",
     "results": "नतिजाहरू",
-    "noResults": "मिल्ने ट्रान्सक्रिप्ट छैन",
+    "noResults": "कुनै मिल्दो नतिजा छैन",
     "words": "शब्द",
     "dictations_one": "{{count}} डिक्टेसन",
     "dictations_other": "{{count}} डिक्टेसन",
@@ -301,8 +304,6 @@
     "streak_other": "लगातार {{count}} दिन",
     "streakTitle": "लगातार दिन",
     "best": "उत्कृष्ट {{count}}",
-    "less": "कम",
-    "more": "बढी",
     "moreActions": "थप विकल्पहरू",
     "undoAiEdit": "AI का सम्पादन अन्डू गर्नुहोस्",
     "redoAiEdit": "AI का सम्पादन फेरि लागू गर्नुहोस्",
@@ -459,10 +460,6 @@
           "set": "सर्टकट सेट गर्न सकिएन: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "द्वन्द्व हुन नदिन System Settings → Keyboard → Press Fn/Globe key to → Do Nothing छान्नुहोस्।"
-      },
-      "aiTextCleanupEnglishOnly": "अङ्ग्रेजीमा नभएका डिक्टेसनहरू छोडिन्छन्।",
       "showDockIcon": "Dock मा देखाउनुहोस्",
       "keepRunningOnClose": "बन्द गर्दा पनि चलिरहोस्",
       "automaticUpdates": "स्वचालित अपडेट",
@@ -487,8 +484,7 @@
         "description": "आफ्नो पाठ साझा नगर्ने एपहरूका लागि स्क्रिनसटबाट पनि नामहरू पढ्नुहोस्।"
       },
       "realtimeScreenImage": {
-        "title": "सक्रिय विन्डोको तस्वीर पठाउनुहोस्",
-        "description": "GPT-Realtime-2.1 सँग मात्र।"
+        "title": "सक्रिय विन्डोको तस्वीर पठाउनुहोस्"
       },
       "showTalkmateBar": "TalkMate Bar सधैं देखाउनुहोस्",
       "barPosition": {
@@ -560,8 +556,7 @@
         "keep_playing": "बजिरहन दिने",
         "lower": "आवाज घटाउने",
         "muffle": "आवाज दबाउने",
-        "mute": "म्युट गर्ने",
-        "permission": "स्वर कम गरेर बास कायम राख्न सिस्टम अडियो रेकर्ड गर्ने अनुमति दिनुहोस्। अनुमति नभए TalkMate ले आवाज घटाउँछ।"
+        "mute": "म्युट गर्ने"
       },
       "audioFeedback": {
         "label": "अडियो फिडब्याक"
@@ -597,62 +592,50 @@
         "view": "हेर्नुहोस्",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेलहरू",
           "details": "Cohere Labs का Cohere Transcribe 2 र Cohere Transcribe 2 Nano। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
           "details": "FluidVoice को Fluid Speech Pro, NVIDIA Parakeet TDT 0.6B v3 र Moondream Parakeet Ultra मा आधारित। CC BY 4.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल (macOS)",
           "details": "Alibaba Cloud को Qwen टोलीको Qwen3-ASR 1.7B। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान मोडेल",
           "details": "Reson8 को Rumble 2 Flash, Qwen3-ASR 0.6B को फाइन-ट्युन। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "MiniDictate योगदानकर्ताहरूको MiniDictate 01, “Superwhisper” को “S1-mini” को फाइन-ट्युन, Qwen3-0.6B मा आधारित। S1-mini को नामसम्बन्धी सर्तसहित Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "Superwhisper को S1-mini, Qwen3-0.6B मा आधारित। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "डिभाइसमै चल्ने पाठ सुधार मोडेल",
           "details": "Promethic Labs को Emberon-2, Liquid AI को LFM2.5-350M को डिक्टेसन सुधार फाइन-ट्युन। LFM Open License v1.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "डिभाइसमै चल्ने स्पिच पहिचान इन्जिन (macOS)",
           "details": "प्रतिलिपि अधिकार FluidInference योगदानकर्ताहरू। Apache License 2.0 अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "स्थानीय AI इन्फरेन्स रनटाइम",
           "details": "प्रतिलिपि अधिकार llama.cpp योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "आवाज गतिविधि पत्ता लगाउने मोडेल",
           "details": "प्रतिलिपि अधिकार Silero Team। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "स्थानीय स्पिच पहिचान रनटाइम",
           "details": "प्रतिलिपि अधिकार transcribe.cpp का लेखकहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।"
         },
         "handy": {
           "title": "Handy",
-          "description": "TalkMate ले प्रयोग गर्ने ओपन-सोर्स सफ्टवेयर",
           "details": "प्रतिलिपि अधिकार CJ Pais र योगदानकर्ताहरू। MIT License अन्तर्गत लाइसेन्स प्राप्त।",
           "button": "GitHub मा हेर्नुहोस्"
         },
@@ -710,12 +693,10 @@
         "speechModel": "स्पिच मोडेल",
         "cleanupModel": "पाठ सुधार मोडेल",
         "effort": "प्रयास",
-        "geminiTiming": "लाइभको सीमा १० मिनेट हो।",
         "transcription": "ट्रान्सक्रिप्सन",
         "verbatim": "शब्दशः",
         "smart": "स्मार्ट",
         "delay": "लाइभ पाठको ढिलाइ",
-        "delayTip": "बढी राख्दा शुद्धता बढ्न सक्छ।",
         "minimal": "न्यूनतम",
         "low": "कम",
         "medium": "मध्यम",
@@ -754,7 +735,6 @@
       },
       "retires": "{{day}} मा बन्द हुन्छ। त्यसपछि तपाईं नयाँ मोडेलमा सर्नुहुन्छ।",
       "moreModels": "थप मोडेलहरू",
-      "moreModelsDetails": "उपलब्ध सबै मोडेल हेर्नुहोस्।",
       "pairedCleanup": "जोडिएको कम्प्युटरको API बाट पाठ सुधार गर्न सकिँदैन। स्थानीय मोडेल स्थापना गरिएको छ भने TalkMate ले त्यसलाई प्रयोग गर्छ।",
       "onThisComputer": "यो कम्प्युटरमा",
       "fromYourSubscription": "तपाईंको सदस्यताबाट",
@@ -892,13 +872,18 @@
       "removeDevice": "डिभाइस हटाउनुहोस्",
       "transcribe": "{{device}} का लागि आवाजलाई पाठमा बदल्नुहोस्",
       "copy": "कोड कपी गर्नुहोस्",
-      "scan": "TalkMate → सेटिङहरू → डिभाइसहरू खोल्नुहोस्",
       "add": {
         "show": "कोड देखाउनुहोस्",
         "showHint": "तपाईंको iPhone वा अर्को कम्प्युटरका लागि",
-        "enter": "कोड हाल्नुहोस्",
         "enterHint": "अर्को कम्प्युटरमा देखाइएको",
-        "bothOn": "दुवै डिभाइसमा नेटवर्क पहुँच खुला हुनुपर्छ।"
+        "bothOn": "दुवै डिभाइसमा नेटवर्क पहुँच खुला हुनुपर्छ।",
+        "which": "थप्ने डिभाइस",
+        "phone": "iPhone वा iPad",
+        "computer": "कम्प्युटर",
+        "scan": "आफ्नो iPhone वा iPad को TalkMate मा\n<b>Settings → Devices</b> बाट स्क्यान गर्नुहोस्",
+        "orEnter": "वा हाल्नुहोस्",
+        "type": "अर्को कम्प्युटरमा <b>सेटिङहरू → डिभाइसहरू</b> खोल्नुहोस्,\n<b>डिभाइस थप्नुहोस्</b> छान्नुहोस् र यो कोड हाल्नुहोस्",
+        "enterInstead": "यसको सट्टा कोड हाल्नुहोस्"
       },
       "show": {
         "title": "डिभाइस पेयर गर्नुहोस्",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "लाइसेन्स प्राप्त",
-    "title": "सामुदायिक इजाजतपत्र",
-    "summary": "जुनसुकै आकारका संस्थामा व्यक्तिगत र व्यावसायिक प्रयोग निःशुल्क छ।"
+    "title": "सामुदायिक इजाजतपत्र"
   },
   "windowControls": {
     "minimize": "सानो बनाउनुहोस्",
@@ -1050,7 +1034,7 @@
   },
   "write": {
     "name": "मेरो लागि लेख्नुहोस्",
-    "duringDictation": "बोल्न सुरु गर्नुहोस्, त्यसपछि बोल्दै गर्दा W थिच्नुहोस्।",
+    "duringDictation": "बोल्दै गर्दा थिच्नुहोस्।",
     "switchUnavailable": "W उपलब्ध छैन। डिक्टेसन जारी रहनेछ।",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1048,8 @@
     "send": "लेख्नुहोस्",
     "replace": "बदल्नुहोस्",
     "notice": {
-      "needsModel": "मेरो लागि लेख्नुहोस् लाई निर्देशन मान्ने AI मोडेल चाहिन्छ। सेटिङहरू → AI मोडेलहरू मा पाठ सुधार का लागि एउटा छान्नुहोस्।",
-      "notReady": "पाठ सुधार मोडेल तयार छैन। सेटिङहरू → AI मोडेलहरू मा जाँच्नुहोस्।",
+      "needsModel": "सेटिङमा सदस्यता जोड्नुहोस् वा API कुञ्जी थप्नुहोस्।",
+      "notReady": "तपाईंको एआई सेवा तयार छैन। फेरि प्रयास गर्नुहोस्।",
       "failed": "यो भएन। फेरि प्रयास गर्नुहोस्।",
       "unclear": "जवाफ स्पष्ट थिएन, त्यसैले केही बदलिएन। फेरि प्रयास गर्नुहोस्।",
       "notHeard": "केही सुनिएन। हटकी थिच्नुहोस् र फेरि प्रयास गर्नुहोस्।",
@@ -1080,8 +1064,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "मेरो लागि लेख्नुहोस् मा स्क्रिनको पाठ",
-        "description": "मेरो लागि लेख्नुहोस् लाई विन्डोको पाठ पढ्न दिनुहोस्, ताकि जवाफ कुराकानीसँग मिलोस्।"
+        "title": "“मेरो लागि लेख्नुहोस्” लाई स्क्रिन पढ्न दिनुहोस्"
       }
     }
   }

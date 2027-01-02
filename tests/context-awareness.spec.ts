@@ -41,6 +41,8 @@ async function openPrivacy(
       ${reactBoot}
       const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
       useSettingsStore.setState({ isLoading: false, settings: ${saved} });
+      const { useAiModelsStore } = await import('/src/stores/aiModelsStore.ts');
+      window.contextTest.setCloud = cloud => useAiModelsStore.setState({ status: { linked: null, models: [], can_write: true, cloud } });
       const { SettingsModal } = await import('/src/components/settings/SettingsModal.tsx');
       const Harness = () => {
         const [category, setCategory] = React.useState('privacy');
@@ -97,6 +99,46 @@ for (const platform of ["macos", "windows"]) {
     ]);
   });
 }
+
+test("Send active window picture shows only with GPT-Realtime-2.1", async ({
+  page,
+}) => {
+  await openPrivacy(page, "windows");
+  const picture = page.getByRole("switch", {
+    name: "Send active window picture",
+  });
+  const choose = (cloud: object) =>
+    page.evaluate(
+      (cloud) => (window as any).contextTest.setCloud(cloud),
+      cloud,
+    );
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  const option = page.getByRole("option", { name: /active window picture/ });
+  await expect(picture).toHaveCount(0);
+  await choose({ speech: "openai_api", openai_realtime: false });
+  await expect(picture).toHaveCount(0);
+  await expect(
+    page.getByText("Let Write for me read the screen"),
+  ).toBeVisible();
+  await search.fill("window picture");
+  await expect(option).toHaveCount(0);
+  await choose({ speech: "gemini_api", openai_realtime: true });
+  await expect(option).toHaveCount(0);
+
+  await choose({ speech: "openai_api", openai_realtime: true });
+  await expect(option).toBeVisible();
+  await search.fill("");
+  await expect(picture).not.toBeChecked();
+  await picture.click();
+  await expect(picture).toBeChecked();
+  expect(await sent(page, "change_realtime_screen_image_setting")).toEqual([
+    { enabled: true },
+  ]);
+
+  // It goes with Context awareness too.
+  await page.getByRole("switch", { name: "Context awareness" }).click();
+  await expect(picture).toHaveCount(0);
+});
 
 test("macOS saves the choice before the asynchronous permission request", async ({
   page,
@@ -224,7 +266,6 @@ for (const platform of ["macos", "windows"]) {
       "Push to talk",
       "Hands-free",
       "Draw",
-      "Write for me",
       "Cancel",
       "Stop phrase",
       "Show or hide TalkMate Bar",

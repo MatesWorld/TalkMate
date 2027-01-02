@@ -96,3 +96,29 @@ select:focus-visible {
     transition: none;
   }
 }
+
+/* The toast for a copy: bottom centre (see CopyToaster). */
+.copy-toasts {
+  position: fixed;
+  inset: auto auto 45px 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  translate: -50% 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+}
+/* One takes the other's place. */
+.copy-toasts > ol {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.copy-toasts > ol > * {
+  grid-area: 1 / 1;
+}

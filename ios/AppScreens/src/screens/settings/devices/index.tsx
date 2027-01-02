@@ -13,6 +13,7 @@ import {
   Screen,
   SettingsCard,
   SmallSecondaryButton,
+  useToast,
 } from '../../../ui';
 import { confirm, useDevice, useWhenActive } from '../shared';
 import { Column, Footnote, useChange } from '../parts';
@@ -22,6 +23,7 @@ import { deviceKinds, pairingProblem, statusLine } from './words';
 export function Devices() {
   const bridge = useBridge();
   const nav = useNav<SettingsRoutes>();
+  const toast = useToast();
   const devices = useSnapshot('devices.get', { changed: 'devices.changed' });
   const { hello, device, canScan } = useDevice();
   const [adding, setAdding] = useState(false);
@@ -43,6 +45,7 @@ export function Devices() {
       setProblem(message);
       if (message) AccessibilityInfo.announceForAccessibility(message);
       if (answer.outcome === 'paired' || answer.outcome === 'syncOnly') setAdding(false);
+      if (answer.outcome === 'paired') toast(`Paired with ${answer.name ?? 'your computer'}`);
       if (answer.outcome !== 'cancelled') setDigits('');
     } catch {
       setProblem('Couldn’t connect. Try again.');
@@ -184,12 +187,7 @@ export function DeviceDetails({ id }: SettingsRoutes['device']) {
               onChange={(on) => change(bridge.call('devices.setKind', { id: computer.id, kind: 'transcription', on }))}
             />
             {computer.transcription && !removed && (
-              <NavRow
-                icon="laptop"
-                title="Computer settings"
-                value={computer.name}
-                onPress={() => nav.open('computer')}
-              />
+              <NavRow icon="laptop" title="Computer settings" onPress={() => nav.open('computer')} />
             )}
           </SettingsCard>
         )}

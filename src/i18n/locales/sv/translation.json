@@ -113,7 +113,6 @@
       "title": "Kopiera transkription",
       "notPasted": "Kunde inte klistra in här",
       "copied": "Kopierat",
-      "copyFailed": "Kunde inte kopiera",
       "saveToNotes": "Spara i Anteckningar",
       "saveFailed": "Kunde inte spara"
     },
@@ -290,9 +289,13 @@
     },
     "today": "I dag",
     "yesterday": "I går",
-    "searchPlaceholder": "Sök",
+    "filter": "Filtrera senaste",
+    "all": "Alla",
+    "dictationFilter": "Dikteringar",
+    "noClipboard": "Inget kopierat ännu",
+    "searchPlaceholder": "Sök bland senaste",
     "results": "Resultat",
-    "noResults": "Inga matchande transkriptioner",
+    "noResults": "Inga träffar",
     "words": "ord",
     "dictations_one": "1 diktering",
     "dictations_other": "{{count}} dikteringar",
@@ -301,8 +304,6 @@
     "streak_other": "{{count}} dagar i rad",
     "streakTitle": "Dagar i rad",
     "best": "Bäst: {{count}}",
-    "less": "Mindre",
-    "more": "Mer",
     "moreActions": "Fler alternativ",
     "undoAiEdit": "Ångra AI-ändringar",
     "redoAiEdit": "Gör om AI-ändringar",
@@ -459,10 +460,6 @@
           "set": "Misslyckades med att ställa in kortkommando: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Undvik konflikter genom att välja Systeminställningar → Tangentbord → Tryck på Fn-/globtangenten för att → Gör ingenting."
-      },
-      "aiTextCleanupEnglishOnly": "Hoppar över dikteringar som inte är på engelska.",
       "showDockIcon": "Visa i Dock",
       "keepRunningOnClose": "Fortsätt köra efter stängning",
       "automaticUpdates": "Automatiska uppdateringar",
@@ -487,8 +484,7 @@
         "description": "Läs även namn från en skärmbild, för appar som inte delar sin text."
       },
       "realtimeScreenImage": {
-        "title": "Skicka bild av aktivt fönster",
-        "description": "Endast med GPT-Realtime-2.1."
+        "title": "Skicka bild av aktivt fönster"
       },
       "showTalkmateBar": "Visa alltid TalkMate Bar",
       "barPosition": {
@@ -560,8 +556,7 @@
         "keep_playing": "Fortsätt spela",
         "lower": "Sänk volymen",
         "muffle": "Dämpa diskanten",
-        "mute": "Stäng av ljudet",
-        "permission": "Tillåt inspelning av systemljud för att dämpa sången och behålla basen. Utan åtkomst sänker TalkMate volymen."
+        "mute": "Stäng av ljudet"
       },
       "audioFeedback": {
         "label": "Ljudåterkoppling"
@@ -597,62 +592,50 @@
         "view": "Visa",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modeller för taligenkänning på enheten",
           "details": "Cohere Transcribe 2 och Cohere Transcribe 2 Nano från Cohere Labs. Licensierade under Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Modell för taligenkänning på enheten",
           "details": "Fluid Speech Pro från FluidVoice, byggd på NVIDIA Parakeet TDT 0.6B v3 och Moondream Parakeet Ultra. Licensierad under CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Modell för taligenkänning på enheten (macOS)",
           "details": "Qwen3-ASR 1.7B från Qwen-teamet på Alibaba Cloud. Licensierad under Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Modell för taligenkänning på enheten",
           "details": "Rumble 2 Flash från Reson8, en finjustering av Qwen3-ASR 0.6B. Licensierad under Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Modell för texträttning på enheten",
           "details": "MiniDictate 01 från MiniDictate-bidragsgivarna, en finjustering av ”S1-mini” från ”Superwhisper”, baserad på Qwen3-0.6B. Licensierad under Apache License 2.0 med S1-minis namnvillkor."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Modell för texträttning på enheten",
           "details": "S1-mini från Superwhisper, baserad på Qwen3-0.6B. Licensierad under Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Modell för texträttning på enheten",
           "details": "Emberon-2 från Promethic Labs, en finjustering av LFM2.5-350M från Liquid AI för rättning av dikteringar. Licensierad under LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Motor för taligenkänning på enheten (macOS)",
           "details": "Copyright FluidInference-bidragsgivarna. Licensierad under Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Körmiljö för lokal AI-inferens",
           "details": "Copyright llama.cpp-bidragsgivarna. Licensierad under MIT-licensen."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modell för röstaktivitetsdetektering",
           "details": "Copyright Silero Team. Licensierad under MIT-licensen."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Körmiljö för lokal taligenkänning",
           "details": "Copyright transcribe.cpp-upphovspersonerna. Licensierad under MIT-licensen."
         },
         "handy": {
           "title": "Handy",
-          "description": "Programvara med öppen källkod som TalkMate använder",
           "details": "Copyright CJ Pais och bidragsgivare. Licensierad under MIT-licensen.",
           "button": "Visa på GitHub"
         },
@@ -710,12 +693,10 @@
         "speechModel": "Talmodell",
         "cleanupModel": "Rättningsmodell",
         "effort": "Ansträngning",
-        "geminiTiming": "Live är begränsat till 10 minuter.",
         "transcription": "Transkribering",
         "verbatim": "Ordagrant",
         "smart": "Smart",
         "delay": "Fördröjning för livetext",
-        "delayTip": "Högre kan ge bättre noggrannhet.",
         "minimal": "Minimal",
         "low": "Låg",
         "medium": "Medel",
@@ -754,7 +735,6 @@
       },
       "retires": "Tas bort den {{day}}. Då flyttas du till en nyare modell.",
       "moreModels": "Fler modeller",
-      "moreModelsDetails": "Utforska alla tillgängliga modeller.",
       "pairedCleanup": "Rensning via den parkopplade datorns API är inte tillgänglig. TalkMate använder en lokal modell om en sådan är installerad.",
       "onThisComputer": "På den här datorn",
       "fromYourSubscription": "Från din prenumeration",
@@ -892,13 +872,18 @@
       "removeDevice": "Ta bort enhet",
       "transcribe": "Transkribera för {{device}}",
       "copy": "Kopiera kod",
-      "scan": "Öppna TalkMate → Inställningar → Enheter",
       "add": {
         "show": "Visa en kod",
         "showHint": "För din iPhone eller en annan dator",
-        "enter": "Ange en kod",
         "enterHint": "Visas på en annan dator",
-        "bothOn": "Nätverksåtkomst måste vara på för båda enheterna."
+        "bothOn": "Nätverksåtkomst måste vara på för båda enheterna.",
+        "which": "Enhet att lägga till",
+        "phone": "iPhone eller iPad",
+        "computer": "Dator",
+        "scan": "Skanna från <b>Settings → Devices</b>\ni TalkMate på din iPhone eller iPad",
+        "orEnter": "eller ange",
+        "type": "Öppna <b>Inställningar → Enheter</b> på den andra datorn,\nvälj <b>Lägg till enhet</b> och ange den här koden",
+        "enterInstead": "Ange en kod i stället"
       },
       "show": {
         "title": "Parkoppla en enhet",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "Licensierad",
-    "title": "Gemenskapslicens",
-    "summary": "Gratis för privat och yrkesmässigt bruk i organisationer av alla storlekar."
+    "title": "Gemenskapslicens"
   },
   "windowControls": {
     "minimize": "Minimera",
@@ -1050,7 +1034,7 @@
   },
   "write": {
     "name": "Skriv åt mig",
-    "duringDictation": "Börja prata och tryck sedan på W medan du dikterar.",
+    "duringDictation": "Tryck medan du dikterar.",
     "switchUnavailable": "W är inte tillgängligt. Dikteringen fortsätter.",
     "quoted": "”{{text}}”",
     "placeholder": {
@@ -1064,8 +1048,8 @@
     "send": "Skriv",
     "replace": "Ersätt",
     "notice": {
-      "needsModel": "Skriv åt mig behöver en AI-modell som följer instruktioner. Välj en för Rättning i Inställningar → AI-modeller.",
-      "notReady": "Rättningsmodellen är inte redo. Kontrollera den i Inställningar → AI-modeller.",
+      "needsModel": "Anslut ett abonnemang eller lägg till en API-nyckel i Inställningar.",
+      "notReady": "Din AI-leverantör är inte redo. Försök igen.",
       "failed": "Det fungerade inte. Försök igen.",
       "unclear": "Svaret var otydligt, så inget ändrades. Försök igen.",
       "notHeard": "Det gick inte att höra. Tryck på kortkommandot och försök igen.",
@@ -1080,8 +1064,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Skärmtext i Skriv åt mig",
-        "description": "Låt Skriv åt mig läsa texten i fönstret, så att svaren passar samtalet."
+        "title": "Låt Skriv åt mig läsa skärmen"
       }
     }
   }

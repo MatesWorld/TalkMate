@@ -121,7 +121,6 @@
       "title": "نسخ النص",
       "notPasted": "تعذّر اللصق هنا",
       "copied": "تم النسخ",
-      "copyFailed": "تعذّر النسخ",
       "saveToNotes": "حفظ في الملاحظات",
       "saveFailed": "تعذّر الحفظ"
     },
@@ -318,9 +317,13 @@
     },
     "today": "اليوم",
     "yesterday": "أمس",
-    "searchPlaceholder": "ابحث في الإملاءات",
+    "filter": "تصفية العناصر الأخيرة",
+    "all": "الكل",
+    "dictationFilter": "الإملاءات",
+    "noClipboard": "لم يتم نسخ أي شيء بعد",
+    "searchPlaceholder": "البحث في العناصر الأخيرة",
     "results": "النتائج",
-    "noResults": "لا إملاءات مطابقة",
+    "noResults": "لا توجد نتائج مطابقة",
     "words": "كلمات",
     "dictations_zero": "لا إملاءات",
     "dictations_one": "إملاء واحد",
@@ -337,8 +340,6 @@
     "streak_other": "{{count}} يوم متتالٍ",
     "streakTitle": "الأيام المتتالية",
     "best": "الأفضل {{count}}",
-    "less": "أقل",
-    "more": "أكثر",
     "moreActions": "خيارات إضافية",
     "undoAiEdit": "التراجع عن تعديلات الذكاء الاصطناعي",
     "redoAiEdit": "إعادة تعديلات الذكاء الاصطناعي",
@@ -495,10 +496,6 @@
           "set": "فشل تعيين الاختصار: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "لتجنّب التعارض، اختر في إعدادات النظام ← لوحة المفاتيح ← «اضغط على مفتاح fn/الكرة الأرضية لـ» ← «عدم إجراء أي شيء»."
-      },
-      "aiTextCleanupEnglishOnly": "يتم تخطي الإملاءات غير المكتوبة بالإنجليزية.",
       "showDockIcon": "إظهار في Dock",
       "keepRunningOnClose": "متابعة العمل بعد الإغلاق",
       "automaticUpdates": "التحديثات التلقائية",
@@ -523,8 +520,7 @@
         "description": "اقرأ الأسماء أيضًا من لقطة شاشة، للتطبيقات التي لا تشارك نصها."
       },
       "realtimeScreenImage": {
-        "title": "إرسال صورة النافذة النشطة",
-        "description": "مع GPT-Realtime-2.1 فقط."
+        "title": "إرسال صورة النافذة النشطة"
       },
       "showTalkmateBar": "إظهار شريط TalkMate دائمًا",
       "barPosition": {
@@ -596,8 +592,7 @@
         "keep_playing": "متابعة التشغيل",
         "lower": "خفض الصوت",
         "muffle": "تخفيف الحدة",
-        "mute": "كتم الصوت",
-        "permission": "اسمح بتسجيل صوت النظام لتخفيف الغناء وإبقاء الجهير. من دون إذن، يخفض TalkMate مستوى الصوت."
+        "mute": "كتم الصوت"
       },
       "audioFeedback": {
         "label": "تنبيهات صوتية"
@@ -633,62 +628,50 @@
         "view": "عرض",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "نماذج للتعرّف على الكلام تعمل على الجهاز",
           "details": "Cohere Transcribe 2 و Cohere Transcribe 2 Nano من Cohere Labs. مرخّص بموجب Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
           "details": "Fluid Speech Pro من FluidVoice، مبني على NVIDIA Parakeet TDT 0.6B v3 و Moondream Parakeet Ultra. مرخّص بموجب CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز (macOS)",
           "details": "Qwen3-ASR 1.7B من فريق Qwen في Alibaba Cloud. مرخّص بموجب Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "نموذج للتعرّف على الكلام يعمل على الجهاز",
           "details": "Rumble 2 Flash من Reson8، نسخة مضبوطة من Qwen3-ASR 0.6B. مرخّص بموجب Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "MiniDictate 01 من مساهمي MiniDictate، نسخة مضبوطة من «S1-mini» من «Superwhisper»، مبنية على Qwen3-0.6B. مرخّص بموجب Apache License 2.0 مع شرط التسمية الخاص بـ S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "S1-mini من Superwhisper، مبني على Qwen3-0.6B. مرخّص بموجب Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "نموذج لتنقيح النص يعمل على الجهاز",
           "details": "Emberon-2 من Promethic Labs، نسخة مضبوطة لتنقيح الإملاء من LFM2.5-350M من Liquid AI. مرخّص بموجب LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "محرّك للتعرّف على الكلام يعمل على الجهاز (macOS)",
           "details": "حقوق النشر لمساهمي FluidInference. مرخّص بموجب Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "بيئة تشغيل محلية لاستدلال الذكاء الاصطناعي",
           "details": "حقوق النشر لمساهمي llama.cpp. مرخّص بموجب MIT License."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "نموذج لرصد النشاط الصوتي",
           "details": "حقوق النشر لـ Silero Team. مرخّص بموجب MIT License."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "بيئة تشغيل محلية للتعرّف على الكلام",
           "details": "حقوق النشر لمؤلفي transcribe.cpp. مرخّص بموجب MIT License."
         },
         "handy": {
           "title": "Handy",
-          "description": "برنامج مفتوح المصدر يستخدمه TalkMate",
           "details": "حقوق النشر لـ CJ Pais والمساهمين. مرخّص بموجب MIT License.",
           "button": "عرض على GitHub"
         },
@@ -746,12 +729,10 @@
         "speechModel": "نموذج الكلام",
         "cleanupModel": "نموذج التنقيح",
         "effort": "الجهد",
-        "geminiTiming": "يقتصر الوضع المباشر على 10 دقائق.",
         "transcription": "النسخ",
         "verbatim": "حرفي",
         "smart": "ذكي",
         "delay": "تأخير النص المباشر",
-        "delayTip": "القيمة الأعلى قد تحسّن الدقة.",
         "minimal": "أدنى",
         "low": "منخفض",
         "medium": "متوسط",
@@ -790,7 +771,6 @@
       },
       "retires": "يتوقف في {{day}}. بعدها تنتقل إلى نموذج أحدث.",
       "moreModels": "نماذج أخرى",
-      "moreModelsDetails": "استكشف كل النماذج المتاحة.",
       "pairedCleanup": "تنقيح النص عبر واجهة API للكمبيوتر المقترن غير متاح. يستخدم TalkMate نموذجًا محليًا إذا كان مثبتًا.",
       "onThisComputer": "على هذا الحاسوب",
       "fromYourSubscription": "من اشتراكك",
@@ -932,13 +912,18 @@
       "removeDevice": "إزالة الجهاز",
       "transcribe": "نسخ الكلام لجهاز {{device}}",
       "copy": "نسخ الرمز",
-      "scan": "افتح TalkMate ← الإعدادات ← الأجهزة",
       "add": {
         "show": "عرض رمز",
         "showHint": "لهاتف iPhone أو لحاسوب آخر",
-        "enter": "إدخال رمز",
         "enterHint": "معروض على حاسوب آخر",
-        "bothOn": "يجب تشغيل الوصول عبر الشبكة على الجهازين."
+        "bothOn": "يجب تشغيل الوصول عبر الشبكة على الجهازين.",
+        "which": "الجهاز المراد إضافته",
+        "phone": "iPhone أو iPad",
+        "computer": "حاسوب",
+        "scan": "امسح الرمز من <b>Settings → Devices</b>\nفي TalkMate على iPhone أو iPad",
+        "orEnter": "أو أدخل",
+        "type": "على الحاسوب الآخر، افتح <b>الإعدادات ← الأجهزة</b>،\nواختر <b>إضافة جهاز</b> وأدخل هذا الرمز",
+        "enterInstead": "إدخال رمز بدلًا من ذلك"
       },
       "show": {
         "title": "إقران جهاز",
@@ -1087,8 +1072,7 @@
   },
   "licence": {
     "licensed": "مرخّص",
-    "title": "ترخيص المجتمع",
-    "summary": "مجاني للاستخدام الشخصي والمهني في المؤسسات من أي حجم."
+    "title": "ترخيص المجتمع"
   },
   "windowControls": {
     "minimize": "تصغير",
@@ -1098,7 +1082,7 @@
   },
   "write": {
     "name": "اكتب عني",
-    "duringDictation": "ابدأ الكلام، ثم اضغط على W أثناء الإملاء.",
+    "duringDictation": "اضغط أثناء الإملاء.",
     "switchUnavailable": "مفتاح W غير متاح. سيستمر الإملاء.",
     "quoted": "”{{text}}“",
     "placeholder": {
@@ -1112,8 +1096,8 @@
     "send": "اكتب",
     "replace": "استبدال",
     "notice": {
-      "needsModel": "تحتاج ميزة «اكتب عني» إلى نموذج ذكاء اصطناعي يتبع التعليمات. اختر نموذجًا لـ«التنقيح» في الإعدادات ← نماذج الذكاء الاصطناعي.",
-      "notReady": "نموذج «التنقيح» غير جاهز. تحقق منه في الإعدادات ← نماذج الذكاء الاصطناعي.",
+      "needsModel": "اربط اشتراكًا أو أضف مفتاح API في الإعدادات.",
+      "notReady": "خدمة الذكاء الاصطناعي غير جاهزة. حاول مرة أخرى.",
       "failed": "لم ينجح ذلك. حاول مرة أخرى.",
       "unclear": "لم يكن الرد واضحًا، لذلك لم يتغير شيء. حاول مرة أخرى.",
       "notHeard": "لم يُسمع شيء. اضغط اختصار لوحة المفاتيح وحاول مرة أخرى.",
@@ -1128,8 +1112,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "نص الشاشة في «اكتب عني»",
-        "description": "اسمح لميزة «اكتب عني» بقراءة النص في النافذة، لتناسب الردود المحادثة."
+        "title": "السماح لميزة «اكتب عني» بقراءة الشاشة"
       }
     }
   }

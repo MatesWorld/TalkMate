@@ -166,7 +166,7 @@ public enum Wire {
 
     // MARK: deletes
 
-    public enum DeleteKind: String, Value { case dictation, note, word, shortcut, model }
+    public enum DeleteKind: String, Value { case dictation, clipboard, note, word, shortcut, model }
 
     public struct DeleteKey: Value {
         public var kind: DeleteKind
@@ -234,15 +234,19 @@ public enum Wire {
 
     // MARK: history
 
+    public enum RecentKind: String, Value { case dictation, clipboard }
+
     public struct HistoryEntry: Value {
+        public var kind: RecentKind
         public var id: String
         public var createdAt: Date
         public var rawText: String
         public var finalText: String
-        public var outcome: String
+        @Null public var outcome: String?
         public var hasTranscript: Bool
         public var hasAIEdit: Bool
-        public init(id: String, createdAt: Date, rawText: String, finalText: String, outcome: String, hasTranscript: Bool, hasAIEdit: Bool) {
+        public init(kind: RecentKind, id: String, createdAt: Date, rawText: String, finalText: String, outcome: String?, hasTranscript: Bool, hasAIEdit: Bool) {
+            self.kind = kind
             (self.id, self.createdAt, self.rawText, self.finalText) = (id, createdAt, rawText, finalText)
             (self.outcome, self.hasTranscript, self.hasAIEdit) = (outcome, hasTranscript, hasAIEdit)
         }
@@ -547,8 +551,10 @@ public enum Wire {
         public var cleanupModels: [String: String]
         public var usesSmart: Bool
         public var usesRealtime: Bool
+        @Null public var writing: APIProvider?
         public init(speech: APIProvider?, live: Bool, geminiMode: GeminiMode, openaiRealtime: Bool, cleanup: APIProvider?,
-                    cleanupModels: [String: String], usesSmart: Bool, usesRealtime: Bool) {
+                    cleanupModels: [String: String], usesSmart: Bool, usesRealtime: Bool, writing: APIProvider? = nil) {
+            self.writing = writing
             (self.speech, self.live, self.geminiMode, self.openaiRealtime) = (speech, live, geminiMode, openaiRealtime)
             (self.cleanup, self.cleanupModels, self.usesSmart, self.usesRealtime) = (cleanup, cleanupModels, usesSmart, usesRealtime)
         }
@@ -645,8 +651,7 @@ public enum Wire {
 
     public struct AdaptiveTouch: Value {
         public var on: Bool
-        public var status: String
-        public init(on: Bool, status: String) { (self.on, self.status) = (on, status) }
+        public init(on: Bool) { self.on = on }
     }
 
     public enum WholeLineState: String, Value { case unsupported, notDownloaded, downloading, preparing, ready, failed }
@@ -667,14 +672,15 @@ public enum Wire {
     public struct Keyboard: Value {
         public var ready: Bool
         public var setUp: Bool
+        public var pastesWithoutAsking: Bool
         public var groups: [KeyboardGroup]
         public var hapticStrength: String
         public var hapticStrengthOptions: [Option]
         public var adaptiveTouch: AdaptiveTouch
         public var wholeLine: WholeLine
-        public init(ready: Bool, setUp: Bool, groups: [KeyboardGroup], hapticStrength: String, hapticStrengthOptions: [Option],
-                    adaptiveTouch: AdaptiveTouch, wholeLine: WholeLine) {
-            (self.ready, self.setUp, self.groups) = (ready, setUp, groups)
+        public init(ready: Bool, setUp: Bool, pastesWithoutAsking: Bool, groups: [KeyboardGroup], hapticStrength: String,
+                    hapticStrengthOptions: [Option], adaptiveTouch: AdaptiveTouch, wholeLine: WholeLine) {
+            (self.ready, self.setUp, self.pastesWithoutAsking, self.groups) = (ready, setUp, pastesWithoutAsking, groups)
             (self.hapticStrength, self.hapticStrengthOptions) = (hapticStrength, hapticStrengthOptions)
             (self.adaptiveTouch, self.wholeLine) = (adaptiveTouch, wholeLine)
         }

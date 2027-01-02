@@ -228,10 +228,14 @@ impl VocabularyMasker {
 /// The vocabulary terms actually present in `text`: trimmed, de-duplicated
 /// case-insensitively (first entry wins), in vocabulary order.
 pub fn relevant_vocabulary(text: &str, vocabulary: &[String]) -> Vec<String> {
+    // Letter by letter, as `chars_eq_ignore_case` compares.
+    let lower = |text: &str| -> String { text.chars().flat_map(char::to_lowercase).collect() };
+    let heard = lower(text);
     let mut relevant: Vec<String> = Vec::new();
     for term in vocabulary {
         let term = term.trim();
-        if term.is_empty() {
+        // Most saved terms are nowhere in the text, so they stop here.
+        if term.is_empty() || !heard.contains(&lower(term)) {
             continue;
         }
         let duplicate = relevant
@@ -689,5 +693,16 @@ mod tests {
             &vocab(&[" TalkMate ", "talkmate", "absent"]),
         );
         assert_eq!(relevant, vec!["TalkMate".to_string()]);
+    }
+
+    #[test]
+    fn relevant_vocabulary_finds_letters_that_lowercase_unusually() {
+        let terms = vocab(&["İzmir", "STRAẞE", "ΣΑ", "नम्र", "👍", "ΟΔΟΣ"]);
+        // "ς" is not a "Σ" to the token scan, so "ΟΔΟΣ" is not here.
+        assert_eq!(
+            relevant_vocabulary("İZMIR straße σα नम्र 👍 οδος", &terms),
+            terms[..5]
+        );
+        assert!(relevant_vocabulary("izmir strasse", &terms).is_empty());
     }
 }

@@ -1,4 +1,4 @@
-// Settings › API keys: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
+// Settings › Your AI: adds and removes the user's own keys for OpenAI, Gemini and Claude, and
 // says what uses each (`APIKeysView.swift`). A key is typed, pasted and checked on the app's own
 // page, in Swift: these pages learn only that a provider has one. A build that offers it also
 // connects and disconnects the user's ChatGPT plan here, signed in to on a Swift sheet.
@@ -118,7 +118,7 @@ export function APIKeys() {
             ) : null}
           </View>
         ) : null}
-        <SettingsCard title="Keys">
+        <SettingsCard title="API keys">
           {providers.map((provider) => {
             const use = saved.includes(provider.id) ? keyUse(choice, provider.id) : null;
             return (

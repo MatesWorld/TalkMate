@@ -2,7 +2,7 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { palette, readableWidth } from '../../theme';
-import { UndoBanner } from '../../ui';
+import { Toast, UndoBanner } from '../../ui';
 
 const none: never[] = [];
 const nothing = () => null;
@@ -43,6 +43,7 @@ export function ListScreen({
       />
       <View style={[styles.banner, { bottom: insets.bottom }]} pointerEvents="box-none">
         <UndoBanner />
+        <Toast />
       </View>
     </View>
   );

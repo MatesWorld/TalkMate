@@ -154,6 +154,13 @@ final class TypedKeyboard {
         return touch
     }
 
+    /// The panel a held key opens, once it is there. `resting` is what the keys show without it.
+    static func popup(on keys: TypingKeyboardView, over resting: [UIView]) async throws -> UIView {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while keys.subviews == resting && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(keys.subviews.first { !resting.contains($0) })
+    }
+
     func tap(_ point: CGPoint) {
         let touch = press(point)
         keys.touchesEnded([touch], with: nil)
@@ -363,8 +370,7 @@ struct KeyboardResponsivenessTests {
         let resting = keys.subviews
         let touch = keyboard.press(keyboard.centre("a"))
         #expect(keys.subviews == resting)
-        try await Task.sleep(for: .milliseconds(550))
-        let popup = try #require(keys.subviews.first { !resting.contains($0) })
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
         let labels = popup.subviews.compactMap { $0 as? UILabel }
         let alternate = try #require(labels.first { $0.text == "á" })
         touch.point = keys.convert(alternate.center, from: popup)
@@ -1038,8 +1044,10 @@ struct KeyboardDismissalTests {
         #expect(try !acceptsSwipe(keyboard, x: width / 2))
 
         let options = try #require(input.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        let buttonFrame = options.convert(options.bounds, to: input)
         options.sendActions(for: .touchUpInside)
         #expect(try acceptsSwipe(keyboard, x: width / 2))
+        #expect(options.convert(options.bounds, to: input) == buttonFrame)
         #expect(try !acceptsSwipe(keyboard, x: 35))
         #expect(try !acceptsSwipe(keyboard, x: width - 35))
         #expect(try !acceptsSwipe(keyboard, x: 95, y: KeyboardBarView.height - 1))
@@ -1699,6 +1707,35 @@ struct LivePreviewMarkedTextTests {
 @MainActor
 struct KeyboardWritingTests {
     @Test(arguments: [false, true])
+    func optionsShowOnlyAvailableTools(connected: Bool) async throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: 393, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        var checked = false
+        bar.canWrite = {
+            checked = true
+            return connected
+        }
+        options.sendActions(for: .touchUpInside)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !checked && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(checked)
+        keyboard.layoutIfNeeded()
+        let menu = try #require(keyboard.subviews.compactMap { $0 as? KeyboardDropdown }.first)
+        func buttons(_ view: UIView) -> [String] {
+            if let button = view as? UIButton { return [button.accessibilityLabel ?? ""] }
+            return view.subviews.flatMap { buttons($0) }
+        }
+        let names = buttons(menu)
+        #expect(names == ["Recents", "Shortcuts"] + (connected ? ["Polish", "Translate", "Rewrite"] : []))
+        let item = keyboard.hitTest(CGPoint(x: 95, y: 181), with: nil) as? UIButton
+        #expect(item?.accessibilityLabel == (connected ? "Polish" : nil))
+    }
+
+    @Test(arguments: [false, true])
     func digitsComeBeforeAllExistingVariants(shifted: Bool) {
         let plain = TypingKeyboardView.rows(for: .init(shifted: shifted))
         let held = TypingKeyboardView.rows(for: .init(shifted: shifted, holdForNumbers: true))
@@ -1706,7 +1743,8 @@ struct KeyboardWritingTests {
         #expect(held.map { $0.map(\.kind) } == plain.map { $0.map(\.kind) })
         for (index, digit) in "1234567890".enumerated() {
             #expect(held[0][index].secondary == String(digit))
-            #expect(held[0][index].alternates == [String(digit)] + plain[0][index].alternates)
+            let letter = plain[0][index]
+            #expect(held[0][index].alternates == [String(digit)] + (letter.alternates.isEmpty ? [letter.label] : letter.alternates))
         }
         #expect(held.dropFirst().joined().allSatisfy { $0.secondary == nil })
     }
@@ -1727,8 +1765,7 @@ struct KeyboardWritingTests {
         let resting = keys.subviews
         for slide in [false, true] {
             let touch = keyboard.press(keyboard.centre("o"))
-            try await Task.sleep(for: .milliseconds(550))
-            let popup = try #require(keys.subviews.first { !resting.contains($0) })
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
             let labels = popup.subviews.compactMap { $0 as? UILabel }
             if slide {
                 let accent = try #require(labels.first { $0.text == "ó" })
@@ -1738,6 +1775,130 @@ struct KeyboardWritingTests {
             keys.touchesEnded([touch], with: nil)
         }
         #expect(keyboard.field.text == "we 9ó")
+    }
+
+    @Test func heldAlternativesFloatAboveTheKeyWithTheLetterBesideItsDigit() async throws {
+        let keyboard = try TypedKeyboard("we ", holdForNumbers: true)
+        let keys = keyboard.keys
+        let resting = keys.subviews
+        let centre = keyboard.centre("i")
+        let touch = keyboard.press(centre)
+        let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+        let key = try #require(resting.first { $0.frame.contains(centre) && $0.frame.width < keys.bounds.width / 2 })
+        #expect(popup.frame.maxY <= key.frame.maxY && popup.frame.maxY < centre.y)
+        #expect(popup.frame.minX >= 0 && popup.frame.maxX <= keys.bounds.width + 0.5)
+        #expect(popup.frame.minY >= -keys.popupHeadroom)
+        let labels = popup.subviews.compactMap { $0 as? UILabel }.sorted { $0.frame.minX < $1.frame.minX }
+        #expect(labels.compactMap(\.text) == ["į", "ı", "ī", "ĩ", "ï", "í", "ì", "i", "8", "î", "ǐ"])
+        let digit = try #require(labels.first { $0.text == "8" })
+        #expect(abs(keys.convert(digit.center, from: popup).x - centre.x) < digit.frame.width / 2)
+        keys.touchesEnded([touch], with: nil)
+        #expect(keyboard.field.text == "we 8")
+    }
+
+    /// Holds `letter` on a keyboard of this size, `from` its centre (-1 is the key's left edge and 1
+    /// its right), moves the finger by each offset, and lifts it. Gives every alternative highlighted
+    /// on the way, in order, and checks that the last one is typed. Then holds it again and checks
+    /// that the finger can go to each one once it has moved sideways, back through all of them, and
+    /// home to the first.
+    private func held(_ letter: Character, family: KeyboardFamily, screen: CGSize, iOS26: Bool = false,
+                      digits: Bool = false, from: CGFloat = 0, moves: [CGVector]) async throws -> [String] {
+        let landscape = screen.width > screen.height
+        let rows = PhoneKeyboardRows(longSide: max(screen.width, screen.height), landscape: landscape, iOS26: iOS26,
+                                     look: KeyboardAppearance.look)
+        let keys = TypingKeyboardView()
+        keys.traitOverrides.userInterfaceIdiom = family == .phone ? .phone : .pad
+        keys.updateTraitsIfNeeded()
+        keys.metrics = family.metrics(landscape: landscape)
+        keys.phoneRows = rows
+        keys.popupHeadroom = KeyboardBarView.height
+        keys.frame = CGRect(x: 0, y: 0, width: screen.width, height: family.keysHeight(landscape: landscape, phoneRows: rows))
+        var configuration = TypingKeyboardView.Configuration()
+        configuration.family = family
+        configuration.holdForNumbers = digits
+        keys.configure(configuration)
+        keys.layoutIfNeeded()
+        var typed: String?
+        keys.onAction = { if case .literal(let text) = $0 { typed = text } }
+        let cap = try #require(keys.letterLayout?.keys.first { $0.letter == letter }?.cap)
+        let start = CGPoint(x: cap.midX + from * cap.width / 2, y: cap.midY)
+        keys.previewEnabled = false
+        func hold() async throws -> (TypedKeyboard.Touch, UIView, highlight: UIView, labels: [UILabel]) {
+            let touch = TypedKeyboard.Touch()
+            touch.point = start
+            let resting = keys.subviews
+            keys.touchesBegan([touch], with: nil)
+            let popup = try await TypedKeyboard.popup(on: keys, over: resting)
+            let highlight = try #require(popup.subviews.first { !($0 is UILabel) })
+            return (touch, popup, highlight, popup.subviews.compactMap { $0 as? UILabel })
+        }
+
+        let (touch, _, highlight, labels) = try await hold()
+        var seen: [String] = []
+        func look() {
+            let label = labels.first { $0.frame == highlight.frame }
+            if let text = label?.text, text != seen.last { seen.append(text) }
+        }
+        look()
+        for move in moves {
+            touch.point.x += move.dx
+            touch.point.y += move.dy
+            keys.touchesMoved([touch], with: nil)
+            look()
+        }
+        keys.touchesEnded([touch], with: nil)
+        #expect(typed == seen.last)
+
+        let (again, popup, chosen, choices) = try await hold()
+        func go(to label: UILabel) {
+            again.point = keys.convert(label.center, from: popup)
+            keys.touchesMoved([again], with: nil)
+            #expect(chosen.frame == label.frame, "\(label.text ?? "") from \(from)")
+        }
+        let sideways = choices.drop { abs(keys.convert($0.center, from: popup).x - start.x) <= 10 }
+        for label in sideways { go(to: label) }
+        for label in choices.reversed() { go(to: label) }
+        go(to: choices[choices.count - 1])
+        again.point = start
+        keys.touchesMoved([again], with: nil)
+        #expect(chosen.frame == choices[0].frame, "back from \(from)")
+        keys.touchesEnded([again], with: nil)
+        return seen
+    }
+
+    @Test(arguments: [-0.95, -0.5, 0, 0.5, 0.95])
+    func slidingFromAnywhereOnAHeldKeyReachesEachAlternative(from: Double) async throws {
+        let pad = CGSize(width: 1366, height: 1024)
+        let across = Array(repeating: CGVector(dx: 2, dy: 0), count: 50)
+        let seen = try await held("e", family: .padLarge, screen: pad, from: from, moves: across)
+        #expect(seen.prefix(3) == ["e", "è", "é"])
+    }
+
+    @Test(arguments: [-0.95, 0.95])
+    func slidingStraightUpKeepsTheDigitOverItsKey(from: Double) async throws {
+        let up = Array(repeating: CGVector(dx: 0, dy: -12), count: 5)
+        for (letter, digit) in [("u", "7"), ("o", "9"), ("p", "0"), ("e", "3")] as [(Character, String)] {
+            for (width, height, iOS26) in [(402.0, 874.0, false), (667, 375, false), (874, 402, false), (874, 402, true)] {
+                let seen = try await held(letter, family: .phone, screen: CGSize(width: width, height: height), iOS26: iOS26,
+                                          digits: true, from: from, moves: up)
+                #expect(seen == [digit])
+            }
+        }
+    }
+
+    @Test func theSecondRowOfAlternativesIsReachable() async throws {
+        let phone = CGSize(width: 402, height: 874)
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 0, dy: -50)]) == ["a"])
+        #expect(try await held("a", family: .phone, screen: phone, moves: [CGVector(dx: 187, dy: -100)]) == ["a", "ą"])
+    }
+
+    @Test func capitalAlternativesStaySingleLetters() {
+        #expect(TypingKeyboardView.alternates(for: "S") == ["S", "ẞ", "Ş", "Ș", "Ś", "Š"])
+        #expect(TypingKeyboardView.alternates(for: "I").contains("İ"))
+        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+            let options = TypingKeyboardView.alternates(for: String(letter))
+            #expect(Set(options).count == options.count && options.allSatisfy { $0.count == 1 })
+        }
     }
 
     @Test(arguments: [false, true])

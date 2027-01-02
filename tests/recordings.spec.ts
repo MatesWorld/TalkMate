@@ -176,7 +176,7 @@ test("history plays one recording, reports retry failures, and stops playback on
   await more.first().click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await more.first().click();
-  await page.getByPlaceholder("Search transcripts").click();
+  await page.getByPlaceholder("Search recents").click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await more.first().click();
   await expect(page.getByRole("menu")).toBeFocused();
@@ -346,11 +346,118 @@ test("Home without history shows no search, heading or zero streak", async ({
     }),
   );
   await page.goto("/empty-home-test");
-  await expect(page.getByText("No dictations yet")).toBeVisible();
+  await expect(page.getByText("Nothing recent yet")).toBeVisible();
   await expect(page.getByText("Streak", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Best/)).toHaveCount(0);
-  await expect(page.getByPlaceholder("Search transcripts")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Search recents")).toHaveCount(0);
 });
+
+test(
+  "Home merges live clipboard changes with dictations and keeps their actions separate",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await initWithEvents(page, undefined, (events) => {
+      const spoken = {
+        id: 1,
+        timestamp: 1788000000,
+        file_name: "1.wav",
+        transcription_text: "Spoken text",
+        post_processed_text: null,
+      };
+      const copies = [
+        { id: "1", text: "Older copy", copiedAt: spoken.timestamp * 1000 - 1 },
+      ];
+      Object.assign(window, {
+        receiveCopy() {
+          copies.unshift({
+            id: "2",
+            text: "From iPad",
+            copiedAt: spoken.timestamp * 1000 + 1,
+          });
+          events.emit("clipboard-changed", null);
+        },
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+        __TAURI_OS_PLUGIN_INTERNALS__: { platform: "windows" },
+        __TAURI_INTERNALS__: {
+          transformCallback: events.transformCallback,
+          invoke: async (command: string, args: any) => {
+            if (command === "plugin:event|listen") return events.listen(args);
+            if (command === "plugin:event|unlisten")
+              return events.unlisten(args.eventId);
+            if (command === "get_app_settings") return { app_language: "en" };
+            if (command === "get_history_entries")
+              return { entries: [spoken], has_more: false };
+            if (command === "get_clipboard_entries") return [...copies];
+            if (command === "search_history_entries") return [];
+            if (command === "plugin:clipboard-manager|write_text")
+              (window as any).copied = args.text;
+            return null;
+          },
+        },
+      });
+    });
+    await page.route("**/recents-test", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: fixture(`
+      const { useSettingsStore } = await import('/src/stores/settingsStore.ts');
+      useSettingsStore.setState({ isLoading: false, settings: { app_language: 'en' } });
+      const { HomeScreen } = await import('/src/components/home/HomeScreen.tsx');
+      const { AppToaster } = await import('/src/components/AppToaster.tsx');
+      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
+        React.createElement(AppToaster), React.createElement(HomeScreen)));
+    `),
+      }),
+    );
+    await page.goto("/recents-test");
+    const rows = page.locator("p.select-text");
+    await expect(rows).toHaveText(["Spoken text", "Older copy"]);
+    await page.evaluate(() => (window as any).receiveCopy());
+    await expect(rows).toHaveText(["From iPad", "Spoken text", "Older copy"]);
+    await expect(page.getByRole("img", { name: "Clipboard" })).toHaveCount(2);
+    await expect(page.getByRole("img", { name: "Dictation" })).toHaveCount(1);
+    const search = page.getByPlaceholder("Search recents");
+    await search.fill("ipad");
+    await expect(page.locator("mark")).toHaveText(["iPad"]);
+    await expect(rows).toHaveText(["From iPad"]);
+    const filter = page.getByRole("button", { name: "Filter recents" });
+    const choose = async (name: string, selected: string) => {
+      await filter.click();
+      await expect(
+        page.getByRole("menuitemradio", { name: selected }),
+      ).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("menuitemradio", { name }).click();
+    };
+    await choose("Dictations", "All");
+    await expect(search).toHaveValue("ipad");
+    await expect(page.getByText("No matches")).toBeVisible();
+    await search.fill("");
+    await expect(rows).toHaveText(["Spoken text"]);
+    await choose("Clipboard", "Dictations");
+    await expect(rows).toHaveText(["From iPad", "Older copy"]);
+    await search.fill("ipad");
+    await expect(rows).toHaveText(["From iPad"]);
+    await choose("All", "Clipboard");
+    await expect(search).toHaveValue("ipad");
+    await search.fill("");
+    await expect(rows).toHaveText(["From iPad", "Spoken text", "Older copy"]);
+    await page
+      .getByRole("button", { name: "Copy", exact: true })
+      .last()
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).copied))
+      .toBe("Older copy");
+    await page.getByRole("button", { name: "More options" }).last().click();
+    await expect(
+      page.getByRole("menuitem", { name: "Re-transcribe" }),
+    ).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await expect(rows).toHaveText(["From iPad", "Spoken text"]);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(rows).toHaveText(["From iPad", "Spoken text", "Older copy"]);
+  },
+);
 
 test.describe("transcript search", () => {
   test.beforeEach(async ({ page }) => {
@@ -423,7 +530,7 @@ test.describe("transcript search", () => {
     "keeps focus through typing, results, empty results, and clearing",
     { tag: "@webkit" },
     async ({ page }) => {
-      const input = page.getByPlaceholder("Search transcripts");
+      const input = page.getByPlaceholder("Search recents");
       // The icon and input sit together in one 32px field, outlined at rest
       // and glowing while the input has focus.
       const field = page.locator("label.field-chrome", { has: input });
@@ -488,7 +595,7 @@ test.describe("transcript search", () => {
   test("highlights literal punctuation and reveals matches in the raw transcript", async ({
     page,
   }) => {
-    await page.getByPlaceholder("Search transcripts").fill("  C++ [test].  ");
+    await page.getByPlaceholder("Search recents").fill("  C++ [test].  ");
     await expect
       .poll(() =>
         page.evaluate(() => (window as any).pendingSearches.has("C++ [test].")),
@@ -526,7 +633,7 @@ test.describe("transcript search", () => {
     await page
       .getByRole("button", { name: "Redo AI edits", exact: true })
       .click();
-    await page.getByPlaceholder("Search transcripts").fill("Again");
+    await page.getByPlaceholder("Search recents").fill("Again");
     await expect
       .poll(() =>
         page.evaluate(() => (window as any).pendingSearches.has("Again")),
@@ -548,7 +655,7 @@ test.describe("transcript search", () => {
   test("ignores stale responses and keeps result rendering off the typing path", async ({
     page,
   }) => {
-    const input = page.getByPlaceholder("Search transcripts");
+    const input = page.getByPlaceholder("Search recents");
     await input.fill("old");
     await expect
       .poll(() =>
@@ -724,7 +831,7 @@ test.describe("history sync refresh", () => {
     await expect(
       page.getByRole("menuitem", { name: "Play audio" }),
     ).toHaveCount(1);
-    await page.getByPlaceholder("Search transcripts").fill("Kept");
+    await page.getByPlaceholder("Search recents").fill("Kept");
     await expect.poll(() => requests(page, "searches")).toEqual(["Kept"]);
     await expire(2);
     await reply(page, "searches", 0, entries);
@@ -758,7 +865,7 @@ test.describe("history sync refresh", () => {
       await expect(
         page.getByText("Old history", { exact: true }),
       ).toBeVisible();
-      const input = page.getByPlaceholder("Search transcripts");
+      const input = page.getByPlaceholder("Search recents");
       await input.click();
       await page.keyboard.type("Old", { delay: 30 });
       await expect(input).toBeFocused();
@@ -820,7 +927,7 @@ test.describe("history sync refresh", () => {
   }) => {
     const original = row(1, "Old history");
     await reply(page, "pages", 0, { entries: [original], has_more: false });
-    const input = page.getByPlaceholder("Search transcripts");
+    const input = page.getByPlaceholder("Search recents");
     await input.fill("Old");
     await expect.poll(() => requests(page, "searches")).toHaveLength(1);
     await reply(page, "searches", 0, [original]);
@@ -847,12 +954,138 @@ test.describe("history sync refresh", () => {
     await expect(input).toHaveValue("New");
   });
 
+  test(
+    "a new, changed or loaded dictation draws no other row",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      await reply(page, "pages", 0, {
+        entries: rows("History", 30),
+        has_more: true,
+      });
+      await expect(page.getByText("History 1", { exact: true })).toBeVisible();
+      // Each row formats its time once per draw.
+      await page.evaluate(() => {
+        const proto = Intl.DateTimeFormat.prototype;
+        const { get } = Object.getOwnPropertyDescriptor(proto, "format")!;
+        (window as any).rowDraws = 0;
+        Object.defineProperty(proto, "format", {
+          configurable: true,
+          get(this: Intl.DateTimeFormat) {
+            if (this.resolvedOptions().hour) (window as any).rowDraws += 1;
+            return get!.call(this);
+          },
+        });
+      });
+      const draws = () =>
+        page.evaluate(() => {
+          const count = (window as any).rowDraws;
+          (window as any).rowDraws = 0;
+          return count;
+        });
+      const emit = (action: "added" | "updated", entry: unknown) =>
+        page.evaluate((payload) => (window as any).emitHistory(payload), {
+          action,
+          entry,
+        });
+
+      await emit("added", row(99, "Just spoken"));
+      await expect(
+        page.getByText("Just spoken", { exact: true }),
+      ).toBeVisible();
+      expect(await draws()).toBe(1);
+
+      await emit("updated", row(1, "Transcribed again"));
+      await expect(
+        page.getByText("Transcribed again", { exact: true }),
+      ).toBeVisible();
+      expect(await draws()).toBe(1);
+
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      await expect.poll(() => requests(page, "pages")).toHaveLength(2);
+      await reply(page, "pages", 1, {
+        entries: Array.from({ length: 30 }, (_, i) =>
+          row(i + 31, `History ${i + 31}`),
+        ),
+        has_more: false,
+      });
+      await expect(page.getByText("History 60", { exact: true })).toHaveCount(
+        1,
+      );
+      expect(await draws()).toBe(30);
+    },
+  );
+
+  test(
+    "a row that stayed as it was follows the day, the language and its own buttons",
+    { tag: "@webkit" },
+    async ({ page }) => {
+      const midday = new Date(2026, 5, 10, 12);
+      const at = (date: Date) => Math.floor(date.getTime() / 1000);
+      const cleaned = (id: number, name: string, date: Date) => ({
+        ...row(id, `${name} as spoken`),
+        timestamp: at(date),
+        post_processed_text: `${name} cleaned up`,
+        post_process_requested: true,
+      });
+      await page.clock.setFixedTime(midday);
+      await reply(page, "pages", 0, {
+        entries: [
+          cleaned(2, "Second", midday),
+          cleaned(1, "First", new Date(2026, 5, 10, 11)),
+        ],
+        has_more: false,
+      });
+      const headings = page.locator("h2.text-eyebrow");
+      await expect(headings).toHaveText(["Today"]);
+
+      // The first dictation after midnight moves the older ones to Yesterday.
+      const morning = new Date(2026, 5, 11, 9);
+      await page.clock.setFixedTime(morning);
+      await page.evaluate(
+        (entry) => (window as any).emitHistory({ action: "added", entry }),
+        cleaned(3, "Third", morning),
+      );
+      await expect(headings).toHaveText(["Today", "Yesterday"]);
+
+      const undo = page.getByRole("button", { name: "Undo AI edits" });
+      await undo.nth(1).click();
+      await expect(page.getByText("Second as spoken")).toBeVisible();
+      await undo.nth(1).click();
+      await expect(page.getByText("First as spoken")).toBeVisible();
+      await expect(page.getByText("Third cleaned up")).toBeVisible();
+      await page.getByRole("button", { name: "Redo AI edits" }).first().click();
+      await expect(page.getByText("Second cleaned up")).toBeVisible();
+      await expect(page.getByText("First as spoken")).toBeVisible();
+
+      await page.evaluate(async () => {
+        const path = "/src/i18n/index.ts";
+        await (await import(path)).applyLanguage("de");
+      });
+      await expect(headings).toHaveText(["Heute", "Gestern"]);
+      await expect(
+        page.getByRole("button", { name: "KI-Änderungen widerrufen" }),
+      ).toHaveCount(2);
+      await expect(page.getByText("11:00", { exact: true })).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Weitere Optionen" })
+        .nth(1)
+        .click();
+      await page.getByRole("menuitem", { name: "Eintrag löschen" }).click();
+      await expect(page.getByText("Second cleaned up")).toHaveCount(0);
+      await expect(page.getByText("First as spoken")).toBeVisible();
+      await expect(page.getByText("Third cleaned up")).toBeVisible();
+    },
+  );
+
   test("a Bar deletion removes the dictation from search and Home despite a late reply", async ({
     page,
   }) => {
     const entries = [row(1, "Private message"), row(2, "Other")];
     await reply(page, "pages", 0, { entries, has_more: false });
-    const input = page.getByPlaceholder("Search transcripts");
+    const input = page.getByPlaceholder("Search recents");
     await input.fill("Private");
     await expect.poll(() => requests(page, "searches")).toHaveLength(1);
     await reply(page, "searches", 0, [entries[0]]);

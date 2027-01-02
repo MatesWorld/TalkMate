@@ -13,6 +13,9 @@ export function counted(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
+/** What the toast says once a word or a shortcut is saved, as on the desktop. */
+export const savedMessage = (name: string, added: boolean) => `${added ? 'Added' : 'Saved'} “${name.trim()}”`;
+
 /** Keep the whole name or use plain words. DeletesHandler accepts at most 300 characters. */
 export function deletionMessage(name: string, kind: 'note' | 'word' | 'shortcut' | 'model') {
   const message = `Deleted “${name}”`;

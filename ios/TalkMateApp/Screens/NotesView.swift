@@ -170,7 +170,7 @@ struct NoteEditorView: View {
     /// Delete was tapped and stores the note first. The note and its buttons take nothing
     /// meanwhile, as on the desktop, so the text that is stored is all of it.
     @State private var deleting = false
-    @State private var copied = false
+    @State private var toast: ConfirmToast?
     @State private var linking = false
     @State private var link = ""
     @AppStorage("notes.formattingVisible") private var showsFormatting = false
@@ -192,6 +192,8 @@ struct NoteEditorView: View {
 
     var body: some View {
         NoteEditorWeb(page: page)
+            // Inside the inset, so it stays clear of the formatting bar and the keyboard.
+            .confirmToast($toast)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsFormatting { FormattingBar(page: page) { link = ""; linking = true } }
             }
@@ -201,7 +203,7 @@ struct NoteEditorView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { showsFormatting.toggle() } label: { Label("Formatting", icon: .textFont) }
                         .accessibilityAddTraits(showsFormatting ? .isSelected : [])
-                    Button(action: copy) { Label("Copy", icon: copied ? .checkmark : .copy) }
+                    Button(action: copy) { Label("Copy", icon: .copy) }
                     Button(action: delete) { Label("Delete", icon: .delete) }
                 }
             }
@@ -276,8 +278,7 @@ struct NoteEditorView: View {
     private func copy() {
         UIPasteboard.general.setItems([[UTType.html.identifier: text, UTType.utf8PlainText.identifier: NoteText.plainText(text)]])
         KeyboardPreferences.clipboard.markOwnedCopy()
-        copied = true
-        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+        toast = ConfirmToast(text: "Copied")
     }
 
     private func delete() {

@@ -5,12 +5,12 @@ import type { ListRenderItem } from 'react-native';
 import type { History, HistoryEntry } from '../../../contract/bridge';
 import { useBridge } from '../../bridge';
 import { palette, sans, useTextSize } from '../../theme';
-import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt } from '../../ui';
+import { EmptyState, Eyebrow, Icon, IconButton, Menu, SearchField, Txt, useToast } from '../../ui';
 import type { MenuAction } from '../../ui';
 import { CardRow, windowing } from '../lists';
 import { needle, tell } from '../words';
-import { entryMark, groupHistory, matching, searchTexts, timeOfDay } from './history';
-import type { HistoryItem } from './history';
+import { entryMark, groupHistory, matching, recentFilters, searchTexts, timeOfDay } from './history';
+import type { HistoryItem, RecentFilter } from './history';
 
 const playbackFailed = "This recording isn't available or is already in use";
 
@@ -42,7 +42,7 @@ function usePlayback() {
 }
 
 /**
- * Dictations grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
+ * Recents grouped by day, newest first, with the desktop's copy, Undo AI edits, and delete.
  * The first heading shares its row with the search field. It belongs in a `ListScreen`, which
  * lets it draw only the rows near the window.
  */
@@ -65,19 +65,23 @@ export function HistoryList({
   /** The rows that show the text before AI edits, each with the dictation as it was then. */
   const [originals, setOriginals] = useState<ReadonlyMap<string, string>>(new Map());
 
+  const [filter, setFilter] = useState<RecentFilter>('all');
   const { entries } = history;
   const recorded = useMemo(() => new Set(history.recorded), [history.recorded]);
   const texts = useMemo(() => searchTexts(entries), [entries]);
   const searching = needle(query) !== '';
   const groups = useMemo(
-    () => groupHistory(matching(entries, texts, query), searching, new Date()),
-    [entries, texts, query, searching],
+    () => groupHistory(matching(entries, texts, query, filter), searching, new Date()),
+    [entries, texts, query, searching, filter],
   );
 
-  // The search field goes with the last dictation, so its words can't stay behind.
+  // The search field goes with the last item, so its words can't stay behind.
   const empty = entries.length === 0;
   useEffect(() => {
-    if (empty) onQuery('');
+    if (empty) {
+      setFilter('all');
+      onQuery('');
+    }
   }, [empty, onQuery]);
 
   const flip = useCallback((entry: HistoryEntry) => {
@@ -102,10 +106,11 @@ export function HistoryList({
   );
 
   const remove = useCallback(
-    (id: string) => {
+    ({ kind, id }: HistoryEntry) => {
+      const text = kind === 'clipboard' ? 'Deleted from Clipboard' : 'Dictation deleted';
       bridge
-        .call('deletes.delete', { kind: 'dictation', id, text: 'Dictation deleted' })
-        .catch(() => tell(bridge, "Couldn't delete the dictation. Try again."));
+        .call('deletes.delete', { kind, id, text })
+        .catch(() => tell(bridge, "Couldn't delete the item. Try again."));
     },
     [bridge],
   );
@@ -120,11 +125,23 @@ export function HistoryList({
         <CardRow first={item.first} last={item.last}>
           <HistoryRow
             entry={item.entry}
-            recorded={recorded.has(item.entry.id)}
-            busy={retranscribing === item.entry.id ? 'this' : retranscribing ? 'other' : null}
-            playing={playing === item.entry.id}
+            recorded={item.entry.kind === 'dictation' && recorded.has(item.entry.id)}
+            busy={
+              item.entry.kind === 'clipboard'
+                ? null
+                : retranscribing === item.entry.id
+                  ? 'this'
+                  : retranscribing
+                    ? 'other'
+                    : null
+            }
+            playing={item.entry.kind === 'dictation' && playing === item.entry.id}
             // New text from Re-transcribe shows as it is, as on the desktop.
-            original={originals.has(item.entry.id) && originals.get(item.entry.id) === entryMark(item.entry)}
+            original={
+              item.entry.hasAIEdit &&
+              originals.has(item.entry.id) &&
+              originals.get(item.entry.id) === entryMark(item.entry)
+            }
             onPlay={toggle}
             onOriginal={flip}
             onRetranscribe={retranscribe}
@@ -137,22 +154,44 @@ export function HistoryList({
 
   return (
     <View style={styles.list}>
-      {/* Stays in one place across day groups and results, keeping its focus. Appears with the first dictation. */}
+      {/* Stays in one place across day groups and results, keeping its focus. Appears with the first item. */}
       {entries.length === 0 ? null : (
         <View style={stacked ? styles.headerStacked : styles.header}>
           <View style={styles.shrinks}>
             <Eyebrow text={groups.title} />
           </View>
-          <View style={stacked ? styles.search : styles.searchBeside}>
-            <SearchField prompt="Search transcripts" text={query} onText={onQuery} />
+          <View style={[styles.search, !stacked && styles.searchBeside]}>
+            <Menu options={recentFilters} value={filter} onChange={setFilter} accessibilityLabel="Filter recents">
+              <View style={styles.filterTarget}>
+                <View style={[styles.filter, filter !== 'all' && styles.selected]}>
+                  <Icon
+                    name="filter"
+                    size={22}
+                    fixed
+                    color={filter === 'all' ? palette.secondary : palette.actionText}
+                  />
+                </View>
+              </View>
+            </Menu>
+            <SearchField
+              prompt={
+                filter === 'all' ? 'Search recents' : filter === 'clipboard' ? 'Search clipboard' : 'Search dictations'
+              }
+              text={query}
+              onText={onQuery}
+            />
           </View>
         </View>
       )}
       {groups.items.length === 0 ? (
         searching ? (
-          <EmptyState title="No matching transcripts" />
-        ) : (
+          <EmptyState title="No matches" />
+        ) : filter === 'clipboard' ? (
+          <EmptyState title="Nothing copied yet" icon="clipboard" />
+        ) : filter === 'dictation' ? (
           <EmptyState title="No dictations yet" icon="mic" />
+        ) : (
+          <EmptyState title="Nothing recent yet" icon="clock" />
         )
       ) : (
         <FlatList data={groups.items} keyExtractor={keyOf} renderItem={renderItem} {...windowing} />
@@ -185,53 +224,59 @@ const HistoryRow = memo(function HistoryRow({
   onPlay: (id: string) => void;
   onOriginal: (entry: HistoryEntry) => void;
   onRetranscribe: (id: string) => void;
-  onDelete: (id: string) => void;
+  onDelete: (entry: HistoryEntry) => void;
 }) {
   const bridge = useBridge();
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const toast = useToast();
   const wasPlaying = useRef(playing);
   wasPlaying.current = playing;
 
   useEffect(
     () => () => {
-      clearTimeout(copiedTimer.current);
       // A row that leaves the list takes its playback with it.
       if (wasPlaying.current) void bridge.call('recordings.stop').catch(() => {});
     },
     [bridge],
   );
 
+  const clipboard = entry.kind === 'clipboard';
+  const hasText = clipboard || entry.hasTranscript;
   const text = original ? entry.rawText : entry.finalText;
 
   const copy = () => {
-    setCopied(true);
-    clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
-    // The tick goes if the text did not reach the clipboard.
-    bridge.call('clipboard.copy', { text }).catch(() => setCopied(false));
+    bridge.call('clipboard.copy', { text }).then(
+      () => toast('Copied'),
+      () => tell(bridge, "Couldn't copy. Try again."),
+    );
   };
 
   /** Keeps the text shown as a new note. */
   const saveToNotes = () => {
     bridge.call('history.saveToNotes', { text }).then(
       ({ noteId }) => {
-        if (noteId) void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
-        else tell(bridge, "Couldn't save the note. Try again.");
+        if (noteId) {
+          toast('Saved to Notes');
+          void bridge.call('haptics.play', { kind: 'success' }).catch(() => {});
+        } else tell(bridge, "Couldn't save the note. Try again.");
       },
       () => tell(bridge, "Couldn't save the note. Try again."),
     );
   };
 
   const actions: MenuAction[] = [
-    ...(entry.hasTranscript ? [{ title: 'Save to Notes', onPress: saveToNotes }] : []),
+    ...(hasText ? [{ title: 'Save to Notes', onPress: saveToNotes }] : []),
     ...(recorded ? [{ title: 'Re-transcribe', onPress: () => onRetranscribe(entry.id), disabled: busy !== null }] : []),
-    { title: 'Delete transcript', onPress: () => onDelete(entry.id), destructive: true, disabled: busy === 'this' },
+    {
+      title: clipboard ? 'Delete from Clipboard' : 'Delete transcript',
+      onPress: () => onDelete(entry),
+      destructive: true,
+      disabled: busy === 'this',
+    },
   ];
 
   return (
     <View style={styles.row}>
-      {entry.hasTranscript ? (
+      {hasText ? (
         // The row's trailing space is smaller by what the finger-sized buttons add.
         <Txt font={sans('subheadline')} selectable style={styles.text}>
           {text}
@@ -243,9 +288,16 @@ const HistoryRow = memo(function HistoryRow({
       )}
       {/* Undo comes first, so Play, Copy and More keep their place on every row. */}
       <View style={styles.tools}>
-        <Txt font={sans('caption1', 'medium')} color={palette.muted} tabular style={styles.fill}>
-          {timeOfDay(entry.createdAt)}
-        </Txt>
+        <View
+          style={styles.source}
+          accessible
+          accessibilityLabel={`${clipboard ? 'Clipboard' : 'Dictation'}, ${timeOfDay(entry.createdAt)}`}
+        >
+          <Icon name={clipboard ? 'clipboard' : 'mic'} size={14} color={palette.muted} />
+          <Txt font={sans('caption1', 'medium')} color={palette.muted} tabular>
+            {timeOfDay(entry.createdAt)}
+          </Txt>
+        </View>
         {entry.hasAIEdit ? (
           <IconButton
             icon={original ? 'sparkle' : 'undo'}
@@ -268,11 +320,11 @@ const HistoryRow = memo(function HistoryRow({
             style={styles.tool}
           />
         ) : null}
-        {entry.hasTranscript ? (
+        {hasText ? (
           <IconButton
-            icon={copied ? 'checkmark' : 'copy'}
+            icon="copy"
             size={17}
-            label="Copy transcript"
+            label={clipboard ? 'Copy' : 'Copy transcript'}
             onPress={copy}
             style={styles.tool}
           />
@@ -290,13 +342,23 @@ const HistoryRow = memo(function HistoryRow({
 });
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  source: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
   shrinks: { flexShrink: 1 },
   list: { gap: 12, paddingTop: 8 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   headerStacked: { gap: 8 },
-  search: { flexDirection: 'row' },
-  searchBeside: { flexDirection: 'row', width: 196 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  searchBeside: { width: 244, maxWidth: '72%' },
+  filterTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  filter: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    backgroundColor: palette.tile,
+  },
+  selected: { backgroundColor: palette.action },
   // 26pt under the card before it, 12pt over its own.
   dayTitle: { paddingTop: 26, paddingBottom: 12 },
   row: { gap: 8, paddingLeft: 16, paddingRight: 3, paddingVertical: 14 },

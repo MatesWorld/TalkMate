@@ -113,7 +113,6 @@
       "title": "Transcriptie kopiëren",
       "notPasted": "Plakken is hier niet gelukt",
       "copied": "Gekopieerd",
-      "copyFailed": "Kopiëren mislukt",
       "saveToNotes": "Bewaar in Notities",
       "saveFailed": "Bewaren mislukt"
     },
@@ -290,9 +289,13 @@
     },
     "today": "Vandaag",
     "yesterday": "Gisteren",
-    "searchPlaceholder": "Zoeken",
+    "filter": "Recente items filteren",
+    "all": "Alles",
+    "dictationFilter": "Dicteeropnamen",
+    "noClipboard": "Nog niets gekopieerd",
+    "searchPlaceholder": "Zoeken in recent",
     "results": "Resultaten",
-    "noResults": "Geen overeenkomende transcripties",
+    "noResults": "Geen resultaten",
     "words": "woorden",
     "dictations_one": "1 dictaat",
     "dictations_other": "{{count}} dictaten",
@@ -301,8 +304,6 @@
     "streak_other": "{{count}} dagen op rij",
     "streakTitle": "Dagen op rij",
     "best": "Record: {{count}}",
-    "less": "Minder",
-    "more": "Meer",
     "moreActions": "Meer opties",
     "undoAiEdit": "AI-wijzigingen ongedaan maken",
     "redoAiEdit": "AI-wijzigingen opnieuw toepassen",
@@ -459,10 +460,6 @@
           "set": "Instellen van sneltoets mislukt: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Voorkom conflicten: zet in Systeeminstellingen → Toetsenbord de actie voor de Fn-/wereldboltoets op “Doe niets”."
-      },
-      "aiTextCleanupEnglishOnly": "Slaat dictaten over die niet in het Engels zijn.",
       "showDockIcon": "Toon in Dock",
       "keepRunningOnClose": "Actief blijven na sluiten",
       "automaticUpdates": "Automatische updates",
@@ -487,8 +484,7 @@
         "description": "Lees namen ook uit een schermafbeelding, voor apps die hun tekst niet delen."
       },
       "realtimeScreenImage": {
-        "title": "Afbeelding van actief venster verzenden",
-        "description": "Alleen met GPT-Realtime-2.1."
+        "title": "Afbeelding van actief venster verzenden"
       },
       "showTalkmateBar": "TalkMate Bar altijd tonen",
       "barPosition": {
@@ -560,8 +556,7 @@
         "keep_playing": "Blijven afspelen",
         "lower": "Zachter",
         "muffle": "Dempen",
-        "mute": "Stil",
-        "permission": "Sta opname van systeemaudio toe om zang te dempen en de bas te behouden. Zonder toegang verlaagt TalkMate het volume."
+        "mute": "Stil"
       },
       "audioFeedback": {
         "label": "Geluidsfeedback"
@@ -597,62 +592,50 @@
         "view": "Bekijken",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Lokale spraakherkenningsmodellen",
           "details": "Cohere Transcribe 2 en Cohere Transcribe 2 Nano van Cohere Labs. Gelicentieerd onder de Apache License 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Lokaal spraakherkenningsmodel",
           "details": "Fluid Speech Pro van FluidVoice, gebouwd op NVIDIA Parakeet TDT 0.6B v3 en Moondream Parakeet Ultra. Gelicentieerd onder CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Lokaal spraakherkenningsmodel (macOS)",
           "details": "Qwen3-ASR 1.7B van het Qwen-team bij Alibaba Cloud. Gelicentieerd onder de Apache License 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Lokaal spraakherkenningsmodel",
           "details": "Rumble 2 Flash van Reson8, een fine-tune van Qwen3-ASR 0.6B. Gelicentieerd onder de Apache License 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Lokaal cleanup-model",
           "details": "MiniDictate 01 van de MiniDictate-bijdragers, een fine-tune van “S1-mini” van “Superwhisper”, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0 met de naamgevingsvoorwaarde van S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Lokaal cleanup-model",
           "details": "S1-mini van Superwhisper, gebaseerd op Qwen3-0.6B. Gelicentieerd onder de Apache License 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Lokaal cleanup-model",
           "details": "Emberon-2 van Promethic Labs, een fine-tune van LFM2.5-350M van Liquid AI voor het opschonen van dictaten. Gelicentieerd onder de LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Lokale spraakherkenningsengine (macOS)",
           "details": "Copyright FluidInference-bijdragers. Gelicentieerd onder de Apache License 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Lokale runtime voor AI-inferentie",
           "details": "Copyright llama.cpp-bijdragers. Gelicentieerd onder de MIT-licentie."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Model voor spraakdetectie",
           "details": "Copyright Silero Team. Gelicentieerd onder de MIT-licentie."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Lokale runtime voor spraakherkenning",
           "details": "Copyright de auteurs van transcribe.cpp. Gelicentieerd onder de MIT-licentie."
         },
         "handy": {
           "title": "Handy",
-          "description": "Opensourcesoftware die TalkMate gebruikt",
           "details": "Copyright CJ Pais en bijdragers. Gelicentieerd onder de MIT-licentie.",
           "button": "Bekijk op GitHub"
         },
@@ -710,12 +693,10 @@
         "speechModel": "Spraakmodel",
         "cleanupModel": "Cleanup-model",
         "effort": "Inspanning",
-        "geminiTiming": "Live is beperkt tot 10 minuten.",
         "transcription": "Transcriptie",
         "verbatim": "Letterlijk",
         "smart": "Slim",
         "delay": "Vertraging live tekst",
-        "delayTip": "Hoger kan nauwkeuriger zijn.",
         "minimal": "Minimaal",
         "low": "Laag",
         "medium": "Gemiddeld",
@@ -754,7 +735,6 @@
       },
       "retires": "Stopt op {{day}}. Daarna stap je over op een nieuwer model.",
       "moreModels": "Meer modellen",
-      "moreModelsDetails": "Bekijk alle beschikbare modellen.",
       "pairedCleanup": "Opschonen via de API van de gekoppelde computer is niet beschikbaar. TalkMate gebruikt een lokaal model als dat is geïnstalleerd.",
       "onThisComputer": "Op deze computer",
       "fromYourSubscription": "Uit je abonnement",
@@ -892,13 +872,18 @@
       "removeDevice": "Apparaat verwijderen",
       "transcribe": "Transcriberen voor {{device}}",
       "copy": "Code kopiëren",
-      "scan": "Open TalkMate → Instellingen → Apparaten",
       "add": {
         "show": "Code tonen",
         "showHint": "Voor je iPhone of een andere computer",
-        "enter": "Code invoeren",
         "enterHint": "Te zien op een andere computer",
-        "bothOn": "Netwerktoegang moet op beide apparaten aanstaan."
+        "bothOn": "Netwerktoegang moet op beide apparaten aanstaan.",
+        "which": "Apparaat om toe te voegen",
+        "phone": "iPhone of iPad",
+        "computer": "Computer",
+        "scan": "Scan via <b>Settings → Devices</b>\nin TalkMate op je iPhone of iPad",
+        "orEnter": "of voer in",
+        "type": "Open op de andere computer <b>Instellingen → Apparaten</b>,\nkies <b>Apparaat toevoegen</b> en voer deze code in",
+        "enterInstead": "In plaats daarvan een code invoeren"
       },
       "show": {
         "title": "Apparaat koppelen",
@@ -1039,8 +1024,7 @@
   },
   "licence": {
     "licensed": "Gelicentieerd",
-    "title": "Communitylicentie",
-    "summary": "Gratis voor persoonlijk en professioneel gebruik in organisaties van elke omvang."
+    "title": "Communitylicentie"
   },
   "windowControls": {
     "minimize": "Minimaliseren",
@@ -1050,7 +1034,7 @@
   },
   "write": {
     "name": "Schrijf voor mij",
-    "duringDictation": "Begin met spreken en druk tijdens het dicteren op W.",
+    "duringDictation": "Druk tijdens het dicteren.",
     "switchUnavailable": "W is niet beschikbaar. Het dicteren gaat door.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1064,8 +1048,8 @@
     "send": "Schrijven",
     "replace": "Vervangen",
     "notice": {
-      "needsModel": "Schrijf voor mij heeft een AI-model nodig dat instructies volgt. Kies er een voor Cleanup in Instellingen → AI-modellen.",
-      "notReady": "Het Cleanup-model is niet klaar. Controleer het in Instellingen → AI-modellen.",
+      "needsModel": "Koppel een abonnement of voeg een API-sleutel toe in Instellingen.",
+      "notReady": "Je AI-provider is nog niet klaar. Probeer het opnieuw.",
       "failed": "Dat is niet gelukt. Probeer het opnieuw.",
       "unclear": "Het antwoord was niet duidelijk, dus er is niets veranderd. Probeer het opnieuw.",
       "notHeard": "Er was niets te horen. Druk op de sneltoets en probeer het opnieuw.",
@@ -1080,8 +1064,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Schermtekst in Schrijf voor mij",
-        "description": "Laat Schrijf voor mij de tekst in het venster lezen, zodat antwoorden bij het gesprek passen."
+        "title": "Laat Schrijf voor mij het scherm lezen"
       }
     }
   }

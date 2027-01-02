@@ -216,6 +216,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         }),
         Some(paired_computer::Pairing::file(&app_data_dir)),
     ));
+    server_link.set_writing_provider(settings::writing_provider(app_handle));
     server_link.on_usage(usage::recorder(history_manager.clone(), app_handle.clone()));
     let talkmate_asr = Arc::new(TalkMateAsr::new(Arc::clone(&server_link)));
 
@@ -275,6 +276,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         move || {
             model_readiness::server_changed(&app);
             commands::ai_models::show_status(&app);
+            write::sync_availability(&app);
         }
     });
 
@@ -545,6 +547,7 @@ pub fn run(cli_args: CliArgs) {
             commands::set_bar_toast_shown,
             commands::open_new_voice_shortcut,
             commands::dismiss_overlay_presentation,
+            commands::show_result_toast,
             commands::arm_failure_toast_shortcut,
             staged_update::stage_update,
             staged_update::discard_update,

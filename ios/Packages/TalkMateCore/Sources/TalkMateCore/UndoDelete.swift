@@ -15,7 +15,7 @@ public final class UndoDelete: ObservableObject {
     /// How long Undo stays.
     public nonisolated static let undoTime = Duration.seconds(6)
 
-    public enum Kind: Sendable { case dictation, note, shortcut, word, model }
+    public enum Kind: Sendable { case dictation, clipboard, note, shortcut, word, model }
 
     /// An item that can wait to be deleted: its kind and its id.
     public struct Key: Hashable, Sendable {

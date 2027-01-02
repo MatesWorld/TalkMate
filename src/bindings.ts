@@ -651,6 +651,14 @@ async dismissOverlayPresentation() : Promise<void> {
     await TAURI_INVOKE("dismiss_overlay_presentation");
 },
 /**
+ * Says a copy or a save from a card or the TalkMate Bar is done, or that the
+ * copy failed: the card leaves at once and a toast takes its place. A
+ * dictation that has just started keeps the screen.
+ */
+async showResultToast(toast: ResultToast) : Promise<void> {
+    await TAURI_INVOKE("show_result_toast", { toast });
+},
+/**
  * Lets Escape close the failure toast on screen. The dictation that failed
  * gives Escape back as it ends, so the toast asks for it once it shows.
  */
@@ -1574,7 +1582,7 @@ answered_new_models?: string[] | null }
  * Everything the AI Models screen shows: the server's status, and whose
  * models these are. The windows get each new one as an event.
  */
-export type AiModelsStatus = { cloud?: CloudSettings | null;
+export type AiModelsStatus = { cloud?: CloudSettings | null; can_write?: boolean;
 /**
  * The name of the computer that runs these models.
  */
@@ -2287,7 +2295,16 @@ export type ProviderModel = { efforts?: string[]; fast?: boolean; id: string; na
  * How long saved dictation audio is kept. Transcripts are never expired.
  */
 export type RecordingRetention = "one_day" | "three_days" | "seven_days" | "thirty_days" | "forever"
-export type RecoveryCard = { kind: "copy_fallback"; text: string; screenshots: Screenshot[] } | { kind: "transcription_failure"; recording_saved: boolean }
+export type RecoveryCard = { kind: "copy_fallback"; text: string; screenshots: Screenshot[] } | { kind: "transcription_failure"; recording_saved: boolean } | 
+/**
+ * What a copy that failed was copying, for its toast's Try again.
+ */
+{ kind: "copy_failed"; text: string; screenshots: Screenshot[] }
+/**
+ * The toast that takes a card's or the TalkMate Bar's place once its copy or
+ * save is done, or its copy has failed.
+ */
+export type ResultToast = { kind: "copied" } | { kind: "saved_to_notes" } | { kind: "copy_failed"; text: string; screenshots: Screenshot[] }
 /**
  * A screenshot as the app shows it.
  */

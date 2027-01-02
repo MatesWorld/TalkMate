@@ -140,8 +140,8 @@ struct Cursor {
     at: u64,
     /// The kinds covered by the latest exchange.
     kinds: Vec<Kind>,
-    /// Keep the app's place in History and Notes while the keyboard reads
-    /// only the typing lists. Older ledgers have just the latest exchange.
+    /// Keep the app's place in History and Notes while the keyboard syncs
+    /// other lists. Older ledgers have just the latest exchange.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     paused: BTreeMap<Kind, u64>,
     /// The ledger the numbers count in.
@@ -209,9 +209,16 @@ pub struct Ledger {
     /// already here without making it a change.
     tracked: Vec<Kind>,
     peers: BTreeMap<String, Peer>,
+    /// [`LocalData::mark`] of each kind the entries match. Only this run's:
+    /// a ledger just read looks at every item first.
+    #[serde(skip)]
+    marks: BTreeMap<Kind, i64>,
     /// Whether something changed since the app last saved it.
     #[serde(skip)]
     changed: bool,
+    /// Whether only [`Peer`] positions moved since then.
+    #[serde(skip)]
+    moved: bool,
 }
 
 /// One page of changes to send.
@@ -245,7 +252,9 @@ impl Ledger {
             entries: BTreeMap::new(),
             tracked: Vec::new(),
             peers: BTreeMap::new(),
+            marks: BTreeMap::new(),
             changed: true,
+            moved: false,
         }
     }
 
@@ -255,12 +264,23 @@ impl Ledger {
 
     /// Whether the ledger changed since [`Ledger::saved`] was last called.
     pub fn changed(&self) -> bool {
+        self.changed || self.moved
+    }
+
+    /// Whether the ledger must be saved before a paired device hears from
+    /// this one. False when all that changed is how far the two have read
+    /// each other: a saved ledger that is behind on that only exchanges some
+    /// changes again, and a stamp already here changes nothing. An app that
+    /// reports `expired_dictations` must save on [`Ledger::changed`] instead,
+    /// or reading them again would bring them back.
+    pub fn must_save(&self) -> bool {
         self.changed
     }
 
     /// Marks the ledger as saved.
     pub fn saved(&mut self) {
         self.changed = false;
+        self.moved = false;
     }
 
     /// Forgets a paired device that was removed. Pairing it again starts
@@ -301,8 +321,8 @@ impl Ledger {
         self.refresh_kinds(local, now, &Kind::PEER).await
     }
 
-    // A keyboard exchange only needs the typing lists. Unread lists must
-    // remain untouched, including their local expiry and deletion records.
+    // A keyboard exchange skips History and Notes. Leave their local
+    // expiry and deletion records untouched.
     async fn refresh_kinds<L: LocalData>(
         &mut self,
         local: &L,
@@ -310,6 +330,12 @@ impl Ledger {
         kinds: &[Kind],
     ) -> Result<(), L::Error> {
         for &kind in kinds {
+            // Taken before the look, so a change made during it shows next time.
+            let mark = local.mark(kind).await?;
+            if mark.is_some() && self.marks.get(&kind) == mark.as_ref() {
+                continue;
+            }
+            self.marks.remove(&kind);
             let here = local.versions(kind).await?;
             if kind == Kind::Dictation {
                 // Read after the live list so a concurrent prune can never
@@ -340,6 +366,7 @@ impl Ledger {
                 }
                 self.tracked.push(kind);
                 self.changed = true;
+                self.marks.extend(mark.map(|mark| (kind, mark)));
                 continue;
             }
             let live: Vec<String> = self
@@ -373,6 +400,7 @@ impl Ledger {
                     self.put(kind, id, None, stamp);
                 }
             }
+            self.marks.extend(mark.map(|mark| (kind, mark)));
         }
         Ok(())
     }
@@ -395,6 +423,7 @@ impl Ledger {
     /// reads every paired device from the start, which puts the list back.
     fn lose(&mut self, kind: Kind) {
         self.entries.retain(|_, entry| entry.kind != kind);
+        self.marks.remove(&kind);
         for peer in self.peers.values_mut() {
             peer.read = Cursor::default();
         }
@@ -555,6 +584,8 @@ impl Ledger {
                 self.put(kind, id, Some(version), stamp);
             }
 
+            // The mark holds again only once everything stored is recorded.
+            let mark = self.marks.remove(&kind);
             let applied = if incoming.is_empty() && removed.is_empty() {
                 Default::default()
             } else {
@@ -576,6 +607,7 @@ impl Ledger {
                 let stamp = self.stamp(now);
                 self.put(kind, id, None, stamp);
             }
+            self.marks.extend(mark.map(|mark| (kind, mark)));
         }
         Ok(touched)
     }
@@ -692,7 +724,7 @@ impl Ledger {
     fn record_peer(&mut self, peer: &str, state: Peer) {
         if self.peers.get(peer) != Some(&state) {
             self.peers.insert(peer.to_string(), state);
-            self.changed = true;
+            self.moved = true;
         }
     }
 }
@@ -808,8 +840,15 @@ mod tests {
         ledger: Mutex<Ledger>,
         kinds: Mutex<Vec<Kind>>,
         clock: Cell<i64>,
+        /// Counts this device's own changes, on one that can tell.
+        mark: Cell<Option<i64>>,
+        /// How many times every version was read.
+        looks: Cell<usize>,
         /// How many times an item was stored, to catch churn.
         writes: Cell<usize>,
+        /// The ledger as last saved, and whether to save it only when it must be.
+        disk: Mutex<String>,
+        lazy: Cell<bool>,
     }
 
     impl Device {
@@ -820,8 +859,30 @@ mod tests {
                 ledger: Mutex::new(Ledger::new(id, format!("{id}-1"))),
                 kinds: Mutex::new(Kind::PEER.to_vec()),
                 clock: Cell::new(1_000),
+                mark: Cell::new(None),
+                looks: Cell::new(0),
                 writes: Cell::new(0),
+                disk: Mutex::new(String::new()),
+                lazy: Cell::new(false),
             }
+        }
+
+        fn keep(&self, ledger: &mut Ledger) {
+            if ledger.must_save() || ledger.changed() && !self.lazy.get() {
+                *self.disk.lock().unwrap() = serde_json::to_string(&*ledger).unwrap();
+                ledger.saved();
+            }
+        }
+
+        /// Stops without warning and starts again from what was saved.
+        fn restart(&self) {
+            if let Ok(saved) = serde_json::from_str(&self.disk.lock().unwrap()) {
+                *self.ledger.lock().unwrap() = saved;
+            }
+        }
+
+        fn touch(&self) {
+            self.mark.set(self.mark.get().map(|mark| mark + 1));
         }
 
         /// The time on this device; each read moves it on a little.
@@ -837,6 +898,7 @@ mod tests {
                 .entry(kind)
                 .or_default()
                 .insert(id.into(), serde_json::json!({ "text": text }));
+            self.touch();
         }
 
         fn delete(&self, kind: Kind, id: &str) {
@@ -846,6 +908,7 @@ mod tests {
                 .entry(kind)
                 .or_default()
                 .remove(id);
+            self.touch();
         }
 
         fn all(&self, kind: Kind) -> Vec<String> {
@@ -871,6 +934,7 @@ mod tests {
             let mut ledger = self.ledger.lock().unwrap();
             let (answer, _) =
                 pollster::block_on(ledger.answer(self, from, request, &kinds, self.now())).unwrap();
+            self.keep(&mut ledger);
             serde_json::to_string(&answer).unwrap()
         }
 
@@ -947,7 +1011,7 @@ mod tests {
             let read: Ledger = serde_json::from_str(&json).unwrap();
             assert_eq!(read.entries, ledger.entries);
             assert_eq!(read.peers, ledger.peers);
-            ledger.saved();
+            self.keep(ledger);
             Ok(())
         }
     }
@@ -955,7 +1019,12 @@ mod tests {
     impl LocalData for Device {
         type Error = Infallible;
 
+        async fn mark(&self, _kind: Kind) -> Done<Option<i64>> {
+            Ok(self.mark.get())
+        }
+
         async fn versions(&self, kind: Kind) -> Done<Vec<(String, String)>> {
+            self.looks.set(self.looks.get() + 1);
             Ok(self
                 .items
                 .lock()
@@ -1171,20 +1240,27 @@ mod tests {
         phone.sync_with(&desk);
         let full_read = phone.ledger.lock().unwrap().peers["desk"].read.at;
         assert!(full_read > 0);
-        phone.share(&[Kind::Shortcut, Kind::Vocabulary]);
+        phone.share(&[Kind::Shortcut, Kind::Vocabulary, Kind::Clipboard]);
         desk.set(Kind::Note, "n", "second");
         desk.set(Kind::Vocabulary, "word", "TalkMate");
         desk.set(Kind::Shortcut, "key", "expand");
         phone.set(Kind::Dictation, "d", "recorded");
+        phone.set(Kind::Clipboard, "copy", "first copy");
         assert!(phone.sync_with(&desk).done);
+        assert_eq!(desk.all(Kind::Clipboard), ["copy=first copy"]);
         assert_eq!(phone.all(Kind::Vocabulary), ["word=TalkMate"]);
         assert_eq!(phone.all(Kind::Shortcut), ["key=expand"]);
         assert_eq!(phone.all(Kind::Note), ["n=first"]);
         assert!(desk.all(Kind::Dictation).is_empty());
         assert!(!phone.sync_with(&desk).applied);
+        phone.set(Kind::Clipboard, "next", "copied after opening");
         desk.delete(Kind::Shortcut, "key");
         phone.sync_with(&desk);
         assert!(phone.all(Kind::Shortcut).is_empty());
+        assert_eq!(
+            desk.all(Kind::Clipboard),
+            ["copy=first copy", "next=copied after opening"]
+        );
 
         phone.share(&Kind::PEER);
         let cursor = phone.ledger.lock().unwrap().peers["desk"].read.clone();
@@ -1378,6 +1454,86 @@ mod tests {
         assert_eq!(after.changes.len(), 2);
     }
 
+    #[test]
+    fn a_device_that_can_tell_looks_only_after_its_own_changes() {
+        let (a, b) = (Device::new("a"), Device::new("b"));
+        for device in [&a, &b] {
+            device.mark.set(Some(1));
+        }
+        for index in 0..(MAX_PAGE_CHANGES * 3) {
+            a.set(Kind::Note, &format!("n{index:04}"), "text");
+        }
+        a.sync_with(&b);
+        assert_eq!(a.all(Kind::Note), b.all(Kind::Note));
+        let every_kind = Kind::PEER.len();
+        assert_eq!((a.looks.get(), b.looks.get()), (every_kind, every_kind));
+        // Nothing that B stored is taken for a change made there.
+        assert_eq!(b.ledger_seq(), (MAX_PAGE_CHANGES * 3) as u64);
+
+        b.set(Kind::Note, "n0000", "edited");
+        b.delete(Kind::Note, "n0001");
+        a.sync_with(&b);
+        assert_eq!((a.looks.get(), b.looks.get()), (every_kind, every_kind * 2));
+        assert_eq!(a.all(Kind::Note), b.all(Kind::Note));
+        assert_eq!(a.all(Kind::Note)[0], "n0000=edited");
+        assert_eq!(a.all(Kind::Note).len(), MAX_PAGE_CHANGES * 3 - 1);
+    }
+
+    /// A device that stops looking while nothing changed ends with exactly
+    /// the same record and items as one that always looks.
+    #[test]
+    fn looking_only_after_changes_ends_the_same_as_always_looking() {
+        let play = |seed: u64, mark: Option<i64>| {
+            let mut random = seed;
+            let mut next = |below: u64| {
+                random = random
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (random >> 33) % below
+            };
+            let devices = [Device::new("a"), Device::new("b"), Device::new("c")];
+            let kinds = [Kind::Shortcut, Kind::Vocabulary, Kind::Dictation];
+            for device in &devices {
+                device.mark.set(mark);
+            }
+            for step in 0..120 {
+                let at = next(3) as usize;
+                let (device, other) = (&devices[at], &devices[(at + 1 + next(2) as usize) % 3]);
+                let (kind, id) = (kinds[next(3) as usize], format!("i{}", next(6)));
+                match next(7) {
+                    0 | 1 => device.delete(kind, &id),
+                    2 | 3 => {
+                        let _ = device.try_sync(other, Some(1 + next(3) as usize));
+                    }
+                    4 => {
+                        // Restarted, or a list found missing.
+                        let mut ledger = device.ledger.lock().unwrap();
+                        if next(2) == 0 {
+                            let saved = serde_json::to_string(&*ledger).unwrap();
+                            *ledger = serde_json::from_str(&saved).unwrap();
+                        } else {
+                            ledger.recover_missing(kind);
+                        }
+                    }
+                    _ => device.set(kind, &id, &format!("t{}", next(4) + step / 40)),
+                }
+            }
+            devices.map(|device| {
+                // Change numbers within one page follow no fixed order.
+                let ledger = device.ledger.lock().unwrap();
+                let entries: Vec<_> = ledger
+                    .entries
+                    .iter()
+                    .map(|(slot, entry)| (slot.clone(), entry.version.clone(), entry.stamp.clone()))
+                    .collect();
+                (entries, ledger.clock, kinds.map(|kind| device.all(kind)))
+            })
+        };
+        for seed in 1..=60 {
+            assert!(play(seed, Some(1)) == play(seed, None), "seed {seed}");
+        }
+    }
+
     /// Edits, deletes and syncs in a random order on three devices, with
     /// clocks that disagree: once every pair has synced, all three hold the
     /// same items, and syncing again changes nothing.
@@ -1427,5 +1583,116 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A connection that drops after `left` requests, the last one answered
+    /// but the answer lost.
+    struct Dropping<'a>(Wire<'a>, Cell<usize>);
+
+    impl Link for Dropping<'_> {
+        type Error = Unreachable;
+
+        async fn send(&self, request: &Request) -> Result<Answer, Unreachable> {
+            let answer = self.0.send(request).await?;
+            let left = self.1.get().checked_sub(1).ok_or(Unreachable)?;
+            self.1.set(left);
+            Ok(answer)
+        }
+    }
+
+    /// Saving only when the ledger must be saved ends with the same items as
+    /// saving every time, whichever device stops without warning and
+    /// wherever a connection drops.
+    #[test]
+    fn a_restart_behind_on_what_was_read_loses_and_revives_nothing() {
+        let play = |seed: u64, lazy: bool| {
+            let mut random = seed;
+            let mut next = |below: u64| {
+                random = random
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (random >> 33) % below
+            };
+            let devices = [Device::new("a"), Device::new("b"), Device::new("c")];
+            for device in &devices {
+                device.lazy.set(lazy);
+            }
+            let kinds = [Kind::Shortcut, Kind::Note, Kind::Dictation];
+            for step in 1..=120 {
+                for (offset, device) in devices.iter().enumerate() {
+                    device.clock.set(step * 1_000 + offset as i64 * 300);
+                }
+                let at = next(3) as usize;
+                let (device, other) = (&devices[at], &devices[(at + 1 + next(2) as usize) % 3]);
+                let (kind, id) = (kinds[next(3) as usize], format!("i{}", next(8)));
+                match next(9) {
+                    0 | 1 => device.delete(kind, &id),
+                    2 => device.restart(),
+                    3 | 4 => {
+                        device.sync_with(other);
+                    }
+                    5 => {
+                        let wire = Wire {
+                            to: other,
+                            from: &device.id,
+                            sent: Cell::new(0),
+                            fail_after: None,
+                        };
+                        let link = Dropping(wire, Cell::new(next(3) as usize));
+                        let _ = pollster::block_on(sync::<Unreachable, _, _, _>(
+                            &device,
+                            &link,
+                            device,
+                            &other.id,
+                            &Kind::PEER,
+                            || device.now(),
+                        ));
+                    }
+                    6 => {
+                        // A pairing removed and made again on this side only.
+                        let mut ledger = device.ledger.lock().unwrap();
+                        ledger.forget_peer(&other.id);
+                        device.keep(&mut ledger);
+                    }
+                    _ => device.set(kind, &id, &format!("t{step}")),
+                }
+            }
+            for device in &devices {
+                device.restart();
+            }
+            for _ in 0..2 {
+                for (from, to) in [(0, 1), (1, 2), (2, 0), (1, 0)] {
+                    assert!(devices[from].sync_with(&devices[to]).done);
+                }
+            }
+            let items = kinds.map(|kind| devices[0].all(kind));
+            for device in &devices[1..] {
+                assert_eq!(kinds.map(|kind| device.all(kind)), items, "seed {seed}");
+            }
+            items
+        };
+        for seed in 1..=30 {
+            assert_eq!(play(seed, true), play(seed, false), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn only_reading_progress_can_wait_to_be_saved() {
+        let (a, b) = (Device::new("a"), Device::new("b"));
+        a.lazy.set(true);
+        a.set(Kind::Note, "n", "text");
+        a.sync_with(&b);
+        let ledger = |device: &Device| {
+            let ledger = device.ledger.lock().unwrap();
+            (ledger.must_save(), ledger.changed())
+        };
+        assert_eq!(ledger(&a), (false, true));
+        // Back to before anything was read: the exchange repeats, and stops.
+        a.restart();
+        assert_eq!(a.ledger.lock().unwrap().peers, BTreeMap::new());
+        let synced = a.sync_with(&b);
+        assert!(synced.done && !synced.applied);
+        a.ledger.lock().unwrap().forget_peer("b");
+        assert_eq!(ledger(&a), (true, true));
     }
 }

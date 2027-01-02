@@ -101,23 +101,79 @@ function checkSetupModalOrTour() {
 
 /** What the user reads never uses a name the glossary lists under _Avoid_. */
 function checkGlossaryNames() {
-  if (!exists("GLOSSARY.md")) return;
-  const avoided = [...read("GLOSSARY.md").matchAll(/^_Avoid_: (.*)$/gm)]
-    .flatMap((match) => match[1].split(","))
-    .map((term) => term.replace(/\(.*?\)/g, "").trim())
-    .filter(Boolean);
-  const visit = (value: unknown, key: string) => {
-    if (typeof value === "string") {
-      for (const term of avoided) {
-        if (new RegExp(`\\b${term}\\b`, "i").test(value))
-          fail("glossary-name", `"${term}" in ${key}: ${value}`);
+  const parseAvoid = (content: string) =>
+    [...content.matchAll(/^_Avoid_: (.*)$/gm)]
+      .flatMap((match) => match[1].split(","))
+      .map((term) => term.replace(/\(.*?\)/g, "").trim())
+      .filter(Boolean);
+
+  if (exists("GLOSSARY.md")) {
+    const rootGlossary = read("GLOSSARY.md");
+    const desktopAvoided = parseAvoid(rootGlossary);
+    const visit = (value: unknown, key: string) => {
+      if (typeof value === "string") {
+        for (const term of desktopAvoided) {
+          if (new RegExp(`\\b${term}\\b`, "i").test(value))
+            fail("glossary-name", `"${term}" in ${key}: ${value}`);
+        }
+      } else if (value && typeof value === "object") {
+        for (const [child, inner] of Object.entries(value))
+          visit(inner, `${key}.${child}`);
       }
-    } else if (value && typeof value === "object") {
-      for (const [child, inner] of Object.entries(value))
-        visit(inner, `${key}.${child}`);
+    };
+    visit(JSON.parse(read("src/i18n/locales/en/translation.json")), "en");
+
+    // Check user-facing iOS screen literals against shared + iOS _Avoid_ terms,
+    // respecting terms explicitly approved as headings in ios/GLOSSARY.md.
+    if (exists("ios/GLOSSARY.md") && exists("ios/AppScreens/src/screens")) {
+      const iosGlossary = read("ios/GLOSSARY.md");
+      const sharedSection = rootGlossary.split(/^## Desktop\b/m)[0] ?? "";
+      const iosApproved = new Set(
+        [...iosGlossary.matchAll(/^\*\*([^*]+)\*\*:/gm)].map((m) =>
+          m[1].toLowerCase(),
+        ),
+      );
+      const iosUserAvoided = [
+        ...parseAvoid(sharedSection),
+        ...parseAvoid(iosGlossary.split(/^## Internal terms\b/m)[0] ?? ""),
+      ].filter(
+        (term) =>
+          !iosApproved.has(term.toLowerCase()) &&
+          // Single generic English words appear legitimately in code/sentences
+          // (e.g. "host", "server", "More"); only enforce multi-word or exact
+          // rejected product terms in raw TSX/TS literals.
+          (term.includes(" ") ||
+            term.includes("-") ||
+            /^[A-Z]{2,}$/.test(term)),
+      );
+      const walkIos = (dir: string) => {
+        for (const entry of fs.readdirSync(path.join(root, dir), {
+          withFileTypes: true,
+        })) {
+          const file = `${dir}/${entry.name}`;
+          if (entry.isDirectory()) walkIos(file);
+          else if (
+            /\.(ts|tsx)$/.test(file) &&
+            !/\.test\.(ts|tsx)$/.test(file)
+          ) {
+            const source = read(file);
+            for (const lit of source.matchAll(
+              /(?:'([^'\\\n]{3,})'|"([^"\\\n]{3,})")/g,
+            )) {
+              const text = lit[1] ?? lit[2] ?? "";
+              for (const term of iosUserAvoided) {
+                // Skip exact lowercase kebab-case wire IDs (e.g. 'semi-casual').
+                if (term.includes("-") && text === term.toLowerCase()) continue;
+                if (new RegExp(`\\b${term}\\b`, "i").test(text))
+                  fail("ios-glossary-name", `"${term}" in ${file}: "${text}"`);
+              }
+            }
+          }
+        }
+      };
+      walkIos("ios/AppScreens/src/screens");
     }
-  };
-  visit(JSON.parse(read("src/i18n/locales/en/translation.json")), "en");
+  }
 }
 
 /** A path named in an agent doc exists, so the docs cannot go stale. */
@@ -127,7 +183,16 @@ function checkDocPaths() {
     "ios/AGENTS.md",
     "DESIGN.md",
     "GLOSSARY.md",
+    "ios/GLOSSARY.md",
   ].filter(exists);
+  if (exists(".agents/skills")) {
+    for (const entry of fs.readdirSync(path.join(root, ".agents/skills"), {
+      withFileTypes: true,
+    })) {
+      const skill = `.agents/skills/${entry.name}/SKILL.md`;
+      if (entry.isDirectory() && exists(skill)) docs.push(skill);
+    }
+  }
   const tops = fs.readdirSync(root);
   for (const doc of docs) {
     for (const match of read(doc).matchAll(/`([^`\s]+)`/g)) {
@@ -141,10 +206,10 @@ function checkDocPaths() {
   }
 }
 
-/** No new hard-coded text sizes: use a text style from src/App.css. The
- * count only goes down, as old ones are replaced. */
+/** No new hard-coded text sizes: use a text style from src/styles/tailwind-theme.css.
+ * The count only goes down, as old ones are replaced. */
 function checkTextSizes() {
-  const allowed = 25;
+  const allowed = 24;
   let found = 0;
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(path.join(root, dir), {

@@ -5,8 +5,8 @@ import { test, expect, type Page } from "@playwright/test";
 // An in-memory notes backend behind the Tauri IPC bridge, with event emit.
 // A command named in `native.held` waits in `native.waiting` until a test
 // answers it or fails it, as a slow or failing disk would.
-async function mockNative(page: Page, overlay: boolean) {
-  await initWithEvents(page, overlay, (events, overlay) => {
+async function mockNative(page: Page, overlay: boolean, os = "macos") {
+  await initWithEvents(page, { overlay, os }, (events, { overlay, os }) => {
     let presentation = 0;
     const emit = (event: string, payload: unknown) => {
       if (event === "show-overlay")
@@ -17,7 +17,7 @@ async function mockNative(page: Page, overlay: boolean) {
     const stamp = () => new Date().toISOString();
     const native = {
       calls: [] as { command: string; args: any }[],
-      failNextCopy: false,
+      failCopies: 0,
       notes: [
         {
           id: "1",
@@ -47,6 +47,13 @@ async function mockNative(page: Page, overlay: boolean) {
           latched: false,
         };
       if (command === "cancel_operation") emit("hide-overlay", null);
+      if (command === "dismiss_overlay_presentation")
+        emit("hide-overlay", null);
+      if (command === "show_result_toast")
+        emit("show-overlay", {
+          visible: true,
+          ...events.resultToast(args.toast),
+        });
       if (command === "get_notes")
         return native.notes.map((note) => ({ ...note }));
       if (command === "get_note_screenshots")
@@ -78,7 +85,7 @@ async function mockNative(page: Page, overlay: boolean) {
     };
     Object.assign(window, {
       native,
-      __TAURI_OS_PLUGIN_INTERNALS__: { os_type: "macos" },
+      __TAURI_OS_PLUGIN_INTERNALS__: { os_type: os },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
         convertFileSrc: () =>
@@ -91,9 +98,9 @@ async function mockNative(page: Page, overlay: boolean) {
           native.calls.push({ command, args });
           if (
             command === "plugin:clipboard-manager|write_text" &&
-            native.failNextCopy
+            native.failCopies > 0
           ) {
-            native.failNextCopy = false;
+            native.failCopies--;
             throw new Error("Clipboard busy");
           }
           if (!native.held.includes(command)) return answer(command, args);
@@ -119,8 +126,8 @@ const callsTo = (page: Page, command: string) =>
     command,
   );
 
-async function mountFallback(page: Page) {
-  await mockNative(page, true);
+async function mountFallback(page: Page, os = "macos") {
+  await mockNative(page, true, os);
   await page.setViewportSize({ width: 500, height: 232 });
   await page.goto("/src/overlay/index.html");
   // The overlay reads its state once all its listeners are on; an event sent
@@ -161,28 +168,68 @@ test("the fallback only copies on an explicit click or copy shortcut", async ({
   await page.evaluate(() =>
     (window as any).native.emit("copy-fallback-copy", null),
   );
-  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  // The modal goes at once. A toast in its place says so for a moment.
+  const toast = page.locator(".confirm-toast");
+  await expect(toast).toHaveText("Copied");
   await expect(page.locator(".fallback-card")).toHaveCount(0);
+  await expect(toast).toHaveCount(0);
   await show("From button");
   await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(toast).toHaveText("Copied");
+  await expect(page.locator(".fallback-card")).toHaveCount(0);
   expect((await writes()).map((call: any) => call.args.text)).toEqual([
     "From shortcut",
     "From button",
   ]);
 });
 
-test("a failed copy keeps the fallback open for a retry", async ({ page }) => {
+test("a copy that keeps failing keeps the text for Try again", async ({
+  page,
+}) => {
   const show = await mountFallback(page);
   await show("Try copying again");
   await page.evaluate(() => {
     const { native } = window as any;
-    native.failNextCopy = true;
+    native.failCopies = 6;
     native.emit("copy-fallback-copy", null);
   });
-  await page.getByRole("button", { name: "Couldn't copy" }).click();
-  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const toast = page.locator(".confirm-toast");
+  await expect(toast).toContainText("Something went wrong");
+  await expect(page.locator(".fallback-card")).toHaveCount(0);
+  // Escape can close it, and no countdown does.
+  await expect
+    .poll(() => callsTo(page, "arm_failure_toast_shortcut"))
+    .toHaveLength(1);
+  const retry = toast.getByRole("button", { name: "Try again" });
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect(toast).toHaveText("Copied");
+  const writes = await callsTo(page, "plugin:clipboard-manager|write_text");
+  expect(writes).toHaveLength(7);
+  expect(writes.at(-1).args.text).toBe("Try copying again");
 });
+
+for (const os of ["macos", "linux"])
+  test(`a failed copy ${os === "linux" ? "goes by itself" : "waits"} on ${os}`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const show = await mountFallback(page, os);
+    await show("Clipboard is busy");
+    await page.evaluate(() => {
+      const { native } = window as any;
+      native.failCopies = 3;
+      native.emit("copy-fallback-copy", null);
+    });
+    await page.clock.runFor(1000);
+    const toast = page.locator(".confirm-toast");
+    await expect(toast).toContainText("Something went wrong");
+    // Escape does not reach the toast on Linux.
+    await page.clock.runFor(20_000);
+    await expect(toast).toHaveCount(os === "linux" ? 0 : 1);
+  });
 
 test("the Copy Fallback Modal has Copy alone; its save shortcut saves to Notes", async ({
   page,
@@ -202,14 +249,8 @@ test("the Copy Fallback Modal has Copy alone; its save shortcut saves to Notes",
   await page.evaluate(() =>
     (window as any).native.emit("copy-fallback-save", null),
   );
-  // A toast says it was saved, and the modal closes shortly after.
-  await expect
-    .poll(async () =>
-      (await callsTo(page, "plugin:event|emit")).map((call: any) => call.args),
-    )
-    .toEqual([
-      expect.objectContaining({ event: "saved-to-notes", payload: true }),
-    ]);
+  // The modal goes, and a toast in its place says it was saved.
+  await expect(page.locator(".confirm-toast")).toHaveText("Saved to Notes");
   await expect(card).toHaveCount(0);
   expect(
     (await callsTo(page, "save_dictation_to_notes")).map(
@@ -236,14 +277,12 @@ test("a failed save keeps the fallback open, and says so", async ({ page }) => {
     .poll(async () =>
       (await callsTo(page, "plugin:event|emit")).map((call: any) => call.args),
     )
-    .toEqual([
-      expect.objectContaining({ event: "saved-to-notes", payload: false }),
-    ]);
+    .toEqual([expect.objectContaining({ event: "save-to-notes-failed" })]);
   await expect(page.locator(".fallback-card")).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
 });
 
-test("the toast window says when the save shortcut saved a dictation", async ({
+test("the toast window says when the save shortcut failed", async ({
   page,
 }) => {
   await mockNative(page, false);
@@ -252,14 +291,11 @@ test("the toast window says when the save shortcut saved a dictation", async ({
     .poll(() => callsTo(page, "plugin:event|listen"))
     .not.toHaveLength(0);
   await page.evaluate(() =>
-    (window as any).native.emit("saved-to-notes", true),
+    (window as any).native.emit("save-to-notes-failed", null),
   );
-  const toasts = page.getByLabel("Notifications");
-  await expect(toasts.getByText("Saved to Notes")).toBeVisible();
-  await page.evaluate(() =>
-    (window as any).native.emit("saved-to-notes", false),
-  );
-  await expect(toasts.getByText("Couldn't save")).toBeVisible();
+  await expect(
+    page.getByLabel("Notifications").getByText("Couldn't save"),
+  ).toBeVisible();
 });
 
 async function mountNotes(
@@ -821,5 +857,56 @@ test(
       page.getByLabel("Notifications").getByText("Deleted “Groceries”"),
     ).toBeVisible();
     await expect(editor).toContainText("Passport");
+  },
+);
+
+test(
+  "a long list draws its rows as they are reached, and search covers them all",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mountNotes(
+      page,
+      Array.from({ length: 299 }, (_, index) => ({
+        id: `long-${index}`,
+        html: `<p>Entry ${index}.</p><p>Body</p>`,
+      })),
+    );
+    const edits = page.getByRole("button", { name: "Edit", exact: true });
+    const last = page.getByText("Entry 298.", { exact: true });
+    await expect(page.getByText("300 notes")).toBeVisible();
+    await expect(edits).toHaveCount(60);
+
+    // Search looks at every note, drawn or not.
+    await page.getByRole("button", { name: "Search notes" }).click();
+    await page.getByRole("textbox").fill("entry 298.");
+    await expect(last).toBeVisible();
+    await expect(edits).toHaveCount(1);
+    await page.keyboard.press("Escape");
+
+    // Focus on the last drawn row draws more, so Tab never runs out of rows.
+    await expect(edits).toHaveCount(60);
+    await edits.last().focus();
+    await expect(edits).toHaveCount(120);
+    await expect(edits.nth(59)).toBeFocused();
+    await edits.last().focus();
+    await expect(edits).toHaveCount(240);
+    await edits.last().focus();
+    await expect(edits).toHaveCount(300);
+
+    // The open note's column does the same, and stays put when a note opens.
+    await last.click();
+    const rows = page.locator("aside button[aria-current]");
+    await expect(rows).toHaveCount(60);
+    for (const count of [120, 240, 300]) {
+      await rows.last().scrollIntoViewIfNeeded();
+      await expect(rows).toHaveCount(count);
+    }
+    const row = page.locator("aside").getByText("Entry 200.");
+    await row.scrollIntoViewIfNeeded();
+    const place = (await row.boundingBox())!;
+    await row.click();
+    await expect(page.locator(".ProseMirror")).toContainText("Entry 200.");
+    expect((await row.boundingBox())!.y).toBeCloseTo(place.y, 0);
+    await expect(rows).toHaveCount(300);
   },
 );

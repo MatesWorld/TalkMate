@@ -170,20 +170,30 @@ impl Image {
     }
 }
 
-/// `image` as a PNG to keep. It is kept and synced, so it favors size.
+/// `image` as a PNG to keep. It is synced, so size matters, but paste waits
+/// for it. Without the unused opacity, level 3 makes files no larger than
+/// level 9 did with it, in a fraction of the time.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) fn encode_png(image: &image::RgbaImage, letter: char) -> Result<Vec<u8>, String> {
+    use image::buffer::ConvertBuffer;
+    let rgb: image::RgbImage;
+    let (color, pixels) = if image.pixels().all(|pixel| pixel[3] == u8::MAX) {
+        rgb = image.convert();
+        (png::ColorType::Rgb, rgb.as_raw())
+    } else {
+        (png::ColorType::Rgba, image.as_raw())
+    };
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_compression(png::Compression::High);
+    encoder.set_color(color);
+    encoder.set_deflate_compression(png::DeflateCompression::Level(3));
     // Keep the original letter across deletion, sync and retranscription.
     encoder
         .add_text_chunk("Draw".into(), letter.to_string())
         .map_err(|e| e.to_string())?;
     encoder
         .write_header()
-        .and_then(|mut w| w.write_image_data(image.as_raw()))
+        .and_then(|mut w| w.write_image_data(pixels))
         .map_err(|e| e.to_string())?;
     Ok(bytes)
 }
@@ -1114,6 +1124,28 @@ mod tests {
         assert!(encode_png(&image::RgbaImage::new(0, 3), 'A').is_err());
         assert!(encode_png(&image::RgbaImage::new(2, 0), 'A').is_err());
         assert!(Image::from_png(b"not a picture".to_vec()).is_err());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn kept_screenshot_drops_only_unused_opacity() {
+        let mut picture = image::RgbaImage::from_fn(64, 48, |x, y| {
+            image::Rgba([(x * 4) as u8, (y * 5) as u8, (x ^ y) as u8, 255])
+        });
+        let color = |png: &[u8]| {
+            let reader = png::Decoder::new(std::io::Cursor::new(png));
+            reader.read_info().unwrap().info().color_type
+        };
+        let opaque = encode_png(&picture, 'C').unwrap();
+        assert_eq!(color(&opaque), png::ColorType::Rgb);
+        let decoded = image::load_from_memory(&opaque).unwrap().into_rgba8();
+        assert_eq!(decoded, picture);
+        // One see-through pixel, the last, is enough to keep opacity.
+        picture[(63, 47)][3] = 254;
+        let clear = encode_png(&picture, 'C').unwrap();
+        assert_eq!(color(&clear), png::ColorType::Rgba);
+        let decoded = image::load_from_memory(&clear).unwrap().into_rgba8();
+        assert_eq!(decoded, picture);
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]

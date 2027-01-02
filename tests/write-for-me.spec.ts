@@ -560,12 +560,16 @@ test("a result quotes the request, with a pencil, and one Copy button", async ({
   await copy.click();
   // One press acts once, though the button hears pointerdown and click.
   expect(await copies(page)).toEqual(["Friday works for me. See you then!"]);
-  await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
-  // Copied closes the card 600ms later, as the Copy Fallback Modal does.
-  await page.clock.runFor(500);
+  // A toast takes the card's place for two seconds, as it does the Copy
+  // Fallback Modal's.
+  const toast = page.locator(".confirm-toast");
+  await expect(toast).toHaveText("Copied");
+  await expect(card).toHaveCount(0);
+  await page.clock.runFor(1900);
+  await expect(toast).toBeVisible();
+  await page.clock.runFor(400);
+  await expect(toast).toHaveCount(0);
   expect(await calls(page, "cancel_operation")).toHaveLength(0);
-  await page.clock.runFor(200);
-  expect(await calls(page, "cancel_operation")).toHaveLength(1);
   expect(await calls(page, "write_accept")).toHaveLength(0);
 });
 
@@ -584,12 +588,12 @@ test("a rewritten selection offers Replace, and only Replace", async ({
   ]);
 });
 
-test("a copy that fails is tried again before the card says so", async ({
+test("a copy that fails is tried again before a toast says so", async ({
   page,
 }) => {
   const card = await openCard(page, result(), { failedCopies: 2 });
   await card.getByRole("button", { name: "Copy" }).click();
-  await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(page.locator(".confirm-toast")).toHaveText("Copied");
   expect(await copies(page)).toHaveLength(3);
 });
 
@@ -598,10 +602,10 @@ test("a copy that keeps failing says so and can be pressed again", async ({
 }) => {
   const card = await openCard(page, result(), { failedCopies: 3 });
   await card.getByRole("button", { name: "Copy" }).click();
-  const failed = card.getByRole("button", { name: "Couldn't copy" });
-  await expect(failed).toBeVisible();
-  await failed.click();
-  await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+  const toast = page.locator(".confirm-toast");
+  await expect(toast).toContainText("Something went wrong");
+  await toast.getByRole("button", { name: "Try again" }).click();
+  await expect(toast).toHaveText("Copied");
   expect(await copies(page)).toHaveLength(4);
 });
 
@@ -718,7 +722,7 @@ test("a setup problem offers Open Settings", async ({ page }) => {
     request: null,
   });
   await expect(card.getByRole("alert")).toHaveText(
-    "Write for me needs an AI model that follows instructions. Choose one for Cleanup in Settings → AI Models.",
+    "Connect a subscription or API key in Settings → AI Models.",
   );
   await expect(card.getByRole("button", { name: "Edit request" })).toHaveCount(
     0,
@@ -1261,9 +1265,11 @@ test("a failed dictation start explains why without replacing the editor", async
   await emit(toast, "write-editor-unavailable", null);
   await expect(toast.getByText("Couldn't load the AI models")).toBeVisible();
   await emit(toast, "write-editor-unavailable", "not_ready");
-  await expect(toast.getByText(/The Cleanup model isn’t ready/)).toBeVisible();
+  await expect(toast.getByText(/Your AI provider isn’t ready/)).toBeVisible();
   await emit(toast, "write-editor-unavailable", "needs_model");
-  await expect(toast.getByText(/Write for me needs an AI model/)).toBeVisible();
+  await expect(
+    toast.getByText(/Connect a subscription or API key/),
+  ).toBeVisible();
   await expect(field).toHaveValue("reply to Sam warmly");
   await expect(field).toBeFocused();
   await page.keyboard.type("!");

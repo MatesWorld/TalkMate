@@ -179,6 +179,7 @@ final class DictationCoordinator: ObservableObject {
     /// Watches the keyboard's report of the models it can run, which can change while TalkMate is
     /// on screen, such as during setup's first dictation.
     private var keyboardReport: NSKeyValueObservation?
+    private var clipboardReport: NSKeyValueObservation?
     /// The models the keyboard last found it can run, nil until it has run. Published, so an open
     /// picker greys a model as soon as the keyboard reports it.
     @Published private(set) var keyboardModels = SharedModels.keyboardModels
@@ -249,6 +250,9 @@ final class DictationCoordinator: ObservableObject {
             followKeyboard()
             keyboardReport = KeyboardPreferences.store?.observe(\.keyboardModels) { [weak self] _, _ in
                 Task { @MainActor in self?.readKeyboardReport() }
+            }
+            clipboardReport = KeyboardPreferences.store?.observe(\.keyboardClipboardRevision) { [weak self] _, _ in
+                Task { @MainActor in self?.historyRevision += 1 }
             }
             prepared = true
             // Home may have read History before the store was open.
@@ -464,6 +468,26 @@ final class DictationCoordinator: ObservableObject {
     /// Every dictation in History, newest first.
     func history() async -> [HistoryEntry] {
         (try? await store?.history(limit: 5000, now: Date())) ?? []
+    }
+
+    /// Dictation `id` as History has it, or nil.
+    func historyEntry(_ id: UUID) async -> HistoryEntry? {
+        try? await store?.historyEntry(id)
+    }
+
+    func recents() async -> [RecentEntry] {
+        let entries = await history()
+        let clipboard = (try? await store?.clipboard()) ?? []
+        return RecentEntry.newestFirst(dictations: entries, clipboard: clipboard)
+    }
+
+    func deleteClipboard(_ id: UUID) async -> String? {
+        guard let store, (try? await store.editClipboard { $0.filter { $0.id != id } }) != nil else {
+            return "Couldn't delete the clipboard item. Try again."
+        }
+        historyRevision += 1
+        network.localChange()
+        return nil
     }
 
     /// Deletes a dictation from History, with its recording. False when storage refused, and the

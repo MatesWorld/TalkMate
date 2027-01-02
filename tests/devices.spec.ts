@@ -66,6 +66,9 @@ async function mountDevices(page: Page, models = false) {
             link: "talkmate://sync?v=1&code=x",
             expires_in: 120,
           };
+        case "copy_sync_code":
+          if ((window as any).devicesTest.failCopy) throw "clipboard is busy";
+          return null;
         case "cancel_sync_code":
           status.pairing = false;
           status.pairing_digits = false;
@@ -164,7 +167,8 @@ async function mountDevices(page: Page, models = false) {
       if (${models}) useAiModelsStore.setState({ status: { linked: false, devices: [{id:"iPhone-models",name:"iPhone",kind:"phone"},{id:"iPad-models",name:"iPad",kind:"phone"}] } });
       const { DevicesSettings } = await import('/src/components/settings/devices/DevicesSettings.tsx');
       const { AppToaster } = await import('/src/components/AppToaster.tsx');
-      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('div', { style: { width: 720, padding: 24 } }, [React.createElement(DevicesSettings, { key: 'screen' }), React.createElement(AppToaster, { key: 'toaster' })]));
+      const { CopyToaster } = await import('/src/components/CopyToaster.tsx');
+      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('div', { style: { width: 720, padding: 24 } }, [React.createElement(DevicesSettings, { key: 'screen' }), React.createElement(AppToaster, { key: 'toaster' }), React.createElement(CopyToaster, { key: 'copy-toaster' })]));
     </script></body></html>`,
     }),
   );
@@ -246,7 +250,15 @@ test("a computer pairs at a typed address, and a wrong code says so and clears t
   await mountDevices(page);
   await page.getByRole("switch", { name: "Network access" }).click();
   await addSyncDevice(page);
-  await page.getByRole("button", { name: /Enter a code/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "Computer" }).click();
+  // The same code, now the whole of it; no QR code to scan.
+  await expect(dialog.getByText("482 913")).toBeVisible();
+  await expect(dialog.getByRole("img", { includeHidden: false })).toHaveCount(
+    0,
+  );
+  expect(await calls(page, "create_sync_code")).toHaveLength(1);
+  await dialog.getByRole("button", { name: "Enter a code instead" }).click();
   await expect(page.getByRole("radio", { name: /Desk PC/ })).toBeVisible();
 
   await page.getByLabel("Or type its address").fill("100.101.7.3");
@@ -257,7 +269,7 @@ test("a computer pairs at a typed address, and a wrong code says so and clears t
 
   await page.getByLabel("Digit 1").fill("000000");
   await pair.click();
-  const notifications = page.locator("[data-slot=toast-region]");
+  const notifications = page.locator(".toasts");
   await expect(
     notifications.getByText(
       "That code is wrong or no longer works. Get a new code.",
@@ -277,10 +289,10 @@ test("a computer pairs at a typed address, and a wrong code says so and clears t
   await expect(page.getByText("Waiting to sync")).toBeVisible();
   await page.getByRole("button", { name: /Desk PC/ }).click();
   await page.getByRole("button", { name: "Remove device" }).click();
-  const dialog = page.getByRole("dialog", { name: "Remove Desk PC?" });
-  await expect(dialog).toBeVisible();
+  const confirm = page.getByRole("dialog", { name: "Remove Desk PC?" });
+  await expect(confirm).toBeVisible();
   expect(await calls(page, "remove_sync_device")).toEqual([]);
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("button", { name: /Desk PC/ })).toHaveCount(0);
   expect(await calls(page, "remove_sync_device")).toEqual([{ id: "desk" }]);
 });
@@ -303,9 +315,20 @@ test(
       { models: "talkmate://pair?v=2&code=y" },
     ]);
     await dialog.getByRole("button", { name: "Copy code" }).click();
-    await expect(dialog.getByText("Copied")).toBeVisible();
-    expect(await calls(page, "copy_sync_code")).toHaveLength(1);
+    // A toast says so; the dialog stays for the other device.
+    const toast = page.locator(".confirm-toast");
+    await expect(toast).toHaveText("Copied");
+    // Going to the app the code is for does not keep the toast.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(dialog.getByText("482 913")).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    // A failure goes with the code it would copy again.
+    await page.evaluate(() => ((window as any).devicesTest.failCopy = true));
+    await dialog.getByRole("button", { name: "Copy code" }).click();
+    await expect(toast).toContainText("Something went wrong");
     await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(toast).toHaveCount(0);
+    expect(await calls(page, "copy_sync_code")).toHaveLength(2);
     await expect.poll(() => calls(page, "cancel_pairing_code")).toHaveLength(1);
     expect(await calls(page, "cancel_sync_code")).toHaveLength(1);
   },

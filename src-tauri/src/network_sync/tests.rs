@@ -246,6 +246,70 @@ async fn offline_list_recovery_survives_an_edit_and_another_restart() {
     }
 }
 
+/// The ledger is written for every changed item, not for every exchange, and
+/// a stop at any moment neither loses an edit nor brings back a deleted item.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_from_the_saved_ledger_keeps_every_edit_and_delete() {
+    let (desk, laptop) = (Node::new("Desk").await, Node::new("Laptop").await);
+    laptop.pair_with(&desk).await.unwrap();
+    let file = laptop._dir.path().join(super::LEDGER_FILE);
+    for id in ["a", "b"] {
+        laptop.data.set(Kind::Note, id, "original");
+    }
+    laptop.sync_with(&desk).await.unwrap();
+    let saved = std::fs::read(&file).unwrap();
+    laptop.sync_with(&desk).await.unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), saved);
+
+    laptop.data.set(Kind::Note, "a", "edited");
+    laptop.data.delete(Kind::Note, "b");
+    laptop.sync_with(&desk).await.unwrap();
+    assert_ne!(std::fs::read(&file).unwrap(), saved);
+    laptop.sync.set_enabled(false).unwrap();
+
+    // A save that never finished is not read.
+    std::fs::write(file.with_extension("json.tmp"), "{\"device").unwrap();
+    let restarted = NetworkSync::open(
+        laptop._dir.path(),
+        Arc::clone(&laptop.sync.vault),
+        "Laptop".into(),
+        &[],
+    );
+    restarted.set_enabled(true).unwrap();
+    laptop.data.set(Kind::Note, "c", "new");
+    restarted.sync_with(&laptop.data, &desk.id()).await.unwrap();
+    for node in [&desk, &laptop] {
+        assert_eq!(node.data.all(Kind::Note), ["a=edited", "c=new"]);
+    }
+
+    // The next save replaces what the last one left, in the shape every
+    // version reads, and the older pretty-printed file still loads.
+    assert!(!file.with_extension("json.tmp").exists());
+    let ledger: Ledger = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    crate::stores::json_file::save(&ledger, &file).unwrap();
+    let older: Ledger = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(older, ledger);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ledger_that_cannot_be_saved_is_kept_and_saved_later() {
+    let (desk, laptop) = (Node::new("Desk").await, Node::new("Laptop").await);
+    laptop.pair_with(&desk).await.unwrap();
+    let blocked = laptop
+        ._dir
+        .path()
+        .join(super::LEDGER_FILE)
+        .with_extension("json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    laptop.data.set(Kind::Note, "a", "text");
+    // Nothing is sent before it is recorded.
+    assert!(laptop.sync_with(&desk).await.is_err());
+    assert!(desk.data.all(Kind::Note).is_empty());
+    std::fs::remove_dir(&blocked).unwrap();
+    laptop.sync_with(&desk).await.unwrap();
+    assert_eq!(desk.data.all(Kind::Note), ["a=text"]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn choices_mirror_in_both_directions_per_pair_even_after_offline_edits() {
     let (desk, laptop, other) = (
@@ -538,6 +602,8 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
     );
     keyboard.as_keyboard();
     desk.data.set(Kind::Dictation, "d1", "only in the app");
+    items.set(Kind::Clipboard, "c1", "copied on iPad");
+    desk.data.set(Kind::Clipboard, "c2", "copied on desktop");
     let typed = talkmate_core::sync::peer::sync::<Failure, _, _, _>(
         &&ledger,
         &keyboard,
@@ -550,8 +616,28 @@ async fn a_phone_pairs_with_the_qr_code_and_syncs() {
     .unwrap();
     assert!(typed.done && typed.applied);
     assert!(items.all(Kind::Dictation).is_empty());
+    for device in [&items, &desk.data] {
+        assert_eq!(
+            device.all(Kind::Clipboard),
+            ["c1=copied on iPad", "c2=copied on desktop"]
+        );
+    }
     assert_eq!(items.all(Kind::Vocabulary), ["v1=Kubernetes"]);
     assert!(desk.sync.status().devices[0].last_synced.is_none());
+    desk.sync.set_choice(&phone.id, "clipboard", false).unwrap();
+    items.set(Kind::Clipboard, "c3", "private copy");
+    // A keyboard whose cached settings are stale must respect the desktop's switch.
+    talkmate_core::sync::peer::sync::<Failure, _, _, _>(
+        &&ledger,
+        &keyboard,
+        &Local(&items),
+        &desk.id(),
+        &[Kind::Clipboard],
+        now_ms,
+    )
+    .await
+    .unwrap();
+    assert_eq!(desk.data.all(Kind::Clipboard).len(), 2);
     let mut choices = config::Choices::from_kinds(&config::default_kinds());
     desk.sync
         .set_choice(&phone.id, "transcription", true)

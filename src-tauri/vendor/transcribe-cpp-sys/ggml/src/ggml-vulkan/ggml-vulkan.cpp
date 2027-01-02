@@ -4573,11 +4573,12 @@ static bool ggml_vk_has_rebar(const vk::PhysicalDevice & physical_device) {
 
 static void ggml_vk_device_start_keepalive(vk_device& device);
 
+static std::mutex devices_mutex;
+
 vk_device ggml_vk_get_device(size_t idx) {
     VK_LOG_DEBUG("ggml_vk_get_device(" << idx << ")");
 
-    static std::mutex mutex;
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(devices_mutex);
 
     if (vk_instance.devices[idx] == nullptr) {
         VK_LOG_DEBUG("Initializing new vk_device");
@@ -14463,14 +14464,59 @@ static const char * ggml_backend_vk_name(ggml_backend_t backend) {
     return ctx->name.c_str();
 }
 
+#ifdef _WIN32
+// ServeMate serializes speech model use, including unload. NVIDIA can keep
+// gigabytes of driver allocations until the logical device is destroyed.
+static void release_idle_device(size_t idx) {
+    std::lock_guard<std::mutex> lock(devices_mutex);
+    vk_device & device = vk_instance.devices[idx];
+    if (!device || device->vendor_id != VK_VENDOR_ID_NVIDIA || !vk_instance.device_supports_membudget[idx]) {
+        return;
+    }
+
+    // Only the cache and the device's own buffer type and staging buffer
+    // may still hold it. Any live backend or allocation keeps it in use.
+    const auto & staging = device->sync_staging;
+    if (device.use_count() != (staging ? 3 : 2) || (staging && staging.use_count() != 1)) {
+        return;
+    }
+
+    // Keep the compiled shaders for small savings. Rebuilding them can
+    // take seconds on a machine without a working driver cache.
+    constexpr uint64_t min_bytes = 512ULL << 20;
+    vk::PhysicalDeviceMemoryBudgetPropertiesEXT budget;
+    vk::PhysicalDeviceMemoryProperties2 memory;
+    memory.pNext = &budget;
+    device->physical_device.getMemoryProperties2(&memory);
+    for (uint32_t i = 0; i < memory.memoryProperties.memoryHeapCount; ++i) {
+        if ((memory.memoryProperties.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal) &&
+                budget.heapUsage[i] >= min_bytes) {
+            ggml_vk_destroy_buffer(device->sync_staging);
+            delete static_cast<ggml_backend_vk_buffer_type_context *>(device->buffer_type.context);
+            device.reset();
+            return;
+        }
+    }
+}
+#endif
+
 void ggml_backend_vk_free(ggml_backend_t backend) {
     ggml_backend_vk_context * ctx = (ggml_backend_vk_context *)backend->context;
     VK_LOG_DEBUG("ggml_backend_vk_free(" << ctx->name << ")");
 
     ggml_vk_cleanup(ctx);
 
+#ifdef _WIN32
+    const size_t idx = ctx->device->idx;
+#endif
     delete ctx;
     delete backend;
+
+#ifdef _WIN32
+    if (getenv("TALKMATE_RELEASE_VULKAN")) {
+        release_idle_device(idx);
+    }
+#endif
 }
 
 static ggml_backend_buffer_type_t ggml_backend_vk_get_default_buffer_type(ggml_backend_t backend) {

@@ -556,6 +556,9 @@ fn spawn(binary: &Path, home: &Path, port: u16) -> std::io::Result<(Child, mpsc:
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+        // ServeMate unloads the speech model under its decode lock. Let the
+        // bundled Vulkan backend release its NVIDIA device at the same time.
+        command.env("TALKMATE_RELEASE_VULKAN", "1");
         #[cfg(debug_assertions)]
         command.env(
             "SERVEMATE_DEV_LAN",

@@ -10,7 +10,7 @@ enum IconName: String, CaseIterable {
     case home, noteEdit = "note-edit", book, bolt, settings
     case mic, micOff = "mic-off", warning, info, sparkle, history, bookmark, keyboard, airplane, rename
     case lockClosed = "lock-closed", chat, note, mail
-    case copy, clipboard, checkmark, undo, delete, edit, add, compose, search, open, link
+    case copy, clipboard, checkmark, undo, delete, edit, add, compose, search, filter, open, link
     case dismiss, dismissCircle = "dismiss-circle", checkmarkCircle = "checkmark-circle", circle, radioButton = "radio-button"
     case moreVertical = "more-vertical", moreHorizontal = "more-horizontal", arrowSort = "arrow-sort"
     case arrowRight = "arrow-right", arrowDown = "arrow-down", arrowDownload = "arrow-download"

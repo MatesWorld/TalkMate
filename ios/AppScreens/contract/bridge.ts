@@ -72,7 +72,7 @@ export const Hello = z.object({
 
 // MARK: deletes
 
-export const DeleteKind = z.enum(['dictation', 'note', 'word', 'shortcut', 'model']);
+export const DeleteKind = z.enum(['dictation', 'clipboard', 'note', 'word', 'shortcut', 'model']);
 export const DeleteKey = z.object({ kind: DeleteKind, id: z.string() });
 
 export const Deletes = z.object({
@@ -118,11 +118,12 @@ export const CleanupOutcome = z.enum([
 ]);
 
 export const HistoryEntry = z.object({
+  kind: z.enum(['dictation', 'clipboard']),
   id: z.string(),
   createdAt: date,
   rawText: z.string(),
   finalText: z.string(),
-  outcome: CleanupOutcome,
+  outcome: CleanupOutcome.nullable(),
   hasTranscript: z.boolean(),
   hasAIEdit: z.boolean(),
 });
@@ -297,6 +298,7 @@ export const APIChoice = z.object({
   cleanupModels: z.record(z.string(), z.string()),
   usesSmart: z.boolean(),
   usesRealtime: z.boolean(),
+  writing: APIProvider.nullable(),
 });
 
 /**
@@ -374,6 +376,8 @@ export const WholeLine = z.object({
 export const Keyboard = z.object({
   ready: z.boolean(),
   setUp: z.boolean(),
+  /** The keyboard's last paste from another app went through without iOS asking. */
+  pastesWithoutAsking: z.boolean(),
   /** The switches this device has, in order. A group with none is left out. */
   groups: z.array(
     z.object({
@@ -383,7 +387,7 @@ export const Keyboard = z.object({
   ),
   hapticStrength: z.string(),
   hapticStrengthOptions: z.array(Option),
-  adaptiveTouch: z.object({ on: z.boolean(), status: z.string() }),
+  adaptiveTouch: z.object({ on: z.boolean() }),
   wholeLine: WholeLine,
 });
 

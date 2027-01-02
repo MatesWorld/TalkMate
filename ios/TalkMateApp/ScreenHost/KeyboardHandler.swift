@@ -91,10 +91,11 @@ final class KeyboardHandler {
             }
             return Wire.KeyboardGroup(id: id, settings: shown.map { Wire.KeyboardSwitch(id: $0.id, title: $0.title, on: $0.isOn) })
         }
-        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.keyboardSetUp, groups: groups,
+        return Wire.Keyboard(ready: KeyboardPreferences.keyboardReady, setUp: KeyboardPreferences.keyboardSetUp,
+                             pastesWithoutAsking: KeyboardPreferences.clipboard.pastesWithoutAsking, groups: groups,
                              hapticStrength: KeyHapticStrength.current.rawValue,
                              hapticStrengthOptions: KeyHapticStrength.allCases.map { Wire.Option(id: $0.rawValue, title: $0.title) },
-                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled, status: AdaptiveTouchSettings.status),
+                             adaptiveTouch: Wire.AdaptiveTouch(on: AdaptiveTouchSettings.isEnabled),
                              wholeLine: wholeLine())
     }
 

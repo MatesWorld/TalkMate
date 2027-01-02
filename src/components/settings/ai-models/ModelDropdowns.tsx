@@ -72,6 +72,7 @@ import {
   keepItem,
   useHiddenDeletes,
 } from "@/lib/undoDelete";
+import { copyWithToast } from "@/lib/copyToast";
 import { useModelText, useRun } from "./parts";
 
 // The Speech and Cleanup dropdowns, as on ServeMate's page: the list, the
@@ -277,13 +278,7 @@ function useMoreModels(status: AiModelsStatus, shown: number, all: number) {
             },
           ]
         : [],
-    details: (
-      <ModelDetails name={t("settings.aiModels.moreModels")}>
-        <p className="m-0 text-eyebrow font-normal text-text-muted">
-          {t("settings.aiModels.moreModelsDetails")}
-        </p>
-      </ModelDetails>
-    ),
+    details: <ModelDetails name={t("settings.aiModels.moreModels")} />,
     open: () => void run(commands.openAiModelsPage()),
   };
 }
@@ -1310,7 +1305,9 @@ const CodeSignIn: React.FC<{ signingIn: SigningIn; onClose: () => void }> = ({
             variant="link"
             size="inline"
             className="me-auto"
-            onClick={() => void navigator.clipboard.writeText(page)}
+            onClick={() =>
+              void copyWithToast(() => navigator.clipboard.writeText(page))
+            }
           >
             {text("copyLink")}
           </Button>

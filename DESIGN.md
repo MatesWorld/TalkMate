@@ -50,6 +50,8 @@ fails, keep their work and give them a way to recover.
 | ------------------------------------- | ------------------ | ------ | -------------- |
 | Page and banner headings              | 26 / 32px          | 600    | −0.015em       |
 | Section headings, including Settings  | 22 / 28px          | 600    | −0.012em       |
+| A Pairing Code beside its QR code     | 20 / 26px          | 600    | 0.1em          |
+| A Pairing Code on its own             | 38 / 48px          | 600    | 0.1em          |
 | Dialog and card headings              | 17 / 24px          | 500    | −0.008em       |
 | Feature titles                        | 15 / 22px          | 600    | 0              |
 | Body text and dictations              | 15 / 22px          | 400    | 0              |
@@ -106,7 +108,7 @@ size, give the inner surface a smaller radius than its container.
 
 | Token          | Size  | Use                                                                                          |
 | -------------- | ----- | -------------------------------------------------------------------------------------------- |
-| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells and their legend                        |
+| `rounded-xs`   | 4px   | Key caps, tags, checkboxes, graph bars, streak cells                                         |
 | `rounded-sm`   | 5px   | Sidebar rows, menu rows, list rows                                                           |
 | `rounded-md`   | 8px   | Buttons, text fields, search boxes, dropdowns, shortcut boxes, menus, icon buttons, tooltips |
 | `rounded-lg`   | 12px  | Cards, lists, grouped settings, toast notifications                                          |
@@ -211,6 +213,15 @@ Respect reduced motion and preserve the existing press and hover feedback.
   buttons and the time left. They follow light and dark mode, with no logo, ✕
   or green. A failure whose recording couldn't be saved has no countdown and
   stays.
+- Once a copy or a save is done, its card or menu leaves at once and a toast in
+  its place says so for two seconds: a tick and a word or two, 40px high, with
+  no button and no countdown. A copy that fails gives the toast a red icon and
+  Try again, and it waits. In the app's window the same toast shows at the
+  bottom centre, a dialog stays open under it, and the Copy button keeps its
+  icon.
+- On iPhone and iPad the toast is 48px high with a green tick. It sits where
+  the Undo banner does, or above that banner. In the keyboard it is a pill as
+  wide as its words.
 - Escape closes cards and failure toasts. Toasts that appear unasked while the
   user types, such as a learned word or misspelling or the notice that this
   computer took over, leave Escape alone and only time out.
@@ -238,9 +249,10 @@ This covers the desktop and iPad sidebars.
 - In the round theme selector in desktop Settings, use the primary action
   colours for the selected side. Use an ink fill with a white icon in light
   mode and a cream fill with a dark icon in dark mode.
-- Use green for success, including the tick in a success toast inside the
-  app. Use amber for warnings and red for errors and destructive actions. The
-  graphs and Voice Ring have their own colours.
+- Use green for success, including the tick in a success toast in the corner
+  of the app's window. The tick of a copy or save toast is ink or cream. Use
+  amber for warnings and red for errors and destructive actions. The graphs
+  and Voice Ring have their own colours.
 
 | Status  | Light     | Dark      |
 | ------- | --------- | --------- |
@@ -389,7 +401,7 @@ at their native size.
   in the shortcut editor. Keep group labels and error text unchanged.
 - **Editors.** The app’s word and shortcut editors use the desktop layout
   and its keyboard icon.
-- **Streak grid.** Use 4pt corners for the cells and legend squares.
+- **Streak grid.** Use 4pt corners for the cells.
   Keep the five-week layout and today's outline, which follows the cell's
   corners. Follow the Graphs table for empty cells in both modes.
 - **Layers.** Use page `#f5f5f5` with cards `#ffffff` in light mode and

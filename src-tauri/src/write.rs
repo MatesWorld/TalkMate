@@ -40,7 +40,7 @@ use crate::insertion::{
 };
 use crate::overlay::WriteLayout;
 use crate::settings::{get_settings, write_settings, PasteMethod, WRITE_ID};
-use crate::talkmate_server::{ServerCleanupTarget, ServerError, ServerLink};
+use crate::talkmate_server::{ServerCleanupTarget, ServerError, ServerLink, ServerProblem};
 use crate::tray::{set_tray_state, TrayIconState};
 
 /// How long the model may take to write.
@@ -85,7 +85,7 @@ pub enum WriteAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteNotice {
-    /// No model that can write is chosen for AI Text Cleanup.
+    /// The writing provider was disconnected.
     NeedsModel,
     /// The chosen provider cannot take requests now.
     NotReady,
@@ -482,6 +482,20 @@ impl State {
         self.editor.take()
     }
 
+    /// Forgets a result or a notice on screen. A newer request or the editor
+    /// stays.
+    fn discard_card(&mut self) -> bool {
+        let on_screen = matches!(
+            self.card,
+            Some(WriteCard::Result { .. } | WriteCard::Notice { .. })
+        );
+        if !on_screen || self.editor.is_some() {
+            return false;
+        }
+        self.discard();
+        true
+    }
+
     /// The editor, if `opened` is still the opening shown. Anything from an
     /// earlier opening (a late blur, a window that failed to open) must not
     /// close a newer one.
@@ -546,6 +560,7 @@ impl State {
 
 #[derive(Default)]
 pub struct WriteStore {
+    available: std::sync::atomic::AtomicBool,
     state: Mutex<State>,
 }
 
@@ -623,21 +638,31 @@ fn store(app: &AppHandle) -> Arc<WriteStore> {
 
 // --- Which model writes ----------------------------------------------------
 
-/// The chat provider that writes. Only the provider chosen for AI Text
-/// Cleanup writes, and only one that takes instructions: the small models on
-/// this computer clean dictations, and cannot write.
+pub(crate) fn available(app: &AppHandle) -> bool {
+    app.try_state::<Arc<ServerLink>>()
+        .is_some_and(|link| link.can_write())
+}
+
+pub(crate) fn sync_availability(app: &AppHandle) {
+    let link = app.state::<Arc<ServerLink>>();
+    if let Some(id) = link.changed_writing_provider() {
+        crate::settings::remember_writing_provider(app, &id);
+    }
+    let enabled = link.can_write();
+    if store(app)
+        .available
+        .swap(enabled, std::sync::atomic::Ordering::Relaxed)
+        != enabled
+    {
+        crate::tray::sync_tray(app);
+        crate::shortcut::sync_writing_shortcuts(app, enabled);
+    }
+}
+
 fn availability(app: &AppHandle) -> Result<ServerCleanupTarget, WriteNotice> {
-    let target = app
-        .state::<Arc<ServerLink>>()
-        .configured_cleanup()
-        .ok_or(WriteNotice::NeedsModel)?;
-    if !target.is_chat() {
-        return Err(WriteNotice::NeedsModel);
-    }
-    if target.unavailable.is_some() {
-        return Err(WriteNotice::NotReady);
-    }
-    Ok(target)
+    app.state::<Arc<ServerLink>>()
+        .writing_target()
+        .ok_or(WriteNotice::NeedsModel)
 }
 
 // --- Reading the field -----------------------------------------------------
@@ -1035,6 +1060,17 @@ pub(crate) fn discard(app: &AppHandle) {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || hide_left_editor(&handle, pending));
     }
+}
+
+/// Forgets the result or notice on screen once its text is copied. False when
+/// a newer request or the editor has taken its place, which this leaves alone.
+pub(crate) fn discard_card(app: &AppHandle) -> bool {
+    let store = store(app);
+    if !store.lock().discard_card() {
+        return false;
+    }
+    crate::shortcut::set_write_keys(app, false);
+    true
 }
 
 /// The request typed in the editor that a dictation is being added to,
@@ -1717,18 +1753,27 @@ fn app_class(app: &AppHandle, field: &Field) -> Option<AppClass> {
 }
 
 /// One reply, read: from the `result` form when the provider fills it in,
-/// else from the text format. Either is asked for once.
+/// else from the text format. Only an explicit model rejection allows another attempt.
 async fn written(
     server: &ServerLink,
     target: &ServerCleanupTarget,
     turn: &ChatTurn<'_>,
     has_target: bool,
 ) -> Result<Result<Reply, ReplyError>, ServerError> {
-    Ok(if target.result {
-        rules::read_form(&server.write_form(target, turn, BUDGET).await?, has_target)
-    } else {
-        rules::read_reply(&server.write_text(target, turn, BUDGET).await?, has_target)
-    })
+    let attempt = async |target: &ServerCleanupTarget| -> Result<_, ServerError> {
+        Ok(if target.result {
+            rules::read_form(&server.write_form(target, turn, BUDGET).await?, has_target)
+        } else {
+            rules::read_reply(&server.write_text(target, turn, BUDGET).await?, has_target)
+        })
+    };
+    match attempt(target).await {
+        Err(error) if error.problem == ServerProblem::UnknownModel => {
+            let alternative = server.writing_alternative(target).ok_or(error)?;
+            attempt(&alternative).await
+        }
+        result => result,
+    }
 }
 
 /// `text` with the spaces and line breaks `original` starts and ends with,
@@ -2672,6 +2717,34 @@ mod tests {
     use talkmate_core::styling::{Destination, Place};
     use talkmate_core::FocusedTextContext;
 
+    #[tokio::test]
+    async fn writing_retries_a_rejected_model_but_never_a_rate_limit() {
+        use crate::talkmate_server::tests::{cleanup_link, recording_replies};
+        for (problem, count) in [("unknown_model", 2), ("usage_limit", 1)] {
+            let error =
+                serde_json::json!({"error":{"problem":problem,"message":"refused"}}).to_string();
+            let (port, requests) = recording_replies("400 Bad Request", std::iter::repeat(error));
+            let status = crate::server_status::tests::status(serde_json::json!({
+                "text": [{"id":"claude_api","name":"Claude","kind":"chat","ready":true,
+                    "models":[{"id":"other","name":"Other"},{"id":"claude-haiku-5-5","name":"Haiku"}]}]
+            }));
+            let link = cleanup_link(&format!("http://127.0.0.1:{port}"), status);
+            let target = link.writing_target().unwrap();
+            let turn = ChatTurn {
+                instructions: "Write.",
+                input: "Say hi.",
+            };
+            assert!(written(&link, &target, &turn, false).await.is_err());
+            let sent: Vec<_> = requests.try_iter().collect();
+            assert_eq!(sent.len(), count);
+            assert!(sent[0].contains("claude-haiku-5-5"));
+            if count == 2 {
+                assert!(sent[1].contains(r#""model":"other""#));
+                assert!(sent[1].contains(r#""provider":"claude_api""#));
+            }
+        }
+    }
+
     fn editor(opened: u32, request: &str, card: Option<WriteCard>) -> Editor {
         Editor {
             opened,
@@ -2711,6 +2784,37 @@ mod tests {
 
     fn said(marked: &str, words: &str) -> String {
         typed_at(marked).with_words(words).0
+    }
+
+    #[test]
+    fn a_copied_card_goes_but_a_newer_request_and_the_editor_stay() {
+        let result = || WriteCard::Result {
+            request: "reply".into(),
+            text: "Friday works.".into(),
+            action: WriteAction::Copy,
+            answer: false,
+        };
+        let mut state = State {
+            card: Some(result()),
+            ..State::default()
+        };
+        assert!(state.discard_card());
+        assert!(state.card.is_none());
+        assert!(!state.discard_card());
+        // The copy ended after a new request began to listen.
+        state.card = Some(WriteCard::Listening {
+            selection: false,
+            speaking: false,
+            adds_to: None,
+        });
+        let run = state.run;
+        assert!(!state.discard_card());
+        assert!(state.card.is_some() && state.run == run);
+        // Or after Edit request opened the editor.
+        state.card = Some(result());
+        state.editor = Some(editor(3, "reply", None));
+        assert!(!state.discard_card());
+        assert!(state.editor.is_some());
     }
 
     #[test]

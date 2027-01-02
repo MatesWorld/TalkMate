@@ -211,6 +211,17 @@
         "result": {
           "entries": [
             {
+              "kind": "clipboard",
+              "id": "1930D55A-2440-42D5-B482-393AAC90ABE7",
+              "createdAt": "2026-12-23T08:45:00Z",
+              "rawText": "",
+              "finalText": "https://gettalkmate.com/download",
+              "outcome": null,
+              "hasTranscript": false,
+              "hasAIEdit": false
+            },
+            {
+              "kind": "dictation",
               "id": "6F1C2B7E-3A54-4C0B-9A53-0D1E5B7C9A11",
               "createdAt": "2026-12-23T08:41:00Z",
               "rawText": "um so i'm gonna be late can we move the meeting to thursday",
@@ -220,6 +231,7 @@
               "hasAIEdit": true
             },
             {
+              "kind": "dictation",
               "id": "A2D4E6F8-1B3C-4D5E-8F70-112233445566",
               "createdAt": "2026-12-23T07:05:00Z",
               "rawText": "Remember to book the dentist.",
@@ -229,6 +241,7 @@
               "hasAIEdit": false
             },
             {
+              "kind": "dictation",
               "id": "0B9A8C7D-6E5F-4A3B-9C2D-1E0F9A8B7C6D",
               "createdAt": "2026-12-22T17:30:00Z",
               "rawText": "",
@@ -948,7 +961,8 @@
               "claude": "claude-haiku"
             },
             "usesSmart": false,
-            "usesRealtime": false
+            "usesRealtime": false,
+            "writing": "openai"
           },
           "saved": [
             "openai"
@@ -1093,6 +1107,7 @@
         "result": {
           "ready": true,
           "setUp": true,
+          "pastesWithoutAsking": false,
           "groups": [
             {
               "id": "typing",
@@ -1201,8 +1216,7 @@
             }
           ],
           "adaptiveTouch": {
-            "on": true,
-            "status": "Learning 120 of 300"
+            "on": true
           },
           "wholeLine": {
             "on": true,
@@ -2125,7 +2139,8 @@
             "claude": "claude-haiku"
           },
           "usesSmart": false,
-          "usesRealtime": false
+          "usesRealtime": false,
+          "writing": "openai"
         },
         "saved": [
           "openai"
@@ -2178,6 +2193,7 @@
       {
         "ready": true,
         "setUp": true,
+        "pastesWithoutAsking": false,
         "groups": [
           {
             "id": "typing",
@@ -2286,8 +2302,7 @@
           }
         ],
         "adaptiveTouch": {
-          "on": true,
-          "status": "Learning 120 of 300"
+          "on": true
         },
         "wholeLine": {
           "on": true,

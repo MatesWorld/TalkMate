@@ -15,8 +15,8 @@ import type { BarDelete } from "./TalkMateBar";
 import "@/App.css";
 
 // The TalkMate Bar's toast window (bar_toast in overlay.rs): the app's own
-// toasts at the screen's bottom-right corner, for a delete in a bar menu or
-// a dictation saved from the Copy Fallback Modal, or a failed editor start.
+// toasts at the screen's bottom-right corner, for a delete in a bar menu, or
+// a paste, a save or an editor start that failed.
 // The window never takes focus. It shows only while a toast does, since
 // shown, its empty part blocks clicks.
 
@@ -69,15 +69,9 @@ listen<BarDelete>("bar-delete", async ({ payload }) => {
   });
 });
 
-listen<"paste" | "copy">("bar-action-failed", async ({ payload }) => {
+listen("bar-paste-failed", async () => {
   await Promise.all([showWindow(), syncLanguageFromSettings()]);
-  toast.error(
-    i18n.t(
-      payload === "paste"
-        ? "errors.pasteFailedTitle"
-        : "talkmateUi.fallback.copyFailed",
-    ),
-  );
+  toast.error(i18n.t("errors.pasteFailedTitle"));
 });
 
 // A shortcut conflict leaves the recording in ordinary dictation.
@@ -100,12 +94,11 @@ listen<WriteNotice | null>("write-editor-unavailable", async ({ payload }) => {
   );
 });
 
-// The Copy Fallback Modal's save shortcut. The modal has no room to say how
-// it went, so a toast does.
-listen<boolean>("saved-to-notes", async ({ payload: saved }) => {
+// The Copy Fallback Modal's save shortcut. The modal stays to keep the text
+// and has no room to say that the save failed, so a toast does.
+listen("save-to-notes-failed", async () => {
   await Promise.all([showWindow(), syncLanguageFromSettings()]);
-  if (saved) toast.success(i18n.t("home.savedToNotes"));
-  else toast.error(i18n.t("talkmateUi.fallback.saveFailed"));
+  toast.error(i18n.t("talkmateUi.fallback.saveFailed"));
 });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

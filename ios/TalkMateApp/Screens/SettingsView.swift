@@ -35,9 +35,9 @@ struct SettingsView: View {
                     }
                     SettingsCard {
                         link(.devices) { NavRow(icon: .devices, title: "Devices", value: devices) }
-                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "API keys", value: savedKeys) }
+                        link(.apiKeys) { NavRow(icon: .lockClosed, title: "Your AI", value: savedKeys) }
                         link(.usage) { NavRow(icon: .histogram, title: "Usage") }
-                        link(.about) { NavRow(icon: .info, title: "About", value: "Version \(Self.version)") }
+                        link(.about) { NavRow(icon: .info, title: "About") }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -94,7 +94,7 @@ struct SettingsView: View {
         }
     }
 
-    /// What the API keys row says: whose keys are saved, after ChatGPT when it is connected. The
+    /// What the Your AI row says: whose keys are saved, after ChatGPT when it is connected. The
     /// rows above say what is in use.
     private var savedKeys: String {
         let names = (ChatGPT.status == .connected ? ["ChatGPT"] : []) + APIProvider.allCases.filter(keys.contains).map(\.name)
@@ -392,13 +392,9 @@ private struct CleanupSettingsView: View {
                         }))
                     }
                     if api.usesCombined {
-                        // The chosen speech model decides: a lock, and what set it.
-                        LabeledContent("Cleanup model") {
-                            HStack(spacing: 6) {
-                                Icon(.lockClosed, size: 15)
-                                Text("Set by \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")").font(.sans(.subheadline))
-                            }
-                            .foregroundStyle(Palette.muted)
+                        LabeledContent("Cleanup") {
+                            Text("Included in \(api.usesSmart ? "Gemini Smart" : "GPT-Realtime-2.1")")
+                                .font(.sans(.subheadline)).foregroundStyle(Palette.muted)
                         }
                         .frame(minHeight: 44)
                         .accessibilityElement(children: .combine)
@@ -605,8 +601,6 @@ struct AboutView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 16)
                 .accessibilityElement(children: .combine)
-                Text("Free for personal use and for work in organisations of any size.")
-                    .font(.sans(.footnote)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 SettingsCard {
                     if let terms = Self.licenceText {
                         NavigationLink {
@@ -1134,33 +1128,29 @@ struct ActionRow: View {
     }
 }
 
-/// The keyboard's page: whether it is set up, with the steps when it isn't, then its switches in
-/// Apple's order, grouped, and Labs.
+/// The keyboard's page: the setup steps until it is set up, Paste without asking until iOS
+/// allows it, then its switches in Apple's order, grouped, and Labs.
 struct KeyboardSettingsView: View {
     @State private var showsPasteGuide = false
     @AppStorage(KeyboardSetting.autocorrect.key, store: KeyboardPreferences.store) private var autocorrect = true
     @AppStorage(KeyboardSetting.haptics.key, store: KeyboardPreferences.store) private var haptics = false
     @AppStorage(KeyHapticStrength.key, store: KeyboardPreferences.store) private var hapticStrength = KeyHapticStrength.light
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var ready = KeyboardPreferences.keyboardSetUp
+    @State private var pastesWithoutAsking = KeyboardPreferences.clipboard.pastesWithoutAsking
     @State private var hapticDriver = CoreHapticsKeyTickDriver()
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if ready {
-                    SettingsCard {
-                        ReadyRow(text: "The TalkMate keyboard is ready")
-                        Button { openSettings() } label: { LinkRow(title: "Open Settings", icon: .open) }
-                            .buttonStyle(.plain)
-                    }
+                // Each shows only until it is done.
+                if !ready {
+                    KeyboardSetupSteps()
+                } else if !pastesWithoutAsking {
                     SettingsCard {
                         Button { showsPasteGuide = true } label: { NavRow(icon: .clipboard, title: "Paste without asking") }
                             .buttonStyle(.plain)
                     }
-                } else {
-                    KeyboardSetupSteps()
                 }
                 ForEach(KeyboardSetting.SettingsGroup.allCases, id: \.self) { group in
                     // Both refinements depend on Autocorrect.
@@ -1197,13 +1187,12 @@ struct KeyboardSettingsView: View {
         .navigationTitle("Keyboard")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showsPasteGuide) { PasteSettingsView() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { ready = KeyboardPreferences.keyboardSetUp } }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            ready = KeyboardPreferences.keyboardSetUp
+            pastesWithoutAsking = KeyboardPreferences.clipboard.pastesWithoutAsking
+        }
         .onDisappear { hapticDriver.tearDown() }
-    }
-
-    /// TalkMate's own page in Settings, where its keyboard and Full Access are turned on.
-    private func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 }
 
@@ -1257,27 +1246,18 @@ private struct SettingToggle: View {
     var body: some View { Toggle(setting.title, isOn: $isOn) }
 }
 
-/// Adaptive touch's switch, and below it while on, what the keyboard has learned and its reset.
+/// Adaptive touch's switch, and below it while on, the reset for what the keyboard has learned.
 private struct AdaptiveTouchRows: View {
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AdaptiveTouchSettings.enabledKey, store: KeyboardPreferences.store) private var isOn = AdaptiveTouchSettings.enabledByDefault
-    @State private var status = AdaptiveTouchSettings.status
 
     var body: some View {
         Group {
             Toggle("Adaptive touch", isOn: $isOn)
             if isOn {
-                LabeledContent("Status") { Text(status).foregroundStyle(Palette.secondary) }
-                Button {
-                    AdaptiveTouchSettings.requestReset()
-                    status = AdaptiveTouchSettings.status
-                } label: { ActionRow(title: "Reset touch learning") }
+                Button { AdaptiveTouchSettings.requestReset() } label: { ActionRow(title: "Reset touch learning") }
                     .buttonStyle(.plain)
             }
         }
-        // The keyboard reports what it learned while TalkMate is in the background.
-        .onAppear { status = AdaptiveTouchSettings.status }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { status = AdaptiveTouchSettings.status } }
     }
 }
 
@@ -1311,10 +1291,12 @@ private struct WholeLineTypingRows: View {
             }
             if supported, isOn || installed || downloader.state != .idle {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(statusLine(installed: installed))
-                        .font(.sans(.footnote))
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let status = statusLine(installed: installed) {
+                        Text(status)
+                            .font(.sans(.footnote))
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if case .downloading(let share) = downloader.state {
                         ProgressView(value: share)
                             .tint(Palette.accent)
@@ -1326,7 +1308,8 @@ private struct WholeLineTypingRows: View {
         }
     }
 
-    private func statusLine(installed: Bool) -> String {
+    /// What the model's download is doing. Nothing once the model is ready.
+    private func statusLine(installed: Bool) -> String? {
         switch downloader.state {
         case .downloading:
             "Downloading…"
@@ -1336,7 +1319,7 @@ private struct WholeLineTypingRows: View {
             message
         case .idle:
             installed
-                ? "Ready"
+                ? nil
                 : "Not downloaded · \(TypingLMInstaller.wholeMegabytes(TypingLMModelStore.release.bytes))"
         }
     }

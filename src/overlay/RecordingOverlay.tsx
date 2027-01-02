@@ -1,4 +1,3 @@
-import { CopyLabel, COPY_LABEL_KEYS, type CopyState } from "./CopyLabel";
 import { emit, listen } from "@tauri-apps/api/event";
 import { type as osType } from "@tauri-apps/plugin-os";
 import React, { useEffect, useRef, useState } from "react";
@@ -16,13 +15,15 @@ import {
   type WriteCard,
   type WriteInsertion,
 } from "@/bindings";
-import { copyDictation, dictationHtml } from "@/lib/screenshots";
+import { dictationHtml } from "@/lib/screenshots";
+import { copyWithToast } from "./copyWithToast";
 import { FadingScroll } from "./FadingScroll";
 import { FallbackScreenshots, MarkedText } from "./FallbackScreenshots";
 import i18n, { applyLanguage } from "@/i18n";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 import { applyTheme } from "@/lib/utils/theme";
 import { BrandMark } from "@/components/icons/TalkMateLogo";
+import { CONFIRM_TOAST_MS, ConfirmToast } from "@/components/ConfirmToast";
 import { OverlayToast } from "./OverlayToast";
 import { StitchLoader } from "./StitchLoader";
 import { TalkMateBar, type BarPoint } from "./TalkMateBar";
@@ -45,7 +46,16 @@ type OverlayState =
   | "copy_fallback"
   | "vocabulary_suggestion"
   | "took_over"
+  | "copied"
+  | "saved_to_notes"
+  | "copy_failed"
   | "write";
+
+/** The toasts that say a copy or a save is done. */
+const CONFIRMATIONS: Partial<Record<OverlayState, string>> = {
+  copied: "talkmateUi.fallback.copied",
+  saved_to_notes: "home.savedToNotes",
+};
 
 interface TranscriptionFailure {
   recording_saved: boolean;
@@ -53,7 +63,7 @@ interface TranscriptionFailure {
 
 /** What Copy puts on the clipboard: the whole text and every screenshot,
     even after a paste stopped partway. */
-interface CopyFallbackContent {
+interface CopyContent {
   text: string;
   /** The dictation's screenshots, in number order. */
   screenshots: Screenshot[];
@@ -77,11 +87,9 @@ type VocabularyCard =
   | { kind: "learned"; words: VocabularyBatch["learned"] }
   | { kind: "misspelling"; added: AddedMisspelling };
 
-// Copy Fallback Modal timing (native parity): auto-dismiss after 7.5s, or 0.6s
-// after Copy or the save shortcut. The close button's ring fills over the
-// remaining time.
+// Copy Fallback Modal timing (native parity): auto-dismiss after 7.5s. The
+// close button's ring fills over the remaining time.
 const FALLBACK_DISMISS_MS = 7500;
-const FALLBACK_COPIED_DISMISS_MS = 600;
 const PRESENTATION_FADE_MS = 180;
 const TOOK_OVER_DISMISS_MS = 4000;
 /** The modal's save and copy chords, announced to assistive tech: Cmd on
@@ -205,10 +213,8 @@ const RecordingOverlay: React.FC = () => {
   // started by a toggle shortcut, or a hold that was double-tap latched. The
   // backend decides, since only it knows which shortcut started the recording.
   const [latched, setLatched] = useState(false);
-  const [copyFallback, setCopyFallback] = useState<CopyFallbackContent | null>(
-    null,
-  );
-  const copyFallbackRef = useRef<CopyFallbackContent | null>(null);
+  const [copyFallback, setCopyFallback] = useState<CopyContent | null>(null);
+  const copyFallbackRef = useRef<CopyContent | null>(null);
   // The modal's rich text, made as it shows so Copy is instant.
   const copyFallbackHtml = useRef<Promise<string> | undefined>(undefined);
   // Where the pointer is on the modal's card (the backend watches it).
@@ -216,6 +222,8 @@ const RecordingOverlay: React.FC = () => {
     x: number;
     y: number;
   } | null>(null);
+  // What a copy that failed was copying, kept for Try again.
+  const [failedCopy, setFailedCopy] = useState<CopyContent | null>(null);
   const [transcriptionFailure, setTranscriptionFailure] =
     useState<TranscriptionFailure | null>(null);
   // Try again is on its way.
@@ -261,31 +269,20 @@ const RecordingOverlay: React.FC = () => {
     processing,
   );
 
-  // Copy Fallback Modal: whether Copy has flipped to "Copied" (or "Couldn't
-  // copy"), and the auto-dismiss countdown state (elapsed/total ms, paused
-  // while hovered).
-  const [copyState, setCopyState] = useState<CopyState>("idle");
+  // Copy Fallback Modal: the auto-dismiss countdown (unpaused elapsed time,
+  // paused while hovered).
   const [isCloseHovered, setIsCloseHovered] = useState(false);
   const ringRef = useRef<SVGCircleElement>(null);
-  // Unpaused elapsed time, and the elapsed value at which to dismiss. The ring
-  // always fills over the full FALLBACK_DISMISS_MS (so it never visually jumps);
-  // Copy only moves the dismiss threshold in, letting the panel close early while
-  // the ring keeps its steady rate — matching native.
   const dismissElapsedRef = useRef(0);
-  const dismissAtRef = useRef(FALLBACK_DISMISS_MS);
   const fallbackHoveredRef = useRef(false);
   // A screenshot dragged out of the card pauses the countdown until the
   // drag ends, also once the pointer has left the card.
   const fallbackDraggingRef = useRef(false);
-  // Set once Copy or Save runs: the countdown then advances regardless of
-  // hover so the panel still closes ~0.6s later even though the cursor sits on
-  // the button.
-  const copyDismissingRef = useRef(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  // Explicit dismissal cancels the operation. After copying Screenshots,
-  // the timer only closes the panel: Paste may already be in progress.
+  // Dismissal cancels the operation. Copy and a save only put a toast in the
+  // panel's place: a paste may already be in progress.
   const dismissCopyFallback = () => {
     void commands.cancelOperation();
   };
@@ -298,17 +295,6 @@ const RecordingOverlay: React.FC = () => {
     }
   };
 
-  // Close ~0.6s after Copy or a save without touching the ring's fill rate, so
-  // the ring keeps moving smoothly and the panel simply closes early (native
-  // behavior). Force the countdown to keep advancing even though the cursor is
-  // over the card (hover would otherwise pause it and block the auto-close).
-  const dismissSoon = () => {
-    if (copyDismissingRef.current) return;
-    copyDismissingRef.current = true;
-    dismissAtRef.current =
-      dismissElapsedRef.current + FALLBACK_COPIED_DISMISS_MS;
-  };
-
   // Each fires once per modal appearance (pointerdown, click, and the chord
   // all route here). They read refs only, so the mount-time event listeners
   // below can call them safely.
@@ -319,32 +305,17 @@ const RecordingOverlay: React.FC = () => {
     const content = copyFallbackRef.current;
     if (copyFiredRef.current || !content) return;
     copyFiredRef.current = true;
-    // Use Tauri's clipboard command because the native-style panel deliberately
-    // never becomes the key window. The browser clipboard API rejects in that
-    // state even though the user clicked the button.
-    try {
-      await copyDictation(
-        content.text,
-        content.screenshots,
-        copyFallbackHtml.current,
-      );
-    } catch {
-      if (copyFallbackRef.current === content) {
-        setCopyState("failed");
-        copyFiredRef.current = false;
-        // A retry reads the screenshots again.
-        copyFallbackHtml.current = undefined;
-      }
-      return;
-    }
-    if (copyFallbackRef.current !== content) return;
-    setCopyState("copied");
-    dismissSoon();
+    await copyWithToast(
+      content.text,
+      content.screenshots,
+      copyFallbackHtml.current,
+      () => copyFallbackRef.current === content,
+    );
   };
 
-  // The save shortcut. A toast says how it went; the modal closes once the
-  // note exists. A failed save keeps the modal open (and the text copyable)
-  // so nothing is lost.
+  // The save shortcut. Once the note exists, a toast takes the modal's place.
+  // A failed save keeps the modal open (and the text copyable) so nothing is
+  // lost, and the toast window says so.
   const saveFallbackToNotes = async () => {
     const content = copyFallbackRef.current;
     if (saveFiredRef.current || !content) return;
@@ -356,11 +327,14 @@ const RecordingOverlay: React.FC = () => {
       )
       .catch(() => null);
     const saved = result?.status === "ok";
-    void emit("saved-to-notes", saved);
-    // A newer modal may have replaced this one while the save ran.
-    if (copyFallbackRef.current !== content) return;
-    if (saved) dismissSoon();
-    else saveFiredRef.current = false;
+    // The modal may have gone, or a newer one replaced it, while the save ran.
+    const current = copyFallbackRef.current === content;
+    if (saved) {
+      if (current) void commands.showResultToast({ kind: "saved_to_notes" });
+      return;
+    }
+    void emit("save-to-notes-failed");
+    if (current) saveFiredRef.current = false;
   };
 
   // A new request starts with an empty transcript and a resting indicator.
@@ -479,6 +453,7 @@ const RecordingOverlay: React.FC = () => {
         : undefined;
       copyFallbackHtml.current?.catch(() => {});
       setCopyFallback(copy);
+      setFailedCopy(recovery?.kind === "copy_failed" ? recovery : null);
       if (next === "recording") {
         waveform.reset();
         orb.reset();
@@ -523,6 +498,8 @@ const RecordingOverlay: React.FC = () => {
             h.state === "models_preparing" ||
             h.state === "models_ready" ||
             h.state === "models_failed" ||
+            h.state === "copied" ||
+            h.state === "saved_to_notes" ||
             h.state === "took_over")
         ) {
           cancelPendingHide();
@@ -588,6 +565,9 @@ const RecordingOverlay: React.FC = () => {
             stateRef.current === "transcription_failure" ||
             stateRef.current === "vocabulary_suggestion" ||
             stateRef.current === "took_over" ||
+            stateRef.current === "copied" ||
+            stateRef.current === "saved_to_notes" ||
+            stateRef.current === "copy_failed" ||
             stateRef.current === "write" ||
             stateRef.current === "models_preparing" ||
             stateRef.current === "models_ready" ||
@@ -803,16 +783,29 @@ const RecordingOverlay: React.FC = () => {
     };
   }, [state, isVisible, shows]);
 
-  // The notice that this computer took over from the paired one goes by
-  // itself; the next dictation replaces it sooner.
+  // The notice that this computer took over from the paired one, and the
+  // toasts that say a copy or a save is done, go by themselves; the next
+  // dictation replaces them sooner.
   useEffect(() => {
-    if (state !== "took_over" || !isVisible) return;
+    if (!isVisible || (state !== "took_over" && !CONFIRMATIONS[state])) return;
     const timeout = setTimeout(
       () => void commands.dismissOverlayPresentation(),
-      TOOK_OVER_DISMISS_MS,
+      state === "took_over" ? TOOK_OVER_DISMISS_MS : CONFIRM_TOAST_MS,
     );
     return () => clearTimeout(timeout);
   }, [state, isVisible, shows]);
+
+  // A failed copy waits for Try again or Escape. Escape reaches no toast on
+  // Linux, so there it also goes by itself.
+  useEffect(() => {
+    if (!isVisible || state !== "copy_failed" || retrying) return;
+    if (osType() !== "linux") return;
+    const timeout = setTimeout(
+      () => void commands.dismissOverlayPresentation(),
+      FALLBACK_DISMISS_MS,
+    );
+    return () => clearTimeout(timeout);
+  }, [state, isVisible, shows, retrying]);
 
   // Copy Fallback Modal countdown: arm Escape-to-dismiss and the copy and
   // save chords on appear, then fill the close-button ring over the auto-dismiss window,
@@ -822,12 +815,9 @@ const RecordingOverlay: React.FC = () => {
     if (!isVisible || !modal || isPresentationExiting) return;
     copyFallbackRef.current = modal;
     void commands.armCopyFallbackShortcuts();
-    setCopyState("idle");
     copyFiredRef.current = false;
     saveFiredRef.current = false;
-    copyDismissingRef.current = false;
     dismissElapsedRef.current = 0;
-    dismissAtRef.current = FALLBACK_DISMISS_MS;
     const circumference = 2 * Math.PI * RING_R;
     let raf = 0;
     let last = performance.now();
@@ -835,10 +825,10 @@ const RecordingOverlay: React.FC = () => {
       const dt = now - last;
       last = now;
       if (
-        copyDismissingRef.current ||
-        (!copyFiredRef.current &&
-          !fallbackHoveredRef.current &&
-          !fallbackDraggingRef.current)
+        !copyFiredRef.current &&
+        !saveFiredRef.current &&
+        !fallbackHoveredRef.current &&
+        !fallbackDraggingRef.current
       )
         dismissElapsedRef.current += dt;
       // Ring fills over the full window at a steady rate (never jumps).
@@ -849,17 +839,8 @@ const RecordingOverlay: React.FC = () => {
       if (ringRef.current) {
         ringRef.current.style.strokeDashoffset = `${circumference * (1 - fraction)}`;
       }
-      // Dismiss when the (possibly Copy-shortened) threshold is reached.
-      if (dismissElapsedRef.current >= dismissAtRef.current) {
-        if (
-          copyDismissingRef.current &&
-          copyFiredRef.current &&
-          modal.screenshots.length
-        ) {
-          void commands.dismissOverlayPresentation();
-        } else {
-          dismissCopyFallback();
-        }
+      if (dismissElapsedRef.current >= FALLBACK_DISMISS_MS) {
+        dismissCopyFallback();
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -922,6 +903,8 @@ const RecordingOverlay: React.FC = () => {
     (capsuleAfterBarElsewhere ||
       (state === "copy_fallback" && copyFallback !== null) ||
       (state === "transcription_failure" && transcriptionFailure !== null) ||
+      (state === "copy_failed" && failedCopy !== null) ||
+      !!CONFIRMATIONS[state] ||
       (state === "vocabulary_suggestion" && !!suggestion) ||
       (state === "write" && writeCard !== null) ||
       (state === "took_over" && awayComputer !== undefined) ||
@@ -940,7 +923,9 @@ const RecordingOverlay: React.FC = () => {
   // Escape closes a failure toast.
   const failureToast =
     presentationDrawn &&
-    (state === "transcription_failure" || state === "models_failed");
+    (state === "transcription_failure" ||
+      state === "models_failed" ||
+      state === "copy_failed");
   useEffect(() => {
     if (!failureToast) return;
     // After its first paint, by when the dictation that failed has given
@@ -1021,6 +1006,44 @@ const RecordingOverlay: React.FC = () => {
     );
   }
 
+  const confirmation = CONFIRMATIONS[state];
+  if (confirmation)
+    return (
+      <div dir={direction} className={stageClass}>
+        <ConfirmToast key={`${state}-${shows}`}>{t(confirmation)}</ConfirmToast>
+      </div>
+    );
+
+  // It waits for the user: the text is only here now.
+  if (state === "copy_failed" && failedCopy) {
+    const retry = async () => {
+      const generation = presentationGeneration.current;
+      setRetrying(true);
+      await copyWithToast(
+        failedCopy.text,
+        failedCopy.screenshots,
+        undefined,
+        () => generation === presentationGeneration.current,
+        true,
+      );
+      if (generation === presentationGeneration.current) setRetrying(false);
+    };
+    return (
+      <div dir={direction} className={stageClass}>
+        <ConfirmToast
+          key={`${state}-${shows}`}
+          retry={{
+            label: t("modelReadiness.retry"),
+            busy: retrying,
+            onPress: () => void retry(),
+          }}
+        >
+          {t("overlay.failed")}
+        </ConfirmToast>
+      </div>
+    );
+  }
+
   if (modal) {
     const circumference = 2 * Math.PI * RING_R;
     const chords = modalChords();
@@ -1079,21 +1102,18 @@ const RecordingOverlay: React.FC = () => {
             <button
               className="fb-copy"
               aria-keyshortcuts={chords?.copy}
-              aria-label={t(COPY_LABEL_KEYS[copyState])}
               // Copy on pointerdown, not click: this panel never becomes the
               // key window, so WKWebView treats every press as a "first mouse"
               // click and delays the click event past the synchronous
               // accepts-first-mouse round-trip. Reacting on pointerdown skips
-              // that latency and the press-to-release gap, so the Copied
-              // crossfade starts the moment the user presses — the timing the
-              // native panel achieves with its instant press feedback. onClick
-              // stays for keyboard activation; the fired guard dedupes.
+              // that latency and the press-to-release gap. onClick stays for
+              // keyboard activation; the fired guard dedupes.
               onPointerDown={(e) => {
                 if (e.button === 0) void copyFallbackText();
               }}
               onClick={() => void copyFallbackText()}
             >
-              <CopyLabel state={copyState} />
+              {t("talkmateUi.common.copy")}
             </button>
           </div>
         </div>
@@ -1184,6 +1204,7 @@ const RecordingOverlay: React.FC = () => {
   if (
     state === "copy_fallback" ||
     state === "transcription_failure" ||
+    state === "copy_failed" ||
     state === "vocabulary_suggestion" ||
     (state === "write" && !writeCapsule)
   )

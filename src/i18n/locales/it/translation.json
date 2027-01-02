@@ -115,7 +115,6 @@
       "title": "Copia trascrizione",
       "notPasted": "Impossibile incollare qui",
       "copied": "Copiato",
-      "copyFailed": "Impossibile copiare",
       "saveToNotes": "Salva in Note",
       "saveFailed": "Impossibile salvare"
     },
@@ -297,9 +296,13 @@
     },
     "today": "Oggi",
     "yesterday": "Ieri",
-    "searchPlaceholder": "Cerca",
+    "filter": "Filtra recenti",
+    "all": "Tutti",
+    "dictationFilter": "Dettature",
+    "noClipboard": "Nessun testo copiato",
+    "searchPlaceholder": "Cerca nei recenti",
     "results": "Risultati",
-    "noResults": "Nessuna trascrizione corrispondente",
+    "noResults": "Nessuna corrispondenza",
     "words": "parole",
     "dictations_one": "1 dettatura",
     "dictations_many": "{{count}} dettature",
@@ -310,8 +313,6 @@
     "streak_other": "Serie di {{count}} giorni",
     "streakTitle": "Serie",
     "best": "Record: {{count}}",
-    "less": "Meno",
-    "more": "Più",
     "moreActions": "Altre opzioni",
     "undoAiEdit": "Annulla modifiche IA",
     "redoAiEdit": "Ripristina modifiche IA",
@@ -468,10 +469,6 @@
           "set": "Errore nella configurazione della scorciatoia: {{error}}"
         }
       },
-      "hotkey": {
-        "fnHint": "Per evitare conflitti, imposta Impostazioni di Sistema → Tastiera → Premi il tasto Fn/Globo per → Non eseguire alcuna azione."
-      },
-      "aiTextCleanupEnglishOnly": "Salta le dettature che non sono in inglese.",
       "showDockIcon": "Mostra nel Dock",
       "keepRunningOnClose": "Resta attivo dopo la chiusura",
       "automaticUpdates": "Aggiornamenti automatici",
@@ -496,8 +493,7 @@
         "description": "Legge i nomi anche da uno screenshot, per le app che non condividono il loro testo."
       },
       "realtimeScreenImage": {
-        "title": "Invia immagine della finestra attiva",
-        "description": "Solo con GPT-Realtime-2.1."
+        "title": "Invia immagine della finestra attiva"
       },
       "showTalkmateBar": "Mostra sempre la TalkMate Bar",
       "barPosition": {
@@ -569,8 +565,7 @@
         "keep_playing": "Continua a riprodurre",
         "lower": "Abbassa il volume",
         "muffle": "Attutisci",
-        "mute": "Silenzia",
-        "permission": "Consenti la registrazione dell’audio di sistema per attenuare le voci e mantenere i bassi. Senza accesso, TalkMate abbassa il volume."
+        "mute": "Silenzia"
       },
       "audioFeedback": {
         "label": "Feedback Audio"
@@ -606,62 +601,50 @@
         "view": "Mostra",
         "cohereTranscribe2": {
           "title": "Cohere Transcribe 2",
-          "description": "Modelli di riconoscimento vocale sul dispositivo",
           "details": "Cohere Transcribe 2 e Cohere Transcribe 2 Nano di Cohere Labs. Distribuiti con licenza Apache 2.0."
         },
         "fluidSpeechPro": {
           "title": "Fluid Speech Pro",
-          "description": "Modello di riconoscimento vocale sul dispositivo",
           "details": "Fluid Speech Pro di FluidVoice, basato su NVIDIA Parakeet TDT 0.6B v3 e Moondream Parakeet Ultra. Distribuito con licenza CC BY 4.0."
         },
         "qwen3Asr": {
           "title": "Qwen3-ASR",
-          "description": "Modello di riconoscimento vocale sul dispositivo (macOS)",
           "details": "Qwen3-ASR 1.7B del team Qwen di Alibaba Cloud. Distribuito con licenza Apache 2.0."
         },
         "rumble2Flash": {
           "title": "Rumble 2 Flash",
-          "description": "Modello di riconoscimento vocale sul dispositivo",
           "details": "Rumble 2 Flash di Reson8, un fine-tuning di Qwen3-ASR 0.6B. Distribuito con licenza Apache 2.0."
         },
         "miniDictate01": {
           "title": "MiniDictate 01",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "MiniDictate 01 dei contributori di MiniDictate, un fine-tuning di “S1-mini” di “Superwhisper”, basato su Qwen3-0.6B. Distribuito con licenza Apache 2.0 e con la clausola sul nome di S1-mini."
         },
         "s1Mini": {
           "title": "S1-mini",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "S1-mini di Superwhisper, basato su Qwen3-0.6B. Distribuito con licenza Apache 2.0."
         },
         "emberon2": {
           "title": "Emberon-2",
-          "description": "Modello di correzione del testo sul dispositivo",
           "details": "Emberon-2 di Promethic Labs, un fine-tuning di LFM2.5-350M di Liquid AI per la correzione delle dettature. Distribuito con licenza LFM Open License v1.0."
         },
         "fluidAudio": {
           "title": "FluidAudio",
-          "description": "Motore di riconoscimento vocale sul dispositivo (macOS)",
           "details": "Copyright dei contributori di FluidInference. Distribuito con licenza Apache 2.0."
         },
         "llamaCpp": {
           "title": "llama.cpp",
-          "description": "Runtime di inferenza IA locale",
           "details": "Copyright dei contributori di llama.cpp. Distribuito con licenza MIT."
         },
         "sileroVad": {
           "title": "Silero VAD",
-          "description": "Modello di rilevamento dell’attività vocale",
           "details": "Copyright di Silero Team. Distribuito con licenza MIT."
         },
         "transcribeCpp": {
           "title": "transcribe.cpp",
-          "description": "Runtime di riconoscimento vocale locale",
           "details": "Copyright degli autori di transcribe.cpp. Distribuito con licenza MIT."
         },
         "handy": {
           "title": "Handy",
-          "description": "Software open source usato da TalkMate",
           "details": "Copyright di CJ Pais e contributori. Distribuito con licenza MIT.",
           "button": "Vedi su GitHub"
         },
@@ -719,12 +702,10 @@
         "speechModel": "Modello vocale",
         "cleanupModel": "Modello di correzione",
         "effort": "Impegno",
-        "geminiTiming": "Live è limitato a 10 minuti.",
         "transcription": "Trascrizione",
         "verbatim": "Letterale",
         "smart": "Intelligente",
         "delay": "Ritardo del testo dal vivo",
-        "delayTip": "Più alto può migliorare la precisione.",
         "minimal": "Minimo",
         "low": "Basso",
         "medium": "Medio",
@@ -763,7 +744,6 @@
       },
       "retires": "Viene ritirato il {{day}}. Poi passerai a un modello più recente.",
       "moreModels": "Altri modelli",
-      "moreModelsDetails": "Esplora tutti i modelli disponibili.",
       "pairedCleanup": "La pulizia tramite l’API del computer abbinato non è disponibile. TalkMate usa un modello locale se installato.",
       "onThisComputer": "Su questo computer",
       "fromYourSubscription": "Dal tuo abbonamento",
@@ -902,13 +882,18 @@
       "removeDevice": "Rimuovi dispositivo",
       "transcribe": "Trascrivi per {{device}}",
       "copy": "Copia codice",
-      "scan": "Apri TalkMate → Impostazioni → Dispositivi",
       "add": {
         "show": "Mostra un codice",
         "showHint": "Per il tuo iPhone o un altro computer",
-        "enter": "Inserisci un codice",
         "enterHint": "Mostrato su un altro computer",
-        "bothOn": "L’accesso alla rete deve essere attivo su entrambi i dispositivi."
+        "bothOn": "L’accesso alla rete deve essere attivo su entrambi i dispositivi.",
+        "which": "Dispositivo da aggiungere",
+        "phone": "iPhone o iPad",
+        "computer": "Computer",
+        "scan": "Scansiona da <b>Settings → Devices</b>\nin TalkMate sul tuo iPhone o iPad",
+        "orEnter": "oppure inserisci",
+        "type": "Sull’altro computer, apri <b>Impostazioni → Dispositivi</b>,\nseleziona <b>Aggiungi dispositivo</b> e inserisci questo codice",
+        "enterInstead": "Inserisci invece un codice"
       },
       "show": {
         "title": "Abbina un dispositivo",
@@ -1051,8 +1036,7 @@
   },
   "licence": {
     "licensed": "Con licenza",
-    "title": "Licenza comunitaria",
-    "summary": "Gratis per uso personale e professionale in organizzazioni di qualsiasi dimensione."
+    "title": "Licenza comunitaria"
   },
   "windowControls": {
     "minimize": "Riduci a icona",
@@ -1062,7 +1046,7 @@
   },
   "write": {
     "name": "Scrivi per me",
-    "duringDictation": "Inizia a parlare, poi premi W durante la dettatura.",
+    "duringDictation": "Premi durante la dettatura.",
     "switchUnavailable": "W non è disponibile. La dettatura continuerà.",
     "quoted": "“{{text}}”",
     "placeholder": {
@@ -1076,8 +1060,8 @@
     "send": "Scrivi",
     "replace": "Sostituisci",
     "notice": {
-      "needsModel": "Scrivi per me richiede un modello IA che segua le istruzioni. Scegline uno per Correzione in Impostazioni → Modelli IA.",
-      "notReady": "Il modello di correzione non è pronto. Controllalo in Impostazioni → Modelli IA.",
+      "needsModel": "Collega un abbonamento o aggiungi una chiave API nelle impostazioni.",
+      "notReady": "Il servizio di IA non è pronto. Riprova.",
       "failed": "Non ha funzionato. Riprova.",
       "unclear": "La risposta non era chiara, quindi non è stato modificato nulla. Riprova.",
       "notHeard": "Non ho sentito nulla. Premi la scorciatoia da tastiera e riprova.",
@@ -1092,8 +1076,7 @@
     },
     "settings": {
       "screenText": {
-        "title": "Testo a schermo in Scrivi per me",
-        "description": "Consenti a Scrivi per me di leggere il testo nella finestra, così le risposte sono adatte alla conversazione."
+        "title": "Consenti a Scrivi per me di leggere lo schermo"
       }
     }
   }

@@ -1,6 +1,47 @@
 import Foundation
 internal import TalkMateBridge
 
+extension PersonalAPIChoice {
+    /// Speech that includes cleanup takes precedence over a dormant cleanup selection.
+    /// A connection added directly in Settings can write without changing dictation.
+    public func writingProvider(connected: Bool, saved: Set<APIProvider>, pausedUntil: Date? = nil,
+                                needsSignIn: Bool = false) -> CloudCleanup? {
+        // Choose the account before checking readiness. Expiry or a usage
+        // limit must not send a later edit to a different provider.
+        if usesCombined, let speech { return saved.contains(speech) ? .api(speech) : nil }
+        if let cleanup { return saved.contains(cleanup) ? .api(cleanup) : nil }
+        if !chatGPT, let speech { return saved.contains(speech) ? .api(speech) : nil }
+        if chatGPT || connected || needsSignIn {
+            return connected && (pausedUntil ?? .distantPast) <= Date() ? .chatGPT : nil
+        }
+        return APIProvider.allCases.first(where: saved.contains).map(CloudCleanup.api)
+    }
+}
+
+extension APIModels {
+    public func forWriting(provider: String) -> [APIModel] {
+        writingModels(provider: provider, offered: models.map(\.id), standard: standard.id).map(model)
+    }
+}
+
+extension ComputerStatus {
+    /// A selected account that stopped answering still owns the edit.
+    public var hasWritingAccount: Bool { cleanup?.kind == "chat" }
+
+    /// Paired API requests must use the owner's selected provider and model.
+    /// Subscription requests can choose from that account's available models.
+    public var writingChoice: (provider: String, models: [String?])? {
+        guard let cleanup, cleanup.kind == "chat", cleanup.ready else { return nil }
+        let source = text.first { $0.id == cleanup.provider }
+        guard source?.ready != false else { return nil }
+        if APIProvider(serverID: cleanup.provider) == nil, let models = source?.models {
+            let choices = writingModels(provider: cleanup.provider, offered: models.map(\.id), standard: source?.defaultModel)
+            if !choices.isEmpty { return (cleanup.provider, choices) }
+        }
+        return (cleanup.provider, [cleanup.model])
+    }
+}
+
 /// Only explicit keyboard actions enter this path. The draft is a separate model input.
 public enum WritingAction: Equatable, Sendable {
     case polish

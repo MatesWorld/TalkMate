@@ -25,7 +25,7 @@ _Avoid_: keyboard shortcut
 The setting that turns spoken punctuation, line breaks and numbers into text, with no AI: "comma" becomes ",", "new line" a line break, "twenty five" "25". Off by default.
 
 **Copy Fallback Modal**:
-The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes, and a toast says so.
+The panel that keeps a dictation when TalkMate cannot safely paste it. Your previous clipboard stays intact unless you choose Copy. The panel shows up to six lines, then fades and scrolls. Copy takes the whole text and every **Screenshot**, also after a **Partial paste**. Each numbered thumbnail can also be dragged into another app. The save shortcut saves the dictation to Notes. Once either is done, the panel closes and a toast in its place says so.
 
 **Partial paste**:
 A paste of a dictation with **Screenshots** that stopped part way, because the app stopped reading the clipboard or focus moved. The **Copy Fallback Modal** then offers the whole dictation again. A partial paste never sends.
@@ -39,7 +39,7 @@ The owner's secret for a **ServeMate**: what the owner's own programs send to us
 _Avoid_: password
 
 **Pairing Code**:
-A one-time code that works for two minutes. Turn on **Network access** in Settings › Devices on the computer and choose **Add device**. A phone or tablet can scan the QR code or enter the six digits. Computers use the digits.
+A one-time code that works for two minutes. Turn on **Network access** in Settings › Devices on the computer and choose **Add device**. **iPhone or iPad** shows a QR code to scan, with the six digits under it. **Computer** shows the digits alone.
 _Avoid_: PIN, invite
 
 **Device Key**:
@@ -80,7 +80,7 @@ The picture of a woman resting on a flowered hillside (`meadow-welcome.webp`), s
 ## Desktop
 
 **TalkMate Bar**:
-The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General or Hotkeys. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
+The small pill at the edge of the screen between dictations. It opens on hover into the **Bar Buttons**. It starts at the bottom. Choose another edge in Settings › General. Show or hide it in General, or with its hotkey. The default hotkey is Left Alt+B on Windows, Option+B on Mac and Alt+B on Linux.
 
 **Bar Buttons**:
 The three buttons on the open **TalkMate Bar**, in order from left to right or top to bottom, are the **Microphone Button**, **Recent Button** and **Shortcuts Button**.
@@ -131,7 +131,7 @@ _Avoid_: Auto-send
 A phrase the user says to end a hands-free dictation. It is left out of the pasted text. Off by default; the user turns it on and sets it in Settings › Hotkeys, under Cancel.
 
 **Write for me**:
-The way to ask for text instead of dictating it. By default, start dictating, then press W after you start speaking. TalkMate keeps everything you’ve said and continues listening for the request. With Push to talk, release the dictation shortcut to finish. With Hands-free, press the same shortcut again or click ✓. Before speech starts, W stays available to the app you’re using. A custom shortcut can still start Write for me directly. The tray menu and the **Write Editor**'s indicator also listen hands-free. Escape or cancel stops it. While it listens and writes, it shows in the **Dictation Capsule**, with the request in a card beneath it. The card says what to say until speech is heard, then that it is listening, and shows the words with live transcription. Clicking that card while it listens types the request in the **Write Editor** instead. TalkMate cleans a spoken request using the user's dictation settings, centres it in the card and starts writing immediately. A typed request is used as typed. The user's Cleanup model writes the text, when it is a chat model. It writes new text, changes the selected text, or answers a question about it. It can also read text selected where nothing can be typed, such as a web page, but never a password field. Nothing is typed until the user chooses Replace on the **Write Card**, and it never sends.
+The way to ask for text instead of dictating it. By default, start dictating, then press W after you start speaking. TalkMate keeps everything you’ve said and continues listening for the request. With Push to talk, release the dictation shortcut to finish. With Hands-free, press the same shortcut again or click ✓. Before speech starts, W stays available to the app you’re using. A custom shortcut can still start Write for me directly. The tray menu and the **Write Editor**'s indicator also listen hands-free. Escape or cancel stops it. While it listens and writes, it shows in the **Dictation Capsule**, with the request in a card beneath it. The card says what to say until speech is heard, then that it is listening, and shows the words with live transcription. Clicking that card while it listens types the request in the **Write Editor** instead. TalkMate cleans a spoken request using the user's dictation settings, centres it in the card and starts writing immediately. A typed request is used as typed. TalkMate automatically picks a fast writing model from a connected provider, independently of AI Text Cleanup. Without a writing provider, the menu and Hotkeys hide Write for me. It writes new text, changes the selected text, or answers a question about it. It can also read text selected where nothing can be typed, such as a web page, but never a password field. Nothing is typed until the user chooses Replace on the **Write Card**, and it never sends.
 
 **Write Card**:
 The card that shows **Write for me**'s result, an answer, or why nothing was written, in the **Copy Fallback Modal**'s chrome. It quotes the request on up to two lines, with a pencil to edit it, and has one button. A notice is centred beneath it and does not repeat the request. A result grows to show up to ten lines, then scrolls. Replace shows only for a rewritten selection the user can still edit. Everything else is copied. If the selection changed before Replace, the card shows the result again with Copy. It never takes the keyboard from the user's app.

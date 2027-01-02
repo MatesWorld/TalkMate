@@ -185,6 +185,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             coordinator.interruptRetranscription()
+            coordinator.network.freeMemory()
         }
         .task(id: reviewCheckTrigger) {
             guard scenePhase == .active, tab == .home else { return }
@@ -356,7 +357,13 @@ struct RootView: View {
         case .microphone where !coordinator.microphoneDenied:
             tab = .home
             Task { _ = await coordinator.requestMicrophone() }
-        case .microphone, .fullAccess, .pasteSettings:
+        case .pasteSettings:
+            guard let settings = URL(string: UIApplication.openSettingsURLString) else { return }
+            let change = UIPasteboard.general.changeCount
+            UIApplication.shared.open(settings) { accepted in
+                step.settingsOpened(accepted, changeCount: change)
+            }
+        case .microphone, .fullAccess:
             if let settings = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(settings) }
         }
     }

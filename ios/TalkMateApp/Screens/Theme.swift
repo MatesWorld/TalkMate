@@ -46,6 +46,7 @@ enum Palette {
     static let shadowThumb = dynamic(light: lightInk(0.12), dark: UIColor(white: 0, alpha: 0.32))
     static let barIdle = dynamic(light: lightInk(0.08), dark: UIColor(hex: 0x3A3535))
     static let heatEmpty = dynamic(light: lightInk(0.05), dark: UIColor(hex: 0x2F2B2B))
+    static let success = dynamic(0x1A8F34, 0x4CC764)
     static let warning = dynamic(0xDD5B00, 0xFF9A4D)
     static let error = dynamic(0xD4332F, 0xFF7369)
     /// The label on a destructive fill.

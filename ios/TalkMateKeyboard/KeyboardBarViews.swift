@@ -138,6 +138,8 @@ final class OptionsScreenModel: ObservableObject {
         let id = UUID()
         let text: String
         let undoable: Bool
+        /// Whether it says that what was asked for is done: a small pill with a tick.
+        let done: Bool
     }
 
     /// The open Options Screen, or nil while the keys type into the app.
@@ -357,7 +359,7 @@ final class OptionsScreenModel: ObservableObject {
         guard let text = insertion(for: item)?.text else { return }
         swiped = nil
         onCopy(text)
-        notify("Copied")
+        confirm("Copied")
         UIAccessibility.post(notification: .announcement, argument: "Copied")
     }
 
@@ -390,12 +392,21 @@ final class OptionsScreenModel: ObservableObject {
     /// Shows `text` for five seconds. With `undo`, the notice has an Undo button that calls it;
     /// `onExpire` runs if the notice ends or is replaced without Undo.
     func notify(_ text: String, undo: (() -> Void)? = nil, onExpire: (() -> Void)? = nil) {
-        clearNotice(runExpire: true)
+        show(Notice(text: text, undoable: undo != nil, done: false), for: .seconds(5))
         self.undo = undo
         onUndoExpired = onExpire
-        notice = Notice(text: text, undoable: undo != nil)
+    }
+
+    /// Says that what was asked for is done, such as "Copied", for two seconds.
+    func confirm(_ text: String) {
+        show(Notice(text: text, undoable: false, done: true), for: .seconds(2))
+    }
+
+    private func show(_ next: Notice, for time: Duration) {
+        clearNotice(runExpire: true)
+        notice = next
         noticeReset = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: time)
             guard !Task.isCancelled else { return }
             self?.clearNotice(runExpire: true)
         }
@@ -781,9 +792,11 @@ struct OptionsScreenView: View {
 
     @ViewBuilder private var noticeView: some View {
         if let notice = model.notice {
-            HStack(spacing: 12) {
-                Text(notice.text).font(.system(size: 15)).lineLimit(1)
-                Spacer(minLength: 0)
+            HStack(spacing: notice.done ? 8 : 12) {
+                if notice.done { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).accessibilityHidden(true) }
+                Text(notice.text).font(.system(size: 15, weight: notice.done ? .medium : .regular)).lineLimit(1)
+                // A confirmation is as wide as its words; the rest fill the row.
+                if !notice.done { Spacer(minLength: 0) }
                 if notice.undoable {
                     Button("Undo") { model.undoLast() }.font(.system(size: 15, weight: .semibold)).buttonStyle(.press)
                 }

@@ -4,6 +4,7 @@
 //! half-written file behind.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use serde::{de::DeserializeOwned, Serialize};
@@ -50,12 +51,29 @@ pub(super) fn load_list<T: DeserializeOwned>(path: &Path) -> (Vec<T>, Load) {
 pub fn save<T: Serialize>(value: &T, path: &Path) -> anyhow::Result<()> {
     let mut sorted = serde_json::to_value(value)?;
     sorted.sort_all_objects();
-    let json = serde_json::to_string_pretty(&sorted)?;
+    let json = serde_json::to_vec_pretty(&sorted)?;
+    replace(path, |file| file.write_all(&json))
+}
+
+/// Saves `value` as compact JSON, atomically, and on the disk before it
+/// replaces the old file. For a large file that is saved often.
+pub fn save_compact<T: Serialize>(value: &T, path: &Path) -> anyhow::Result<()> {
+    let json = serde_json::to_vec(value)?;
+    replace(path, |file| {
+        file.write_all(&json)?;
+        file.sync_all()
+    })
+}
+
+fn replace(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
+) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let temp_path = path.with_extension("json.tmp");
-    fs::write(&temp_path, json)?;
+    write(&mut fs::File::create(&temp_path)?)?;
     fs::rename(&temp_path, path)?;
     Ok(())
 }

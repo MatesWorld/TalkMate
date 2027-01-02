@@ -3,8 +3,9 @@ use log::{debug, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::collections::{hash_map::Entry, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::{Store, StoreExt};
 
@@ -685,17 +686,72 @@ fn default_app_language() -> String {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
-// Keep the handle for the lifetime of this app. A background callback can
-// finish during shutdown, after Tauri has removed the store's resource ID.
-pub type SettingsStore = OnceLock<Arc<Store<tauri::Wry>>>;
+#[derive(Default)]
+pub struct SettingsStore {
+    // Keep the handle for the lifetime of this app. A background callback can
+    // finish during shutdown, after Tauri has removed the store's resource ID.
+    store: OnceLock<Arc<Store<tauri::Wry>>>,
+    parsed: ParsedSettings,
+}
+
+/// The settings as last read, so a read parses them only after a write.
+#[derive(Default)]
+struct ParsedSettings {
+    /// Counts writes, each once it is in the store.
+    writes: AtomicU64,
+    /// The latest read, and the write count from before it.
+    last: Mutex<Option<(u64, AppSettings)>>,
+}
+
+impl ParsedSettings {
+    fn get(&self, load: impl FnOnce() -> AppSettings) -> AppSettings {
+        // Counted before the store is read, so a write in between is read again.
+        let writes = self.writes.load(Ordering::SeqCst);
+        if let Some((read_at, settings)) = &*self.lock() {
+            if *read_at == writes {
+                return settings.clone();
+            }
+        }
+        let settings = load();
+        *self.lock() = Some((writes, settings.clone()));
+        settings
+    }
+
+    /// Call after every change to the settings key.
+    fn written(&self) {
+        self.writes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(u64, AppSettings)>> {
+        self.last.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
 
 fn settings_store(app: &AppHandle) -> Arc<Store<tauri::Wry>> {
     app.state::<SettingsStore>()
+        .store
         .get_or_init(|| {
             app.store(SETTINGS_STORE_PATH)
                 .expect("Failed to initialize store")
         })
         .clone()
+}
+
+/// Every write to the settings key invalidates the parsed copy.
+fn save_settings(app: &AppHandle, settings: &AppSettings) {
+    settings_store(app).set("settings", serde_json::to_value(settings).unwrap());
+    app.state::<SettingsStore>().parsed.written();
+}
+
+pub(crate) fn writing_provider(app: &AppHandle) -> Option<String> {
+    settings_store(app)
+        .get("writing_provider")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+pub(crate) fn remember_writing_provider(app: &AppHandle, provider: &str) {
+    settings_store(app).set("writing_provider", provider);
 }
 
 pub fn get_default_settings() -> AppSettings {
@@ -892,6 +948,12 @@ impl Default for AppSettings {
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
+    app.state::<SettingsStore>()
+        .parsed
+        .get(|| load_settings(app))
+}
+
+fn load_settings(app: &AppHandle) -> AppSettings {
     let store = settings_store(app);
 
     // Settings reads also persist one-time migrations. Migration helpers are
@@ -931,13 +993,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         }
 
         if updated {
-            store.set("settings", serde_json::to_value(&settings).unwrap());
+            save_settings(app, &settings);
         }
 
         settings
     } else {
         let default_settings = get_default_settings();
-        store.set("settings", serde_json::to_value(&default_settings).unwrap());
+        save_settings(app, &default_settings);
         default_settings
     };
 
@@ -1022,19 +1084,30 @@ fn add_missing_shortcuts(settings: &mut AppSettings) -> bool {
     {
         updated = true;
     }
+    // Reads the saved default, so it runs before the defaults are brought up to date.
+    updated |= migrate_write_switch(settings);
     for (map, default_map) in [
         (&mut settings.bindings, defaults.bindings),
         (&mut settings.modal_bindings, defaults.modal_bindings),
     ] {
         for (key, value) in default_map {
-            if let std::collections::hash_map::Entry::Vacant(entry) = map.entry(key) {
-                debug!("Adding missing binding: {}", entry.key());
-                entry.insert(value);
-                updated = true;
+            match map.entry(key) {
+                Entry::Vacant(entry) => {
+                    debug!("Adding missing binding: {}", entry.key());
+                    entry.insert(value);
+                    updated = true;
+                }
+                // A later version's default is what Reset to default sets.
+                Entry::Occupied(mut entry) => {
+                    let saved = entry.get_mut();
+                    if saved.default_binding != value.default_binding {
+                        saved.default_binding = value.default_binding;
+                        updated = true;
+                    }
+                }
             }
         }
     }
-    updated |= migrate_write_switch(settings);
     updated
 }
 
@@ -1220,7 +1293,7 @@ fn migrate_transcribe_binding(
 }
 
 pub fn write_settings(app: &AppHandle, settings: AppSettings) {
-    settings_store(app).set("settings", serde_json::to_value(&settings).unwrap());
+    save_settings(app, &settings);
     crate::typed_shortcuts::configure(&settings);
 }
 
@@ -1242,6 +1315,62 @@ mod tests {
 
     fn default_settings_json() -> serde_json::Value {
         serde_json::to_value(get_default_settings()).unwrap()
+    }
+
+    #[test]
+    fn settings_are_parsed_again_only_after_a_write() {
+        let parsed = ParsedSettings::default();
+        let with_delay = |paste_delay_ms| AppSettings {
+            paste_delay_ms,
+            ..get_default_settings()
+        };
+        assert_eq!(parsed.get(|| with_delay(1)).paste_delay_ms, 1);
+        let again = parsed.get(|| panic!("nothing was written"));
+        assert_eq!(again.paste_delay_ms, 1);
+
+        parsed.written();
+        assert_eq!(parsed.get(|| with_delay(2)).paste_delay_ms, 2);
+
+        // A write that lands while the store is being read is never missed.
+        parsed.written();
+        parsed.get(|| {
+            parsed.written();
+            with_delay(3)
+        });
+        assert_eq!(parsed.get(|| with_delay(4)).paste_delay_ms, 4);
+    }
+
+    #[test]
+    fn a_read_after_a_write_is_never_stale() {
+        use std::sync::atomic::AtomicBool;
+        let parsed = ParsedSettings::default();
+        let store = AtomicU64::new(0);
+        let done = AtomicBool::new(false);
+        let settings = get_default_settings();
+        let read = || {
+            parsed
+                .get(|| AppSettings {
+                    paste_delay_ms: store.load(Ordering::SeqCst),
+                    ..settings.clone()
+                })
+                .paste_delay_ms
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| {
+                    while !done.load(Ordering::SeqCst) {
+                        read();
+                    }
+                });
+            }
+            let stale = (1..=2000).find(|&value| {
+                store.store(value, Ordering::SeqCst);
+                parsed.written();
+                read() != value
+            });
+            done.store(true, Ordering::SeqCst);
+            assert_eq!(stale, None);
+        });
     }
 
     #[test]
@@ -1571,11 +1700,18 @@ mod tests {
     fn a_saved_hold_shortcut_keeps_its_keys_after_the_default_changes() {
         let mut stored = default_settings_json();
         for field in ["default_binding", "current_binding"] {
-            stored["bindings"]["push_to_talk"][field] = serde_json::json!("alt");
+            stored["bindings"]["push_to_talk"][field] = serde_json::json!("ctrl");
         }
         let mut settings: AppSettings = serde_json::from_value(stored).unwrap();
-        add_missing_shortcuts(&mut settings);
-        assert_eq!(settings.bindings["push_to_talk"].current_binding, "alt");
+        assert!(add_missing_shortcuts(&mut settings));
+        let saved = &settings.bindings["push_to_talk"];
+        assert_eq!(saved.current_binding, "ctrl");
+        // Settings offers Reset while the two differ.
+        assert_eq!(
+            saved.default_binding,
+            get_default_settings().bindings["push_to_talk"].default_binding
+        );
+        assert!(!add_missing_shortcuts(&mut settings));
     }
 
     fn migrated(stored: serde_json::Value) -> AppSettings {

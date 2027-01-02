@@ -117,6 +117,7 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
     }
 
     var showsUndo: Bool { undoState == .dictation || undoState == .writing }
+    var canWrite: (() async -> Bool)?
     var onWrite: ((WritingAction) -> Void)?
     var lastTranslation: String?
     /// Empty-field clipboard / one-time-code buttons ("Paste" and/or "Code from Messages").
@@ -583,9 +584,13 @@ final class KeyboardBarView: UIView, UIInputViewAudioFeedback {
                     self?.onPage?(screen)
                 }
             }
-            menu.addItem("Polish", icon: .sparkle) { [weak self] in self?.write(.polish) }
-            menu.addItem("Translate", symbol: "translate", next: true) { [weak self] in self?.showMenu(.translate) }
-            menu.addItem("Rewrite", icon: .edit, next: true) { [weak self] in self?.showMenu(.rewrite) }
+            Task { [weak self, weak menu] in
+                guard await self?.canWrite?() == true, let self, let menu, optionsMenu === menu else { return }
+                menu.addItem("Polish", icon: .sparkle) { [weak self] in self?.write(.polish) }
+                menu.addItem("Translate", symbol: "translate", next: true) { [weak self] in self?.showMenu(.translate) }
+                menu.addItem("Rewrite", icon: .edit, next: true) { [weak self] in self?.showMenu(.rewrite) }
+                UIAccessibility.post(notification: .layoutChanged, argument: nil)
+            }
         case .rewrite:
             menu.back("Rewrite") { [weak self] in self?.showMenu(.options) }
             let symbols = ["Formal": "briefcase", "Friendly": "face.smiling", "Email": "envelope", "List": "list.bullet"]
@@ -896,6 +901,7 @@ final class KeyboardDropdown: UIControl {
         addSubview(panel)
         rows.axis = .vertical
         let scroll = UIScrollView()
+        scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: header == nil ? 12 : 0, left: 0, bottom: 12, right: 2)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         panel.contentView.addSubview(scroll)
         let content = scroll.contentLayoutGuide
@@ -935,7 +941,6 @@ final class KeyboardDropdown: UIControl {
         ])
         layoutIfNeeded()
         UIAccessibility.post(notification: .layoutChanged, argument: header ?? rows.arrangedSubviews.first)
-        scroll.flashScrollIndicators()
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         panel.transform = CGAffineTransform(translationX: left ? -14 : 14, y: -12).scaledBy(x: 0.8, y: 0.8)
         UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0,

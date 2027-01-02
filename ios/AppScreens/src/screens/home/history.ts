@@ -4,7 +4,7 @@ import type { HistoryEntry } from '../../../contract/bridge';
 import { isToday, isYesterday } from '../notes/notes';
 import { needle } from '../words/text';
 
-/** What the list draws, top to bottom: a day's title, or one dictation as a row of its day's card. */
+/** What the list draws, top to bottom: a day's title, or one item as a row of its day's card. */
 export type HistoryItem =
   | { kind: 'title'; key: string; title: string }
   | { kind: 'row'; key: string; entry: HistoryEntry; first: boolean; last: boolean };
@@ -16,16 +16,30 @@ export type HistoryGroups = {
   items: HistoryItem[];
 };
 
-/** Each dictation's text in lower case, made once per change, so a search does no more than look. */
+/** Each item's text in lower case, made once per change, so a search does no more than look. */
 export function searchTexts(entries: readonly HistoryEntry[]): string[] {
   return entries.map((entry) => `${entry.finalText}\n${entry.rawText}`.toLocaleLowerCase());
 }
 
-/** The dictations whose text, cleaned up or as spoken, has the search in it. */
-export function matching(entries: readonly HistoryEntry[], texts: readonly string[], query: string): HistoryEntry[] {
+export const recentFilters = [
+  { id: 'all', title: 'All' },
+  { id: 'clipboard', title: 'Clipboard' },
+  { id: 'dictation', title: 'Dictations' },
+] as const;
+
+export type RecentFilter = (typeof recentFilters)[number]['id'];
+
+/** Search copied text and both versions of each dictation. */
+export function matching(
+  entries: readonly HistoryEntry[],
+  texts: readonly string[],
+  query: string,
+  filter: RecentFilter = 'all',
+): HistoryEntry[] {
   const search = needle(query).toLocaleLowerCase();
-  if (search === '') return [...entries];
-  return entries.filter((_, index) => texts[index]!.includes(search));
+  return entries.filter(
+    (entry, index) => (filter === 'all' || filter === entry.kind) && texts[index]!.includes(search),
+  );
 }
 
 const fullDay = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
@@ -42,7 +56,7 @@ export function dayTitle(day: Date, now: Date): string {
 export const timeOfDay = (createdAt: string) => shortTime.format(new Date(createdAt));
 
 /**
- * Dictations grouped by day, newest first. Search results form one group, under "Results".
+ * Recents grouped by day, newest first. Search results form one group, under "Results".
  * `shown` is already in order, so a new day starts wherever the day changes.
  */
 export function groupHistory(shown: readonly HistoryEntry[], searching: boolean, now: Date): HistoryGroups {
@@ -61,7 +75,7 @@ export function groupHistory(shown: readonly HistoryEntry[], searching: boolean,
       else items.push({ kind: 'title', key: `day-${key}`, title: name });
       day = key;
     }
-    items.push({ kind: 'row', key: entry.id, entry, first, last: index === shown.length - 1 });
+    items.push({ kind: 'row', key: `${entry.kind}:${entry.id}`, entry, first, last: index === shown.length - 1 });
   });
   return { title, items };
 }

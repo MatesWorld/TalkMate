@@ -28,6 +28,7 @@ async function mockNative(page: Page, label: string, os = "macos") {
       },
       calls: [] as { command: string; args: any }[],
       emit: events.emit,
+      failCopies: false,
       // A drag ends when the test says so.
       endDrag: () => {},
     };
@@ -54,6 +55,16 @@ async function mockNative(page: Page, label: string, os = "macos") {
             command === "dismiss_overlay_presentation"
           )
             native.emit("hide-overlay", native.overlay.presentation + 1);
+          if (command === "draw_copy" && native.failCopies)
+            throw "The clipboard is busy";
+          if (command === "show_result_toast") {
+            native.overlay = {
+              ...native.overlay,
+              presentation: native.overlay.presentation + 1,
+              ...events.resultToast(args.toast),
+            };
+            native.emit("show-overlay", native.overlay);
+          }
           if (command === "drag_screenshots")
             return new Promise<null>((resolve) => {
               native.endDrag = () => resolve(null);
@@ -266,12 +277,8 @@ test(
     await expect
       .poll(() => callsTo(page, "save_dictation_to_notes"))
       .toEqual([{ text: TEXT, screenshots: ["s1", "s2"] }]);
-    await expect
-      .poll(() => callsTo(page, "plugin:event|emit"))
-      .toEqual([
-        expect.objectContaining({ event: "saved-to-notes", payload: true }),
-      ]);
     await expect(card).toHaveCount(0);
+    await expect(page.locator(".confirm-toast")).toHaveText("Saved to Notes");
   },
 );
 
@@ -353,8 +360,10 @@ test("Windows Copy includes native screenshots, HTML and text in one write", asy
   expect(await callsTo(page, "plugin:clipboard-manager|write_html")).toEqual(
     [],
   );
-  // Ctrl+V can start during the brief "Copied" confirmation. Closing the
-  // panel must not cancel the remaining pictures or the transcript.
+  // Ctrl+V can start while the "Copied" toast shows. Neither the modal nor
+  // the toast may cancel the remaining pictures or the transcript as it goes.
+  await expect(page.locator(".confirm-toast")).toHaveText("Copied");
+  await expect(page.locator(".fallback-card")).toHaveCount(0);
   await expect
     .poll(() => callsTo(page, "dismiss_overlay_presentation"))
     .toHaveLength(1);
@@ -419,7 +428,7 @@ test("after a paste stopped partway, Copy still takes the whole text and every s
   expect(write.ids).toEqual(["s1", "s2"]);
   expect(write.html.match(/<img /g)).toHaveLength(2);
   expect(write.text).toBe(TEXT);
-  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(page.locator(".confirm-toast")).toHaveText("Copied");
 });
 
 test(
@@ -505,12 +514,14 @@ test("history shows a dictation's screenshots, opens the viewer at a marker, and
       body: `<html><body><div id="root"></div><script type="module">
   ${reactBoot}
   const { TranscriptList } = await import('/src/components/home/TranscriptList.tsx');
+  const { CopyToaster } = await import('/src/components/CopyToaster.tsx');
   const entries = [{ id: 1, file_name: 'a.wav', timestamp: 1788000000, saved: false, title: '',
     transcription_text: ${JSON.stringify(TEXT)}, post_processed_text: null, post_process_prompt: null,
     post_process_requested: false, screenshots: ${JSON.stringify([shot(1), shot(2)])} }];
-  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(TranscriptList, {
+  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
+    React.createElement(CopyToaster), React.createElement(TranscriptList, {
     entries, searchQuery: '', onSearchChange: () => {}, isSearching: false,
-    sentinelRef: { current: null }, onDelete: async () => {} }));
+    sentinelRef: { current: null }, onDelete: async () => {} })));
 </script></body></html>`,
     }),
   );
@@ -536,6 +547,39 @@ test("history shows a dictation's screenshots, opens the viewer at a marker, and
     .poll(() => callsTo(page, "save_dictation_to_notes"))
     .toEqual([{ text: TEXT, screenshots: ["s1", "s2"] }]);
 
+  // Copy keeps its icon. A toast at the bottom centre says how it went, and
+  // one that failed waits for Try again or Escape.
+  const copyButton = page.getByRole("button", { name: "Copy transcript" });
+  const icon = await copyButton.innerHTML();
+  // Not one that is fading out.
+  const toast = page.locator(".confirm-toast:not([inert])");
+  await page.evaluate(() => ((window as any).native.failCopies = true));
+  await copyButton.click();
+  await expect(toast).toContainText("Something went wrong");
+  await page.keyboard.press("Escape");
+  await expect(toast).toHaveCount(0);
+  await copyButton.click();
+  await toast.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => callsTo(page, "draw_copy")).toHaveLength(3);
+  await expect(toast).toContainText("Something went wrong");
+  await page.evaluate(() => ((window as any).native.failCopies = false));
+  await toast.getByRole("button", { name: "Try again" }).click();
+  await expect(toast).toHaveText("Copied");
+  expect(await copyButton.innerHTML()).toBe(icon);
+  // Measured once it has slid in.
+  const view = page.viewportSize()!;
+  await expect
+    .poll(async () => {
+      const box = (await toast.boundingBox())!;
+      return [
+        Math.round(box.x + box.width / 2 - view.width / 2),
+        Math.round(view.height - box.y - box.height),
+        box.height,
+      ];
+    })
+    .toEqual([0, 45, 40]);
+  await expect(toast).toHaveCount(0);
+
   // A marker opens the viewer at its screenshot.
   await page.getByRole("button", { name: "Screenshot 2" }).first().click();
   const viewer = page.getByRole("dialog");
@@ -550,6 +594,7 @@ test("history shows a dictation's screenshots, opens the viewer at a marker, and
   await expect
     .poll(() => callsTo(page, "copy_screenshot"))
     .toEqual([{ id: "s1" }]);
+  await expect(toast).toHaveText("Copied");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 

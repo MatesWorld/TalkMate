@@ -23,6 +23,11 @@ final class DeletesHandler {
             switch request.kind {
             case .dictation:
                 try await history.delete(id, text: text)
+            case .clipboard:
+                guard let uuid = UUID(uuidString: id) else { throw BridgeError.badParams }
+                deletes.delete(.init(.clipboard, uuid.uuidString), text: text) {
+                    await coordinator.deleteClipboard(uuid)
+                }
             case .note:
                 guard coordinator.notes.contains(where: { $0.id == id }) else { throw BridgeError.notFound }
                 deletes.delete(.init(.note, id), text: text) {
@@ -55,6 +60,7 @@ final class DeletesHandler {
     private static func wire(_ key: UndoDelete.Key) -> Wire.DeleteKey {
         let kind: Wire.DeleteKind = switch key.kind {
         case .dictation: .dictation
+        case .clipboard: .clipboard
         case .note: .note
         case .shortcut: .shortcut
         case .word: .word
@@ -66,6 +72,7 @@ final class DeletesHandler {
     private static func kind(_ kind: Wire.DeleteKind) -> UndoDelete.Kind {
         switch kind {
         case .dictation: .dictation
+        case .clipboard: .clipboard
         case .note: .note
         case .shortcut: .shortcut
         case .word: .word

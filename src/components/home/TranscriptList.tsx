@@ -3,8 +3,10 @@ import { fieldChrome } from "../shared/dialogChrome";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  CheckmarkIcon,
+  ClipboardIcon,
+  HistoryIcon,
   DocOnDocIcon,
+  FilterIcon,
   MagnifyingGlassIcon,
   MicNavIcon,
   MoreVerticalIcon,
@@ -18,38 +20,50 @@ import {
   UndoIcon,
 } from "../icons/sf";
 import { toast } from "@ui-sdk/react/toast";
-import { commands, type HistoryEntry } from "@/bindings";
+import { commands, type ClipboardEntry, type HistoryEntry } from "@/bindings";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   Menu,
   MenuDivider,
   MenuItem,
   MenuPanel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuTrigger,
 } from "../ui/Menu";
 import { copyDictation } from "@/lib/screenshots";
+import { copyWithToast } from "@/lib/copyToast";
 import {
   MarkedText,
   ScreenshotStack,
   ScreenshotViewer,
 } from "./ScreenshotViewer";
 
+export type RecentEntry = HistoryEntry | ClipboardEntry;
+const recentFilters = ["all", "clipboard", "dictation"] as const;
+export type RecentFilter = (typeof recentFilters)[number];
+
+export const recentTime = (entry: RecentEntry) =>
+  "copiedAt" in entry ? entry.copiedAt : entry.timestamp * 1000;
+
 interface TranscriptListProps {
   paused: boolean;
-  entries: HistoryEntry[];
+  entries: RecentEntry[];
+  filter: RecentFilter;
+  onFilter?: (filter: RecentFilter) => void;
   searchQuery: string;
   /** Query that produced the displayed results, which may lag behind typing. */
   highlightQuery?: string;
   onSearchChange: (query: string) => void;
   isSearching: boolean;
-  onDelete: (id: number) => Promise<void>;
+  onDelete: (id: number | string) => Promise<void>;
   /** Sentinel rendered after the list for infinite scroll (hidden in search). */
   sentinelRef: React.RefObject<HTMLDivElement | null>;
 }
 
 /** Local YYYY-MM-DD key for grouping entries by day. */
 const dayKey = (timestamp: number) => {
-  const d = new Date(timestamp * 1000);
+  const d = new Date(timestamp);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
@@ -58,6 +72,40 @@ const hasRawTranscript = (entry: HistoryEntry) =>
   entry.post_process_requested &&
   entry.post_processed_text !== null &&
   entry.transcription_text.trim().length > 0;
+
+const FilterMenu: React.FC<{
+  filter: RecentFilter;
+  onChange: (value: RecentFilter) => void;
+}> = ({ filter, onChange }) => {
+  const { t } = useTranslation();
+  const titles = {
+    all: t("home.all"),
+    clipboard: t("talkmateBar.clipboard"),
+    dictation: t("home.dictationFilter"),
+  };
+  const label = t("home.filter");
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={label}
+        aria-description={titles[filter]}
+        data-tip={filter === "all" ? label : titles[filter]}
+        className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-[color,background-color,scale] duration-100 active:scale-[0.94] ${filter === "all" ? "text-text-muted hover:bg-overlay-hover hover:text-text-primary data-open:bg-surface-hover-tile" : "bg-action text-action-text hover:bg-action-pressed"}`}
+      >
+        <FilterIcon />
+      </MenuTrigger>
+      <MenuPanel label={label}>
+        <MenuRadioGroup value={filter} onValueChange={onChange}>
+          {recentFilters.map((kind) => (
+            <MenuRadioItem key={kind} value={kind}>
+              {titles[kind]}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPanel>
+    </Menu>
+  );
+};
 
 const SearchInput: React.FC<{
   value: string;
@@ -150,53 +198,52 @@ const MenuAction: React.FC<{
   </MenuItem>
 );
 
-const TranscriptRow: React.FC<{
-  entry: HistoryEntry;
-  searchPattern: RegExp | null;
-  timeFormatter: Intl.DateTimeFormat;
-  rawShown: boolean;
-  onToggleRaw: () => void;
-  onDelete: () => Promise<void>;
-  playing: boolean;
-  retrying: boolean;
-  retryDisabled: boolean;
-  onPlay: () => void;
-  onRetry: () => void;
-}> = ({
+interface RowActions {
+  toggleRaw: (id: number, currentlyRaw: boolean) => void;
+  remove: (id: number | string) => Promise<void>;
+  play: (id: number) => Promise<void>;
+  retry: (id: number) => Promise<void>;
+}
+
+// A new dictation or page leaves the other rows as they are, so every prop
+// stays the same until its own row changes.
+const TranscriptRow = memo(function TranscriptRow({
   entry,
   searchPattern,
   timeFormatter,
   rawShown,
-  onToggleRaw,
-  onDelete,
   playing,
   retrying,
   retryDisabled,
-  onPlay,
-  onRetry,
-}) => {
+  actions,
+}: {
+  entry: RecentEntry;
+  searchPattern: RegExp | null;
+  timeFormatter: Intl.DateTimeFormat;
+  rawShown: boolean;
+  playing: boolean;
+  retrying: boolean;
+  retryDisabled: boolean;
+  /** The list's latest actions, read when one is used. */
+  actions: React.RefObject<RowActions>;
+}) {
   const { t, i18n } = useTranslation();
-  const [copied, setCopied] = useState(false);
   // The screenshot shown large, while the viewer is open.
   const [viewing, setViewing] = useState<number | null>(null);
-  const shots = entry.screenshots ?? [];
+  const clipboard = "copiedAt" in entry;
+  const shots = clipboard ? [] : (entry.screenshots ?? []);
+  const hasAudio = !clipboard && !!entry.file_name;
 
   // The cleaned text is the entry's final text; "Undo AI Edit" swaps the raw
   // transcript into view without touching the stored entry.
-  const cleaned = entry.post_processed_text ?? entry.transcription_text;
-  const text = rawShown ? entry.transcription_text : cleaned;
-  const time = timeFormatter.format(new Date(entry.timestamp * 1000));
+  const text = clipboard
+    ? entry.text
+    : rawShown
+      ? entry.transcription_text
+      : (entry.post_processed_text ?? entry.transcription_text);
+  const time = timeFormatter.format(new Date(recentTime(entry)));
 
-  const copy = async () => {
-    if (!text.trim() && !shots.length) return;
-    try {
-      await copyDictation(text, shots);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error("Failed to copy to clipboard:", error);
-    }
-  };
+  const copy = () => void copyWithToast(() => copyDictation(text, shots));
 
   const saveToNotes = async () => {
     const result = await commands
@@ -227,7 +274,7 @@ const TranscriptRow: React.FC<{
 
   const remove = async () => {
     try {
-      await onDelete();
+      await actions.current.remove(entry.id);
     } catch (error) {
       console.error("Failed to delete entry:", error);
       toast.error(t("settings.history.deleteError"));
@@ -236,11 +283,21 @@ const TranscriptRow: React.FC<{
 
   return (
     <div className="group flex items-start gap-4 ps-4 pe-2 py-[18px] min-h-[60px] hover:bg-surface-hover transition-colors first:rounded-t-[11px] last:rounded-b-[11px] [content-visibility:auto] [contain-intrinsic-size:auto_60px]">
-      <span className="w-[64px] shrink-0 pt-0.5 text-small font-medium tabular-nums text-text-muted">
+      <span className="flex items-center gap-1.5 w-[84px] shrink-0 pt-0.5 text-small font-medium tabular-nums text-text-muted">
+        <span
+          role="img"
+          aria-label={
+            clipboard ? t("talkmateBar.clipboard") : t("sidebar.dictation")
+          }
+        >
+          {clipboard ? <ClipboardIcon size={14} /> : <MicNavIcon size={14} />}
+        </span>
         {time}
       </span>
       <p className="flex-1 min-w-0 text-body-md text-text-primary select-text cursor-text whitespace-pre-wrap break-words">
-        {text ? (
+        {clipboard ? (
+          highlight(text)
+        ) : text ? (
           <MarkedText
             text={text}
             shots={shots}
@@ -262,35 +319,39 @@ const TranscriptRow: React.FC<{
           when={new Intl.DateTimeFormat(i18n.language, {
             dateStyle: "medium",
             timeStyle: "short",
-          }).format(new Date(entry.timestamp * 1000))}
+          }).format(new Date(recentTime(entry)))}
           index={Math.min(viewing, shots.length - 1)}
           onIndexChange={setViewing}
           onClose={() => setViewing(null)}
         />
       )}
       <div className="flex items-center shrink-0 -my-1">
-        {hasRawTranscript(entry) && (
+        {!clipboard && hasRawTranscript(entry) && (
           <QuietIconButton
             title={rawShown ? t("home.redoAiEdit") : t("home.undoAiEdit")}
-            onClick={onToggleRaw}
+            onClick={() => actions.current.toggleRaw(entry.id, rawShown)}
           >
             {rawShown ? <SparklesIcon /> : <UndoIcon />}
           </QuietIconButton>
         )}
         <QuietIconButton
-          title={t("settings.history.copyToClipboard")}
+          title={
+            clipboard
+              ? t("talkmateUi.common.copy")
+              : t("settings.history.copyToClipboard")
+          }
           disabled={!text.trim() && !shots.length}
           onClick={copy}
         >
-          {copied ? <CheckmarkIcon size={15} /> : <DocOnDocIcon />}
+          <DocOnDocIcon />
         </QuietIconButton>
         <TranscriptActionsMenu>
-          {entry.file_name && (
+          {hasAudio && (
             <>
               <MenuAction
                 label={t("settings.history.retranscribe")}
                 keepOpen
-                onClick={onRetry}
+                onClick={() => void actions.current.retry(entry.id)}
                 disabled={retryDisabled}
               >
                 {retrying ? (
@@ -306,7 +367,7 @@ const TranscriptRow: React.FC<{
                     : "settings.history.playAudio",
                 )}
                 keepOpen
-                onClick={onPlay}
+                onClick={() => void actions.current.play(entry.id)}
               >
                 {playing ? <StopIcon /> : <PlayIcon />}
               </MenuAction>
@@ -320,11 +381,13 @@ const TranscriptRow: React.FC<{
               <NotesIcon size={16} />
             </MenuAction>
           )}
-          {(entry.file_name || text.trim() || shots.length > 0) && (
-            <MenuDivider />
-          )}
+          {(hasAudio || text.trim() || shots.length > 0) && <MenuDivider />}
           <MenuAction
-            label={t("settings.history.delete")}
+            label={
+              clipboard
+                ? t("talkmateUi.common.delete")
+                : t("settings.history.delete")
+            }
             destructive
             disabled={retrying}
             onClick={remove}
@@ -335,7 +398,7 @@ const TranscriptRow: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 /** Shared by the fixed search header and the remaining day groups. */
 const TranscriptHeading: React.FC<{
@@ -343,7 +406,7 @@ const TranscriptHeading: React.FC<{
   isSearching: boolean;
 }> = ({ timestamp, isSearching }) => {
   const { t, i18n } = useTranslation();
-  const today = dayKey(Date.now() / 1000);
+  const today = dayKey(Date.now());
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const key = timestamp === undefined ? today : dayKey(timestamp);
@@ -351,13 +414,13 @@ const TranscriptHeading: React.FC<{
     ? t("home.results")
     : key === today
       ? t("home.today")
-      : key === dayKey(yesterday.getTime() / 1000)
+      : key === dayKey(yesterday.getTime())
         ? t("home.yesterday")
         : new Intl.DateTimeFormat(i18n.language, {
             month: "long",
             day: "numeric",
             year: "numeric",
-          }).format(new Date(timestamp! * 1000));
+          }).format(new Date(timestamp!));
   return <h2 className="text-eyebrow text-text-muted">{label}</h2>;
 };
 
@@ -365,17 +428,29 @@ export const TranscriptList: React.FC<TranscriptListProps> = ({
   searchQuery,
   highlightQuery = searchQuery.trim(),
   onSearchChange,
+  onFilter,
   ...resultsProps
 }) => (
   <div className="flex flex-col pt-8">
     {/* Shown once there's history. A search keeps it, whatever it finds. */}
-    {(resultsProps.entries.length > 0 || searchQuery !== "") && (
+    {(resultsProps.entries.length > 0 ||
+      searchQuery !== "" ||
+      resultsProps.filter !== "all") && (
       <div className="flex items-center justify-between min-h-[26px] mb-3">
         <TranscriptHeading
-          timestamp={resultsProps.entries[0]?.timestamp}
+          timestamp={
+            resultsProps.entries.length
+              ? recentTime(resultsProps.entries[0])
+              : undefined
+          }
           isSearching={resultsProps.isSearching}
         />
-        <SearchInput value={searchQuery} onChange={onSearchChange} />
+        <div className="flex items-center gap-2 ms-auto">
+          {onFilter && (
+            <FilterMenu filter={resultsProps.filter} onChange={onFilter} />
+          )}
+          <SearchInput value={searchQuery} onChange={onSearchChange} />
+        </div>
       </div>
     )}
     <TranscriptResults {...resultsProps} highlightQuery={highlightQuery} />
@@ -388,11 +463,12 @@ const TranscriptResults = memo(function TranscriptResults({
   entries,
   highlightQuery,
   isSearching,
+  filter,
   onDelete,
   sentinelRef,
 }: Omit<
   TranscriptListProps,
-  "searchQuery" | "onSearchChange" | "highlightQuery"
+  "searchQuery" | "onSearchChange" | "highlightQuery" | "onFilter"
 > & { highlightQuery: string }) {
   const { t, i18n } = useTranslation();
   const [rawShownOverrides, setRawShownOverrides] = useState(
@@ -444,7 +520,10 @@ const TranscriptResults = memo(function TranscriptResults({
   useEffect(() => {
     if (
       playingId !== null &&
-      !entries.some((entry) => entry.id === playingId && entry.file_name)
+      !entries.some(
+        (entry) =>
+          "file_name" in entry && entry.id === playingId && entry.file_name,
+      )
     )
       stopPlayback();
   }, [entries, playingId]);
@@ -511,10 +590,18 @@ const TranscriptResults = memo(function TranscriptResults({
     );
   };
 
+  const remove = async (id: number | string) => {
+    if (playingId === id) stopPlayback();
+    await onDelete(id);
+  };
+
+  const actions = useRef<RowActions>({ toggleRaw, remove, play, retry });
+  actions.current = { toggleRaw, remove, play, retry };
+
   // Group consecutive entries (already newest-first) by local day.
-  const groups: { key: string; items: HistoryEntry[] }[] = [];
+  const groups: { key: string; items: RecentEntry[] }[] = [];
   for (const entry of entries) {
-    const key = isSearching ? "results" : dayKey(entry.timestamp);
+    const key = isSearching ? "results" : dayKey(recentTime(entry));
     const last = groups[groups.length - 1];
     if (last && last.key === key) {
       last.items.push(entry);
@@ -531,9 +618,23 @@ const TranscriptResults = memo(function TranscriptResults({
       {groups.length === 0 && (
         <EmptyState
           title={
-            isSearching ? t("home.noResults") : t("settings.history.empty")
+            isSearching
+              ? t("home.noResults")
+              : filter === "dictation"
+                ? t("settings.history.empty")
+                : filter === "clipboard"
+                  ? t("home.noClipboard")
+                  : t("talkmateBar.noRecent")
           }
-          icon={isSearching ? undefined : MicNavIcon}
+          icon={
+            isSearching
+              ? undefined
+              : filter === "clipboard"
+                ? ClipboardIcon
+                : filter === "dictation"
+                  ? MicNavIcon
+                  : HistoryIcon
+          }
         />
       )}
       {groups.map((group, i) => (
@@ -541,7 +642,7 @@ const TranscriptResults = memo(function TranscriptResults({
           {i > 0 && (
             <div className="flex items-center min-h-[26px] mb-3">
               <TranscriptHeading
-                timestamp={group.items[0].timestamp}
+                timestamp={recentTime(group.items[0])}
                 isSearching={isSearching}
               />
             </div>
@@ -550,38 +651,38 @@ const TranscriptResults = memo(function TranscriptResults({
           <div className="rounded-lg border border-border bg-surface divide-y divide-border">
             {group.items.map((entry) => {
               // Search covers both versions. Reveal a raw-only match by default.
-              const override = rawShownOverrides.get(entry.id);
+              const override =
+                "copiedAt" in entry
+                  ? undefined
+                  : rawShownOverrides.get(entry.id);
               const rawShown =
                 (override?.query === highlightQuery
                   ? override.shown
                   : undefined) ??
-                (hasRawTranscript(entry) &&
+                (!("copiedAt" in entry) &&
+                  hasRawTranscript(entry) &&
                   !matches(entry.post_processed_text ?? "") &&
                   matches(entry.transcription_text));
               return (
                 <TranscriptRow
-                  key={entry.id}
+                  key={`${typeof entry.id === "string" ? "clipboard" : "dictation"}:${entry.id}`}
                   entry={entry}
                   searchPattern={searchPattern}
                   timeFormatter={timeFormatter}
                   rawShown={rawShown}
-                  onToggleRaw={() => toggleRaw(entry.id, rawShown)}
-                  onDelete={async () => {
-                    if (playingId === entry.id) stopPlayback();
-                    await onDelete(entry.id);
-                  }}
                   playing={playingId === entry.id}
                   retrying={retryingId === entry.id}
                   retryDisabled={paused || retryingId !== null}
-                  onPlay={() => void play(entry.id)}
-                  onRetry={() => void retry(entry.id)}
+                  actions={actions}
                 />
               );
             })}
           </div>
         </div>
       ))}
-      {!isSearching && <div ref={sentinelRef} className="h-1" />}
+      {!isSearching && filter !== "clipboard" && (
+        <div ref={sentinelRef} className="h-1" />
+      )}
     </div>
   );
 });

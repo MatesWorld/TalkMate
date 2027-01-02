@@ -1707,6 +1707,35 @@ struct LivePreviewMarkedTextTests {
 @MainActor
 struct KeyboardWritingTests {
     @Test(arguments: [false, true])
+    func optionsShowOnlyAvailableTools(connected: Bool) async throws {
+        let keyboard = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 265))
+        let bar = KeyboardBarView(state: DictationButtonState())
+        keyboard.addSubview(bar)
+        bar.frame = CGRect(x: 0, y: 0, width: 393, height: KeyboardBarView.height)
+        keyboard.layoutIfNeeded()
+        let options = try #require(bar.hitTest(CGPoint(x: 35, y: 35), with: nil) as? UIButton)
+        var checked = false
+        bar.canWrite = {
+            checked = true
+            return connected
+        }
+        options.sendActions(for: .touchUpInside)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !checked && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(checked)
+        keyboard.layoutIfNeeded()
+        let menu = try #require(keyboard.subviews.compactMap { $0 as? KeyboardDropdown }.first)
+        func buttons(_ view: UIView) -> [String] {
+            if let button = view as? UIButton { return [button.accessibilityLabel ?? ""] }
+            return view.subviews.flatMap { buttons($0) }
+        }
+        let names = buttons(menu)
+        #expect(names == ["Recents", "Shortcuts"] + (connected ? ["Polish", "Translate", "Rewrite"] : []))
+        let item = keyboard.hitTest(CGPoint(x: 95, y: 181), with: nil) as? UIButton
+        #expect(item?.accessibilityLabel == (connected ? "Polish" : nil))
+    }
+
+    @Test(arguments: [false, true])
     func digitsComeBeforeAllExistingVariants(shifted: Bool) {
         let plain = TypingKeyboardView.rows(for: .init(shifted: shifted))
         let held = TypingKeyboardView.rows(for: .init(shifted: shifted, holdForNumbers: true))

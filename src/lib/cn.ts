@@ -17,6 +17,8 @@ export const cn = createCn({
         "heading-3",
         "title",
         "stat",
+        "code",
+        "code-large",
         "body-md",
         "body-sm",
         "button",

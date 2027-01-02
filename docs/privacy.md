@@ -40,7 +40,7 @@ Disconnecting removes the local tokens and email address. TalkMate keeps the acc
 
 ## Sync between your devices
 
-Network access in Settings â€º Devices is off until you turn it on. Devices pair with a one-time code and connect directly over Wi-Fi, a cable or a VPN. The connection is encrypted, and each device checks the other's identity.
+Network access in Settings › Devices is off until you turn it on. Devices pair with a one-time code and connect directly over Wi-Fi, a cable or a VPN. The connection is encrypted, and each device checks the other's identity.
 
 Only items selected on both devices travel. These can be dictations, notes, Vocabulary, Shortcuts and the Clipboard list, which starts turned off. Computers also sync attached screenshots. Recordings and keys never sync.
 
